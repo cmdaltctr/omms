@@ -43,13 +43,13 @@ bun install --frozen-lockfile
 
 ## Local commands
 
-| Command                 | What it does                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `bun run check`         | Format check, lint, typecheck. Fast and deterministic.                                                             |
-| `bun run ci:local`      | `bun run check`, then build, the Antigravity plugin check, then the full test suite.                               |
-| `bun run build`         | Clean build of `dist/` and the web UI.                                                                             |
-| `bun run check:package` | Published-package shape: entry points and web UI present (`verify:package`), `publint`, and `attw`. Needs a build. |
-| `bun run test`          | Every test file through the isolated runner, without check or build.                                               |
+| Command                 | What it does                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `bun run check`         | Format check, lint, typecheck. Fast and deterministic.                                                                      |
+| `bun run ci:local`      | `bun run check`, then build, the Antigravity plugin check (it skips when `agy` is not installed), then the full test suite. |
+| `bun run build`         | Clean build of `dist/` and the web UI.                                                                                      |
+| `bun run check:package` | Published-package shape: entry points and web UI present (`verify:package`), `publint`, and `attw`. Needs a build.          |
+| `bun run test`          | Every test file through the isolated runner, without check or build.                                                        |
 
 `ci:local` (`scripts/local-ci.sh`) runs tests through `scripts/run-tests-isolated.sh`:
 
@@ -327,6 +327,8 @@ unchanged, and exits successfully.
 
 The Claude Code marketplace installs the plugin from this branch. Create
 `stable` at the commit tagged `v4.4.1` before merging the marketplace change.
+The Antigravity plugin installs from the same branch with
+`agy plugin install https://github.com/cmdaltctr/omms/tree/stable`.
 Consider a repository ruleset that limits writes to `stable` to GitHub Actions.
 
 `bun run release:approve` dispatches the channel update after the approval. To
@@ -372,9 +374,10 @@ Versions come from commit messages. Use `feat:` (minor), `fix:` (patch),
    registry. It reads the stage ID from the newest GitHub Release note. If npm
    does not show the version within 150 seconds, the script stops. Wait a few
    minutes and run it again. It does not approve a second time.
-7. Users with marketplace auto-update get the plugin at their next check. Pi and
-   OpenCode users on an unpinned npm install get the release installed in the
-   background and a restart notice.
+7. Users with marketplace auto-update get the plugin at their next check.
+   Antigravity users get it at their next session start, when the hook
+   reinstalls from `stable`. Pi and OpenCode users on an unpinned npm install
+   get the release installed in the background and a restart notice.
 
 If you approve another way, run `bun run release:approve` again. It sees the
 version on npm, skips the approval, and moves `stable`. Do not wait for the

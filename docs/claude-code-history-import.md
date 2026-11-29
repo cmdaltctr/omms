@@ -144,9 +144,9 @@ Open **Memory**, then the **Claude Code** card, and select **Import new chats**.
 - The model remains **Saved external API**. Another model is refused with `Claude Code imports use the external API`.
 - Readiness's `claudeCode` entry reports the default folder and whether it exists. The reader ships with OMMS.
 
-**All hosts** explicitly selects Pi, OpenCode and Claude Code. It leaves project scope unchanged. Choose **All projects** separately. List and select sessions for each host, preview the current draft, then confirm **Start import** and its model calls.
+**All hosts** explicitly selects Pi, OpenCode, Claude Code and Antigravity. It leaves project scope unchanged. Choose **All projects** separately. List and select sessions for each host, preview the current draft, then confirm **Start import** and its model calls.
 
-The server finishes each host's memory and profile phases in Pi, OpenCode, Claude Code order. A failure stops later hosts. Cancellation keeps completed results and prevents queued work. Retry with refreshed lists and a fresh preview; existing ledgers skip completed work. A server restart ends the group and requires a new preview and confirmation.
+The server finishes each host's memory and profile phases in Pi, OpenCode, Claude Code, Antigravity order. A failure stops later hosts. Cancellation keeps completed results and prevents queued work. Retry with refreshed lists and a fresh preview; existing ledgers skip completed work. A server restart ends the group and requires a new preview and confirmation.
 
 Historical host badges describe latest import coverage separately from current grouped outcomes. Check the group's results for failures. See [Memory: Import chat history](web-ui-memory.md#import-chat-history) for call estimates and safe retries. Terminal commands and flags remain unchanged.
 

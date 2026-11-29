@@ -26,7 +26,7 @@ it("warns that a newer global install is replaced at the next host start", () =>
   const html = render(info);
   expect(html).toContain("newer than the running OMMS");
   // Claude Code also replaces an older web app at session start (hook-client.ts replaceOlderFor).
-  expect(html).toContain("next OpenCode, Pi or Claude Code session start");
+  expect(html).toContain("next OpenCode, Pi, Claude Code or Antigravity session start");
   expect(html).not.toContain("npm i -g");
   expect(html).not.toContain("web update");
 });

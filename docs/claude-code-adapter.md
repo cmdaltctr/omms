@@ -628,7 +628,9 @@ om-memory-system memory <mode> [options]
 
 The command runs one memory operation for the project in the working
 directory. It prints one JSON document with the same fields that the `memory`
-tool returns. Memories added with it have host `claude-code`.
+tool returns. Memories added with it have host `claude-code`, unless the
+environment variable `ANTIGRAVITY_CONVERSATION_ID` is set. The Antigravity
+agent runs the same command and its memories have host `antigravity`.
 
 | Mode          | What it does                                              | Options                                                                                          |
 | ------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -772,7 +774,7 @@ To remove the plugin:
 If you added the hooks by hand, remove the four hook entries from
 `~/.claude/settings.json`.
 
-- Memories captured with host `claude-code` stay in the store. OpenCode and Pi can still retrieve them.
+- Memories captured with host `claude-code` stay in the store. OpenCode, Pi and Antigravity can still retrieve them.
 - The web app that a hook started keeps running until you stop it or sign out. The login item is not changed.
 - To stop the Claude Code backfill, pause it on the Settings page, or set `"autoBackfill": false`.
 

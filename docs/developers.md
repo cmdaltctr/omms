@@ -81,7 +81,7 @@ Requests retain authentication, origin and JSON guards. Send `X-Omms-Token` with
 | `PUT /api/host-appearance/<host>`    | `{ kind: "icon", icon }` or `{ kind: "image", png }`. | `200`: `{ hosts }`. `png` is base64 of a 128 × 128 PNG of at most 256 KB.                               | `400`: unknown host, bad icon or PNG. |
 | `DELETE /api/host-appearance/<host>` | No body.                                              | `200`: `{ hosts }` with that host reset.                                                                | `400`: unknown host.                  |
 
-The write check opens the memory store and embeds one fixed string. It sends no conversation text. `<host>` is `pi`, `opencode` or `claude-code`. Every route needs the web token like the rest of `/api/`.
+The write check opens the memory store and embeds one fixed string. It sends no conversation text. `<host>` is `pi`, `opencode`, `claude-code` or `antigravity`. Every route needs the web token like the rest of `/api/`.
 
 ### Sources and session lists
 
@@ -124,9 +124,9 @@ or `{ "mode": "ids", "sessions": [{ "key": "FROM_ROW", "directory": "/absolute/p
 }
 ```
 
-`hosts` accepts one to three distinct entries named `pi`, `opencode` or `claude-code`. The server normalises their order to Pi, OpenCode, Claude Code. Every child retains its own signed source, pinned selection and `modelChoice`. Child-specific `options`, mixed grouped/single-host shapes and unknown grouped fields are refused. Shared options apply to every child.
+`hosts` accepts one distinct entry for each host, up to one per registered host, named `pi`, `opencode`, `claude-code` or `antigravity`. The server normalises their order to Pi, OpenCode, Claude Code, Antigravity. Every child retains its own signed source, pinned selection and `modelChoice`. Child-specific `options`, mixed grouped/single-host shapes and unknown grouped fields are refused. Shared options apply to every child.
 
-`modelChoice` is `external` or an available connected OpenCode `provider/model`. Claude Code accepts external only and defaults to it. Pi sign-in alone supplies no web model. For a real Pi or OpenCode child, supply the chosen ready model. Preview needs a readable source, without model readiness; a model blocker remains visible in its row.
+`modelChoice` is `external` or an available connected OpenCode `provider/model`. Claude Code and Antigravity accept external only and default to it. Pi sign-in alone supplies no web model. For a real Pi or OpenCode child, supply the chosen ready model. Preview needs a readable source, without model readiness; a model blocker remains visible in its row.
 
 Success is `202` with the job object directly, not `{ job }`. A real request preflights every child before model calls. Invalid hosts, options, sources or models get `400`; stale selections and a busy web slot get `409`. A later execution error appears in the polled job, since acceptance already returned `202`.
 

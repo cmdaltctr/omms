@@ -2,7 +2,7 @@
 
 Settings holds the memory switches, automatic cleanup, API and model configuration, embedding, access controls, diagnostics, health, Claude Code's folder, profile identities, skill learning, web app controls and logs. Memory operations live on the [Memory page](web-ui-memory.md).
 
-Open `http://127.0.0.1:4747/settings`, select **Settings** in the sidebar, or select the cogwheel at the bottom of the sidebar. The arrow next to **Settings** opens a list of the page cards. Select a card to go straight to it. The sidebar remembers whether the list is open. One shared web app serves the page. OpenCode, Pi, and Claude Code start it when none runs, and the login item starts it at sign-in. See [Web UI](web-ui.md) for starting the web app, ports, and access control.
+Open `http://127.0.0.1:4747/settings`, select **Settings** in the sidebar, or select the cogwheel at the bottom of the sidebar. The arrow next to **Settings** opens a list of the page cards. Select a card to go straight to it. The sidebar remembers whether the list is open. One shared web app serves the page. OpenCode, Pi, Claude Code, and Antigravity start it when none runs, and the login item starts it at sign-in. See [Web UI](web-ui.md) for starting the web app, ports, and access control.
 
 ## How saving works
 
@@ -79,7 +79,7 @@ The control warns that a web app started at login does not see variables set onl
 
 ## Memory basics
 
-The first card holds the main switches. They apply to OpenCode, Pi and Claude Code.
+The first card holds the main switches. They apply to OpenCode, Pi, Claude Code and Antigravity.
 
 | Switch                      | Config key            | What it does                                                      |
 | --------------------------- | --------------------- | ----------------------------------------------------------------- |
@@ -98,7 +98,7 @@ This card holds the only switch that turns on automatic deletion of memories.
 - **Delete old memories automatically** (`autoDeleteOldMemories`) is off by default.
 - **Days before a memory is old** (`autoCleanupRetentionDays`) is 30 by default.
 
-The card warns you that deletion removes memories that are not pinned and have not changed for that many days, in every project, and that OMMS cannot restore a deleted memory. A project file cannot change these two settings. OpenCode, Pi and Claude Code follow the same switch.
+The card warns you that deletion removes memories that are not pinned and have not changed for that many days, in every project, and that OMMS cannot restore a deleted memory. A project file cannot change these two settings. OpenCode, Pi, Claude Code and Antigravity follow the same switch.
 
 Turning the switch on, or lowering the number of days while it is on, opens a confirmation first. It states how many memories have not changed for that many days, and that OMMS deletes them at its next daily check, not when you save. OMMS counts them with the same selection the deletion uses and deletes nothing while it counts. The number is what goes: the check deletes old prompts and the memories captured from them in the same run. The confirmation also says that pinned memories and memorisations stay. It has **Cancel** as its first choice. Nothing is saved until you confirm, and **Cancel** puts the switch back to its saved state. When OMMS cannot read the count, the confirmation says so and does not let you turn deletion on. Turning the switch off, or raising the number of days, opens a dialog that lists the change, although it deletes nothing. **Cancel** puts the switch back to its saved state.
 
@@ -112,7 +112,7 @@ Housekeeping, such as removing old capture attempt records, runs every day whate
 
 ## External API
 
-An external API is an OpenAI- or Anthropic-compatible endpoint that you pay for with your own key, for example a Z.ai GLM plan. OpenCode, Pi and Claude Code can all use it for live capture and for importing old chats. Claude Code capture, profile learning, and imports need it, because Claude Code has no other model path.
+An external API is an OpenAI- or Anthropic-compatible endpoint that you pay for with your own key, for example a Z.ai GLM plan. OpenCode, Pi, Claude Code and Antigravity can all use it for live capture and for importing old chats. Claude Code and Antigravity capture, profile learning, and imports need it, because neither host has another model path.
 
 The card sets four values:
 
@@ -287,7 +287,7 @@ If OpenRouter knows no providers for the model ID, the card shows `OpenRouter ha
 - The card keeps every `provider` field it does not manage, such as `sort`. When such a field exists, the card says `Other routing fields are set in the config file and are kept.`
 - When you clear every switch and provider and save, the card removes `provider`. It removes `memoryExtraParams` when nothing else is left in it.
 - A project config cannot change `memoryExtraParams.provider`. When the global config has a `provider`, OMMS keeps it for every project, even when the project file sets `memoryExtraParams`. The project keeps its other members.
-- Every memory-model call sends the saved `provider` object, on every host: capture, profile learning, cleanup, tagging, chat, and **Test**. OpenCode, Pi and Claude Code read the same global config.
+- Every memory-model call sends the saved `provider` object, on every host: capture, profile learning, cleanup, tagging, chat, and **Test**. OpenCode, Pi, Claude Code and Antigravity read the same global config.
 - A save made while the config changed on disk is refused. Reload the page and save again.
 
 #### Remove stale routing
@@ -317,15 +317,15 @@ Each card also shows, without letting you change it:
 
 The rule for choosing a model is the same on OpenCode and Pi. See [Configuration: Choosing the model](configuration.md#choosing-the-model).
 
-### Claude Code capture status
+### Claude Code and Antigravity capture status
 
-Claude Code has no model card. Its capture and profile learning always use the external API. A **Claude Code** box below the OpenCode and Pi model cards shows the status:
+Claude Code and Antigravity have no model card. Their capture and profile learning always use the external API. A **Claude Code** box and an **Antigravity** box below the OpenCode and Pi model cards show the status. Each box shows the status of its own host:
 
-- When `memoryModel`, `memoryApiUrl`, and `memoryApiKey` are all set, it shows "Claude Code capture uses the external API."
-- When one of them is missing, it shows "Claude Code capture is off. Complete the external API settings." A **Missing settings** line names each one, for example `memoryApiKey is not configured`.
+- When `memoryModel`, `memoryApiUrl`, and `memoryApiKey` are all set, it shows "Claude Code capture uses the external API." The Antigravity box reads "Antigravity capture uses the external API."
+- When one of them is missing, it shows "Claude Code capture is off. Complete the external API settings." The Antigravity box reads "Antigravity capture is off. Complete the external API settings." A **Missing settings** line names each one, for example `memoryApiKey is not configured`.
 - Retrieval and the `om-memory-system memory` command work while capture is off.
 
-`GET /api/settings` returns the same status as `effective["claude-code"]`, with `ready`, `mode`, and `issues`. See [Claude Code adapter](claude-code-adapter.md).
+`GET /api/settings` returns the same status as `effective["claude-code"]` and `effective.antigravity`, with `ready`, `mode`, and `issues`. See [Claude Code adapter](claude-code-adapter.md) and [Antigravity adapter](antigravity-adapter.md#configuration).
 
 ### Model lists
 
@@ -425,12 +425,12 @@ See [Configuration: Embeddings](configuration.md#embeddings) for the config keys
 
 This card shows each credential that OMMS can use, in a table with the columns **Credential**, **State**, **Used for**, **Hosts**, and **Change it in**. It never shows a secret value.
 
-| Row                  | Config key or file        | Used for                                                                           | Change it on              |
-| -------------------- | ------------------------- | ---------------------------------------------------------------------------------- | ------------------------- |
-| External API key     | `memoryApiKey`            | Capture and profile learning through the external API. Claude Code always uses it. | the **External API** card |
-| Embedding server key | `embeddingApiKey`         | Calls to an embedding server on another machine.                                   | the **Embedding** card    |
-| API tokens           | `~/.omms/api-tokens.json` | Scripts and other computers that call the web app's API.                           | the table below           |
-| Browser password     | `webServerAuthPassword`   | A user name and password before the page opens.                                    | the form below            |
+| Row                  | Config key or file        | Used for                                                                                          | Change it on              |
+| -------------------- | ------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------- |
+| External API key     | `memoryApiKey`            | Capture and profile learning through the external API. Claude Code and Antigravity always use it. | the **External API** card |
+| Embedding server key | `embeddingApiKey`         | Calls to an embedding server on another machine.                                                  | the **Embedding** card    |
+| API tokens           | `~/.omms/api-tokens.json` | Scripts and other computers that call the web app's API.                                          | the table below           |
+| Browser password     | `webServerAuthPassword`   | A user name and password before the page opens.                                                   | the form below            |
 
 Each row shows one state:
 
@@ -483,8 +483,8 @@ The route is `POST /api/settings/web-password`. It needs a caller on this machin
 Every capture attempt writes one metadata record: host, model, sizes, stop reason, outcome, and failure reason. It never contains conversation text. This section shows those records.
 
 - **Time range.** Show the last 24 hours, 7 days, 30 days, or 90 days.
-- **Host.** Show all hosts, or only OpenCode, Pi, or Claude Code. The server applies the filter, so the recent list fills with the chosen host. The route is `GET /api/settings/diagnostics?host=opencode`, `pi`, or `claude-code`. Another value gets `400`.
-- **Outcomes by host.** One row for each host: OpenCode, Pi, and Claude Code. Select a host row to show one row for each of its models. A note above the table explains the columns:
+- **Host.** Show all hosts, or only OpenCode, Pi, Claude Code, or Antigravity. The server applies the filter, so the recent list fills with the chosen host. The route is `GET /api/settings/diagnostics?host=opencode`, `pi`, `claude-code`, or `antigravity`. Another value gets `400`.
+- **Outcomes by host.** One row for each host: OpenCode, Pi, Claude Code, and Antigravity. Select a host row to show one row for each of its models. A note above the table explains the columns:
   - **Saved:** a memory was stored.
   - **Skipped:** the model or a rule found nothing worth keeping, or the turn was private or trivial.
   - **Failed:** the attempt hit an error.
@@ -496,7 +496,7 @@ Every capture attempt writes one metadata record: host, model, sizes, stop reaso
 
 The retention fields, the trace switch and **Retry retention (hours)** save together with **Save retention**. A field that is not a whole number in its range shows a message next to it and keeps **Save retention** off.
 
-The tables show host names: OpenCode, Pi, and Claude Code.
+The tables show host names: OpenCode, Pi, Claude Code, and Antigravity.
 
 An attempt through the external API records the path `external-api`, the provider, and the model, on every host. It records them also when the call fails. Rows written by an older version are not changed, so they can show an empty model.
 
@@ -506,9 +506,9 @@ When a live capture fails because the capture model cannot be reached, OMMS keep
 
 - **Retry retention (hours).** How long a waiting turn is kept. The default is 72 hours. The range is 0 to 720.
 - Set it to 0 to turn the queue off. When you select **Save retention**, OMMS counts the waiting turns again, and a confirmation says how many it deletes. Nothing is saved until you confirm. The save then deletes the waiting turns at once.
-- **Turns waiting for retry** shows the number of waiting turns for Pi, OpenCode, and Claude Code.
-- **Retry now** asks you to confirm first, because it sends the waiting turns to the model again. It then retries the waiting turns of Pi and Claude Code at once. OpenCode's waiting turns retry at the next OpenCode session start, because only an OpenCode session can call OpenCode's models. The page says so.
-- The web app always runs the Claude Code retry pass, so **Retry now** works for Claude Code in any web app.
+- **Turns waiting for retry** shows the number of waiting turns for Pi, OpenCode, Claude Code, and Antigravity.
+- **Retry now** asks you to confirm first, because it sends the waiting turns to the model again. It then retries the waiting turns of Pi, Claude Code and Antigravity at once. OpenCode's waiting turns retry at the next OpenCode session start, because only an OpenCode session can call OpenCode's models. The page says so.
+- The web app always runs the Claude Code and Antigravity retry passes, so **Retry now** works for both in any web app.
 - **Retry now** is disabled when the host has no waiting turns or the queue is off.
 - Queued turns can contain conversation content. OMMS removes text inside `<private>` tags and common API key formats first.
 
@@ -540,7 +540,13 @@ Claude Code rows:
 - **Claude Code folder.** `pass` when the Claude Code transcripts folder exists. `warn` with the path when it does not. See [Claude Code folder](#claude-code-folder).
 - **Claude Code model test.** Only with **Run checks and test models**. It sends one short fixed prompt to the external API.
 
-One health run makes at most one external API test call. The **OpenCode model test** row (when OpenCode uses the external API), the Pi manual-model test, and the **Claude Code model test** row share that call.
+Antigravity rows:
+
+- **Antigravity model.** The same as the Claude Code model row, for Antigravity.
+- **Antigravity folder.** `pass` when the Gemini folder (`~/.gemini`) exists. `warn` with the path when it does not. The fix says to start Antigravity once, or to import from another folder with `--root`.
+- **Antigravity model test.** The same as the Claude Code model test row, for Antigravity.
+
+One health run makes at most one external API test call. The **OpenCode model test** row (when OpenCode uses the external API), the Pi manual-model test, and the **Claude Code model test** and **Antigravity model test** rows share that call.
 
 ## Claude Code folder
 
@@ -625,11 +631,11 @@ See [Memory: Smart resolve](web-ui-memory.md#smart-resolve).
 
 ## Web app
 
-- **Start web app at login** (`webServerAutoStart`, saved with **Save**) installs or removes a login item that starts the web app when you sign in. The change applies at the next OpenCode or Pi start. With Claude Code alone, run the command yourself. The power button in the sidebar restarts or stops the web app. See [Web UI: Power button](web-ui.md#power-button). To apply it now, run `om-memory-system web install` or `om-memory-system web uninstall`.
+- **Start web app at login** (`webServerAutoStart`, saved with **Save**) installs or removes a login item that starts the web app when you sign in. The change applies at the next OpenCode or Pi start. With Claude Code or Antigravity alone, run the command yourself. The power button in the sidebar restarts or stops the web app. See [Web UI: Power button](web-ui.md#power-button). To apply it now, run `om-memory-system web install` or `om-memory-system web uninstall`.
 - **Login item** shows whether the item is installed, unsupported on this system, or missing a Node or Bun runtime. The item runs the launcher at `~/.omms/bin/omms-launch.mjs`, which starts the newest OMMS copy at each login.
 - **Running version** is the OMMS version that serves this page. **Global command** is the version of the global install. OMMS reads it from the install's `package.json` and does not run the command. It looks for the command on the web app's `PATH`, then for the install beside the Node.js that runs the web app. A login item runs with a short `PATH`, so the second place matters. It shows `not installed globally` when neither has an install.
 - When the global install is older than the running version, the section says that a newer copy runs in its place and that the global install is optional. It shows the command that updates it: `npx -p om-memory-system@latest om-memory-system web update`. The command takes the install lock, so it never runs at the same time as a web app's own update.
-- When the global install is newer than the running version, the section warns you. The next OpenCode, Pi or Claude Code session start replaces the web app.
+- When the global install is newer than the running version, the section warns you. The next OpenCode, Pi, Claude Code or Antigravity session start replaces the web app.
 - When no global install exists, the section says that a global install is optional.
 
 See [CLI: Global install](cli.md#global-install-optional) and [Updating and upgrading](upgrading.md#one-update-updates-every-host).

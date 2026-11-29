@@ -1,16 +1,17 @@
 # Memory page
 
-Open `http://127.0.0.1:4747/memory` or select **Memory** in the sidebar. The page opens on an overview of four cards of the same size. Choose one to see only what belongs to it. The arrow beside **Memory** in the sidebar lists the same four views. User profile, Memory and Settings remember their expanded lists separately. Memory remains available in the collapsed desktop sidebar and mobile drawer.
+Open `http://127.0.0.1:4747/memory` or select **Memory** in the sidebar. The page opens on an overview of five cards of the same size. Choose one to see only what belongs to it. The arrow beside **Memory** in the sidebar lists the same five views. User profile, Memory and Settings remember their expanded lists separately. Memory remains available in the collapsed desktop sidebar and mobile drawer.
 
 | View        | App URL               | What it shows                                                                                                                                         |
 | ----------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview    | `/memory`             | The four cards, [Import all hosts](#import-chat-history) and [Memory injection](#memory-injection).                                                   |
+| Overview    | `/memory`             | The five cards, [Import all hosts](#import-chat-history) and [Memory injection](#memory-injection).                                                   |
 | Pi          | `/memory/pi`          | Pi's [status and main action](#a-host-view), [sessions](#import-chat-history), [folders that need a map](#resolve-missing-project-folders), settings. |
 | OpenCode    | `/memory/opencode`    | The same for OpenCode.                                                                                                                                |
 | Claude Code | `/memory/claude-code` | The same for Claude Code.                                                                                                                             |
+| Antigravity | `/memory/antigravity` | The same for Antigravity, with the [first-run notice](#antigravity-first-run-notice) until you dismiss it.                                            |
 | Shared      | `/memory/shared`      | [Profile learning](#profile-learning), [Memory limits](#memory-limits), [Keyword matching](#keyword-matching), [Reranker](#reranker), saved maps.     |
 
-Every view starts with the same four cards, including **Shared**, so one click reaches any other view. Under **Shared** in the sidebar, a contents list links to each of its five rows. Choosing one opens the row and scrolls to it. A refresh keeps the view you chose, and Back returns to the previous one.
+Every view starts with the same five cards, including **Shared**, so one click reaches any other view. Under **Shared** in the sidebar, a contents list links to each of its five rows. Choosing one opens the row and scrolls to it. A refresh keeps the view you chose, and Back returns to the previous one.
 
 Browse stored results on **Project memories** (`/project-memories`) and **User profile** (`/user-profile`). `/` opens Project memories. Settings retains models, access controls, diagnostics and profile identity controls. See [Settings page](web-ui-settings.md).
 
@@ -18,12 +19,12 @@ Every save and every job action on this page asks you to confirm first, as on th
 
 ## Welcome panel
 
-A new install has no memories. In that case the **Project memories** page shows a welcome panel in place of the plain "No memories found" line. The panel says that memories appear after your first sessions in OpenCode, Pi or Claude Code, and lists each host with its capture state:
+A new install has no memories. In that case the **Project memories** page shows a welcome panel in place of the plain "No memories found" line. The panel says that memories appear after your first sessions in OpenCode, Pi or Claude Code, and lists each host, Antigravity included, with its capture state:
 
 - **Ready**: the host can save memories now.
 - **Needs setup**, with the missing settings in plain words, such as "Missing: model, API key".
 
-Claude Code capture uses the external API only, so the panel says that it needs those settings and gives a link that opens the **External API** card on the Settings page (`/settings#settings-section-external-api`). OpenCode and Pi are ready without it, because they follow the session model. The panel reads the same readiness data as the Settings page (`effective` in `GET /api/settings`). When that request fails, the panel still shows and leaves out the host list.
+Claude Code and Antigravity capture use the external API only, so the panel says that they need those settings and gives a link that opens the **External API** card on the Settings page (`/settings#settings-section-external-api`). OpenCode and Pi are ready without it, because they follow the session model. The panel reads the same readiness data as the Settings page (`effective` in `GET /api/settings`). When that request fails, the panel still shows and leaves out the host list.
 
 The panel shows only when the active memory space has no memories and no search, label or project filter is on. A search, a label or a project with no matching rows keeps the plain line. The panel fits a 390 px wide screen and mirrors in Arabic. It is translated into English, Chinese and Arabic.
 
@@ -50,7 +51,7 @@ The choice is saved in `appearance.json` and `<host>.png` under `host-appearance
 
 ### Memory injection
 
-The **Memory injection** section sits below the host cards and the **Import all hosts** row on the overview (`/memory#memory-injection`). It sets how OMMS adds memories to the model's context. It applies to OpenCode V2, Pi and Claude Code. The **Shared** view holds one **Memory injection** row that shows the switch states and links here, so the controls exist in one place only.
+The **Memory injection** section sits below the host cards and the **Import all hosts** row on the overview (`/memory#memory-injection`). It sets how OMMS adds memories to the model's context. It applies to OpenCode V2, Pi and Claude Code. Antigravity uses only the first-message option. The **Shared** view holds one **Memory injection** row that shows the switch states and links here, so the controls exist in one place only.
 
 | Control                                 | Key                      | Default                                                      |
 | --------------------------------------- | ------------------------ | ------------------------------------------------------------ |
@@ -65,8 +66,8 @@ Each row leads with its plain name and a one-line description, then the default 
 - A green note at the top of the card lists when memories are added:
   - With every message: the memories that match that message. On by default. `chatMessage.enabled` in the config file turns it off, and the first-message and subagent options with it.
   - With the first message of a new session: the memories that match the query. Needs the first switch.
-  - For a subagent: the memories that match its task. Claude Code adds them once, when the subagent starts. OpenCode V2 and Pi add them with each prompt the subagent gets. Needs the **Give subagents memories** switch.
-  - After a compaction or resume: the memories that session captured. Needs the restore switch.
+  - For a subagent: the memories that match its task. Claude Code adds them once, when the subagent starts. OpenCode V2 and Pi add them with each prompt the subagent gets. Antigravity adds none. Needs the **Give subagents memories** switch.
+  - After a compaction or resume: the memories that session captured. Needs the restore switch. Antigravity has no restore.
   - Nothing is added when a new session opens, including a fresh or cleared Claude Code session.
 - Claude Code can add memories when a session opens. Pi and OpenCode V2 cannot. To keep every host the same, OMMS adds them with the first message on every host. Antigravity does the same. The panel shows this as a note under the switch.
 - The first-message option adds memories once, with the first message of a new session, on every host. Claude Code does this on its first prompt, not at its `SessionStart` hook. OMMS searches with the query and adds only matching memories. The **Opening search text** holds up to 500 characters. An empty text runs no search. The text area shows a counter.
@@ -80,7 +81,7 @@ Each row leads with its plain name and a one-line description, then the default 
 
 A host view shows only that host. From the top:
 
-1. A switcher of the four cards, with the current one marked.
+1. A switcher of the five cards, with the current one marked.
 2. The write-health strip, when memories cannot be saved.
 3. The **status header**: the host's state, one main action, and one sentence that explains them.
 4. **Import chat history**: the checklist, the model line, **Import new chats**, progress and the result, then a closed **Customise** section.
@@ -90,6 +91,10 @@ A host view shows only that host. From the top:
 The status header has a status line, for example `History imported up to 28 Sep · 12 chat exchanges waiting · Automatic import on`. A part that is not known yet is left out. Under it, one line says how the two imports differ: automatic import brings in chats up to the cutoff date by itself, and **Import new chats** brings in every chat not yet imported, newer chats included.
 
 While **Import past chats automatically** is on, a host that is set up, not paused and not failed reads **Running** with **Pause**, even when no run is going. While the switch is off and no run is active, the host reads **Off** and the main action reads **Turn on**, also when the server reports that the host could not start a run. **Turn on** asks first: a dialog says that automatic import will run for every host and makes model calls. Nothing is saved until you select **Turn on** in the dialog. A run you start yourself while the switch is off still reads **Running** with **Pause**. The main action reads **Resume** while paused, **Retry** after a failure and **Resume** after a run was cut short with exchanges still pending. **Stopped** shows only for a cut-short run, or for a run the server says cannot start while the switch is on. When the action is unavailable, the sentence under it gives the reason. For a host that needs itself open, the sentence offers **Use external API**, which saves the saved external API as that host's backfill model so Resume can run on its own. A host with nothing to import says `Automatic import is on. Nothing was waiting before <date>`. Newer chats come in through **Import new chats**.
+
+### Antigravity first-run notice
+
+Antigravity hooks can only add text to the model's context, so they cannot show you the first-run notice. `npx om-memory-system@latest setup` prints it. The **Antigravity** view (`/memory/antigravity`) also shows it in an information box that starts with **First-run notice**. Select **Dismiss** to record it as seen. The box then stays hidden, also on the next visit. A failed read of the notice shows nothing. See [Configuration: First-run notice](configuration.md#first-run-notice).
 
 ## Import chat history
 
@@ -138,7 +143,7 @@ Profile learning names your profile with the profile email setting (`userEmailOv
 
 One line names the import model, for example `Model: Saved external API (deepseek/deepseek-flash) · Change`. **Change** opens **Customise** and moves the focus to the import model choice. When a host's automatic import uses a different model, a second sentence names it and says to change it in the host's settings card further down the page.
 
-The import model starts from the host's backfill model when a connected OpenCode lists it. Otherwise it is the saved external API. Claude Code always uses the external API.
+The import model starts from the host's backfill model when a connected OpenCode lists it. Otherwise it is the saved external API. Claude Code and Antigravity always use the external API.
 
 ### Progress and the result
 
@@ -198,7 +203,7 @@ Host identity rules remain unchanged. **All hosts** does not merge profiles with
 4. Select **Preview (dry run)** and check the counts and blockers.
 5. Select **Start import**, then **Import** in the dialog.
 
-Lists show dates, session IDs, project folders and **Resolved by**, without prompts or replies. An OpenCode row also shows the session title OpenCode stores, cut to 80 characters, with text inside `<private>` tags removed. Pi and Claude Code rows show the ID only. You can select up to 1,000 sessions one by one; use **Select all matching** for more.
+Lists show dates, session IDs, project folders and **Resolved by**, without prompts or replies. An OpenCode row also shows the session title OpenCode stores, cut to 80 characters, with text inside `<private>` tags removed. Pi, Claude Code and Antigravity rows show the ID only. You can select up to 1,000 sessions one by one; use **Select all matching** for more.
 
 The list hides sessions that are already handled for the outputs you ticked. The check reads the import ledger only and never reads transcripts. A session with a failed or in-progress row, with no row of a ticked kind, or with no session ID stays listed. Turn on **Show handled sessions** to see them marked **Handled**. **Re-analyse handled history** shows them as well. Changing the ticked outputs, **Show handled sessions**, **Re-analyse handled history** or the scope clears the lists and the selection. The hiding is a hint. Preview always decides what work is pending.
 
@@ -210,7 +215,7 @@ The server checks every child's source, pinned selection, options and model read
 
 **Saved external API** uses the endpoint configured in Settings. Its label adds **not ready** when settings are incomplete. A key saved as `env://NAME` must resolve in the web app process; a login item does not load your shell profile.
 
-Pi and OpenCode can use a connected OpenCode model where one is listed. Pi sign-in alone cannot provide a web-import model. The shared standalone web app has no OpenCode session, so use **Saved external API** there. Claude Code always uses the external API. Choosing import models changes no live-capture or backfill model settings.
+Pi and OpenCode can use a connected OpenCode model where one is listed. Pi sign-in alone cannot provide a web-import model. The shared standalone web app has no OpenCode session, so use **Saved external API** there. Claude Code and Antigravity always use the external API. Choosing import models changes no live-capture or backfill model settings.
 
 The listing pins the source, session selection and turn cutoff. An all-matching selection becomes stale when its matching set changes. An explicit selection becomes stale when a selected session disappears or resolves to another project. New turns after listing wait for the next run; results count held-back turns.
 
@@ -223,29 +228,30 @@ The listing pins the source, session selection and turn cutoff. An all-matching 
 
 ### Advanced options
 
-| Option                           | Effect                                                                                                                                                                                  |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source                           | Pi: sessions folder or one `.jsonl` file. OpenCode: database file. Claude Code: transcripts folder (`claude-projects`). Defaults use each host's store.                                 |
-| Project directory                | Absolute project path for **Current project**; an empty field uses the server's working directory.                                                                                      |
-| Prompt date from, Prompt date to | Inclusive whole days in your browser's time zone. These filter turns inside sessions, not the session list. Empty limits include every turn. Untimed turns remain included and counted. |
-| Profile batch size               | Positive integer of prompts per profile analysis request; default 50.                                                                                                                   |
-| Re-analyse handled history       | Force processing for the selected outputs. Each profile prompt can be forcibly re-analysed once. Also shows handled sessions in the list.                                               |
+| Option                           | Effect                                                                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source                           | Pi: sessions folder or one `.jsonl` file. OpenCode: database file. Claude Code: transcripts folder (`claude-projects`). Antigravity: the Gemini folder (`~/.gemini`) that holds the app data folders (`antigravity-folder`). Defaults use each host's store. |
+| Project directory                | Absolute project path for **Current project**; an empty field uses the server's working directory.                                                                                                                                                           |
+| Prompt date from, Prompt date to | Inclusive whole days in your browser's time zone. These filter turns inside sessions, not the session list. Empty limits include every turn. Untimed turns remain included and counted.                                                                      |
+| Profile batch size               | Positive integer of prompts per profile analysis request; default 50.                                                                                                                                                                                        |
+| Re-analyse handled history       | Force processing for the selected outputs. Each profile prompt can be forcibly re-analysed once. Also shows handled sessions in the list.                                                                                                                    |
 
 **Browse** lists one folder at a time on a loopback-bound server. On a network address, type the path. Original history files remain unchanged.
 
 ### Imports outside the web page
 
-| Host        | Terminal                                   | Inside the host                               |
-| ----------- | ------------------------------------------ | --------------------------------------------- |
-| Pi          | `om-memory-system import-pi-history`       | `/memory-import-pi-history`                   |
-| OpenCode    | `om-memory-system import-opencode-history` | `/memory-import-opencode-history`             |
-| Claude Code | `om-memory-system import-claude-history`   | None: Claude Code hooks cannot call the model |
+| Host        | Terminal                                      | Inside the host                               |
+| ----------- | --------------------------------------------- | --------------------------------------------- |
+| Pi          | `om-memory-system import-pi-history`          | `/memory-import-pi-history`                   |
+| OpenCode    | `om-memory-system import-opencode-history`    | `/memory-import-opencode-history`             |
+| Claude Code | `om-memory-system import-claude-history`      | None: Claude Code hooks cannot call the model |
+| Antigravity | `om-memory-system import-antigravity-history` | None: Antigravity hooks cannot call the model |
 
 An import with an OpenCode signed-in model runs from the terminal or with `/memory-import-opencode-history` in OpenCode.
 
 ### Group progress, cancellation and retry
 
-The server owns the queue. Selected hosts run in **Pi, OpenCode, Claude Code** order. A child finishes its memory and profile phases before the next starts. Navigation or reload reconnects to the current job without resubmitting it. One web preview or import can run at a time. A host view shows only the results of its own host. The overview shows the whole job.
+The server owns the queue. Selected hosts run in **Pi, OpenCode, Claude Code, Antigravity** order. A child finishes its memory and profile phases before the next starts. Navigation or reload reconnects to the current job without resubmitting it. One web preview or import can run at a time. A host view shows only the results of its own host. The overview shows the whole job.
 
 Results under **Details** show the current host and phase, each host's state, and combined counts. Hosts can be queued, running, done, failed, cancelled, no-work or not-run. Memory units and profile batches are separate measures. **Unresolved sessions** counts source sessions with missing project folders, excluding ignored directories. Results also show **Skipped memory units**, **Held-back turns**, **Untimed turns** and **Load errors**.
 
@@ -263,7 +269,7 @@ Normal retries use existing host ledgers to skip completed work. **Re-analyse ha
 
 **Record past turns** records the turns of all past history into `skills.db` in one run. The **Skill learning** card on the Settings page offers it after you turn on **Record agent turns**. The Skills page offers it too while no turns are recorded.
 
-- The run is a grouped import with **Skill turns** only. It reads every set-up host (Pi, OpenCode and Claude Code), all projects and every session, with no date limit.
+- The run is a grouped import with **Skill turns** only. It reads every set-up host (Pi, OpenCode, Claude Code and Antigravity), all projects and every session, with no date limit.
 - It also reads sessions whose project folder no longer exists. Their turns use the recorded folder path for the project name.
 - It makes no model call.
 - It runs as the current import job, so this page shows its progress bar with the phase **Skill turns**. When it ends, it shows the count of turns recorded.
@@ -283,7 +289,7 @@ Ignored folders leave unresolved counts without importing their sessions. Histor
 
 ## Automatic import
 
-Automatic import, or backfill, reads older conversations in the background and populates project memories and user profile input. It makes model calls. It starts about 30 seconds after Pi or OpenCode starts. Claude Code starts it after the first session start that reaches the web app.
+Automatic import, or backfill, reads older conversations in the background and populates project memories and user profile input. It makes model calls. It starts about 30 seconds after Pi or OpenCode starts. Claude Code and Antigravity start it after the first session start that reaches the web app.
 
 **Import past chats automatically** keeps the existing global `autoBackfill` switch. Turning it on opens the same question as **Turn on**, and only the dialog's **Turn on** saves. Turning it off asks you to confirm in a dialog, and **Cancel** leaves the switch on. Confirming stops a running backfill after its current exchange. The first backfill fixes each host's cutoff; later starts resume pending work with that cutoff and ledger. Live capture handles newer turns. A model change applies at the next run.
 
@@ -295,7 +301,7 @@ The Pi and OpenCode **Backfill model** choices remain. **Save model** lists the 
 - **External API:** saves `external` and can run with no host open.
 - A listed or typed `provider/model`: uses that host's sign-in for backfill only.
 
-Live capture keeps its own model. Claude Code has no backfill-model setting and always uses the external API. Missing settings block **Resume** and **Retry** with a reason.
+Live capture keeps its own model. Claude Code and Antigravity have no backfill-model setting and always use the external API. Missing settings block **Resume** and **Retry** with a reason.
 
 The status header shows the model, cutoff, errors and active run's starting surface. During memory extraction they show a progress bar, percentage, done/total and minutes left. The time estimate uses the recent rate and stays unknown until enough progress exists. **Learning profile** shows batches done/total after the exchanges. When idle, **Last run** shows its finish time, starting surface and imported, skipped and failed counts, without a progress bar.
 
@@ -307,11 +313,11 @@ Counts refresh every three seconds during a run. Operational progress leaves alr
 - **Pause** stops after the current exchange, including a run in another process. With no run going, it saves the pause so no automatic run starts. The pause survives host restarts.
 - **Resume** clears the pause and starts the host's backfill from the ledger, with its existing cutoff, maps and model rule.
 
-Only one import runs per host across automatic, web, terminal and in-session surfaces. Resume and Retry execute in the web app. Pi needs an open host or an external backfill model; standalone OpenCode web backfill needs the external API. Claude Code always runs in the web app with the external API. See the [Pi](pi-history-import.md#automatic-import), [OpenCode](opencode-history-import.md#automatic-import) and [Claude Code](claude-code-history-import.md#automatic-import) guides.
+Only one import runs per host across automatic, web, terminal and in-session surfaces. Resume and Retry execute in the web app. Pi needs an open host or an external backfill model; standalone OpenCode web backfill needs the external API. Claude Code and Antigravity always run in the web app with the external API. See the [Pi](pi-history-import.md#automatic-import), [OpenCode](opencode-history-import.md#automatic-import), [Claude Code](claude-code-history-import.md#automatic-import) and [Antigravity](antigravity-history-import.md#automatic-import) guides.
 
 ## Profile learning
 
-On **Shared**, the **Profile learning** row opens with the **Learning settings** table. The table is above the catch-up controls. It shows how learning behaves. One learning pass runs the same steps on OpenCode, Pi and Claude Code, so the settings apply to every host. The settings are global only. A project config cannot change them.
+On **Shared**, the **Profile learning** row opens with the **Learning settings** table. The table is above the catch-up controls. It shows how learning behaves. One learning pass runs the same steps on OpenCode, Pi, Claude Code and Antigravity, so the settings apply to every host. The settings are global only. A project config cannot change them.
 
 The summary line of the row reads **Default settings** or **Custom settings**. It reads **Custom settings** when at least one of the six keys is in the global file.
 

@@ -84,8 +84,8 @@ manual memory operations remain available without it. A global npm install is op
 ### Antigravity
 
 Run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`, then start a new
-conversation. OMMS is tested with the `agy` CLI. Capture needs
-the external API, as for Claude Code. See the [Antigravity guide](docs/antigravity-adapter.md).
+conversation. OMMS is tested with the `agy` CLI only. The App and
+the IDE are not tested. Capture needs the external API, as for Claude Code. See the [Antigravity guide](docs/antigravity-adapter.md).
 
 ### Check it works
 

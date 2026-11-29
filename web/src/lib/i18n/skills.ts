@@ -98,10 +98,10 @@ export const skillText = {
       "OMMS 会在不询问的情况下修改此 SKILL.md 文件。它在 10 次新使用且至少 24 小时后起草改进，然后直接应用。每次更改都可以撤销。",
       "سيعدّل OMMS ملف SKILL.md هذا دون أن يسأل. يصوغ تحسيناً بعد 10 استخدامات جديدة و24 ساعة على الأقل، ثم يطبّقه. يمكن التراجع عن كل تغيير.",
     ],
-  "Skill learning watches how your agents use your skills on Pi, OpenCode and Claude Code. It ranks each skill by use and failed tool calls, and drafts better versions from real turns.":
+  "Skill learning watches how your agents use your skills on Pi, OpenCode, Claude Code and Antigravity. It ranks each skill by use and failed tool calls, and drafts better versions from real turns.":
     [
-      "技能学习会观察你的智能体在 Pi、OpenCode 和 Claude Code 中如何使用你的技能。它按使用次数和失败的工具调用为每个技能排名，并根据真实回合起草更好的版本。",
-      "يراقب تعلّم المهارات كيف يستخدم وكلاؤك مهاراتك في Pi وOpenCode وClaude Code. يرتّب كل مهارة حسب الاستخدام واستدعاءات الأدوات الفاشلة، ويصوغ نسخاً أفضل من أدوار حقيقية.",
+      "技能学习会观察你的智能体在 Pi、OpenCode、Claude Code 和 Antigravity 中如何使用你的技能。它按使用次数和失败的工具调用为每个技能排名，并根据真实回合起草更好的版本。",
+      "يراقب تعلّم المهارات كيف يستخدم وكلاؤك مهاراتك في Pi وOpenCode وClaude Code وAntigravity. يرتّب كل مهارة حسب الاستخدام واستدعاءات الأدوات الفاشلة، ويصوغ نسخاً أفضل من أدوار حقيقية.",
     ],
   "Every draft is a proposal with a diff. Nothing changes a SKILL.md file until you apply it, unless you set that skill to Automatic. Undo restores the previous version.":
     [

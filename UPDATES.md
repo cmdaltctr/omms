@@ -48,14 +48,14 @@ The Claude Code hooks run through the launcher in the plugin. The launcher runs 
 
 `agy` updates Marketplace plugins only. OMMS installs the plugin from the GitHub `stable` branch, so nothing updates it unless OMMS does. At session start the hook compares the plugin version with npm `latest`. When the plugin is older, it runs `agy plugin install https://github.com/cmdaltctr/omms/tree/stable` in the background. The `stable` branch moves only after a release is approved on npm.
 
-The new copy loads in the next conversation. A running conversation keeps the old copy. OMMS starts at most one update for the same release in 30 minutes. Set `OMMS_DISABLE_UPDATE_CHECK=1` to turn the check off. To update by hand, run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`. See [Antigravity adapter: Updates](docs/antigravity-adapter.md#updates).
+The new copy loads in the next conversation. A running conversation keeps the old copy. OMMS starts at most one update for the same release in 30 minutes. Set `OMMS_DISABLE_UPDATE_CHECK=1` to turn the check off. To update by hand, run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`. The Antigravity hooks run through the launcher in the plugin, which runs the newest OMMS copy on the machine. Node.js 22.14 or later is required. See [Antigravity adapter: Updates](docs/antigravity-adapter.md#updates) and [Updating and upgrading](docs/upgrading.md#antigravity).
 
 ## One update updates every host
 
 OMMS keeps one record of the newest copy on the machine: `~/.omms/runtime.json`. OpenCode, Pi, and each `om-memory-system` run write their own copy to it when that copy is newer.
 
 - The login item runs `~/.omms/bin/omms-launch.mjs`, which starts the newest copy at the next login.
-- An OpenCode start, a Pi start, or a Claude Code `SessionStart` replaces a web app that is older than the newest copy. You do not sign in again.
+- An OpenCode start, a Pi start, or a Claude Code or Antigravity `SessionStart` replaces a web app that is older than the newest copy. You do not sign in again.
 - An old `om-memory-system` command runs the newest copy. Set `OMMS_NO_HANDOFF=1` to turn this off for one command.
 
 ## The web app and the login item

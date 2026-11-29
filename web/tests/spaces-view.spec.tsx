@@ -793,7 +793,7 @@ const CONFIRMS = [
     label: "Activate",
     prepare: () => void (rows[1]!.archived = false),
     title: "Activate Experiments?",
-    body: "Every host (Pi, OpenCode and Claude Code) and the web app will use this space from their next turn. Nothing is moved or deleted.",
+    body: "Every host (Pi, OpenCode, Claude Code and Antigravity) and the web app will use this space from their next turn. Nothing is moved or deleted.",
     request: "POST /api/spaces/experiments/switch",
     working: "Switching to Experiments…",
   },

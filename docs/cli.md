@@ -1,6 +1,6 @@
 # omms CLI
 
-The npm package ships one terminal command, `om-memory-system`. Use it to import past OpenCode, Pi, and Claude Code history, run the web app, and manage the web app's login item. It also runs the Claude Code hooks and manual memory operations. You do not need an agent session open.
+The npm package ships one terminal command, `om-memory-system`. Use it to import past OpenCode, Pi, Claude Code, and Antigravity history, run the web app, and manage the web app's login item. It also runs the Claude Code and Antigravity hooks and manual memory operations. You do not need an agent session open.
 
 ## Command reference
 
@@ -11,6 +11,7 @@ The npm package ships one terminal command, `om-memory-system`. Use it to import
 | `om-memory-system import-opencode-history [flags]`      | Import OpenCode history with the external API.                                                                         |
 | `om-memory-system import-pi-history [flags]`            | Import Pi history with the external API.                                                                               |
 | `om-memory-system import-claude-history [flags]`        | Import Claude Code history with the external API.                                                                      |
+| `om-memory-system import-antigravity-history [flags]`   | Import Antigravity history with the external API.                                                                      |
 | `om-memory-system web`                                  | Start the web app in the foreground.                                                                                   |
 | `om-memory-system web install`                          | Set `webServerAutoStart` to `true` and install the login item.                                                         |
 | `om-memory-system web uninstall`                        | Set `webServerAutoStart` to `false` and remove the login item.                                                         |
@@ -22,6 +23,7 @@ The npm package ships one terminal command, `om-memory-system`. Use it to import
 | `om-memory-system memory <mode> [options]`              | Run one memory operation and print JSON. See [The memory command](#the-memory-command).                                |
 | `om-memory-system space <action> [name]`                | List, create, switch or archive memory spaces, transfer, export, import and link. See [Memory spaces](#memory-spaces). |
 | `om-memory-system claude-hook <event>`                  | Run a Claude Code hook. The Claude Code plugin calls it. See [Claude Code hook command](#claude-code-hook-command).    |
+| `om-memory-system antigravity-hook <event>`             | Run an Antigravity hook. The Antigravity plugin calls it. See [Antigravity hook command](#antigravity-hook-command).   |
 | `om-memory-system profile-catch-up [flags]`             | Analyse every prompt that waits for profile learning. See [Profile catch-up](#profile-catch-up).                       |
 | `om-memory-system profile-normalise-categories [flags]` | Preview or confirm category renames. See [Normalise profile categories](#normalise-profile-categories).                |
 | `om-memory-system skills <mode> [flags]`                | List skills, review proposals, record or delete turns. See [Skill turns](#skill-turns).                                |
@@ -37,12 +39,12 @@ Slash commands inside a session:
 
 - Both import slash commands take the [import flags](#import-options), except `--provider`, `--api-url`, and `--api-key-env`.
 - `--help` on a slash command shows its flags.
-- Claude Code has no import slash command. Use `import-claude-history` or the Settings page.
+- Claude Code and Antigravity have no import slash command. Use `import-claude-history`, `import-antigravity-history` or the Settings page.
 - You can also run imports, backfills, and directory maps from the web Settings page. See [Web UI settings](web-ui-settings.md).
 
 ## setup
 
-`npx om-memory-system@latest setup` installs OMMS into OpenCode, Pi and Claude Code. It needs no global install. It works as `om-memory-system setup` too.
+`npx om-memory-system@latest setup` installs OMMS into OpenCode, Pi, Claude Code and Antigravity. It needs no global install. It works as `om-memory-system setup` too.
 
 ```bash
 npx om-memory-system@latest setup
@@ -53,15 +55,16 @@ npx om-memory-system@latest setup --yes
 What it does, in order:
 
 1. It looks for each host on your `PATH` and in the host's usual install folder. For each host found, it reads the host's own configuration or asks the host's own command whether OMMS is registered.
-2. It prints a plan before it changes anything. The plan lists each host found with its version, the commands it will run and the files it will change. It also lists each host that is already set up, each host that was not found, and the [first-run notice](configuration.md#first-run-notice) text. It warns when a host is older than the minimum version (OpenCode 2.0.22, Claude Code 2.1.295, Pi 0.86.1). It still installs in that case.
+2. It prints a plan before it changes anything. The plan lists each host found with its version, the commands it will run and the files it will change. It also lists each host that is already set up, each host that was not found, and the [first-run notice](configuration.md#first-run-notice) text. It warns when a host is older than the minimum version (OpenCode 2.0.22, Claude Code 2.1.295, Pi 0.86.1, Antigravity 1.3.2). It still installs in that case. When OMMS is listed in a host but not set up correctly, the plan adds a `Note:` line with the reason.
 3. It asks one question: `Set up OMMS in these hosts? [y/N]`. The default answer is no. Any answer other than yes changes nothing and exits 0.
 4. It runs the install through each host's own command and prints one result line and the next step for each host.
 
-| Host        | Install commands                                                                                                                                              | Next step                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| OpenCode    | `opencode plugin add om-memory-system`, then the `cli.json` entry when that file exists                                                                       | Restart OpenCode and run `opencode service restart`.                                                                                 |
-| Pi          | `pi install npm:om-memory-system`                                                                                                                             | Restart Pi.                                                                                                                          |
-| Claude Code | `claude plugin marketplace add https://github.com/cmdaltctr/omms.git` (skipped when the `omms` marketplace is listed), then `claude plugin install omms@omms` | Start a new session. When capture is not ready, set the external API: the step links the **External API** card on the Settings page. |
+| Host        | Install commands                                                                                                                                              | Next step                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenCode    | `opencode plugin add om-memory-system`, then the `cli.json` entry when that file exists                                                                       | Restart OpenCode and run `opencode service restart`.                                                                                                  |
+| Pi          | `pi install npm:om-memory-system`                                                                                                                             | Restart Pi.                                                                                                                                           |
+| Claude Code | `claude plugin marketplace add https://github.com/cmdaltctr/omms.git` (skipped when the `omms` marketplace is listed), then `claude plugin install omms@omms` | Start a new session. When capture is not ready, set the external API: the step links the **External API** card on the Settings page.                  |
+| Antigravity | `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`                                                                                            | Start a new Antigravity conversation. When capture is not ready, set the external API: the step links the **External API** card on the Settings page. |
 
 Flags:
 
@@ -83,9 +86,10 @@ Notes:
 - `setup` is safe to run twice. A host that already has OMMS gets no install command and no file change. When every host found is already set up, it says so, asks nothing and exits 0.
 - A host whose command fails does not stop the others. `setup` prints the error in plain words with the command to run by hand.
 - When no host is found, `setup` changes nothing, prints where to get each host and exits 1.
-- A failed step prints `✗ <host>: "<command>" failed: <first line of the error>` and `Run it by hand: <command>`. A host that worked prints `✓ <host>: set up.` and a `Next:` line. A host that was already set up prints `✓ <host>: already set up.` and no restart step, because nothing changed there. Claude Code still gets the **External API** link while capture is not ready.
+- A failed step prints `✗ <host>: "<command>" failed: <first line of the error>` and `Run it by hand: <command>`. A host that worked prints `✓ <host>: set up.` and a `Next:` line. A host that was already set up prints `✓ <host>: already set up.` and no restart step, because nothing changed there. Claude Code and Antigravity still get the **External API** link while capture is not ready.
 - The only host file that `setup` writes is the OpenCode `cli.json`. It adds the entry to an existing file and never creates the file. It reads the file again just before it writes, so a change made while `setup` ran is kept. When `cli.json` is a symbolic link, `setup` writes to the file the link points to, so the link stays a link. The file keeps its permissions. See [OpenCode adapter: What `setup` does to `cli.json`](opencode-adapter.md#what-setup-does-to-clijson).
 - It never writes OpenCode's database or Pi session files.
+- For Antigravity, `setup` writes no Antigravity file. It runs `agy plugin list --json` to find out whether OMMS is set up, and `agy plugin install` to install it. A plugin counts as set up when its folder holds `.antigravity-plugin/plugin.json`. An `omms` plugin that `agy plugin import claude` brought in has no such file. `setup` installs the Antigravity plugin over it.
 
 ## doctor
 
@@ -102,9 +106,9 @@ npx om-memory-system@latest doctor --skip-model-test
 Each row has a status (`PASS`, `WARN`, `FAIL` or `SKIPPED`), the check and the reason in plain words. A row that is not `PASS` has a `Fix:` line below it. The checks are:
 
 - **Node.js**: fails when the version is older than 22.14.
-- **For each host found**: a version row against the host's minimum (OpenCode 2.0.22, Claude Code 2.1.295, Pi 0.86.1), which fails when older and warns when the version cannot be read. A plugin row fails when OMMS is not set up in the host, with `npx om-memory-system@latest setup` as the fix. For OpenCode, an `OpenCode auto-update` row warns when `cli.json` is missing, cannot be read, or lacks the entry that `opencode plugin update` needs. A host that is not found has no row.
+- **For each host found**: a version row against the host's minimum (OpenCode 2.0.22, Claude Code 2.1.295, Pi 0.86.1, Antigravity 1.3.2), which fails when older and warns when the version cannot be read. A plugin row fails when OMMS is not set up in the host, with `npx om-memory-system@latest setup` as the fix. For Antigravity, the row gives its own reason and fix when `agy plugin list --json` fails, or when the `omms` plugin has no `.antigravity-plugin/plugin.json`. For OpenCode, an `OpenCode auto-update` row warns when `cli.json` is missing, cannot be read, or lacks the entry that `opencode plugin update` needs. A host that is not found has no row.
 - **Web app**: passes when the OMMS web app answers on the configured port, and names the port. It fails when another program answers there, and the fix says to stop that program or set `webServerPort` to a free port. It warns when nothing answers, and the fix is `npx om-memory-system@latest web`.
-- **The Settings page health checks**: every row of the **Health** section on the Settings page, for example `Config files`, `Memory store`, `Embedding`, `Web binding` and the model rows. `doctor` reads them from the running web app with the local token and leaves out the rows of a host that is not found. When no OMMS web app answers, `doctor` prints `Embedding` and the model row of each host found (`OpenCode model`, `Pi model`, `Claude Code model`) as `SKIPPED`, with the fix to start the web app. When the web app answers but cannot return its checks (it takes too long, or it refuses the request), the same rows are `SKIPPED` with that reason in plain words. The fix then says to select **Run checks** in **Health** on the Settings page, or to run `doctor` again with `--skip-model-test`. When the web app has a browser password (`webServerAuthPassword`), `doctor` sends it the same way the Claude Code hook does. `doctor` never prints the password.
+- **The Settings page health checks**: every row of the **Health** section on the Settings page, for example `Config files`, `Memory store`, `Embedding`, `Web binding` and the model rows. `doctor` reads them from the running web app with the local token and leaves out the rows of a host that is not found. When no OMMS web app answers, `doctor` prints `Embedding` and the model row of each host found (`OpenCode model`, `Pi model`, `Claude Code model`, `Antigravity model`) as `SKIPPED`, with the fix to start the web app. When the web app answers but cannot return its checks (it takes too long, or it refuses the request), the same rows are `SKIPPED` with that reason in plain words. The fix then says to select **Run checks** in **Health** on the Settings page, or to run `doctor` again with `--skip-model-test`. When the web app has a browser password (`webServerAuthPassword`), `doctor` sends it the same way the Claude Code and Antigravity hooks do. `doctor` never prints the password.
 - **Model tests the web app cannot run**: when Pi or OpenCode uses its own session model (the default), the web app cannot test that model. `doctor` prints `Pi model test` or `OpenCode model test` as `SKIPPED`, says that only a session in that host can test it, and gives no fix. The Settings page still shows these rows as warnings.
 
 Flags:
@@ -161,6 +165,7 @@ The terminal import commands and the slash commands run the same importer with t
 - Node.js 22.14 or later. The OpenCode reader uses `node:sqlite`.
 - `import-pi-history` loads sessions through `@earendil-works/pi-coding-agent`. This is a peer dependency that npm installs with the package. When OMMS cannot load it from its own folder, for example in the login web app, it uses the copy in Pi's install: first `~/.pi/agent/install/releases/<current version>`, then the package behind each `pi` command on `PATH`, then the global `node_modules` of the running Node.
 - `import-claude-history` reads Claude Code transcripts directly. It needs no Claude Code package.
+- `import-antigravity-history` reads Antigravity transcripts directly. It needs no Antigravity package.
 - The same omms configuration and store as the plugins. The CLI reads the global config and the project config of the directory you run it from.
 
 ## Quick start
@@ -193,33 +198,34 @@ Before a real import starts, the CLI prints `Import model: provider/model`.
 
 ## Import options
 
-| Flag                               | Effect                                                                                                                                                                                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--dry-run`                        | Preview counts. No model calls and no writes.                                                                                                                                                                                  |
-| `--provider <type>`                | Terminal only. External provider type: `openai-chat`, `openai-responses`, `anthropic`, `minimax`, `google-gemini`, or `orcarouter`. Default: saved `memoryProvider`.                                                           |
-| `--model <id>`                     | Terminal: external model id. Default: saved `memoryModel`. Slash command: `provider/id` of a signed-in model. Default: the session's model.                                                                                    |
-| `--api-url <url>`                  | Terminal only. Endpoint. Required when `--provider` differs from the saved provider, except for `orcarouter`.                                                                                                                  |
-| `--api-key-env <name>`             | Terminal only. Read the API key from this environment variable. Default: saved `memoryApiKey`.                                                                                                                                 |
-| `--scope <scope>`                  | `current-project` (default) or `all-projects`.                                                                                                                                                                                 |
-| `--project <dir>`                  | Project for `current-project` scope. Default: the working directory. Cannot be used with `--scope all-projects`.                                                                                                               |
-| `--session <id>`                   | Import one session. Pi and Claude Code also accept the session file path.                                                                                                                                                      |
-| `--since <date>`, `--until <date>` | Inclusive date range. A bare date in `--until` covers that whole day. `--since` must be before `--until`.                                                                                                                      |
-| `--max-sessions <n>`               | Read at most this many sessions, oldest first. Must be a positive whole number.                                                                                                                                                |
-| `--map <old>=<new>`                | Map a recorded directory to another one for this run. Adds to the saved `importPathMaps` and wins for the same `<old>`. Repeat as needed.                                                                                      |
-| `--db <path>`                      | OpenCode only. The database. Default: `~/.local/share/opencode/opencode.db`.                                                                                                                                                   |
-| `--root <path>`                    | Pi and Claude Code only. Pi: a session folder or one `.jsonl` session file. Default: `~/.pi/agent/sessions`. Claude Code: a transcripts folder, one project folder, or one `.jsonl` transcript. Default: `~/.claude/projects`. |
-| `--skip-memories`                  | Save no memories.                                                                                                                                                                                                              |
-| `--skip-profile`                   | Record no profile prompts.                                                                                                                                                                                                     |
-| `--skip-skills`                    | Record no skill turns. An import records skill turns only while `skillLearning` is on. See [Skill turns](#skill-turns).                                                                                                        |
-| `--profile-batch <n>`              | Prompts per profile analysis batch. Default: 50. Must be a positive whole number.                                                                                                                                              |
-| `--force`                          | Reprocess memory work units and profile prompts that already finished. Use `--force --skip-memories` to rebuild the profile only.                                                                                              |
-| `--help`, `-h`                     | Show help for the command.                                                                                                                                                                                                     |
+| Flag                               | Effect                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dry-run`                        | Preview counts. No model calls and no writes.                                                                                                                                                                                                                                                                                     |
+| `--provider <type>`                | Terminal only. External provider type: `openai-chat`, `openai-responses`, `anthropic`, `minimax`, `google-gemini`, or `orcarouter`. Default: saved `memoryProvider`.                                                                                                                                                              |
+| `--model <id>`                     | Terminal: external model id. Default: saved `memoryModel`. Slash command: `provider/id` of a signed-in model. Default: the session's model.                                                                                                                                                                                       |
+| `--api-url <url>`                  | Terminal only. Endpoint. Required when `--provider` differs from the saved provider, except for `orcarouter`.                                                                                                                                                                                                                     |
+| `--api-key-env <name>`             | Terminal only. Read the API key from this environment variable. Default: saved `memoryApiKey`.                                                                                                                                                                                                                                    |
+| `--scope <scope>`                  | `current-project` (default) or `all-projects`.                                                                                                                                                                                                                                                                                    |
+| `--project <dir>`                  | Project for `current-project` scope. Default: the working directory. Cannot be used with `--scope all-projects`.                                                                                                                                                                                                                  |
+| `--session <id>`                   | Import one session. Pi and Claude Code also accept the session file path. Antigravity takes a conversation ID or a transcript file path.                                                                                                                                                                                          |
+| `--since <date>`, `--until <date>` | Inclusive date range. A bare date in `--until` covers that whole day. `--since` must be before `--until`.                                                                                                                                                                                                                         |
+| `--max-sessions <n>`               | Read at most this many sessions, oldest first. Must be a positive whole number.                                                                                                                                                                                                                                                   |
+| `--map <old>=<new>`                | Map a recorded directory to another one for this run. Adds to the saved `importPathMaps` and wins for the same `<old>`. Repeat as needed.                                                                                                                                                                                         |
+| `--db <path>`                      | OpenCode only. The database. Default: `~/.local/share/opencode/opencode.db`.                                                                                                                                                                                                                                                      |
+| `--root <path>`                    | Pi, Claude Code and Antigravity only. Pi: a session folder or one `.jsonl` session file. Default: `~/.pi/agent/sessions`. Claude Code: a transcripts folder, one project folder, or one `.jsonl` transcript. Default: `~/.claude/projects`. Antigravity: the Gemini folder that holds the app data folders. Default: `~/.gemini`. |
+| `--skip-memories`                  | Save no memories.                                                                                                                                                                                                                                                                                                                 |
+| `--skip-profile`                   | Record no profile prompts.                                                                                                                                                                                                                                                                                                        |
+| `--skip-skills`                    | Record no skill turns. An import records skill turns only while `skillLearning` is on. See [Skill turns](#skill-turns).                                                                                                                                                                                                           |
+| `--profile-batch <n>`              | Prompts per profile analysis batch. Default: 50. Must be a positive whole number.                                                                                                                                                                                                                                                 |
+| `--force`                          | Reprocess memory work units and profile prompts that already finished. Use `--force --skip-memories` to rebuild the profile only.                                                                                                                                                                                                 |
+| `--help`, `-h`                     | Show help for the command.                                                                                                                                                                                                                                                                                                        |
 
 - A value may follow its flag or use `--flag=value`.
 - Dates accept ISO 8601 or epoch milliseconds.
 - Inside a session, `--provider`, `--api-url`, and `--api-key-env` are rejected.
-- An unknown flag, `--db` on Pi or Claude Code, or `--root` on OpenCode, is an error.
+- An unknown flag, `--db` on Pi, Claude Code or Antigravity, or `--root` on OpenCode, is an error.
 - `import-claude-history` always uses the external API or the `--provider`, `--api-url`, and `--api-key-env` flags. Claude Code has no session model.
+- `import-antigravity-history` always uses the external API or the same flags. Antigravity has no session model. See [Antigravity history import](antigravity-history-import.md).
 - `--skip-memories --skip-profile` with `skillLearning` on records skill turns only. This run makes no model call and needs no model settings. It also records sessions whose project folder no longer exists, under the recorded folder path.
 
 ## Output and exit codes
@@ -239,7 +245,7 @@ While `skillLearning` is on, the report also has a `skill turns` line. A dry run
 
 | Exit code | Meaning                                                                                                   |
 | --------- | --------------------------------------------------------------------------------------------------------- |
-| `0`       | Finished, help shown, or version shown. `claude-hook` always exits with `0`.                              |
+| `0`       | Finished, help shown, or version shown. `claude-hook` and `antigravity-hook` always exit with `0`.        |
 | `1`       | Bad options, missing model settings, a failed work unit, a failed profile batch, or a failed web command. |
 
 Error messages never contain the API key. The key from `--api-key-env` and the saved `memoryApiKey` are replaced with `[redacted]`.
@@ -252,7 +258,7 @@ Error messages never contain the API key. The key from `--api-key-env` and the s
 - Press Ctrl+C to stop it.
 - If another OMMS web app already owns the port, OMMS leaves that owner running.
 - Stop and Restart in the page's [power button](web-ui.md#power-button) also work on it. A Restart of a web app you started by hand starts a detached copy, so the terminal no longer shows its output.
-- To start the web app again after a Stop, run this command, start OpenCode or Pi, send a prompt in Claude Code, or run `om-memory-system web install`.
+- To start the web app again after a Stop, run this command, start OpenCode or Pi, send a prompt in Claude Code, start an Antigravity conversation, or run `om-memory-system web install`.
 
 `om-memory-system web install` sets `webServerAutoStart` to `true` in the global config and registers the login item.
 
@@ -267,7 +273,7 @@ Error messages never contain the API key. The key from `--api-key-env` and the s
   - An older web app from OMMS 3.5.0 or earlier has no step-aside route. `web install` prints the version and how to stop it. Stop that web app, then run `web install` again.
   - A web app of the same version keeps running. `web install` prints its version.
   - A newer web app keeps running. `web install` tells you to update the global command with `om-memory-system web update`.
-- An OpenCode start, a Pi start, and a Claude Code `SessionStart` do the same step-aside for a web app that is older than the newest recorded copy. You do not run `web install` after an update.
+- An OpenCode start, a Pi start, and a Claude Code or Antigravity `SessionStart` do the same step-aside for a web app that is older than the newest recorded copy. You do not run `web install` after an update.
 
 ### Login item restart
 
@@ -369,7 +375,7 @@ Use `--skip-skills` on an import to record no skill turns.
 
 ### Record past turns
 
-`om-memory-system skills record-past` records past turns from every set-up host in one run. It reads Pi, OpenCode and Claude Code history from the default folders, for all projects, with no date limit. It makes no model call. It runs the same grouped import as **Record past turns** on the web page, so the Memory page shows its progress.
+`om-memory-system skills record-past` records past turns from every set-up host in one run. It reads Pi, OpenCode, Claude Code and Antigravity history from the default folders, for all projects, with no date limit. It makes no model call. It runs the same grouped import as **Record past turns** on the web page, so the Memory page shows its progress.
 
 ```bash
 om-memory-system skills record-past            # print the counts, record nothing
@@ -503,7 +509,7 @@ Applying only renames categories. Descriptions, evidence, counts and confidence 
 ## The memory command
 
 `om-memory-system memory <mode> [options]` runs one shared memory operation
-from a terminal. The Claude Code skill uses it, because Claude Code has no
+from a terminal. The Claude Code and Antigravity skills use it, because neither host has an
 in-process `memory` tool. OpenCode and Pi keep their `memory` tool.
 
 ```bash
@@ -516,7 +522,7 @@ om-memory-system memory recall ms-4k7q2p
 - Modes: `add`, `memorise`, `memorize`, `recall`, `search`, `list`, `forget`, `profile`, `help`, `list-shards`, `migrate`, `export`, `import`, and `space`.
 - The command works on the project in the working directory. `--directory <path>` chooses another project.
 - It prints one JSON document with the same fields as the `memory` tool.
-- Memories added with it have host `claude-code`.
+- Memories added with it have host `claude-code`. When the environment variable `ANTIGRAVITY_CONVERSATION_ID` is set, which `agy` does for the commands its agent runs, they have host `antigravity`.
 - It opens the store directly. It does not need the web app.
 - It exits with code 1 for a bad option or a result with `"success": false`.
 - `om-memory-system memory --help` prints every mode and flag.
@@ -614,11 +620,32 @@ echo '{}' | om-memory-system claude-hook stop
 See [Claude Code adapter](claude-code-adapter.md) for the hooks, time limits,
 and log codes.
 
+## Antigravity hook command
+
+`om-memory-system antigravity-hook <event>` runs one Antigravity hook. The
+Antigravity plugin calls it through its launcher. You do not run it by hand.
+
+- `<event>` is `session-start`, `pre-invocation`, or `stop`.
+- It reads the hook input from standard input, for at most 2 seconds.
+- It sends the event to the OMMS web app. When no web app answers, it starts `om-memory-system web` in the background.
+- On `session-start`, it also checks whether npm has a newer release and, if so, reinstalls the plugin in the background. See [Antigravity adapter: Updates](antigravity-adapter.md#updates).
+- It always exits with code 0, so a failure never blocks Antigravity.
+- It writes one metadata line to `~/.omms/omms.log`. The line never holds prompt or reply text.
+
+To test that the command runs:
+
+```bash
+echo '{}' | om-memory-system antigravity-hook stop
+```
+
+See [Antigravity adapter](antigravity-adapter.md) for the hooks, time limits,
+and log codes.
+
 ## Safety
 
-- The CLI only reads history. OpenCode's database, its `-wal` and `-shm` files, Pi's session files, and Claude Code's transcripts stay unchanged. See [opencode-history-import.md](opencode-history-import.md) for how the WAL is read while OpenCode is open.
+- The CLI only reads history. OpenCode's database, its `-wal` and `-shm` files, Pi's session files, Claude Code's transcripts, and Antigravity's transcripts stay unchanged. See [opencode-history-import.md](opencode-history-import.md) for how the WAL is read while OpenCode is open.
 - Reruns are safe. A ledger in the store skips finished work. Failed work stays retryable.
-- One import per host runs at a time. A real import (not `--dry-run`) takes the host's lock in the store. A CLI run, a slash command, a web import, and a backfill for the same host cannot overlap. The second one stops with "A Pi import is already running", or the OpenCode or Claude Code version of that message.
+- One import per host runs at a time. A real import (not `--dry-run`) takes the host's lock in the store. A CLI run, a slash command, a web import, and a backfill for the same host cannot overlap. The second one stops with "A Pi import is already running", or the OpenCode, Claude Code or Antigravity version of that message.
 - Every real import records its progress in the store. The Settings page shows a CLI run with its percentage and time left. If the terminal closes, the page shows the run as stopped. Run the command again to continue from the ledger.
 - There is no undo command. Back up `~/.omms/data` before a large import if you may want to roll back.
 
@@ -628,5 +655,7 @@ and log codes.
 - [Pi history import](pi-history-import.md)
 - [Claude Code adapter](claude-code-adapter.md)
 - [Claude Code history import](claude-code-history-import.md)
+- [Antigravity adapter](antigravity-adapter.md)
+- [Antigravity history import](antigravity-history-import.md)
 - [Web UI settings](web-ui-settings.md)
 - [Configuration: Choosing the model](configuration.md#choosing-the-model), for how live capture chooses its model

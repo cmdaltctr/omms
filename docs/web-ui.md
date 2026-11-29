@@ -8,8 +8,8 @@ One shared web app serves the page for every host. It runs as its own process, a
 
 These things start it:
 
-- **OpenCode, Pi, and Claude Code** each check the port when a session starts (Claude Code: when a hook runs). If an OMMS web app answers, the host uses it. If none answers, the host starts one `om-memory-system web` in the background. The web app keeps running after the session ends.
-- **The login item** starts it when you sign in to your computer. It is on by default for OpenCode and Pi: each of their starts installs it while `webServerAutoStart` is `true`. Claude Code never installs it. To turn it off, set `"webServerAutoStart": false` in the global config, or run `om-memory-system web uninstall`, which sets that value and removes the item. Turn it on again with `om-memory-system web install`, or on the Settings page. See [CLI: Web app commands](cli.md#web-app-commands). Each host start keeps the newest OMMS copy in the item: the host's own copy, the global install, or the copy the item already runs. An older cached copy never replaces a newer one.
+- **OpenCode, Pi, Claude Code, and Antigravity** each check the port when a session starts (Claude Code and Antigravity: when a hook runs). If an OMMS web app answers, the host uses it. If none answers, the host starts one `om-memory-system web` in the background. The web app keeps running after the session ends.
+- **The login item** starts it when you sign in to your computer. It is on by default for OpenCode and Pi: each of their starts installs it while `webServerAutoStart` is `true`. Claude Code and Antigravity never install it. To turn it off, set `"webServerAutoStart": false` in the global config, or run `om-memory-system web uninstall`, which sets that value and removes the item. Turn it on again with `om-memory-system web install`, or on the Settings page. See [CLI: Web app commands](cli.md#web-app-commands). Each host start keeps the newest OMMS copy in the item: the host's own copy, the global install, or the copy the item already runs. An older cached copy never replaces a newer one.
 - **`om-memory-system web`** starts it by hand in the terminal. Press Ctrl+C to stop it.
 
 Two hosts that start at the same time start one web app. A start lock (`~/.omms/web-start.lock`) makes the other hosts wait. A lock is stale when its process is gone or it is older than 20 seconds, so a crash does not block a later start.
@@ -104,7 +104,7 @@ When you open the page from the same computer, the sidebar footer shows a power 
 - **Restart** (the main action) starts a fresh copy of the web app on the same port. The page waits up to 30 seconds for the copy to answer, then reloads. If the restart fails and the old web app still answers, the dialog opens again and says so.
 - **Stop** turns the web app off and exits it with code `0`. The page shows a stopped screen with the command `om-memory-system web`. On macOS and Linux the login item restarts a web app that crashed, but never one that exited with code `0`, so Stop keeps it off. See [Login item restart](cli.md#login-item-restart).
 
-A stop lasts until the next OpenCode start, Pi start, Claude Code prompt, `om-memory-system web install`, or login. Then a host starts the web app again.
+A stop lasts until the next OpenCode start, Pi start, Claude Code or Antigravity prompt, `om-memory-system web install`, or login. Then a host starts the web app again.
 
 The routes are `GET /api/web/status` (version, `canControl`, and an `instance` value that changes with each web app process), `POST /api/web/restart`, and `POST /api/web/stop`. Stop and Restart need the local API token (`~/.omms/.auth-token`) and a loopback caller. Without the token they return `401`. From another address they return `403`. A web app that cannot restart itself returns `409`. On success they return `202` before the web app stops. A second request that arrives while a stop or restart is running also gets `202` and does nothing more. Each request writes one log record (`stopping`, `restarting`, `already_running`, `refused_auth`, `refused_not_loopback`, or `unsupported`) and the version. The log never holds the token. The page hides the button when it may not control the web app.
 
@@ -240,7 +240,7 @@ The preview used synthetic data on loopback port 5179. It did not use the normal
 
 ## Memory page
 
-Select **Memory** or open `http://127.0.0.1:4747/memory`. It opens on four cards of the same size: **Pi**, **OpenCode**, **Claude Code** and **Shared**. A host card opens only that host: its status and main action (Pause, Resume or Retry), its sessions, the folders that need a map, and its own settings. **Shared** holds **Profile learning**, **Memory limits**, **Keyword matching**, **Reranker** and the saved directory maps. Each host card has an avatar that you can change, and the cards turn amber when memories cannot be saved.
+Select **Memory** or open `http://127.0.0.1:4747/memory`. It opens on five cards of the same size: **Pi**, **OpenCode**, **Claude Code**, **Antigravity** and **Shared**. A host card opens only that host: its status and main action (Pause, Resume or Retry), its sessions, the folders that need a map, and its own settings. **Shared** holds **Profile learning**, **Memory limits**, **Keyword matching**, **Reranker** and the saved directory maps. Each host card has an avatar that you can change, and the cards turn amber when memories cannot be saved.
 
 **Import all hosts** on the overview previews every host with history on this computer, in all projects, with both outputs: Project memories and User profile. A dialog states the sessions, model calls and time before any model call. **Customise** holds the hosts, scope, session lists and model choice. The hosts and scope you tick stay after a refresh. The server runs the selected hosts sequentially and retains completed work after failure or cancellation.
 
@@ -427,7 +427,7 @@ Create API tokens on the Settings page, in the **Keys and access** card. See [Se
 
 API tokens replace `webServerApiToken`. At the first start after the upgrade, OMMS imports that config value once as the token `from config file`, with no expiry. From then on, OMMS does not read the key. See [Upgrading: API tokens](upgrading.md#api-tokens-replace-webserverapitoken).
 
-The hosts, the Claude Code hooks, the page, and the `om-memory-system web` commands use the local token file. They need no API token.
+The hosts, the Claude Code and Antigravity hooks, the page, and the `om-memory-system web` commands use the local token file. They need no API token.
 
 ## HTTP Basic Auth
 

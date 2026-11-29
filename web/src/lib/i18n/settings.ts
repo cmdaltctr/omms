@@ -762,10 +762,10 @@ const text = {
       "正在运行的是更新的 OMMS 副本，而不是全局安装。全局安装是可选的。更新方法：",
       "تعمل نسخة OMMS أحدث بدلاً من التثبيت العام. التثبيت العام اختياري. لتحديثه:",
     ],
-  "The global install is newer than the running OMMS. The next OpenCode, Pi or Claude Code session start replaces the web app.":
+  "The global install is newer than the running OMMS. The next OpenCode, Pi, Claude Code or Antigravity session start replaces the web app.":
     [
-      "全局安装比正在运行的 OMMS 更新。下次在 OpenCode、Pi 或 Claude Code 中开始会话时将替换网页应用。",
-      "التثبيت العام أحدث من OMMS الجاري. ستستبدل بداية الجلسة التالية في OpenCode أو Pi أو Claude Code تطبيق الويب.",
+      "全局安装比正在运行的 OMMS 更新。下次在 OpenCode、Pi、Claude Code 或 Antigravity 中开始会话时将替换网页应用。",
+      "التثبيت العام أحدث من OMMS الجاري. ستستبدل بداية الجلسة التالية في OpenCode أو Pi أو Claude Code أو Antigravity تطبيق الويب.",
     ],
   "OMMS is not installed globally. A global install is optional.": [
     "OMMS 未全局安装。全局安装是可选的。",

@@ -6,7 +6,7 @@ It is off by default. Nothing is recorded until you turn it on.
 
 ## What is recorded
 
-When skill learning is on, OMMS records each finished turn on Pi, OpenCode and Claude Code:
+When skill learning is on, OMMS records each finished turn on Pi, OpenCode, Claude Code and Antigravity:
 
 - the prompt
 - every assistant reply, in full

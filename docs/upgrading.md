@@ -95,14 +95,29 @@ claude plugin update omms@omms
 
 The hooks run through the launcher in the plugin. The launcher runs the newest OMMS copy on the machine. When every copy is older than the plugin, it runs `npx --yes om-memory-system@<plugin version>`. A global install is optional. See [One update updates every host](#one-update-updates-every-host).
 
+### Antigravity
+
+`agy` updates Marketplace plugins only. OMMS installs the plugin from the GitHub `stable` branch, so nothing updates it unless OMMS does. The branch holds the release commit named by npm `latest`. Only versions approved on npm reach it.
+
+At session start, the `SessionStart` hook reads the plugin version from `.antigravity-plugin/plugin.json` and compares it with npm `latest`. When the plugin is older, the hook starts this command in the background:
+
+```bash
+agy plugin install https://github.com/cmdaltctr/omms/tree/stable
+```
+
+The hook waits at most 6 seconds for the version check and never waits for the reinstall. A running conversation keeps the old copy. The new copy loads in the next conversation. OMMS starts at most one update for the same release in 30 minutes. It keeps that time in `~/.omms/antigravity-plugin-update.json`. Set `OMMS_DISABLE_UPDATE_CHECK=1` to turn the check off. To update by hand, run the command above.
+
+The hooks run through the launcher in the plugin. The launcher runs the newest OMMS copy on the machine. A global install is optional. See [Antigravity adapter: Updates](antigravity-adapter.md#updates) and [One update updates every host](#one-update-updates-every-host).
+
 ### One update updates every host
 
 OMMS keeps one record of the newest copy on the machine: `~/.omms/runtime.json`. OpenCode, Pi, and each `om-memory-system` run write their own copy to the record when that copy is newer. You update one host. Every other part then runs that copy:
 
 - **Login item.** The login item runs `~/.omms/bin/omms-launch.mjs`. The launcher starts the newest valid copy at the next login. When the global install and the recorded copy have the same version, the launcher runs the global install.
-- **Running web app.** An OpenCode start, a Pi start, or a Claude Code `SessionStart` replaces a web app that is older than the newest copy. The old web app steps aside and the newest copy starts. You do not sign in again.
+- **Running web app.** An OpenCode start, a Pi start, or a Claude Code or Antigravity `SessionStart` replaces a web app that is older than the newest copy. The old web app steps aside and the newest copy starts. You do not sign in again.
 - **Terminal command.** An old `om-memory-system` command runs the newest copy with the same arguments, input, and exit code. `om-memory-system --version` prints the version of the copy that runs. Set `OMMS_NO_HANDOFF=1` to turn this off for one command.
 - **Claude Code hooks.** The hooks use the launcher in the plugin, as described above.
+- **Antigravity hooks.** The hooks use the launcher in the plugin, as described above.
 
 A global install from 4.3 or earlier has no hand-off code and no `web update` command. Update it once with the command below. `npx -p` runs a fresh copy, and its `web update` installs the release globally under the install lock. After that, every update flows through the record:
 
@@ -189,10 +204,10 @@ To delete old memories automatically again:
 4. Select **Save**. The page shows how many memories the next daily check deletes.
 5. Confirm.
 
-The page writes `"autoDeleteOldMemories": true` to the global file. You can also add that line yourself. Deletion then runs once a day on OpenCode, Pi and Claude Code. See [Configuration: Memory cleanup](configuration.md#memory-cleanup).
+The page writes `"autoDeleteOldMemories": true` to the global file. You can also add that line yourself. Deletion then runs once a day on OpenCode, Pi, Claude Code and Antigravity. See [Configuration: Memory cleanup](configuration.md#memory-cleanup).
 
 - If your file already sets `autoCleanupRetentionDays`, that number of days still applies. The card shows it.
-- On Claude Code, deletion runs only while the OMMS web app runs. The web app does the daily check.
+- On Claude Code and Antigravity, deletion runs only while the OMMS web app runs. The web app does the daily check.
 - A host that still runs the old version follows the old switch until you restart it. Restart OpenCode and Pi after the update. For OpenCode, also run `opencode service restart`, because the background service keeps the old copy loaded.
 
 The **Cleanup** button on the memory list works as before.

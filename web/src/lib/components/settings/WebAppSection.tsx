@@ -170,7 +170,7 @@ export function VersionNotice({ info }: { info: VersionInfo }) {
       {notice.kind === "newer" && (
         <p role="status" className="text-amber-600">
           {s(
-            "The global install is newer than the running OMMS. The next OpenCode, Pi or Claude Code session start replaces the web app."
+            "The global install is newer than the running OMMS. The next OpenCode, Pi, Claude Code or Antigravity session start replaces the web app."
           )}
         </p>
       )}

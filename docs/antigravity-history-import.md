@@ -3,7 +3,7 @@
 Import your existing Google Antigravity conversations into the shared memory store.
 OMMS only reads the Antigravity files. It never changes them.
 
-- One import covers the three Antigravity surfaces: the App, the CLI (`agy`) and the IDE.
+- One import reads the three Antigravity app data folders: the App, the CLI (`agy`) and the IDE. OMMS is tested with the `agy` CLI only. The App and IDE folders are read the same way but are not tested.
 - By default, OMMS also imports older conversations automatically after an Antigravity conversation starts. See [Automatic import](#automatic-import).
 - The terminal command below gives you a manual preview and control over scope and maps.
 - The Memory page offers reviewed single-host and selected-host imports. See [Web import](#web-import).

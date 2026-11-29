@@ -1,8 +1,8 @@
 # Antigravity adapter
 
-OMMS works inside Google Antigravity (the App, the `agy` CLI and the IDE) through one plugin. The plugin adds memories that match each prompt, captures each finished turn into the shared store, and gives the agent the `omms-memory` and `omms-remember` skills.
+OMMS works inside Google Antigravity through one plugin. OMMS is tested with the `agy` CLI only. The App and the IDE are not tested. The plugin adds memories that match each prompt, captures each finished turn into the shared store, and gives the agent the `omms-memory` and `omms-remember` skills. See [ADR-055](adr/055-antigravity-host-through-plugin-hooks-and-web-app.md) for the decision.
 
-Antigravity follows the Claude Code pattern. The hooks are short commands that send each event to the OMMS web app, and the web app does the memory work. Capture and profile learning use the external API only, because hooks cannot call the Antigravity model.
+Antigravity follows the Claude Code pattern. The hooks are short commands that send each event to the OMMS web app, and the web app does the memory work. Capture and profile learning use the external API only, because hooks cannot call the Antigravity model. There is no host model setting and no session model path.
 
 ## Before you start
 
@@ -31,7 +31,7 @@ agy plugin install https://github.com/cmdaltctr/omms/tree/stable
 
 The install goes to `~/.gemini/config/plugins/omms/`. OMMS is tested with the `agy` CLI. The App and the IDE read the same folder, but their hooks are not tested.
 
-`agy plugin import claude` can also bring in the OMMS Claude Code plugin. That copy lists `"source": "claude-code"` and runs the Claude Code hooks, which Antigravity does not send. `doctor` reports it as not set up. Install with the command above to replace it.
+`agy plugin import claude` can also bring in the OMMS Claude Code plugin. That copy lists `"source": "claude-code"` and runs the Claude Code hooks, which Antigravity does not send. `doctor` reports it as not set up. Install with the command above to replace it. After the install, `agy plugin list` can still show the old `source` label. `setup` and `doctor` ignore the label and check that the plugin folder holds `.antigravity-plugin/plugin.json`.
 
 ### Testing a local checkout
 
@@ -76,7 +76,7 @@ Every route needs the API token, like the other `/api/` routes.
 
 The answer is one system message with the shared retrieval section in the retrieval tag, cut to 9,500 characters. Text inside `<private>` tags is removed from the query. Injected system messages stay in the conversation.
 
-On the first prompt of a conversation, when `openingContext` is on, the message also holds the opening section for `openingContextQuery`. After a web app restart the web app no longer knows which conversations it has seen. `PreInvocation` also sends `transcript_path`. The web app checks it with the same path rule as the capture route, and never reads a path that fails the rule. It then reads the transcript: a conversation with one `USER_INPUT` step is on its first prompt. A missing or unreadable file also counts as a first prompt. The same transcript tells the web app whether an earlier system message already held the capture setup line, so the line is not repeated.
+On the first prompt of a conversation, when `openingContext` is on, the message also holds the opening section for `openingContextQuery`. After a web app restart the web app no longer knows which conversations it has seen. `PreInvocation` also sends `transcript_path`. The web app checks it with the same path rule as the capture route, and never reads a path that fails the rule. It then reads the transcript: a conversation with one `USER_INPUT` step is on its first prompt. A path that fails the rule, a missing file and an unreadable file also count as a first prompt. The same transcript tells the web app whether an earlier system message already held the capture setup line, so the line is not repeated.
 
 ### Capture
 
@@ -117,7 +117,7 @@ The hook writes one `Antigravity hook` line to `~/.omms/omms.log` for each run, 
 2. It compares the version with npm `latest`.
 3. When the plugin is older, it starts `agy plugin install https://github.com/cmdaltctr/omms/tree/stable` in the background.
 
-The `stable` branch moves only after a release is approved on npm. The hook does not wait for the reinstall, and a failed check never changes the `{}` answer. The new copy loads in the next conversation.
+The `stable` branch moves only after a release is approved on npm. The hook waits at most 6 seconds for the version check and never waits for the reinstall. A failed check never changes the `{}` answer. The reinstall needs `agy` on the `PATH`. The new copy loads in the next conversation.
 
 OMMS starts at most one update for the same release in 30 minutes. It keeps that time in `~/.omms/antigravity-plugin-update.json`. Each start writes one `Antigravity plugin self-update` line to `~/.omms/omms.log`. Set `OMMS_DISABLE_UPDATE_CHECK=1` to turn the check off. To update by hand, run the install command again:
 
@@ -136,6 +136,7 @@ The hook commands pass `--at-least-own-version`, so they run the newest OMMS cop
 
 - No status line and no recall rows. Antigravity has no UI extension point for them.
 - No subagent memory. Antigravity has no hook when a subagent starts.
+- No compaction restore. OMMS adds nothing when Antigravity compacts a conversation, so `compaction.enabled` has no effect on Antigravity.
 - No native `memory` tool. The agent uses the skill and the command.
 - Some conversations have no transcript file. History import skips them and counts them.
 - The hook uses only the configured `webServerPort`, the same limit as the Claude Code hook.
