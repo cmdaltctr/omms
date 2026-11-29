@@ -16,6 +16,7 @@ graphify-out
 CHANGELOG.md
 # release-please rewrites the version with JSON.stringify, which expands arrays Prettier would collapse
 .claude-plugin/plugin.json
+.antigravity-plugin/plugin.json
 # Claude Code writes type files here when it loads this repo with --plugin-dir
 .claude-plugin/types
 # Experiment evidence: earlier experiments pin these files by SHA-256, so formatting them breaks their verification
