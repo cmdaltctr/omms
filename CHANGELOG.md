@@ -2,6 +2,24 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.6.0](https://github.com/cmdaltctr/omms/compare/v7.5.0...v7.6.0) (2026-11-29)
+
+
+### Features
+
+* add Antigravity as the fourth host ([72c8847](https://github.com/cmdaltctr/omms/commit/72c88479e0e4e12a0292bffb7c65a345069f4a83))
+* add Antigravity as the fourth host ([8079a71](https://github.com/cmdaltctr/omms/commit/8079a712a33676210781f23d44810bfc9bbb5aba))
+
+
+### Bug Fixes
+
+* allow every registered host in one grouped import ([5a617dd](https://github.com/cmdaltctr/omms/commit/5a617dd80c52168de2ff77fccbd6e6bb1435ab52))
+
+
+### Documentation
+
+* add ADR-055 and name Antigravity in docs and UI text ([daf3ff6](https://github.com/cmdaltctr/omms/commit/daf3ff6c970870f16a06f9e396b998d157500c4c))
+
 ## [7.5.0](https://github.com/cmdaltctr/omms/compare/v7.4.0...v7.5.0) (2026-11-27)
 
 
