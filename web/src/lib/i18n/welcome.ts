@@ -6,7 +6,7 @@ export const welcomeText = {
   en: {
     "welcome-title": "Welcome to OMMS",
     "welcome-body":
-      "No memories are saved yet. They appear here after your first sessions in OpenCode, Pi or Claude Code.",
+      "No memories are saved yet. They appear here after your first sessions in OpenCode, Pi, Claude Code or Antigravity.",
     "welcome-hosts-title": "Can each tool save memories?",
     "welcome-host-ready": "Ready",
     "welcome-host-needs-setup": "Needs setup",
@@ -18,7 +18,7 @@ export const welcomeText = {
   zh: {
     "welcome-title": "欢迎使用 OMMS",
     "welcome-body":
-      "目前还没有保存任何记忆。在 OpenCode、Pi 或 Claude Code 中完成首次会话后，记忆会显示在这里。",
+      "目前还没有保存任何记忆。在 OpenCode、Pi、Claude Code 或 Antigravity 中完成首次会话后，记忆会显示在这里。",
     "welcome-hosts-title": "各个工具能保存记忆吗？",
     "welcome-host-ready": "已就绪",
     "welcome-host-needs-setup": "需要设置",
@@ -29,7 +29,7 @@ export const welcomeText = {
   ar: {
     "welcome-title": "مرحبًا بك في OMMS",
     "welcome-body":
-      "لم تُحفظ أي ذكريات بعد. ستظهر هنا بعد جلساتك الأولى في OpenCode أو Pi أو Claude Code.",
+      "لم تُحفظ أي ذكريات بعد. ستظهر هنا بعد جلساتك الأولى في OpenCode أو Pi أو Claude Code أو Antigravity.",
     "welcome-hosts-title": "هل تستطيع كل أداة حفظ الذكريات؟",
     "welcome-host-ready": "جاهز",
     "welcome-host-needs-setup": "يحتاج إلى إعداد",

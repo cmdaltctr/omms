@@ -1,7 +1,7 @@
 # Contributing to OMMS
 
 Thank you for helping. OMMS is a memory plugin for OpenCode, the Pi coding
-agent, and Claude Code. Bug reports, fixes, documentation, and new features are all welcome.
+agent, Claude Code and Antigravity. Bug reports, fixes, documentation, and new features are all welcome.
 
 ## Before you start
 
@@ -36,7 +36,7 @@ needs internet access once.
 
 1. Create a branch from `main`. Never commit to `main` directly.
 2. Keep the change focused on one thing.
-3. If you change a feature for one host (OpenCode, Pi, or Claude Code),
+3. If you change a feature for one host (OpenCode, Pi, Claude Code or Antigravity),
    change it for the other hosts too. All hosts must offer the same
    capabilities. A difference that must stay needs a row with its reason in
    [Host differences](docs/using-memory.md#host-differences).
@@ -52,14 +52,15 @@ boundaries. Shared code reads host facts from the host registry
 
 ## Check your work
 
-| Command                                                        | When                                                                                                                  |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `bun run check`                                                | Often. Format check, lint, and typecheck; about 11 seconds.                                                           |
-| `bash scripts/run-tests-isolated.sh tests/<name>.test.ts`      | While you work on one area. Run `bun run build` first if it needs `dist/`. Plain `bun test` refuses to run.           |
-| `bash scripts/run-tests-isolated.sh web/tests/<name>.spec.tsx` | While you work on a web page spec.                                                                                    |
-| `bash scripts/test-claude-mod.sh`                              | After you change a `hooks/*.jsx` or `hooks/*.js` module file. Needs the `claude` command. `ci:local` does not run it. |
-| `bun run ci:local`                                             | Before you open or update a pull request. This is the required gate.                                                  |
-| `bun run check:package`                                        | After `bun run build`, when you change `package.json` or entry points.                                                |
+| Command                                                        | When                                                                                                                       |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `bun run check`                                                | Often. Format check, lint, and typecheck; about 11 seconds.                                                                |
+| `bash scripts/run-tests-isolated.sh tests/<name>.test.ts`      | While you work on one area. Run `bun run build` first if it needs `dist/`. Plain `bun test` refuses to run.                |
+| `bash scripts/run-tests-isolated.sh web/tests/<name>.spec.tsx` | While you work on a web page spec.                                                                                         |
+| `bash scripts/test-claude-mod.sh`                              | After you change a `hooks/*.jsx` or `hooks/*.js` module file. Needs the `claude` command. `ci:local` does not run it.      |
+| `node scripts/validate-antigravity-plugin.mjs`                 | After you change `.antigravity-plugin/` or `hooks.json`. Needs the `agy` command and skips without it. `ci:local` runs it. |
+| `bun run ci:local`                                             | Before you open or update a pull request. This is the required gate.                                                       |
+| `bun run check:package`                                        | After `bun run build`, when you change `package.json` or entry points.                                                     |
 
 Plain `bun test` refuses to run and points to the runner. The runner gives each
 run an empty home folder, so tests never touch your real `~/.omms` store, and it

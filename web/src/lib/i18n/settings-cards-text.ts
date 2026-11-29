@@ -21,10 +21,10 @@ export const settingsCardsText: Readonly<Record<string, readonly [string, string
   "{count} hours": ["{count} 小时", "{count} ساعة"],
   // Memory basics.
   "Memory basics": ["记忆基础", "أساسيات الذاكرة"],
-  "The main switches for saving and recalling memories. They apply to OpenCode, Pi and Claude Code.":
+  "The main switches for saving and recalling memories. They apply to OpenCode, Pi, Claude Code and Antigravity.":
     [
-      "保存和回忆记忆的主要开关，适用于 OpenCode、Pi 和 Claude Code。",
-      "المفاتيح الرئيسية لحفظ الذكريات واستدعائها. تنطبق على OpenCode وPi وClaude Code.",
+      "保存和回忆记忆的主要开关，适用于 OpenCode、Pi、Claude Code 和 Antigravity。",
+      "المفاتيح الرئيسية لحفظ الذكريات واستدعائها. تنطبق على OpenCode وPi وClaude Code وAntigravity.",
     ],
   "This project": ["本项目", "هذا المشروع"],
   "All projects": ["所有项目", "كل المشاريع"],
@@ -32,10 +32,10 @@ export const settingsCardsText: Readonly<Record<string, readonly [string, string
   "Save memory basics?": ["保存记忆基础设置？", "حفظ أساسيات الذاكرة؟"],
   // Memory cleanup.
   "Memory cleanup": ["记忆清理", "تنظيف الذاكرة"],
-  "Turning this on deletes memories. It removes memories that are not pinned and have not changed for the number of days below, in every project. A deleted memory cannot be restored. OpenCode, Pi and Claude Code all follow this switch.":
+  "Turning this on deletes memories. It removes memories that are not pinned and have not changed for the number of days below, in every project. A deleted memory cannot be restored. OpenCode, Pi, Claude Code and Antigravity all follow this switch.":
     [
-      "开启后会删除记忆：删除未固定、且在下面所填天数内没有变化的记忆，涉及所有项目。已删除的记忆无法恢复。OpenCode、Pi 和 Claude Code 都遵循这个开关。",
-      "تفعيل هذا الخيار يحذف الذكريات: يحذف الذكريات غير المثبَّتة التي لم تتغير خلال عدد الأيام أدناه، في كل المشاريع. لا يمكن استرجاع ذكرى محذوفة. يتبع OpenCode وPi وClaude Code هذا المفتاح.",
+      "开启后会删除记忆：删除未固定、且在下面所填天数内没有变化的记忆，涉及所有项目。已删除的记忆无法恢复。OpenCode、Pi、Claude Code 和 Antigravity 都遵循这个开关。",
+      "تفعيل هذا الخيار يحذف الذكريات: يحذف الذكريات غير المثبَّتة التي لم تتغير خلال عدد الأيام أدناه، في كل المشاريع. لا يمكن استرجاع ذكرى محذوفة. يتبع OpenCode وPi وClaude Code وAntigravity هذا المفتاح.",
     ],
   "A project file cannot change these settings.": [
     "项目文件无法更改这些设置。",

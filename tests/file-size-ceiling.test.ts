@@ -16,7 +16,6 @@ const overCeilingBaseline: Record<string, number> = {
   "src/services/turso/legacy-migrator.ts": 657,
   "src/services/turso/shard-manager.ts": 624,
   "src/importer/importer.ts": 609,
-  "src/importer/claude-hook-api.ts": 525,
   "web/src/lib/components/explorer/AppSidebar.tsx": 571,
   "src/services/storage/maintenance/tag-prefix-migration.ts": 559,
   "src/services/ai/providers/openai-chat-completion.ts": 548,

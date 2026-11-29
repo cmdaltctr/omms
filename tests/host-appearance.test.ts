@@ -56,6 +56,7 @@ describe("host appearance", () => {
       pi: { kind: "default" },
       opencode: { kind: "default" },
       "claude-code": { kind: "default" },
+      antigravity: { kind: "default" },
     });
   });
 

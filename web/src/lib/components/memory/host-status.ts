@@ -1,4 +1,5 @@
 import type { BackfillHost, ImportRunView } from "$lib/auto-import-settings";
+import { externalApiOnly } from "$lib/host-label";
 
 export type HostState = "not-set-up" | "running" | "off" | "paused" | "failed" | "stopped";
 
@@ -46,7 +47,7 @@ export function hostStatus(input: HostStatusInput): HostStatus {
   const { run, runNowUnavailable: blocked } = input;
   const enabled = blocked === null;
   // Only a host with its own model can offer a switch to the external API.
-  const offerExternal = blocked !== null && input.host !== "claude-code";
+  const offerExternal = blocked !== null && !externalApiOnly(input.host);
   const reason: StatusText = { text: "{reason}", params: { reason: blocked ?? "" } };
   const status = (
     state: HostState,

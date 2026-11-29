@@ -1,0 +1,25 @@
+{
+  "omms": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./bin/omms-launch.mjs --at-least-own-version antigravity-hook session-start",
+        "timeout": 20
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./bin/omms-launch.mjs --at-least-own-version antigravity-hook pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./bin/omms-launch.mjs --at-least-own-version antigravity-hook stop",
+        "timeout": 60
+      }
+    ]
+  }
+}

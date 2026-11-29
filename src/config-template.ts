@@ -92,7 +92,7 @@ export const CONFIG_TEMPLATE = `{
   // Warning: this deletes memories. When true, once a day OMMS deletes every
   // unpinned memory not updated for autoCleanupRetentionDays, and every saved
   // prompt older than that. Pinned memories and memorisations stay.
-  // It runs on OpenCode, Pi and Claude Code (through the web app). Default false.
+  // It runs on OpenCode, Pi, Claude Code and Antigravity (the last two through the web app). Default false.
   // Global config only.
   // "autoDeleteOldMemories": true,
   // "autoCleanupRetentionDays": 30,

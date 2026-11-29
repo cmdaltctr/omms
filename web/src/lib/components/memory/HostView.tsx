@@ -1,5 +1,6 @@
 import { useSettingsText } from "$lib/i18n/settings";
 import { hostLabel, type WebHost } from "$lib/host-label";
+import { AntigravityNotice } from "./AntigravityNotice";
 import { DirectoryMapsSection } from "./DirectoryMapsSection";
 import { HostSettings } from "./HostSettings";
 import { HostStatusHeader } from "./HostStatusHeader";
@@ -16,6 +17,8 @@ export function HostView({ host, statuses }: { host: WebHost; statuses: HostStat
     <div className="space-y-6">
       <MemorySwitcher current={host} statuses={statuses} />
       <WriteHealthStrip />
+      {/* Antigravity hooks cannot show the first-run notice in a chat, so it shows here. */}
+      {host === "antigravity" && <AntigravityNotice />}
       <HostStatusHeader host={host} statuses={statuses} />
       {notSetUp ? (
         <p className="text-sm text-muted-foreground">

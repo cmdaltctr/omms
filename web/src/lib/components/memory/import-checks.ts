@@ -93,7 +93,7 @@ function modelRow(
     return row(
       "model",
       "fail",
-      { text: block.reason },
+      { text: block.reason, params: block.params },
       { ...(block.host ? { host: block.host } : {}), action: EXTERNAL_SETTINGS }
     );
   const callsModel = draft.memories || draft.profile;

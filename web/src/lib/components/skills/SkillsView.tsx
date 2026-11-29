@@ -106,7 +106,7 @@ export function SkillsPage({
       <div className="max-w-3xl space-y-2 text-sm text-muted-foreground">
         <p>
           {s(
-            "Skill learning watches how your agents use your skills on Pi, OpenCode and Claude Code. It ranks each skill by use and failed tool calls, and drafts better versions from real turns."
+            "Skill learning watches how your agents use your skills on Pi, OpenCode, Claude Code and Antigravity. It ranks each skill by use and failed tool calls, and drafts better versions from real turns."
           )}
         </p>
         <p>

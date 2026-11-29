@@ -30,6 +30,8 @@ const {
   resolveOpencodeHostModel,
   resolveClaudeCodeLiveModel,
   resolvePiLiveModel,
+  liveModelStatuses,
+  liveModelUsesExternal,
 } = await import("../src/services/ai/live-model-choice.js");
 const { createPiLiveModels } = await import("../src/adapters/pi/live-model.js");
 
@@ -211,6 +213,21 @@ describe("Claude Code live model", () => {
       issues: [],
     });
     expect(resolvePiLiveModel({ ...none, ...external })).toEqual({ kind: "manual" });
+  });
+});
+
+describe("Antigravity live model", () => {
+  it("always picks the external API, like Claude Code", () => {
+    expect(liveModelUsesExternal("antigravity", none)).toBe(true);
+    expect(liveModelUsesExternal("antigravity", { ...none, ...external })).toBe(true);
+  });
+
+  it("reports the external API status and ignores the host models", () => {
+    const hosts = { ...none, opencodeProvider: "openai", opencodeModel: "gpt-5.6-luna" };
+    expect(liveModelStatuses({ ...hosts, ...external }).antigravity).toEqual(
+      resolveClaudeCodeLiveModel({ ...hosts, ...external })
+    );
+    expect(liveModelStatuses(hosts).antigravity).toMatchObject({ ready: false });
   });
 });
 

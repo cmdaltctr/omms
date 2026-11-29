@@ -87,7 +87,7 @@ export const spaceText = {
     "spaces-saved": "Saved {name}.",
     "spaces-confirm-switch-title": "Activate {name}?",
     "spaces-confirm-switch-body":
-      "Every host (Pi, OpenCode and Claude Code) and the web app will use this space from their next turn. Nothing is moved or deleted.",
+      "Every host (Pi, OpenCode, Claude Code and Antigravity) and the web app will use this space from their next turn. Nothing is moved or deleted.",
     "spaces-confirm-archive-title": "Archive {name}?",
     "spaces-confirm-archive-body":
       "The space leaves the sidebar tree and cannot be activated. Its memories stay on disk. You can restore it from the Archive at any time.",
@@ -186,7 +186,7 @@ export const spaceText = {
     "spaces-saved": "已保存 {name}。",
     "spaces-confirm-switch-title": "启用 {name}？",
     "spaces-confirm-switch-body":
-      "所有宿主（Pi、OpenCode 和 Claude Code）和网页应用将从下一轮起使用此空间。不会移动或删除任何内容。",
+      "所有宿主（Pi、OpenCode、Claude Code 和 Antigravity）和网页应用将从下一轮起使用此空间。不会移动或删除任何内容。",
     "spaces-confirm-archive-title": "归档 {name}？",
     "spaces-confirm-archive-body":
       "该空间会从侧边栏树中移除，且无法启用。其记忆仍保留在磁盘上。你可以随时从归档中恢复它。",
@@ -286,7 +286,7 @@ export const spaceText = {
     "spaces-saved": "تم حفظ {name}.",
     "spaces-confirm-switch-title": "تفعيل {name}؟",
     "spaces-confirm-switch-body":
-      "ستستخدم كل التطبيقات المضيفة (Pi وOpenCode وClaude Code) وتطبيق الويب هذه المساحة ابتداءً من دورتها التالية. لا يُنقل أي شيء ولا يُحذف.",
+      "ستستخدم كل التطبيقات المضيفة (Pi وOpenCode وClaude Code وAntigravity) وتطبيق الويب هذه المساحة ابتداءً من دورتها التالية. لا يُنقل أي شيء ولا يُحذف.",
     "spaces-confirm-archive-title": "أرشفة {name}؟",
     "spaces-confirm-archive-body":
       "تخرج المساحة من شجرة الشريط الجانبي ولا يمكن تفعيلها. تبقى ذكرياتها على القرص. يمكنك استعادتها من الأرشيف في أي وقت.",

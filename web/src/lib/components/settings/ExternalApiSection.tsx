@@ -311,7 +311,7 @@ export function ExternalApiSection() {
       <h2 className="text-section-title font-semibold">{t("External API")}</h2>
       <p className="text-sm text-muted-foreground">
         {t(
-          "An OpenAI- or Anthropic-compatible endpoint that OpenCode, Pi and Claude Code can use for capture and backfill. Claude Code needs it for capture."
+          "An OpenAI- or Anthropic-compatible endpoint that OpenCode, Pi, Claude Code and Antigravity can use for capture and backfill. Claude Code and Antigravity need it for capture."
         )}
       </p>
       {loadError ? <p role="alert">{loadError}</p> : null}

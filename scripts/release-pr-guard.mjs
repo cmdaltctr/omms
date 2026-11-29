@@ -13,6 +13,7 @@ const VERSION_FILES = [
   ".release-please-manifest.json",
   "package.json",
   ".claude-plugin/plugin.json",
+  ".antigravity-plugin/plugin.json",
 ];
 const ALLOWED_FILES = new Set([...VERSION_FILES, "CHANGELOG.md"]);
 const SEMVER = /^\d+\.\d+\.\d+$/;

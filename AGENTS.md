@@ -1,6 +1,6 @@
 # Repository Instructions
 
-OMMS (npm `om-memory-system`) is a memory plugin for AI coding agents. One shared engine runs behind three hosts: the OpenCode plugin, the Pi extension, and the Claude Code hooks. All hosts use one store per project.
+OMMS (npm `om-memory-system`) is a memory plugin for AI coding agents. One shared engine runs behind four hosts: the OpenCode plugin, the Pi extension, the Claude Code hooks, and the Antigravity hooks. All hosts use one store per project.
 
 ## GitHub Flow
 
@@ -10,7 +10,7 @@ OMMS (npm `om-memory-system`) is a memory plugin for AI coding agents. One share
 - Do not commit, amend, rebase, or push unless the user explicitly asks for that git action.
 - Write commit messages as Conventional Commits. release-please derives versions from them: `feat:` is minor, `fix:`, `deps:`, `perf:`, and `docs:` are patch, and `!` is major.
 - `ci:`, `chore:`, `refactor:`, and `test:` commits are hidden from the changelog. On their own they do not start a release, so use `chore:` when a docs-only change needs none. A hidden commit that lands while a release is pending goes out with it. A `docs:` commit does start a patch release.
-- Never edit `version` in `package.json` or `.claude-plugin/plugin.json`. release-please sets both.
+- Never edit `version` in `package.json`, `.claude-plugin/plugin.json` or `.antigravity-plugin/plugin.json`. release-please sets all three.
 - Before a push to a pull request, run `bun run ci:local` and confirm that it passes. Each push starts GitHub CI. A docs-only change (Markdown and other files that change no code, tests or build output) does not need `ci:local`. Run Prettier on the changed files and push.
 - Do not dispatch `gh workflow run` smoke workflows unless the user asks.
 
@@ -28,29 +28,30 @@ The main checkout is the folder you cloned the repository into, wherever it is o
 2. If the main checkout is on a branch other than `main`, tell the user before you do anything else. Offer to move that branch into its own worktree.
 3. Start a change from the main checkout: `git fetch`, then `git worktree add ../omms-feat-<name> -b feat/<name> origin/main`. Name the folder `omms-` plus the branch with `/` replaced by `-`.
 4. A new worktree has no `node_modules`. Run `bun install --frozen-lockfile` and `(cd web && bun install --frozen-lockfile)` in it first.
-5. Run installs, builds, tests, `ci:local`, and `claude --plugin-dir` in the worktree. Never run them for a change in the main checkout.
+5. Run installs, builds, tests, `ci:local`, `claude --plugin-dir`, and `agy plugin install <worktree folder>` in the worktree. Never run them for a change in the main checkout.
 6. Never create a worktree inside the repository or inside a tool folder such as `.claude/` or `.opencode/`.
 7. Before you remove a worktree, copy out any gitignored files you still need: `docs/plans/`, `docs/design-preview/`, `docs/memory-workspace-evidence/`, `experiments/**/output/`, `experiments/**/corpus/`, `experiments/**/eval_results.json`, `experiments/**/ground-truth.json`, and `graphify-out/`. `git worktree remove` deletes ignored files without a warning. Check the copy first. Never copy `.env`. Keep large copies in `/Users/aizat/Development/DATA/omms/` and record each copy's SHA-256 checksum. Do not upload them to a public host.
 8. After the pull request merges, remove the worktree with `git worktree remove ../omms-<name>`, delete the branch locally and on GitHub, then run `git pull --ff-only` in the main checkout.
 
 ## Architecture
 
-| Path                                   | Responsibility                                                                                                |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `src/core/`                            | Host ports (`host.ts`), capture pipeline, extraction schema, retrieval, `memory` tool operations              |
-| `src/services/`                        | Storage (Turso/libSQL), embeddings, privacy, deduplication, project tags, profiles, web backend               |
-| `src/services/storage/`                | Storage port: one module per store, typed functions, the store's SQL. Other code imports this folder          |
-| `src/services/turso/`                  | Storage engine: libSQL connections, shards, vector search. Only the port imports it                           |
-| `src/services/spaces/`                 | Memory spaces: registry, active space, backup, restore, delete, store-handle reset (`docs/memory-spaces.md`)  |
-| `src/services/ai/live-model-choice.ts` | The live-model rule for every host. Pure functions; callers pass `CONFIG`.                                    |
-| `src/importer/`                        | History import: shared option parser (`import-args.ts`), runner (`run-import.ts`), ledger, readers            |
-| `src/adapters/opencode/`               | OpenCode model code, host port (`opencode-host.ts`), prompt-model recording, profile learning, import command |
-| `src/v2/`                              | OpenCode V2 plugin: `setup`, startup (`startup.ts`), tools, session events, session hooks (`adapter.ts`)      |
-| `src/adapters/pi/`                     | Pi extension, Pi model bridge, Pi import command                                                              |
-| `src/adapters/claude-code/`            | Claude Code hook client (`claude-hook <event>`). The web app does the memory work                             |
-| `src/cli/`                             | `om-memory-system` terminal command for every host, and the `memory` command                                  |
-| `src/shared/`                          | Host registry (`hosts.ts`) and API types. Imports nothing outside itself; the web app reads it as `$shared`   |
-| `web/`                                 | Web UI (Vite). It has its own `package.json`.                                                                 |
+| Path                                   | Responsibility                                                                                                    |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `src/core/`                            | Host ports (`host.ts`), capture pipeline, extraction schema, retrieval, `memory` tool operations                  |
+| `src/services/`                        | Storage (Turso/libSQL), embeddings, privacy, deduplication, project tags, profiles, web backend                   |
+| `src/services/storage/`                | Storage port: one module per store, typed functions, the store's SQL. Other code imports this folder              |
+| `src/services/turso/`                  | Storage engine: libSQL connections, shards, vector search. Only the port imports it                               |
+| `src/services/spaces/`                 | Memory spaces: registry, active space, backup, restore, delete, store-handle reset (`docs/memory-spaces.md`)      |
+| `src/services/ai/live-model-choice.ts` | The live-model rule for every host. Pure functions; callers pass `CONFIG`.                                        |
+| `src/importer/`                        | History import: shared option parser (`import-args.ts`), runner (`run-import.ts`), ledger, readers                |
+| `src/adapters/opencode/`               | OpenCode model code, host port (`opencode-host.ts`), prompt-model recording, profile learning, import command     |
+| `src/v2/`                              | OpenCode V2 plugin: `setup`, startup (`startup.ts`), tools, session events, session hooks (`adapter.ts`)          |
+| `src/adapters/pi/`                     | Pi extension, Pi model bridge, Pi import command                                                                  |
+| `src/adapters/claude-code/`            | Claude Code hook client (`claude-hook <event>`). The web app does the memory work                                 |
+| `src/adapters/antigravity/`            | Antigravity hook client (`antigravity-hook <event>`), plugin self-update, setup. The web app does the memory work |
+| `src/cli/`                             | `om-memory-system` terminal command for every host, and the `memory` command                                      |
+| `src/shared/`                          | Host registry (`hosts.ts`) and API types. Imports nothing outside itself; the web app reads it as `$shared`       |
+| `web/`                                 | Web UI (Vite). It has its own `package.json`.                                                                     |
 
 Keep these boundaries:
 
@@ -61,7 +62,7 @@ Keep these boundaries:
 - An adapter must not import the other host's adapter modules. Only the OpenCode host imports `src/v2/` and `src/plugin.ts`. `src/shared/` imports only itself. No shared layer names a host SDK (`@opencode/*`, `@opencode-ai/*`, `@earendil-works/*`). `tests/module-boundaries.test.ts` enforces these.
 - `src/config.ts` must not import `src/importer/`. Config parsers live in `src/utils/`. `tests/config-boundary.test.ts` enforces it.
 - Load host SDKs and heavy modules with dynamic `import()`. `tests/plugin-bundle-boundary.test.ts` checks the plugin bundle.
-- The `claude-hook` and status commands in `src/adapters/claude-code/` print one JSON result to stdout. Send logs and warnings to stderr. `status.ts` redirects `console.log` for this reason.
+- The `claude-hook` and status commands in `src/adapters/claude-code/`, and the `antigravity-hook` command in `src/adapters/antigravity/`, print one JSON result to stdout. Send logs and warnings to stderr. `status.ts` redirects `console.log` for this reason.
 
 Read `docs/shared-core.md` before you change a port or move code between layers.
 
@@ -78,18 +79,18 @@ Pi and OpenCode must have the same user capabilities.
   1. The host model: `opencodeProvider`/`opencodeModel` or `piProvider`/`piModel`. `"inherit"` means the session model.
   2. The external API: `memoryModel`, `memoryApiUrl`, and `memoryApiKey`.
   3. The session model.
-- Claude Code uses step 2 only. Its hooks cannot call the session model, so it has no host model and no session model.
+- Claude Code and Antigravity use step 2 only. Their hooks cannot call the session model, so they have no host model and no session model.
 - Change that order only in `live-model-choice.ts`.
 - In-session history imports use the session model, or `--model provider/id`. Only the CLI uses `--provider`, `--api-url`, and `--api-key-env`.
 - Host facts live in the host registry (ADR-050): `src/shared/hosts.ts` (`HOSTS`, `MemoryHost`, `isMemoryHost`, `HOST_INFO`) and `src/importer/host-importers.ts` (`HOST_IMPORTERS`: source paths, session listing, import run, reader check). A host difference is a field in one of them.
 - New shared code must not compare host names, switch on them, or list them. Use `isMemoryHost`, `HOSTS`, `HOST_INFO` or `HOST_IMPORTERS`. `tests/host-branch-boundary.test.ts` enforces this outside `src/adapters/`, `src/v2/`, `src/plugin.ts`, the two registry files and `live-model-choice.ts`.
-- A fourth host edits 4 shared `src/` files (`src/shared/hosts.ts`, `src/importer/host-importers.ts`, `src/services/ai/live-model-choice.ts`, and the help text in `src/cli/index.ts`) and the web app. `docs/shared-core.md` lists them and the extra edits for a host that lends its session model. Propose a new host as an OpenSpec change.
+- A fifth host edits 4 shared `src/` files (`src/shared/hosts.ts`, `src/importer/host-importers.ts`, `src/services/ai/live-model-choice.ts`, and the help text in `src/cli/index.ts`) and the web app. `docs/shared-core.md` lists them and the extra edits, for example for a host that lends its session model or that has its own `setup` rules and environment variable (`HOST_INFO.commandEnv`). Propose a new host as an OpenSpec change.
 
 ## OpenSpec workflow
 
 Plan behaviour changes with OpenSpec (spec-driven schema, CLI `openspec`) before you write code.
 
-Use a change for a new feature, a change to user-visible behaviour, a breaking change, or work across both hosts. Skip it for typo fixes, docs-only edits, dependency bumps, and bug fixes that restore specified behaviour.
+Use a change for a new feature, a change to user-visible behaviour, a breaking change, or work across more than one host. Skip it for typo fixes, docs-only edits, dependency bumps, and bug fixes that restore specified behaviour.
 
 1. If the scope is unclear, investigate first with the `openspec-explore` skill. Do not edit code in this step.
 2. Create the change with the `openspec-propose` skill. It writes `proposal.md`, `design.md`, `tasks.md`, and `specs/<capability>/spec.md` under `openspec/changes/<name>/`.
@@ -128,7 +129,7 @@ bun install --frozen-lockfile
 (cd web && bun install --frozen-lockfile)
 bun run check      # format check, lint, typecheck (about 11 seconds)
 bun run build      # clean build of dist/ and the web UI
-bun run ci:local   # check, build, then every test file in its own process
+bun run ci:local   # check, build, Antigravity plugin check, then every test file in its own process
 ```
 
 `bun run check:package` checks the published package shape. Run it after `bun run build` when you change `package.json`, entry points, or `files`.

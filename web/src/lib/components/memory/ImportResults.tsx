@@ -1,6 +1,12 @@
 import { hostLabel } from "$lib/host-label";
 import { useSettingsText } from "$lib/i18n/settings";
-import type { ImportCounts, ImportJob } from "./import-types";
+import { IMPORT_HOSTS, type ImportCounts, type ImportJob } from "./import-types";
+
+/** Every host name, so a message names each one in its own left-to-right run. */
+const HOST_NAMES = IMPORT_HOSTS.map(hostLabel).join("|");
+const HOST_PREFIX = new RegExp(`^(${HOST_NAMES}): `);
+const HOST_SPLIT = new RegExp(`(${HOST_NAMES})`);
+const HOST_ONLY = new RegExp(`^(${HOST_NAMES})$`);
 
 /** Keep memory work and profile analysis counts separate. */
 export function workCounts(counts: ImportCounts, s: (message: string) => string): string {
@@ -35,7 +41,7 @@ export function workCounts(counts: ImportCounts, s: (message: string) => string)
 
 /** Translate controlled feedback without translating hosts or metadata reason codes. */
 export function importFeedback(message: string, s: (message: string) => string) {
-  const prefix = message.match(/^(Pi|OpenCode|Claude Code): /);
+  const prefix = message.match(HOST_PREFIX);
   const body = prefix ? message.slice(prefix[0].length) : message;
   const retry = "Refresh the preview and retry.";
   const hasRetry = body.endsWith(` ${retry}`);
@@ -58,8 +64,8 @@ export function importFeedback(message: string, s: (message: string) => string) 
       ) : translated === reason ? (
         <bdi dir="ltr">{reason}</bdi>
       ) : (
-        translated.split(/(Pi|OpenCode|Claude Code)/).map((part, index) =>
-          /^(Pi|OpenCode|Claude Code)$/.test(part) ? (
+        translated.split(HOST_SPLIT).map((part, index) =>
+          HOST_ONLY.test(part) ? (
             <bdi dir="ltr" key={index}>
               {part}
             </bdi>

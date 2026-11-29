@@ -110,8 +110,8 @@ it("(w) import run writes land in import_runs with the stored column names", asy
     `SELECT host, surface, state, pid, started_at, total, done, imported, skipped, failed, error,
        updated_at, paused, phase, profile_done, profile_total FROM import_runs ORDER BY host`
   );
-  expect(rows.map((row) => row.host)).toEqual(["claude-code", "opencode", "pi"]);
-  expect(rows[0]).toEqual({
+  expect(rows.map((row) => row.host)).toEqual(["antigravity", "claude-code", "opencode", "pi"]);
+  expect(rows[1]).toEqual({
     host: "claude-code",
     surface: "web",
     state: "done",
@@ -196,7 +196,7 @@ it("(u) an import_runs table from before the phase columns upgrades with its row
   });
   expect(
     (await raw(folder, "SELECT host FROM import_runs ORDER BY host")).map((r) => r.host)
-  ).toEqual(["claude-code", "opencode", "pi"]);
+  ).toEqual(["antigravity", "claude-code", "opencode", "pi"]);
 });
 
 it("(r) backfill state reads back through the public API, with a redacted error", async () => {

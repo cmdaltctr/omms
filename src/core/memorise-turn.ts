@@ -13,6 +13,8 @@ const MEMORY_TOOL = /^(?:mcp__[\w-]*omms[\w-]*__)?memory$/;
 const MEMORISE_MODES = new Set(["memorise", "memorize"]);
 // `om-memory-system memory memorise`, with or without `npx`, flags before the mode word.
 const CLI_MEMORISE = /\bom-memory-system\b[^|;&\n]*?\bmemory\s+(?:memorise|memorize)\b/;
+// Command tools and the argument that holds the command line: Bash, and Antigravity's `run_command`.
+const COMMAND_TOOLS: Record<string, string> = { bash: "command", run_command: "CommandLine" };
 
 function recordOf(args: unknown): Record<string, unknown> | undefined {
   let value = args;
@@ -36,8 +38,11 @@ export function memoriseCallState(name: string, args: unknown): "unknown" | unde
     const mode = typeof record.mode === "string" ? record.mode.trim().toLowerCase() : "";
     return MEMORISE_MODES.has(mode) ? "unknown" : undefined;
   }
-  if (name.toLowerCase() === "bash") {
-    const command = record.command;
+  const commandKey = Object.hasOwn(COMMAND_TOOLS, name.toLowerCase())
+    ? COMMAND_TOOLS[name.toLowerCase()]
+    : undefined;
+  if (commandKey) {
+    const command = record[commandKey];
     return typeof command === "string" && CLI_MEMORISE.test(command) ? "unknown" : undefined;
   }
   return undefined;

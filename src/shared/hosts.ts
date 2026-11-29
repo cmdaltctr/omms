@@ -5,7 +5,7 @@
  */
 
 /** Every supported host, in the key order of every API object and list. */
-export const HOSTS = ["pi", "opencode", "claude-code"] as const;
+export const HOSTS = ["pi", "opencode", "claude-code", "antigravity"] as const;
 
 export type MemoryHost = (typeof HOSTS)[number];
 
@@ -24,6 +24,11 @@ export interface HostInfo {
   backfillModelKey: "piBackfillModel" | "opencodeBackfillModel" | null;
   /** History source option and its line in the import usage text. */
   sourceOption: { flag: "--root" | "--db"; usage: string };
+  /**
+   * The environment variable the host sets for commands its agent runs, so the
+   * `memory` command can tell which host called it. Null when there is none.
+   */
+  commandEnv: string | null;
 }
 
 export const HOST_INFO: Record<MemoryHost, HostInfo> = {
@@ -38,6 +43,7 @@ export const HOST_INFO: Record<MemoryHost, HostInfo> = {
       flag: "--root",
       usage: "  --root <dir>              Pi session root (default ~/.pi/agent/sessions)",
     },
+    commandEnv: null,
   },
   opencode: {
     label: "OpenCode",
@@ -51,6 +57,7 @@ export const HOST_INFO: Record<MemoryHost, HostInfo> = {
       usage:
         "  --db <path>               OpenCode database (default ~/.local/share/opencode/opencode.db)",
     },
+    commandEnv: null,
   },
   // Claude Code hooks cannot call a session model and have no session commands.
   "claude-code": {
@@ -65,8 +72,31 @@ export const HOST_INFO: Record<MemoryHost, HostInfo> = {
       usage:
         "  --root <dir>              Claude Code transcripts folder (default ~/.claude/projects)",
     },
+    commandEnv: null,
+  },
+  // Antigravity hooks cannot call the session model either; one root holds all three surfaces.
+  antigravity: {
+    label: "Antigravity",
+    article: "An",
+    commandName: "antigravity",
+    sessionModel: false,
+    sessionCommands: false,
+    backfillModelKey: null,
+    sourceOption: {
+      flag: "--root",
+      usage: "  --root <dir>              Antigravity data folder (default ~/.gemini)",
+    },
+    commandEnv: "ANTIGRAVITY_CONVERSATION_ID",
   },
 };
+
+/** The host whose agent ran this command, from its `commandEnv` variable, or null. */
+export function commandHost(env: Record<string, string | undefined>): MemoryHost | null {
+  return (
+    HOSTS.find((host) => Boolean(HOST_INFO[host].commandEnv && env[HOST_INFO[host].commandEnv!])) ??
+    null
+  );
+}
 
 /** True when the value is a supported host id. */
 export function isMemoryHost(value: unknown): value is MemoryHost {
@@ -78,13 +108,13 @@ export function hostLabel(host: MemoryHost): string {
   return HOST_INFO[host].label;
 }
 
-/** Every host label in list order, as in "Pi, OpenCode or Claude Code" for `" or "`. */
+/** Every host label in list order, as in "Pi, OpenCode, Claude Code or Antigravity" for `" or "`. */
 export function hostLabelList(lastSeparator: ", " | " or " | ", or "): string {
   const labels = HOSTS.map(hostLabel);
   return `${labels.slice(0, -1).join(", ")}${lastSeparator}${labels.at(-1)}`;
 }
 
-/** The refusal for an unknown host, such as "Choose Pi, OpenCode, or Claude Code". */
+/** The refusal for an unknown host, such as "Choose Pi, OpenCode, Claude Code, or Antigravity". */
 export function hostChoiceMessage(): string {
   return `Choose ${hostLabelList(", or ")}`;
 }

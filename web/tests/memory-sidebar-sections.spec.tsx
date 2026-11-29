@@ -7,6 +7,7 @@ const looks = {
   pi: { kind: "default" as const },
   opencode: { kind: "default" as const },
   "claude-code": { kind: "default" as const },
+  antigravity: { kind: "default" as const },
 };
 
 it("gives every sidebar view an icon, Shared included", () => {
@@ -15,6 +16,7 @@ it("gives every sidebar view an icon, Shared included", () => {
     "pi",
     "opencode",
     "claude-code",
+    "antigravity",
     "shared",
   ]);
   for (const section of sections) {
@@ -39,6 +41,7 @@ it("marks only the hosts, not Shared, when memories cannot be saved", () => {
     ["pi", true],
     ["opencode", true],
     ["claude-code", true],
+    ["antigravity", true],
     ["shared", false],
   ]);
 });

@@ -16,6 +16,7 @@ const SETUP_GUIDES: Record<WebHost, string> = {
   pi: "https://github.com/cmdaltctr/omms/blob/main/docs/pi-adapter.md",
   opencode: "https://github.com/cmdaltctr/omms/blob/main/docs/opencode-adapter.md",
   "claude-code": "https://github.com/cmdaltctr/omms/blob/main/docs/claude-code-adapter.md",
+  antigravity: "https://github.com/cmdaltctr/omms/blob/main/docs/antigravity-adapter.md",
 };
 
 const STATE_LABEL: Record<HostState, string> = {

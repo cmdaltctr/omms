@@ -124,11 +124,10 @@ export function DiagnosticsSection() {
       );
       setRetryNote(
         result === "scheduled"
-          ? retryHost === "pi"
-            ? s("These turns retry at the next Pi session start.")
-            : retryHost === "claude-code"
-              ? s("These turns retry at the next Claude Code session start.")
-              : s("These turns retry at the next OpenCode session start.")
+          ? s("These turns retry at the next {host} session start.").replace(
+              "{host}",
+              hostLabel(retryHost)
+            )
           : result === "running"
             ? s("A retry is already running.")
             : s("Retrying now.")
@@ -169,7 +168,7 @@ export function DiagnosticsSection() {
           onChange={(e) => setHost(e.target.value as WebHost | "all")}
         >
           <option value="all">{s("All")}</option>
-          {(["opencode", "pi", "claude-code"] as const).map((id) => (
+          {(["opencode", "pi", "claude-code", "antigravity"] as const).map((id) => (
             <option key={id} value={id}>
               {hostLabel(id)}
             </option>

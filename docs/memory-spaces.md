@@ -8,7 +8,7 @@ A memory space is a separate store. Each space has its own memories and its own 
 - A new space lives in `~/.omms/spaces/<id>/` and starts empty.
 - A new space gets a random id: `space-` plus 10 lowercase letters and digits, for example `space-2sjlnd1x8q`. The id never comes from the name and never changes. A rename changes the display name only, and the old name is free for a new space. Existing spaces and Default keep the ids they already have. A name needs 1 to 60 characters and must be unique without regard to case.
 - Every space folder, the Default store folder included, holds a `space.json` file with the id, the display name and the creation time. OMMS writes it when a space is created, rewrites it on rename, and adds or fixes it at start-up when it is missing or stale. It is a label for a person who browses the folders. OMMS never reads it for behaviour. The registry stays the only source of truth.
-- One space is **active** at a time. Pi, OpenCode V2, Claude Code and the web app all use it. A switch applies from the next turn or request.
+- One space is **active** at a time. Pi, OpenCode V2, Claude Code, Antigravity and the web app all use it. A switch applies from the next turn or request.
 - `skills.db`, the downloaded embedding model and the icons (of the spaces and of the hosts) are shared by all spaces.
 - Every memory context block that OMMS adds to a session carries the line `Active memory space: <name>`. You and the agent always see which space is in use.
 - A project config that sets `storagePath` uses its own folder. It wins over the active space. The context line then says `custom storage folder set by this project`.
@@ -54,7 +54,7 @@ om-memory-system space link "Client work" --in Experiments
 
 `space list` prints one line per space: `Name (id)`, with ` [active]` for the active space and ` [archived]` for an archived one, for example `Default (default) [active]` and `Old (space-zyx0000000) [archived]`.
 
-The `memory` tool has a `space` mode with the same actions: `list`, `status`, `create`, `use`, `archive`, `unarchive`, `preview`, `copy`, `link` and `unlink`. Pi, OpenCode V2 and Claude Code get the same mode. For example, tell the agent "save my work in the space Aizat" and it switches.
+The `memory` tool has a `space` mode with the same actions: `list`, `status`, `create`, `use`, `archive`, `unarchive`, `preview`, `copy`, `link` and `unlink`. Pi, OpenCode V2 and Claude Code get the same mode. Antigravity has no `memory` tool, so its agent runs `om-memory-system memory space` instead. For example, tell the agent "save my work in the space Aizat" and it switches.
 
 An agent or a terminal cannot delete, rename, back up, restore or move a space's memories. They answer "Only the web app can delete a space." and "Only the web app can move memories between spaces." Use the web app for those actions. Export and import run in the web app and the CLI. The `memory` tool refuses them: "The memory tool cannot export a space. Use the web app or the CLI."
 

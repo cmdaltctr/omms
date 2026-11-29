@@ -57,15 +57,16 @@ const ROWS = [
   {
     id: "memoryApiKey",
     label: "External API key",
-    purpose: "Capture and profile learning through the external API. Claude Code always uses it.",
-    hosts: "OpenCode, Pi, Claude Code",
+    purpose:
+      "Capture and profile learning through the external API. Claude Code and Antigravity always use it.",
+    hosts: "OpenCode, Pi, Claude Code, Antigravity",
     where: "External API card",
   },
   {
     id: "embeddingApiKey",
     label: "Embedding server key",
     purpose: "Sent to an embedding server on another machine.",
-    hosts: "OpenCode, Pi, Claude Code",
+    hosts: "OpenCode, Pi, Claude Code, Antigravity",
     where: "Embedding card",
   },
   {

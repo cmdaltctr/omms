@@ -100,7 +100,7 @@ Copy `chats.db` by hand. OMMS does not sync it.
 2. Copy `chats.db` from the `storagePath` folder (`~/.omms/data` on macOS, `%USERPROFILE%\.omms\data` on Windows) to the same folder on the other computer.
 3. Start the web app on the other computer.
 
-Do not send a prompt in Claude Code, OpenCode, or Pi while you copy. Any of them can start the web app again.
+Do not send a prompt in Claude Code, Antigravity, OpenCode, or Pi while you copy. Any of them can start the web app again.
 
 Copying **replaces** the other computer's chats. The two sets are not merged.
 

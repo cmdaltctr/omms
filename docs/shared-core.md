@@ -1,7 +1,8 @@
 # Shared Memory Core Boundary
 
-OMMS runs one memory engine behind three host adapters: the OpenCode plugin,
-the Pi coding-agent extension, and the Claude Code hooks. This page sets out:
+OMMS runs one memory engine behind four host adapters: the OpenCode plugin,
+the Pi coding-agent extension, the Claude Code hooks, and the Antigravity
+hooks. This page sets out:
 
 - the boundary between the shared code and the adapters
 - the import rules
@@ -12,11 +13,13 @@ the Pi coding-agent extension, and the Claude Code hooks. This page sets out:
 ```text
                src/core + src/services + src/importer
                    (shared memory core and engine)
-                  ▲               ▲               ▲
-                  │               │               │
-     src/adapters/opencode   src/adapters/pi   src/adapters/claude-code
-     + src/v2                (Pi extension)    (hook client, reached
-                                               through src/cli)
+         ▲                ▲                ▲                  ▲
+         │                │                │                  │
+  src/adapters/    src/adapters/    src/adapters/      src/adapters/
+  opencode         pi               claude-code        antigravity
+  + src/v2         (Pi extension)   (hook client,      (hook client,
+                                    reached through    reached through
+                                    src/cli)           src/cli)
 
      src/shared (host registry, API types; no imports outside itself)
      src/utils  (pure helpers and config parsers; no importer imports)
@@ -45,16 +48,16 @@ Rules:
 - Shared code must not compare host names, switch on them, or list them. Read
   host facts from the host registry (see [Host registry](#host-registry)).
   `tests/host-branch-boundary.test.ts` enforces this. It reads the syntax tree
-  and fails on a host id (`pi`, `opencode`, `claude-code`, or the command name
-  `claude`) in an equality check or a `case`, and on two or more host ids in
+  and fails on a host id (`pi`, `opencode`, `claude-code`, `antigravity`, or the
+  command name `claude`) in an equality check or a `case`, and on two or more host ids in
   one array, union type, regex, `Set` or `Map` keys.
 - `src/core/*`, `src/services/*`, and `src/types/*` must not import
   `src/importer/*`. The one exception is `src/services/web-server.ts`. It
   reaches the importer only through dynamic imports of
   `src/importer/web-import-api.ts`, `src/importer/settings-health.ts`,
-  `src/importer/web-import-jobs.ts`, `src/importer/settings-models.ts`, and
-  `src/importer/claude-hook-api.ts`. `tests/pi-adapter-boundary.test.ts`
-  enforces this.
+  `src/importer/web-import-jobs.ts`, `src/importer/settings-models.ts`,
+  `src/importer/claude-hook-api.ts`, and `src/importer/antigravity-hook-api.ts`.
+  `tests/pi-adapter-boundary.test.ts` enforces this.
 - The OpenCode entry points (`src/v2/adapter.ts`, `src/v2/plugin.ts`,
   `src/v2/startup.ts`) must not import `importer/` or `@earendil-works`
   directly. They load importer code through `src/adapters/opencode/*`.
@@ -73,6 +76,11 @@ Rules:
   `tests/claude-code-adapter-boundary.test.ts` enforces this.
 - The Claude Code hook client loads no store and no embedding model. It sends
   each hook event to the web app, which does the memory work.
+- `src/adapters/antigravity/*` follows the same rules as the Claude Code
+  adapter. Only `src/cli/index.ts` loads its hook command, with dynamic
+  `import()`, and `src/cli/host-setups.ts` imports its `setup.ts`. The
+  Antigravity hook client and command load no store, memory client or
+  embedding model at start-up. `tests/module-boundaries.test.ts` checks this.
 - Load host SDKs and heavy modules with dynamic `import()`.
   `tests/plugin-bundle-boundary.test.ts` checks the plugin bundle. It also
   checks that the OpenCode and Pi bundles do not include
@@ -84,7 +92,9 @@ Rules:
 - The readers for each host's history format live in the importer:
   `opencode-reader.ts` for OpenCode's database, `pi-conversation.ts`
   with `session-loader.ts` for Pi session files, and `claude-conversation.ts`
-  with `claude-reader.ts` for Claude Code transcripts.
+  with `claude-reader.ts` for Claude Code transcripts, and
+  `antigravity-conversation.ts` with `antigravity-reader.ts` for Antigravity
+  transcripts.
 - The Pi adapter imports `pi-conversation.ts` for live capture. Adapters may
   depend on shared code; shared code never depends on an adapter.
 - `pi-sdk.ts` loads the Pi SDK with dynamic `import()`. When OMMS's own
@@ -105,10 +115,10 @@ Shared code reads host facts from two files. Both are keyed by `MemoryHost`,
 so a host with no entry is a compile error. See
 [ADR-050](adr/050-one-host-registry-and-modularity-ratchets.md).
 
-| File                             | Holds                                                                                                                                                                                                                                                                         | Who imports it                                |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `src/shared/hosts.ts`            | `HOSTS` (the one host list, in API key order), `MemoryHost`, `isMemoryHost`, `hostLabel`, `hostLabelList`, `hostChoiceMessage`, and `HOST_INFO`: label, article, command name, session model, session commands, backfill-model config key, history source option. No imports. | Every layer, and `web/src/` through `$shared` |
-| `src/importer/host-importers.ts` | `HOST_IMPORTERS`: default source path, source check, picker start folder and file kind, session listing, import run, reader check, worktree hints, Settings model list. Readers that load the storage engine stay behind `import()`. Callers pass config values in.           | Importer modules only                         |
+| File                             | Holds                                                                                                                                                                                                                                                                                                                                                                                             | Who imports it                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `src/shared/hosts.ts`            | `HOSTS` (the one host list, in API key order), `MemoryHost`, `isMemoryHost`, `hostLabel`, `hostLabelList`, `hostChoiceMessage`, and `HOST_INFO`: label, article, command name, session model, session commands, backfill-model config key, history source option, command environment variable (`commandEnv`). `commandHost` reads it to name the host that ran the `memory` command. No imports. | Every layer, and `web/src/` through `$shared` |
+| `src/importer/host-importers.ts` | `HOST_IMPORTERS`: default source path, source check, picker start folder and file kind, session listing, import run, reader check, worktree hints, Settings model list. Readers that load the storage engine stay behind `import()`. Callers pass config values in.                                                                                                                               | Importer modules only                         |
 
 - Hosts do not register at run time. The web app serves every host with no
   adapter loaded, so the registry is static.
@@ -140,6 +150,7 @@ The shared capture pipeline depends on two interfaces only:
   - For Claude Code, `src/importer/claude-hook-api.ts` in the web app calls
     `captureConversation` with the external API provider from
     `selectImportModel`.
+  - For Antigravity, `src/importer/antigravity-hook-api.ts` does the same.
 
 `ModelPort` in `src/core/profile-analysis.ts` is the profile model port.
 It has `complete` for plain text and an optional `completeStructured` for
@@ -147,10 +158,11 @@ host-enforced JSON. Profile dedup, conflict, description, and cleanup calls in
 `src/services/user-profile/` use the model a host registers with
 `registerHostProfileModel` (`profile-model.ts`). With none, they use the
 external API. OpenCode registers `adaptOpencodeProfileModel`. Pi registers
-nothing, so its behaviour does not change. Claude Code registers nothing. Its
-profile learning calls the external API profile model directly, because a
-registration applies to the whole process. When the web app runs inside
-OpenCode, a Claude Code registration would replace OpenCode's model.
+nothing, so its behaviour does not change. Claude Code and Antigravity register
+nothing. Their profile learning calls the external API profile model directly,
+because a registration applies to the whole process. When the web app runs
+inside OpenCode, a Claude Code or Antigravity registration would replace
+OpenCode's model.
 
 `CaptureWorkUnit` in `src/core/capture.ts` is the only shape the shared
 pipeline accepts. It holds visible conversation content and provenance.
@@ -173,21 +185,22 @@ The pass takes its ports in one input object:
 - `host` and `directory`. The host only picks the label from `HOST_INFO` and the host field of the failure log record.
 - `config`: the adapter passes `CONFIG` after `refreshConfigIfChanged(directory)`. The pass never imports `src/config.ts`.
 - `model`: a function that returns a `ModelPort`, or null to skip the pass. `analyzeProfile` calls `completeStructured` when the port has it, and `complete` otherwise. It checks every reply against the shared schema.
-- `notify` (optional): shows a notice. Claude Code keeps the line for a later hook.
+- `notify` (optional): shows a notice. Claude Code keeps the line for a later hook. Antigravity sends no notice, because a hook cannot show the user a line.
 - `cleanupModel` (optional): the model of the automatic cleanup that the pass starts. Without it the cleanup uses the external API.
 
 The pass returns `{ outcome: "saved" | "skipped" | "failed", reason? }` and never throws. It reads prompts from `userPromptManager` and the profile from `userProfileManager`. It saves through `saveMergedProfile`, which applies the decay and validation hooks on every attempt. One pass runs at a time in a process, and a failure starts the 10-minute wait in `profileBackoff`.
 
 ## What each layer owns
 
-| Layer                              | Owns                                                                                                                                                                                                                                 |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/core`                         | Ports, capture pipeline, context budgeting, shared extraction schema and parsing, retrieval, `memory` tool operations                                                                                                                |
-| `src/services`                     | Storage (the port in `storage/`, the Turso/libSQL engine in `turso/`), embeddings, vector search, privacy, deduplication, project identity, profiles, portability, cleanup, web backend, live-model rule (`ai/live-model-choice.ts`) |
-| `src/importer`                     | History import and automatic backfill, import ledger, import runs and progress, backfill controls, path maps, the web import API                                                                                                     |
-| `src/adapters/opencode` + `src/v2` | OpenCode lifecycle, session reading, provider bridge, OpenCode model code and profile learning, OpenCode backfill model resolver, the V2 plugin (startup, tools, events, hooks)                                                      |
-| `src/adapters/pi`                  | Pi lifecycle (`session_start`, `before_agent_start`, `agent_settled`, `session_shutdown`), retrieval injection, model bridge, Pi backfill model resolver, `memory` tool registration                                                 |
-| `src/adapters/claude-code`         | The `claude-hook <event>` command: hook input, finding or starting the web app, one request, added context output, one log line. No store and no model                                                                               |
+| Layer                              | Owns                                                                                                                                                                                                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core`                         | Ports, capture pipeline, context budgeting, shared extraction schema and parsing, retrieval, `memory` tool operations                                                                                                                                         |
+| `src/services`                     | Storage (the port in `storage/`, the Turso/libSQL engine in `turso/`), embeddings, vector search, privacy, deduplication, project identity, profiles, portability, cleanup, web backend, live-model rule (`ai/live-model-choice.ts`)                          |
+| `src/importer`                     | History import and automatic backfill, import ledger, import runs and progress, backfill controls, path maps, the web import API                                                                                                                              |
+| `src/adapters/opencode` + `src/v2` | OpenCode lifecycle, session reading, provider bridge, OpenCode model code and profile learning, OpenCode backfill model resolver, the V2 plugin (startup, tools, events, hooks)                                                                               |
+| `src/adapters/pi`                  | Pi lifecycle (`session_start`, `before_agent_start`, `agent_settled`, `session_shutdown`), retrieval injection, model bridge, Pi backfill model resolver, `memory` tool registration                                                                          |
+| `src/adapters/claude-code`         | The `claude-hook <event>` command: hook input, finding or starting the web app, one request, added context output, one log line. No store and no model                                                                                                        |
+| `src/adapters/antigravity`         | The `antigravity-hook <event>` command: hook input, finding or starting the web app, one request, added context output, one log line. It also starts the plugin self-update at session start. The setup rules for `setup` and `doctor`. No store and no model |
 
 ### Shared modules added for import and settings
 
@@ -209,18 +222,40 @@ The pass returns `{ outcome: "saved" | "skipped" | "failed", reason? }` and neve
 
 ### Shared modules added for Claude Code
 
-| Module                                           | Purpose                                                                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `src/importer/claude-conversation.ts`            | Pure transcript parsing and window building, for live capture and history import                             |
-| `src/importer/claude-reader.ts`                  | Transcript discovery under `~/.claude/projects` or `--root`, as a `LazyImportSource`                         |
-| `src/importer/claude-import.ts`                  | `importClaudeHistory`: the shared importer, ledger, and profile steps with host `claude-code`                |
-| `src/importer/claude-hook-api.ts`                | Web app handlers for `POST /api/claude/retrieve` and `POST /api/claude/capture`, capture worker, retry drain |
-| `src/services/storage/claude-capture-cursors.ts` | The last captured user entry for each Claude Code session, in `user-prompts.db`                              |
-| `src/cli/memory-command.ts`                      | `om-memory-system memory <mode>`: the shared `memory` operations from a terminal, with host `claude-code`    |
+| Module                                                | Purpose                                                                                                                                |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/importer/claude-conversation.ts`                 | Pure transcript parsing and window building, for live capture and history import                                                       |
+| `src/importer/claude-reader.ts`                       | Transcript discovery under `~/.claude/projects` or `--root`, as a `LazyImportSource`                                                   |
+| `src/importer/claude-import.ts`                       | `importClaudeHistory`: the shared importer, ledger, and profile steps with host `claude-code`                                          |
+| `src/importer/claude-hook-api.ts`                     | Web app handlers for `POST /api/claude/retrieve` and `POST /api/claude/capture`, transcript path rule                                  |
+| `src/importer/hook-capture-queue.ts`                  | The one-worker capture queue and retry drain behind a host's hook capture route. The host passes its reader and path rule              |
+| `src/importer/hook-request.ts`                        | Request checks shared by the hook routes: `HookRequestError`, body, session and path helpers                                           |
+| `src/core/hook-client-base.ts`                        | Host-neutral hook client steps: stdin reader, web app start on demand, token headers, context cut, retrieval tag                       |
+| `src/services/storage/claude-capture-cursors.ts`      | The last captured user entry for each Claude Code session, in `user-prompts.db`                                                        |
+| `src/importer/hook-turn-units.ts`                     | Host-neutral work-unit builders for hook capture, used by the Claude Code and Antigravity routes                                       |
+| `src/importer/antigravity-hook-api.ts`                | Web app handlers for `/api/antigravity/*`, transcript path rule                                                                        |
+| `src/importer/antigravity-hook-retrieve.ts`           | Antigravity retrieval: once per user turn, opening section, setup line                                                                 |
+| `src/services/storage/antigravity-capture-cursors.ts` | The last captured user step of each Antigravity conversation, in `user-prompts.db`                                                     |
+| `src/services/storage/antigravity-workspaces.ts`      | The workspace a live Antigravity hook recorded for each conversation, in `import-ledger.db`                                            |
+| `src/cli/memory-command.ts`                           | `om-memory-system memory <mode>`: the shared `memory` operations from a terminal. Host from `HOST_INFO.commandEnv`, else `claude-code` |
+
+### Shared modules added for Antigravity
+
+| Module                                           | Purpose                                                                                                                                                         |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/importer/antigravity-conversation.ts`       | Pure transcript parsing and window building, for live capture and history import. Reads `transcript_full.jsonl` and falls back to `transcript.jsonl`            |
+| `src/importer/antigravity-reader.ts`             | Conversation discovery under the app data folders of `~/.gemini` or `--root`, as a `LazyImportSource`. Project folder lookup: hook record, then `history.jsonl` |
+| `src/importer/antigravity-import.ts`             | `importAntigravityHistory`: the shared importer, ledger, and profile steps with host `antigravity`                                                              |
+| `src/importer/antigravity-paths.ts`              | The Gemini folder and the closed list of three app data folders                                                                                                 |
+| `src/importer/antigravity-transcript-path.ts`    | The one transcript path rule for the capture and retrieval routes                                                                                               |
+| `src/importer/antigravity-profile-learning.ts`   | One profile learning pass with the external API model, with no notice                                                                                           |
+| `src/importer/jsonl-head.ts`                     | Reads the first lines of a transcript file without loading the whole file                                                                                       |
+| `src/core/external-api-next-step.ts`             | The `setup` next step for a host whose capture needs the external API                                                                                           |
+| `src/adapters/antigravity/plugin-self-update.ts` | The background plugin reinstall at session start. See [Antigravity adapter: Updates](antigravity-adapter.md#updates)                                            |
 
 `resolveClaudeCodeLiveModel` in `src/services/ai/live-model-choice.ts` is the
-Claude Code model rule: the external API only. See
-[ADR-013](adr/013-claude-code-host-through-hooks-and-web-app.md).
+Claude Code model rule: the external API only. Antigravity uses the same rule.
+See [ADR-013](adr/013-claude-code-host-through-hooks-and-web-app.md).
 
 ## Cross-process storage safety
 
@@ -348,7 +383,7 @@ not lower the floor below 2.
 
 Write the host's own code first:
 
-1. Create `src/adapters/<host>/`. Implement `CaptureSummaryProvider` for the host's model runtime, or use the external API as Claude Code does.
+1. Create `src/adapters/<host>/`. Implement `CaptureSummaryProvider` for the host's model runtime, or use the external API as Claude Code and Antigravity do.
 2. Put the history reader and its import function in `src/importer/` (for example `<host>-reader.ts` and `<host>-import.ts`). Convert the host's transcript into `CaptureConversation`. Include visible text and bounded tool inputs only.
 3. Call `captureConversation` with a `CaptureWorkUnit` that carries provenance.
 4. Send the host's `memory` tool calls through `executeMemoryOperation`.
@@ -357,18 +392,19 @@ Then edit these 4 shared `src/` files. Add the host id to `HOSTS` first: the
 compiler then names files 2 and 3, because each holds a per-host table keyed by
 `MemoryHost`.
 
-1. `src/shared/hosts.ts`: the id in `HOSTS` and one `HOST_INFO` entry (label, article, command name, session model, session commands, backfill-model key, source option).
+1. `src/shared/hosts.ts`: the id in `HOSTS` and one `HOST_INFO` entry (label, article, command name, session model, session commands, backfill-model key, source option, `commandEnv`). Set `commandEnv` to the environment variable that the host sets for commands its agent runs, so the `memory` command stores the host. Use `null` when the host sets none.
 2. `src/importer/host-importers.ts`: one `HOST_IMPORTERS` entry (default source, source check, picker, session listing, import run, reader check, worktree hints, Settings model list or `null`).
 3. `src/services/ai/live-model-choice.ts`: one `LIVE_MODELS` entry (the live-model status and whether it picks the external API). CLAUDE.md keeps the live-model rule in this file.
 4. `src/cli/index.ts`: the `import-<name>-history` line in the help text and in the "Expected ..." message. The compiler does not see this file. Its text lists OpenCode first, so building it from `HOSTS` would change the output. The command map itself comes from `HOSTS`.
 
-Everything else is built from the registry: the import source flags, the default source checks, the import run rows, the per-host API objects (capture saves, retry counts, directory-map suggestions, live-model statuses), the host routes in the web app, and the "Choose Pi, OpenCode, or Claude Code" messages.
+Everything else is built from the registry: the import source flags, the default source checks, the import run rows, the per-host API objects (capture saves, retry counts, directory-map suggestions, live-model statuses), the host routes in the web app, and the "Choose Pi, OpenCode, Claude Code, or Antigravity" messages.
 
 Extra edits only when they apply:
 
 - A host that lends its session model: `src/config.ts` and `src/config-template.ts` (host model keys), the `backfillModelKey` type in `src/shared/hosts.ts`, and the model check at the end of `importBlockedReason` in `src/importer/import-readiness.ts`. Its adapter registers a backfill model resolver with `registerHostBackfillModels`.
 - A source flag that is not `--root` or `--db`: the `flag` type in `src/shared/hosts.ts` and the `--root`/`--db` case in `src/importer/import-args.ts`.
 - Health rows for the host: `src/importer/settings-health.ts`.
+- `setup` and `doctor` support: one `HostSetup` in the adapter's `setup.ts`, listed in `HOST_SETUPS` in `src/cli/host-setups.ts`. A host whose plugin can exist in the wrong form can return a `registrationProblem`.
 
 Outside `src/`:
 

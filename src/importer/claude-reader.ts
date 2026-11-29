@@ -1,15 +1,6 @@
-import {
-  closeSync,
-  existsSync,
-  openSync,
-  readFileSync,
-  readSync,
-  readdirSync,
-  statSync,
-} from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import { basename, join } from "node:path";
-import { StringDecoder } from "node:string_decoder";
 import { CONFIG } from "../config.js";
 import { claudeProjectsRoot } from "../services/claude-folder.js";
 import { extractScopeFromContainerTag } from "../services/memory-scope.js";
@@ -22,6 +13,7 @@ import {
 } from "./claude-conversation.js";
 import type { UnrecognizedFile } from "./discovery.js";
 import { importDirectory } from "./import-project.js";
+import { scanLines } from "./jsonl-head.js";
 import {
   countImportableUnits,
   projectFilterTag,
@@ -48,7 +40,6 @@ import {
  */
 
 export const CLAUDE_HEADER_READ_LIMIT = 1024 * 1024;
-const READ_CHUNK = 64 * 1024;
 
 /** The Claude projects folder; `claudeConfigDir` is `CONFIG.claudeConfigDir`. */
 export function defaultClaudeProjectsRoot(claudeConfigDir?: string): string {
@@ -121,28 +112,6 @@ function listCandidates(root: string): Candidate[] {
     if (candidate) candidates.push(candidate);
   }
   return candidates.sort((a, b) => a.file.localeCompare(b.file));
-}
-
-/** Read lines from the start of a file until `visit` returns true or the limit is reached. */
-function scanLines(file: string, visit: (line: string) => boolean, limit: number): void {
-  const fd = openSync(file, "r");
-  try {
-    const decoder = new StringDecoder("utf8");
-    const buffer = Buffer.alloc(READ_CHUNK);
-    let pending = "";
-    let offset = 0;
-    while (offset < limit) {
-      const read = readSync(fd, buffer, 0, Math.min(READ_CHUNK, limit - offset), offset);
-      if (read === 0) break;
-      offset += read;
-      const lines = (pending + decoder.write(buffer.subarray(0, read))).split("\n");
-      pending = lines.pop() ?? "";
-      if (lines.some(visit)) return;
-    }
-    if (offset < limit) visit(pending + decoder.end());
-  } finally {
-    closeSync(fd);
-  }
 }
 
 /** Read one file's first user entry, or say why the file is not a usable session. */

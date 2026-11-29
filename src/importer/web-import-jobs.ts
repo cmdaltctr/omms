@@ -86,7 +86,11 @@ export function validateWebImportRequest(value: unknown): WebImportRequest | Gro
   if ("hosts" in input) {
     if (Object.keys(input).some((key) => key !== "hosts" && key !== "options"))
       throw new Error("Grouped imports accept hosts and shared options only");
-    if (!Array.isArray(input.hosts) || input.hosts.length === 0 || input.hosts.length > 3)
+    if (
+      !Array.isArray(input.hosts) ||
+      input.hosts.length === 0 ||
+      input.hosts.length > HOSTS.length
+    )
       throw new Error("Choose one or more distinct hosts");
     const hosts = input.hosts.map((child: unknown) => {
       if (

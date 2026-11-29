@@ -8,12 +8,12 @@ Let a user see and act on one host at a time. The Memory page shows a card for e
 
 ### Requirement: The Memory overview shows one card per host and a Shared card
 
-`/memory` SHALL show four cards of equal size in this order: Pi, OpenCode, Claude Code and Shared. Each host card SHALL show the host's avatar, its name and one status line built from that host's import, backfill and live capture state. A host that is set up, not paused and not failed SHALL read `Running` while automatic import is on, and `Automatic import off` while it is off, followed by the date of its last history import and the time of its last live save when each is known, for example `Running · history imported 19 Oct · last saved today 18:52`. A paused host SHALL read for example `Paused · 0 pending`. The Shared card SHALL say that its settings apply to every host. Activating a card SHALL open its view. Below the cards, an **Import all hosts** panel SHALL hold the readiness checklist and the **Import all hosts** button defined by the one-button import requirement, for every host that is set up, and SHALL say that it makes model calls that can cost money. On a viewport narrower than 640 px the cards SHALL form a two-column grid without horizontal scrolling.
+`/memory` SHALL show five cards of equal size in this order: Pi, OpenCode, Claude Code, Antigravity and Shared. Each host card SHALL show the host's avatar, its name and one status line built from that host's import, backfill and live capture state. A host that is set up, not paused and not failed SHALL read `Running` while automatic import is on, and `Automatic import off` while it is off, followed by the date of its last history import and the time of its last live save when each is known, for example `Running · history imported 19 Oct · last saved today 18:52`. A paused host SHALL read for example `Paused · 0 pending`. The Shared card SHALL say that its settings apply to every host. Activating a card SHALL open its view. Below the cards, an **Import all hosts** panel SHALL hold the readiness checklist and the **Import all hosts** button defined by the one-button import requirement, for every host that is set up, and SHALL say that it makes model calls that can cost money. On a viewport narrower than 640 px the cards SHALL form a two-column grid without horizontal scrolling.
 
 #### Scenario: Opening the overview
 
 - **WHEN** the user opens `/memory`
-- **THEN** the page SHALL show the Pi, OpenCode, Claude Code and Shared cards in that order
+- **THEN** the page SHALL show the Pi, OpenCode, Claude Code, Antigravity and Shared cards in that order
 - **AND** each host card SHALL show a status line for that host
 
 #### Scenario: A host that finished its last run
@@ -35,12 +35,18 @@ Let a user see and act on one host at a time. The Memory page shows a card for e
 #### Scenario: Phone width
 
 - **WHEN** the viewport is 390 px wide
-- **THEN** the cards SHALL show as two rows of two
+- **THEN** the cards SHALL show in two columns: two rows of two and a last row with the Shared card
 - **AND** the page SHALL NOT scroll horizontally
+
+#### Scenario: Antigravity card
+
+- **WHEN** Antigravity is set up, the external API is set up and automatic import is on
+- **THEN** the Antigravity card SHALL show its avatar, the name `Antigravity` and a status line such as `Running · history imported 19 Oct · last saved today 18:52`
+- **AND** activating it SHALL open `/memory/antigravity`
 
 ### Requirement: A host view shows only that host
 
-`/memory/pi`, `/memory/opencode` and `/memory/claude-code` SHALL show only the named host's content, in this order: the status header, the import panel (readiness checklist, model line, **Import new chats**, progress, result and the closed **Customise** section), the host's sessions that need a folder, and the host's own settings (backfill model and automatic import). A compact card switcher SHALL stay at the top with the current host marked, and SHALL include Shared. The same switcher SHALL stay at the top of the Shared view, with Shared marked. The chosen view SHALL survive a reload, and the browser Back action SHALL return to the previous view. A host view SHALL NOT show another host's sessions, models or state.
+`/memory/pi`, `/memory/opencode`, `/memory/claude-code` and `/memory/antigravity` SHALL show only the named host's content, in this order: the status header, the import panel (readiness checklist, model line, **Import new chats**, progress, result and the closed **Customise** section), the host's sessions that need a folder, and the host's own settings (backfill model and automatic import). A compact card switcher SHALL stay at the top with the current host marked, and SHALL include Shared. The same switcher SHALL stay at the top of the Shared view, with Shared marked. The chosen view SHALL survive a reload, and the browser Back action SHALL return to the previous view. A host view SHALL NOT show another host's sessions, models or state.
 
 #### Scenario: Reloading a host view
 
@@ -50,7 +56,7 @@ Let a user see and act on one host at a time. The Memory page shows a card for e
 #### Scenario: Switching from Shared
 
 - **WHEN** the user is on `/memory/shared`
-- **THEN** the four cards SHALL show at the top with Shared marked as current
+- **THEN** the five cards SHALL show at the top with Shared marked as current
 - **AND** activating Pi SHALL open `/memory/pi`
 
 #### Scenario: Switching hosts
@@ -245,12 +251,12 @@ A running host card SHALL add `last saved` with the time of the host's newest li
 
 ### Requirement: The Memory overview shows a Memory injection section below the host cards
 
-`/memory` SHALL show a "Memory injection" section below the host cards and the **Import all hosts** row, with: an "Inject memories at session start" switch noting it adds to the first message of a new session; a 500-character text area for `openingContextQuery`; a "Subagent memory" switch; and a "Restore memories after compaction or resume" switch with its memory limit. It SHALL say the options apply to OpenCode V2, Pi and Claude Code, and which ones a project can turn on.
+`/memory` SHALL show a "Memory injection" section below the host cards and the **Import all hosts** row, with: an "Inject memories at session start" switch noting it adds to the first message of a new session; a 500-character text area for `openingContextQuery`; a "Subagent memory" switch; and a "Restore memories after compaction or resume" switch with its memory limit. It SHALL say the options apply to OpenCode V2, Pi and Claude Code, that Antigravity uses only the session-start option, and which ones a project can turn on.
 
 #### Scenario: Where the section sits
 
 - **WHEN** the user opens `/memory`
-- **THEN** the Memory injection section SHALL come after the Pi, OpenCode, Claude Code and Shared cards and after the Import all hosts row
+- **THEN** the Memory injection section SHALL come after the Pi, OpenCode, Claude Code, Antigravity and Shared cards and after the Import all hosts row
 - **AND** the Settings page SHALL show no Memory injection section
 
 #### Scenario: The section shows current values
@@ -266,7 +272,7 @@ A running host card SHALL add `last saved` with the time of the host's newest li
 #### Scenario: The host note
 
 - **WHEN** the user reads the section
-- **THEN** it SHALL name OpenCode V2, Pi and Claude Code
+- **THEN** it SHALL name OpenCode V2, Pi and Claude Code, and SHALL say Antigravity uses only the session-start option
 - **AND** it SHALL NOT mention OpenCode V1
 
 #### Scenario: The project note

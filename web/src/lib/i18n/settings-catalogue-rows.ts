@@ -214,10 +214,10 @@ export const settingsCatalogueRowText = {
       "المدة التي ينتظر فيها الدور الذي فشل حفظه إعادة المحاولة. القيمة 0 توقف إعادة المحاولة وتحذف الأدوار المنتظرة.",
     ],
   "Start the web app at login": ["登录时启动网页应用", "تشغيل تطبيق الويب عند تسجيل الدخول"],
-  "Adds a login item that starts the OMMS web app when you sign in to your computer. OpenCode, Pi and Claude Code all use the web app.":
+  "Adds a login item that starts the OMMS web app when you sign in to your computer. OpenCode, Pi, Claude Code and Antigravity all use the web app.":
     [
-      "添加一个登录项，在你登录电脑时启动 OMMS 网页应用。OpenCode、Pi 和 Claude Code 都使用这个网页应用。",
-      "يضيف عنصر تسجيل دخول يشغّل تطبيق ويب OMMS عند تسجيل دخولك إلى الحاسوب. يستخدم OpenCode وPi وClaude Code تطبيق الويب.",
+      "添加一个登录项，在你登录电脑时启动 OMMS 网页应用。OpenCode、Pi、Claude Code 和 Antigravity 都使用这个网页应用。",
+      "يضيف عنصر تسجيل دخول يشغّل تطبيق ويب OMMS عند تسجيل دخولك إلى الحاسوب. يستخدم OpenCode وPi وClaude Code وAntigravity تطبيق الويب.",
     ],
   "Claude Code folder": ["Claude Code 文件夹", "مجلد Claude Code"],
   "The folder where Claude Code keeps its settings and history.": [

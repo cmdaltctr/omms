@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { HOSTS } from "$shared/hosts";
 import { settingsRequest } from "./settings-api";
 import type { WebHost } from "./host-label";
 
@@ -6,11 +7,9 @@ export type HostLook =
   { kind: "default" } | { kind: "icon"; icon: string } | { kind: "image"; image: string };
 export type HostLooks = Record<WebHost, HostLook>;
 
-const DEFAULT_LOOKS: HostLooks = {
-  pi: { kind: "default" },
-  opencode: { kind: "default" },
-  "claude-code": { kind: "default" },
-};
+const DEFAULT_LOOKS = Object.fromEntries(
+  HOSTS.map((host) => [host, { kind: "default" }])
+) as HostLooks;
 
 let looks: HostLooks = DEFAULT_LOOKS;
 let loaded = false;

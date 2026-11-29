@@ -1,7 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
-import type { HostSetup, HostSetupDeps, SetupFileCheck } from "../core/host-setup.js";
+import type {
+  HostSetup,
+  HostSetupDeps,
+  RegistrationProblem,
+  SetupFileCheck,
+} from "../core/host-setup.js";
+import { antigravitySetup } from "../adapters/antigravity/setup.js";
 import { claudeCodeSetup } from "../adapters/claude-code/setup.js";
 import { opencodeSetup } from "../adapters/opencode/setup.js";
 import { piSetup } from "../adapters/pi/setup.js";
@@ -11,7 +17,7 @@ import { compareVersions } from "../services/version-compare.js";
 // The hosts `setup` and `doctor` know, and the read-only detection both share.
 // Host-specific rules live in each adapter's `setup.ts`; this file only lists them.
 
-export const HOST_SETUPS: HostSetup[] = [opencodeSetup, piSetup, claudeCodeSetup];
+export const HOST_SETUPS: HostSetup[] = [opencodeSetup, piSetup, claudeCodeSetup, antigravitySetup];
 
 /** The machine as `setup` and `doctor` see it. A test passes a scratch home and `PATH`. */
 export interface Machine {
@@ -26,6 +32,8 @@ export interface DetectedHost {
   program: string | null;
   version: string | null;
   registered: boolean;
+  /** Why OMMS is not registered, when the host can say more. Null otherwise. */
+  problem: RegistrationProblem | null;
   deps: HostSetupDeps;
   files: SetupFileCheck[];
 }
@@ -94,13 +102,17 @@ export function detectHosts(machine: Machine, setups = HOST_SETUPS): DetectedHos
       readFile: readText,
       run: hostRunner(machine, program, INSTALL_TIMEOUT_MS),
     };
-    if (!program) return { setup, program, version: null, registered: false, deps, files: [] };
+    if (!program) {
+      return { setup, program, version: null, registered: false, problem: null, deps, files: [] };
+    }
     const reply = hostRunner(machine, program, VERSION_TIMEOUT_MS)(setup.binary, ["--version"]);
+    const registered = setup.registered(deps);
     return {
       setup,
       program,
       version: parseVersion(reply.stdout),
-      registered: setup.registered(deps),
+      registered,
+      problem: registered ? null : (setup.registrationProblem?.(deps) ?? null),
       deps,
       files: setup.fileChecks?.(deps) ?? [],
     };

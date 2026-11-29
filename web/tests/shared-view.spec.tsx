@@ -95,15 +95,16 @@ it("says the reranker is off when no service is set, and falls back before setti
   expect(loading.maps.text).toBe("Saved maps and ignored directories");
 });
 
-it("keeps the four-card switcher on the Shared view, with Shared marked as current", () => {
+it("keeps the five-card switcher on the Shared view, with Shared marked as current", () => {
   const html = renderToStaticMarkup(
     <SharedView statuses={fakeStatuses(allSetUp)} onReanalyse={() => {}} />
   );
   const links = [...html.matchAll(/href="(\/memory\/[a-z-]+)"/g)].map((match) => match[1]);
-  expect(links.slice(0, 4)).toEqual([
+  expect(links.slice(0, 5)).toEqual([
     "/memory/pi",
     "/memory/opencode",
     "/memory/claude-code",
+    "/memory/antigravity",
     "/memory/shared",
   ]);
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);

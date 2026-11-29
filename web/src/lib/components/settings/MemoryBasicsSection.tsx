@@ -88,7 +88,7 @@ export function MemoryBasicsSection() {
       <h2 className="text-section-title font-semibold">{t("Memory basics")}</h2>
       <p className="text-sm text-muted-foreground">
         {t(
-          "The main switches for saving and recalling memories. They apply to OpenCode, Pi and Claude Code."
+          "The main switches for saving and recalling memories. They apply to OpenCode, Pi, Claude Code and Antigravity."
         )}
       </p>
       {loadError ? <p role="alert">{loadError}</p> : null}

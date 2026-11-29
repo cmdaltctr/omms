@@ -5,7 +5,13 @@ import { keywordHue } from "../explorer/KeywordBadge";
 import { Layers } from "lucide-react";
 import { cn } from "$lib/utils";
 
-const MONOGRAM: Record<WebHost, string> = { pi: "Pi", opencode: "OC", "claude-code": "CC" };
+// Antigravity's stand-in mark is two plain letters; OMMS does not ship Google's logo.
+const MONOGRAM: Record<WebHost, string> = {
+  pi: "Pi",
+  opencode: "OC",
+  "claude-code": "CC",
+  antigravity: "AG",
+};
 
 /**
  * A host's avatar. Every avatar is the same square, whatever the source image:

@@ -147,7 +147,7 @@ describe("refusal text per host (characterisation)", () => {
     });
     const controls = new BackfillControls();
     const status = await controls.status();
-    expect(Object.keys(status)).toEqual(["pi", "opencode", "claude-code"]);
+    expect(Object.keys(status)).toEqual(["pi", "opencode", "claude-code", "antigravity"]);
     expect(status.pi.runNowUnavailable).toBe(
       "Open Pi, or choose the external API for Pi's backfill"
     );
@@ -155,6 +155,7 @@ describe("refusal text per host (characterisation)", () => {
       "Open OpenCode, or choose the external API for OpenCode's backfill"
     );
     expect(status["claude-code"].runNowUnavailable).toBeNull();
+    expect(status.antigravity.runNowUnavailable).toBeNull();
 
     Object.assign(CONFIG, { piBackfillModel: "external", opencodeBackfillModel: "external" });
     const expected = {
@@ -170,6 +171,21 @@ describe("refusal text per host (characterisation)", () => {
       });
       await recorder.finish("done", {});
     }
+    expect(scheduled).toHaveLength(0);
+  });
+});
+
+describe("Antigravity backfill controls", () => {
+  it("names the missing external API setting for Antigravity and starts nothing", async () => {
+    configureExternal({ memoryApiUrl: undefined });
+    const controls = new BackfillControls();
+    const status = await controls.status();
+    expect(status.antigravity.runNowUnavailable).toBe("memoryApiUrl is not configured");
+    await expect(controls.runNow("antigravity", storage)).rejects.toMatchObject({
+      status: 409,
+      message: "memoryApiUrl is not configured",
+    });
+    expect(await controls.startAuto("antigravity", storage)).toEqual({ started: false });
     expect(scheduled).toHaveLength(0);
   });
 });

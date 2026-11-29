@@ -1,8 +1,8 @@
 # Claude Code Adapter
 
 OMMS includes a Claude Code plugin. It uses the same shared memory engine as
-the OpenCode plugin and the Pi extension. All three hosts read and write one
-store for each project. So Claude Code can find memories that OpenCode or Pi
+the OpenCode plugin, the Pi extension and the Antigravity plugin. All four hosts read and write one
+store for each project. So Claude Code can find memories that OpenCode, Pi or Antigravity
 captured, and the other hosts can find memories that Claude Code captured.
 
 The plugin is a set of shell hooks, one skill, and one small module. Each hook
@@ -331,7 +331,10 @@ has written its answer. The web app records only the keys it knows.
 
 The routes are in `src/services/web-server.ts`. The handlers are in
 `src/importer/claude-hook-api.ts`, because they use the transcript reader. The
-web server loads them with a dynamic `import()`.
+web server loads them with a dynamic `import()`. The capture queue is in
+`src/importer/hook-capture-queue.ts` and the request checks are in
+`src/importer/hook-request.ts`. The hook client's host-neutral steps are in
+`src/core/hook-client-base.ts`.
 
 ### Retrieval
 
@@ -625,7 +628,9 @@ om-memory-system memory <mode> [options]
 
 The command runs one memory operation for the project in the working
 directory. It prints one JSON document with the same fields that the `memory`
-tool returns. Memories added with it have host `claude-code`.
+tool returns. Memories added with it have host `claude-code`, unless the
+environment variable `ANTIGRAVITY_CONVERSATION_ID` is set. The Antigravity
+agent runs the same command and its memories have host `antigravity`.
 
 | Mode          | What it does                                              | Options                                                                                          |
 | ------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -769,7 +774,7 @@ To remove the plugin:
 If you added the hooks by hand, remove the four hook entries from
 `~/.claude/settings.json`.
 
-- Memories captured with host `claude-code` stay in the store. OpenCode and Pi can still retrieve them.
+- Memories captured with host `claude-code` stay in the store. OpenCode, Pi and Antigravity can still retrieve them.
 - The web app that a hook started keeps running until you stop it or sign out. The login item is not changed.
 - To stop the Claude Code backfill, pause it on the Settings page, or set `"autoBackfill": false`.
 

@@ -64,6 +64,7 @@ describe("capture retry queue store", () => {
       opencode: 0,
       pi: 1,
       "claude-code": 0,
+      antigravity: 0,
     });
   });
 
@@ -233,7 +234,7 @@ describe("claims", () => {
     );
     expect(await rawRows()).toHaveLength(2);
     const counts = await queue.countCaptureRetries(config);
-    expect(counts).toEqual({ opencode: 0, pi: 1, "claude-code": 0 });
-    expect(Object.keys(counts)).toEqual(["opencode", "pi", "claude-code"]);
+    expect(counts).toEqual({ opencode: 0, pi: 1, "claude-code": 0, antigravity: 0 });
+    expect(Object.keys(counts)).toEqual(["opencode", "pi", "claude-code", "antigravity"]);
   });
 });

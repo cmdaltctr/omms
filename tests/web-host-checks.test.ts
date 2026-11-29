@@ -56,7 +56,10 @@ describe("web server host checks", () => {
   });
 
   it("refuses an unknown host when browsing or validating an import source", async () => {
-    const refused = { status: 400, body: { error: "Choose Pi, OpenCode, or Claude Code" } };
+    const refused = {
+      status: 400,
+      body: { error: "Choose Pi, OpenCode, Claude Code, or Antigravity" },
+    };
     for (const action of ["browse", "validate"]) {
       for (const body of [{ host: "x" }, { host: "claude" }, { host: 1 }, { path: "/tmp" }, {}]) {
         expect(
@@ -80,13 +83,14 @@ describe("web server host checks", () => {
     expect(statuses).toEqual([404, 404]);
   });
 
-  it("reports the backfill status of the three hosts in the order pi, opencode, claude-code", async () => {
+  it("reports the backfill status of every host in the order pi, opencode, claude-code, antigravity", async () => {
     const response = await send("/api/settings/backfill");
     expect(response.status).toBe(200);
     expect(Object.keys((await response.json()) as object)).toEqual([
       "pi",
       "opencode",
       "claude-code",
+      "antigravity",
     ]);
   });
 });

@@ -185,6 +185,8 @@ export interface PromptContextInput {
   sessionId: string;
   /** The checked transcript path, or undefined when the request had none or it failed the check. */
   transcriptPath: string | undefined;
+  /** Another host's answer to "is this the conversation's first prompt?". Default: the Claude Code rule. */
+  isFirstPrompt?: () => Promise<boolean>;
 }
 
 /**
@@ -203,7 +205,10 @@ export async function promptContext(
   const openingQuery = openingQueryFor(CONFIG);
   const first =
     openingQuery !== null &&
-    (await isFirstPrompt(input.sessionId, input.transcriptPath, input.prompt));
+    (await (
+      input.isFirstPrompt ??
+      (() => isFirstPrompt(input.sessionId, input.transcriptPath, input.prompt))
+    )());
   if (!first) {
     const section = await buildRetrievalSection(
       prompt,

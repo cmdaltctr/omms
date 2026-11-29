@@ -118,6 +118,7 @@ export async function runDoctorCommand(argv: string[], deps: DoctorCommandDeps):
       found: entry.program !== null,
       version: entry.version,
       registered: entry.registered,
+      problem: entry.problem,
       files: entry.files,
     })),
     web: { probe: answer, port },

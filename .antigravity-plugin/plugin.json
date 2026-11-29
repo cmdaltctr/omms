@@ -1,0 +1,12 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "omms",
+  "displayName": "OMMS",
+  "version": "7.5.0",
+  "description": "Shared project memory for Antigravity through OMMS (om-memory-system): recall for each prompt and capture of each finished turn.",
+  "author": { "name": "cmdaltctr", "url": "https://github.com/cmdaltctr" },
+  "homepage": "https://github.com/cmdaltctr/omms#readme",
+  "repository": "https://github.com/cmdaltctr/omms",
+  "license": "MIT",
+  "keywords": ["omms", "memory", "antigravity", "coding-agent"]
+}

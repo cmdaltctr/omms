@@ -9,12 +9,13 @@ import {
 } from "../src/lib/routes";
 import { legacyMemoryDestination } from "../src/lib/memory-sections";
 
-it("lists the four Memory views in sidebar order", () => {
-  expect(MEMORY_VIEWS).toEqual(["pi", "opencode", "claude-code", "shared"]);
+it("lists the five Memory views in sidebar order", () => {
+  expect(MEMORY_VIEWS).toEqual(["pi", "opencode", "claude-code", "antigravity", "shared"]);
   expect(MEMORY_VIEWS.map(memoryPath)).toEqual([
     "/memory/pi",
     "/memory/opencode",
     "/memory/claude-code",
+    "/memory/antigravity",
     "/memory/shared",
   ]);
 });
@@ -25,13 +26,21 @@ it("reads the Memory view from the path and treats everything else as the overvi
   expect(memoryViewFromPath("/memory/opencode")).toBe("opencode");
   expect(memoryViewFromPath("/memory/claude-code/")).toBe("claude-code");
   expect(memoryViewFromPath("/memory/shared")).toBe("shared");
+  expect(memoryViewFromPath("/memory/antigravity")).toBe("antigravity");
   expect(memoryViewFromPath("/memory/cursor")).toBeNull();
   expect(memoryViewFromPath("/memory/pi/extra")).toBeNull();
   expect(memoryViewFromPath("/settings")).toBeNull();
 });
 
 it("keeps every Memory path on the Memory page and sends unknown sub-paths to the overview", () => {
-  for (const path of ["/memory", "/memory/pi", "/memory/opencode", "/memory/shared"]) {
+  // A reload of /memory/antigravity keeps the Antigravity view.
+  for (const path of [
+    "/memory",
+    "/memory/pi",
+    "/memory/opencode",
+    "/memory/antigravity",
+    "/memory/shared",
+  ]) {
     expect(viewFromPath(path)).toBe("memory");
     expect(isAppPath(path)).toBe(true);
     expect(resolveAppPath(path)).toBe(path);
@@ -52,6 +61,7 @@ const cases: [string, string, string | null][] = [
   ["/settings", "#directory-maps-pi", "/memory/pi#host-unresolved"],
   ["/settings", "#directory-maps-opencode", "/memory/opencode#host-unresolved"],
   ["/settings", "#directory-maps-claude-code", "/memory/claude-code#host-unresolved"],
+  ["/settings", "#directory-maps-antigravity", "/memory/antigravity#host-unresolved"],
   // Old Memory section anchors.
   ["/memory", "#memory-section-import", "/memory"],
   ["/memory", "#memory-section-auto-import", "/memory"],

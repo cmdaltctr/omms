@@ -1,8 +1,8 @@
 import type { MemoryHost } from "$shared/hosts";
 
 export type BackfillHost = MemoryHost;
-/** Hosts with a backfill model setting. Claude Code always uses the external API. */
-export type ModelBackfillHost = Exclude<BackfillHost, "claude-code">;
+/** Hosts with a backfill model setting. Claude Code and Antigravity always use the external API. */
+export type ModelBackfillHost = Exclude<BackfillHost, "claude-code" | "antigravity">;
 export type BackfillState = { state: string } | null;
 
 export function shouldPollBackfill(rows: Partial<Record<BackfillHost, BackfillState>>): boolean {

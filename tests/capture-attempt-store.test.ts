@@ -134,6 +134,7 @@ describe("lastLiveSaves", () => {
         pi: base + 5000,
         opencode: null,
         "claude-code": base + 7000,
+        antigravity: null,
       });
     } finally {
       CONFIG.storagePath = previous;

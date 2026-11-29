@@ -3,7 +3,8 @@ import { Loader } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import { onSettingsSnapshot, reloadSettingsSnapshot, settingsRequest } from "$lib/settings-api";
 import { useSettingsText } from "$lib/i18n/settings";
-import { hostLabel, type WebHost } from "$lib/host-label";
+import type { ModelBackfillHost } from "$lib/auto-import-settings";
+import { externalApiOnly, hostLabel, type WebHost } from "$lib/host-label";
 import { mergeListing } from "$lib/import-listing";
 import { navigate } from "$lib/router";
 import { memoryPath } from "$lib/routes";
@@ -104,7 +105,9 @@ export function ImportSection({
   const { health, recheck } = useWriteHealth();
   const [preview, setPreview] = useState<{ id: string; fingerprint: string } | null>(null);
   const [listing, setListing] = useState<Partial<Record<WebHost, boolean>>>({});
-  const listingVersions = useRef<Record<WebHost, number>>({ pi: 0, opencode: 0, "claude-code": 0 });
+  const listingVersions = useRef(
+    Object.fromEntries(IMPORT_HOSTS.map((host) => [host, 0])) as Record<WebHost, number>
+  );
   const modelDefaulted = useRef(false);
   const fingerprint = previewFingerprint(draft);
   const currentFingerprint = useRef(fingerprint);
@@ -166,7 +169,7 @@ export function ImportSection({
     setDraft((previous) => {
       const next = { ...previous, hosts: { ...previous.hosts } };
       for (const host of IMPORT_HOSTS) {
-        const model = host === "claude-code" ? null : backfill[host];
+        const model = externalApiOnly(host) ? null : backfill[host as ModelBackfillHost];
         next.hosts[host] = {
           ...next.hosts[host],
           modelChoice: defaultImportModel(host, model, readiness),

@@ -59,13 +59,15 @@ jobs:
             echo "Not merged: the Quality run names no pull request."
             exit 1
           fi
-          mkdir -p guard/base/.claude-plugin guard/head/.claude-plugin
+          mkdir -p guard/base/.claude-plugin guard/head/.claude-plugin \
+            guard/base/.antigravity-plugin guard/head/.antigravity-plugin
           api="repos/$GITHUB_REPOSITORY"
           gh api "$api/pulls/$PR_NUMBER" > guard/pr.json
           gh api "$api/pulls/$PR_NUMBER/commits?per_page=100" > guard/commits.json
           gh api "$api/pulls/$PR_NUMBER/files?per_page=100" > guard/files.json
           base_sha=$(jq -r .base.sha guard/pr.json)
-          for name in .release-please-manifest.json package.json .claude-plugin/plugin.json; do
+          for name in .release-please-manifest.json package.json .claude-plugin/plugin.json \
+            .antigravity-plugin/plugin.json; do
             for side in base head; do
               ref=$base_sha
               [ "$side" = head ] && ref=$HEAD_SHA

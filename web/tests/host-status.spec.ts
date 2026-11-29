@@ -84,6 +84,22 @@ it("does not offer the external API shortcut for Claude Code, which only has the
   expect(status.offerExternal).toBe(false);
 });
 
+it("does not offer the external API shortcut for Antigravity, which only has the external API", () => {
+  const status = hostStatus(
+    input({
+      host: "antigravity",
+      run: run({ paused: true, state: "stopped" }),
+      runNowUnavailable: "memoryApiKey is not set",
+    })
+  );
+  expect(status.action.enabled).toBe(false);
+  expect(status.sentence).toEqual({
+    text: "{reason}",
+    params: { reason: "memoryApiKey is not set" },
+  });
+  expect(status.offerExternal).toBe(false);
+});
+
 it("shows Retry and the redacted reason after a failed run", () => {
   const status = hostStatus(
     input({ run: run({ state: "failed", error: "model call failed (401)" }) })

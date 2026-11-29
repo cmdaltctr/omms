@@ -58,6 +58,9 @@ it("keeps the existing row names and statuses", () => {
     ["Pi model", "pass"],
     ["Claude Code model", "pass"],
     ["Claude Code folder", "pass"],
+    // The stub snapshot has no Antigravity status, and the test home has no ~/.gemini.
+    ["Antigravity model", "fail"],
+    ["Antigravity folder", "warn"],
     ["Capture failures (24 hours)", "pass"],
   ]);
   expect(JSON.stringify(rows)).not.toContain("health-host-secret");

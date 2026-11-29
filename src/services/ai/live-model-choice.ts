@@ -169,6 +169,8 @@ const LIVE_MODELS = {
   },
   // Claude Code has no host model, so its live model is always the external API.
   "claude-code": { status: resolveClaudeCodeLiveModel, usesExternal: () => true },
+  // Antigravity hooks cannot call the session model either: the external API only.
+  antigravity: { status: resolveClaudeCodeLiveModel, usesExternal: () => true },
 } satisfies Record<
   MemoryHost,
   {

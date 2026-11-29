@@ -35,7 +35,7 @@ export interface HostFacts {
   registered: boolean;
   /** True when this `setup` run changed the host. An unchanged host needs no restart. */
   changed: boolean;
-  /** True unless Claude Code capture needs the external API. Other hosts pass true. */
+  /** False when external API capture (Claude Code, Antigravity) is not configured. Other hosts ignore it. */
   captureReady: boolean;
   /** Link to the External API card on the Settings page. */
   settingsUrl: string;
@@ -56,6 +56,12 @@ export interface SetupFileCheck {
   apply(): void;
 }
 
+/** Why OMMS is not registered, when the host can say more than "not installed". */
+export interface RegistrationProblem {
+  reason: string;
+  fix: string;
+}
+
 export interface HostSetup {
   id: HostId;
   /** Display name, for example "Claude Code". */
@@ -72,6 +78,8 @@ export interface HostSetup {
   loginItem: boolean;
   /** Read-only. True when OMMS is already registered with this host. */
   registered(deps: HostSetupDeps): boolean;
+  /** Read-only. Called only when `registered` is false. Null when OMMS is simply not installed. */
+  registrationProblem?(deps: HostSetupDeps): RegistrationProblem | null;
   /** The commands that install OMMS. An empty list when nothing is left to run. */
   installSteps(deps: HostSetupDeps): SetupStep[];
   /** One plain sentence: what to do after the install. Empty when nothing is left to do. */

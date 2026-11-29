@@ -174,7 +174,7 @@ export function MemoryCleanupSection() {
       <Callout tone="warning">
         <p>
           {t(
-            "Turning this on deletes memories. It removes memories that are not pinned and have not changed for the number of days below, in every project. A deleted memory cannot be restored. OpenCode, Pi and Claude Code all follow this switch."
+            "Turning this on deletes memories. It removes memories that are not pinned and have not changed for the number of days below, in every project. A deleted memory cannot be restored. OpenCode, Pi, Claude Code and Antigravity all follow this switch."
           )}
         </p>
         <p>{t("A project file cannot change these settings.")}</p>

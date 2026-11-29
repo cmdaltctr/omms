@@ -6,12 +6,11 @@ import {
   type ImportRunView,
 } from "$lib/auto-import-settings";
 import { hostLabel } from "$lib/host-label";
+import { HOSTS } from "$shared/hosts";
 import { latestReply } from "$lib/latest-reply";
 import { onSettingsSnapshot, settingsRequest } from "$lib/settings-api";
 import { useSettingsText } from "$lib/i18n/settings";
 import { ImportStatusBadge } from "./ImportStatusBadge";
-
-const HOSTS: BackfillHost[] = ["pi", "opencode", "claude-code"];
 
 /** One small box per host saying whether its history is imported. */
 export function HostImportBadges() {

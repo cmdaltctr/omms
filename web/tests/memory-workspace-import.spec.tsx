@@ -396,11 +396,17 @@ it("preserves independent host selections when deselected and submits canonical 
   input("Pi").props.onCheckedChange(true);
   await click("Preview (dry run)");
   const body = requests.filter((request) => request.path === "/api/settings/imports").at(-1)!.body!;
-  expect(body.hosts.map((child: any) => child.host)).toEqual(["pi", "opencode", "claude-code"]);
+  expect(body.hosts.map((child: any) => child.host)).toEqual([
+    "pi",
+    "opencode",
+    "claude-code",
+    "antigravity",
+  ]);
   expect(body.hosts.map((child: any) => child.selection.revision)).toEqual([
     "revision-pi",
     "revision-opencode",
     "revision-claude-code",
+    "revision-antigravity",
   ]);
   expect(body.options.scope).toBe("all-projects");
   setLanguage("ar");

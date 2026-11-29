@@ -56,6 +56,16 @@ describe("memoriseCallState", () => {
     expect(run("Bash", "npx -y om-memory-system memory memorise --content x")).toBe("unknown");
   });
 
+  it("marks an Antigravity run_command call to the memorise command", () => {
+    const run = (CommandLine: string) => memoriseCallState("run_command", { CommandLine });
+    expect(run('om-memory-system memory memorise --topic "Auth"')).toBe("unknown");
+    expect(run("om-memory-system memory recall ms-abc123")).toBeUndefined();
+    // run_command reads CommandLine, not command.
+    expect(memoriseCallState("run_command", { command: "om-memory-system memory memorise" })).toBe(
+      undefined
+    );
+  });
+
   it("ignores other Bash commands", () => {
     const run = (command: string) => memoriseCallState("Bash", { command });
     expect(run("om-memory-system memory recall ms-abc123")).toBeUndefined();

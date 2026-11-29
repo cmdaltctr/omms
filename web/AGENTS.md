@@ -20,7 +20,7 @@
 
 One card for each thing the user can open or manage. The owners are `src/lib/components/memory/MemoryOverview.tsx` and `HostCard.tsx` for hosts, and `src/lib/components/spaces/SpacesView.tsx` and `SpaceCard.tsx` for spaces.
 
-- Small fixed cards (hosts) use `ul.grid.grid-cols-2.items-stretch.gap-3.lg:grid-cols-4`. Cards that hold text and several buttons (spaces) use `ul.grid.grid-cols-1.items-stretch.gap-3.sm:grid-cols-2`, because four columns squeeze the buttons. Each item is `li.min-w-0`.
+- Small fixed cards (hosts) use `ul.grid.grid-cols-2.items-stretch.gap-3.lg:grid-cols-5`. Cards that hold text and several buttons (spaces) use `ul.grid.grid-cols-1.items-stretch.gap-3.sm:grid-cols-2`, because four columns squeeze the buttons. Each item is `li.min-w-0`.
 - A page of cards that hold actions offers a Grid and a List view with two icon buttons (`SpaceViewToggle`). The choice is saved in `localStorage` with a `try` block. A list card is one row from `sm` up (`sm:flex-row`).
 - A card is `rounded-xl border border-border bg-card p-4`. Stack its parts with `flex flex-col gap-3`.
 - A card starts with a chip, then the name (`text-subsection-title font-semibold`), then a status line (`text-xs text-muted-foreground`).

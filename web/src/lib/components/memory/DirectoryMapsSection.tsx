@@ -10,6 +10,7 @@ import {
 import { mapsToSave, type MapDecision, type PathMap } from "$lib/external-api-settings";
 import { useSettingsText } from "$lib/i18n/settings";
 import type { WebHost } from "$lib/host-label";
+import { HOSTS } from "$shared/hosts";
 import {
   confirmedEdits,
   groupSavedMaps,
@@ -38,9 +39,10 @@ type View = {
   pi: Suggested[];
   opencode: Suggested[];
   "claude-code"?: Suggested[];
+  antigravity?: Suggested[];
 };
 
-const ALL_HOSTS = ["pi", "opencode", "claude-code"] as const;
+const ALL_HOSTS = HOSTS;
 const LOADING = "The list is still loading. Try again in a moment.";
 
 /**

@@ -22,8 +22,12 @@ export type AppView =
   | "spaces"
   | "spaces-archive";
 
-/** The Memory page's views after the overview, in sidebar order. */
-export const MEMORY_VIEWS = ["pi", "opencode", "claude-code", "shared"] as const;
+/**
+ * The Memory page's views after the overview, in sidebar order: every host in `HOSTS`
+ * order, then Shared. Root tests import this file, which cannot resolve `$shared`, so the
+ * hosts are written out; `memoryPath(host)` fails to compile when a host is missing.
+ */
+export const MEMORY_VIEWS = ["pi", "opencode", "claude-code", "antigravity", "shared"] as const;
 export type MemoryViewId = (typeof MEMORY_VIEWS)[number];
 
 export function memoryPath(view: MemoryViewId): string {

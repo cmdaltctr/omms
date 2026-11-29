@@ -356,7 +356,7 @@ describe("V2 command registration", () => {
     expect(parseImportArgs(["import-claude-history"]).host).toBe("claude-code");
     for (const command of ["import-claude", "import-codex-history", ""]) {
       expect(() => parseImportArgs([command])).toThrow(
-        "Expected import-opencode-history, import-pi-history, or import-claude-history; use --help"
+        "Expected import-opencode-history, import-pi-history, import-claude-history, or import-antigravity-history; use --help"
       );
     }
   });

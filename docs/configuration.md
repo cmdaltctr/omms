@@ -1,6 +1,6 @@
 # Configuration
 
-OMMS works with no configuration. This page covers the settings you may want to change. OpenCode, Pi, and Claude Code read the same files and share one store. Claude Code is the one exception: it saves memories only after you set the external API (`memoryModel`, `memoryApiUrl` and `memoryApiKey`). See [Choosing the model](#choosing-the-model).
+OMMS works with no configuration. This page covers the settings you may want to change. OpenCode, Pi, Claude Code, and Antigravity read the same files and share one store. Claude Code and Antigravity are the exceptions: they save memories only after you set the external API (`memoryModel`, `memoryApiUrl` and `memoryApiKey`). See [Choosing the model](#choosing-the-model).
 
 ## Where the settings live
 
@@ -107,7 +107,7 @@ Open the Settings page in the login web app, in OpenCode, or with `om-memory-sys
 - Choosing **Session model** writes `inherit` to the host's model key. That choice takes priority over a configured external API.
 - Choosing a manual model writes the selected host provider and model.
 - `userEmailOverride` names the user profile in every folder. Without it, OMMS uses the folder's git email, then your global git email. A repository with its own `user.email` otherwise starts a second profile. The Settings page's **Profiles** card can set this key and merge profiles. See [Settings page: Profiles](web-ui-settings.md#profiles).
-- OpenCode, Pi, and the web app that serves Claude Code reload changed config files at the next capture or profile-learning run. You do not need to restart.
+- OpenCode, Pi, and the web app that serves Claude Code and Antigravity reload changed config files at the next capture or profile-learning run. You do not need to restart.
 - On a legacy-only install, the first save copies the old config and its comments to `~/.config/omms/omms.jsonc`. OMMS reads the new file from then on. The old file stays unchanged.
 - The page rejects a save if the file changed since the page loaded it. Check the refreshed values, then save again.
 - The **Memory injection** section of the [Memory page](web-ui-memory.md#memory-injection) edits `openingContext`, `openingContextQuery`, `subagentMemory`, `compaction.enabled` and `compaction.memoryLimit`.
@@ -119,7 +119,7 @@ The **Memory basics** card is the first card on the Settings page. It edits thes
 
 | Setting               | Default     | Affects                                                                                                                       |
 | --------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `autoCaptureEnabled`  | `true`      | Saves memories from your conversations by itself, on all three hosts.                                                         |
+| `autoCaptureEnabled`  | `true`      | Saves memories from your conversations by itself, on every host.                                                              |
 | `chatMessage.enabled` | `true`      | Adds matching memories to each prompt. `false` also turns off the opening search and subagent memory.                         |
 | `visibleRecall`       | `true`      | Shows a row for each memory recall in the OpenCode terminal, in Pi and in Claude Code. See [Visible recall](#visible-recall). |
 | `injectProfile`       | `true`      | Adds your user profile (preferences, patterns, workflows) to the memory context.                                              |
@@ -127,7 +127,7 @@ The **Memory basics** card is the first card on the Settings page. It edits thes
 
 ## Memory injection
 
-OMMS adds memories to the model's context in four ways. Each way has its own setting. They apply to OpenCode V2, Pi and Claude Code.
+OMMS adds memories to the model's context in four ways. Each way has its own setting. They apply to OpenCode V2, Pi, Claude Code and Antigravity, except where a section below says that a host does not support a way.
 
 | Setting                  | Default                                                      | Effect                                                                                                                |
 | ------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
@@ -154,7 +154,7 @@ OMMS adds memories to the model's context in four ways. Each way has its own set
 
 ### Opening context
 
-"Injection with the first message" means the first message of a new session, on every host. OpenCode V2 and Pi send no model request before the first prompt, so there is nothing earlier to add to. Claude Code could add text when the session starts. It uses its first `UserPromptSubmit` instead, so all three hosts behave the same. Claude Code adds nothing at `SessionStart` for `startup` and `clear`.
+"Injection with the first message" means the first message of a new session, on every host. OpenCode V2 and Pi send no model request before the first prompt, so there is nothing earlier to add to. Claude Code could add text when the session starts. It uses its first `UserPromptSubmit` instead, so all four hosts behave the same. Antigravity also adds them with its first prompt. Claude Code adds nothing at `SessionStart` for `startup` and `clear`.
 
 - The opening search uses the same relevance filter, result limit and size budget (`retrievalMaxTokens`) as the prompt recall. The prompt's own section is packed first. The opening section gets what is left.
 - A project with no matching memory adds nothing.
@@ -166,12 +166,13 @@ A subagent session gets up to one retrieval budget (`retrievalMaxTokens`) of ext
 
 - OpenCode V2 gives child sessions the prompt recall. A child gets no opening section and no resume restore.
 - Claude Code adds the memories when the subagent starts. See [Claude Code adapter: Subagent memory](claude-code-adapter.md#subagent-memory).
+- Antigravity adds no memories to a subagent. It has no hook when a subagent starts.
 - Pi children start without extensions. A Pi subagent gets memories only when its agent maps the OMMS extension in om-pi-subagents (`/omps-settings`, Agent capabilities, Memory).
 - No host shows recall rows in a subagent session.
 
 ### Restore after compaction or resume
 
-`compaction.enabled` and `compaction.memoryLimit` control one restore on all three hosts. OMMS adds the session's own memories from the same host, up to `compaction.memoryLimit`, as a short reminder. On OpenCode V2 and Pi the full history stays after a resume, so the restore is a reminder only. Pi's own compaction summary is not replaced.
+`compaction.enabled` and `compaction.memoryLimit` control one restore on OpenCode V2, Pi and Claude Code. Antigravity has no restore. OMMS adds the session's own memories from the same host, up to `compaction.memoryLimit`, as a short reminder. On OpenCode V2 and Pi the full history stays after a resume, so the restore is a reminder only. Pi's own compaction summary is not replaced.
 
 ### Project config
 
@@ -193,7 +194,7 @@ See [Using memory: How long profile items stay](using-memory.md#how-long-profile
 
 ## Profile learning
 
-These six settings control how OpenCode, Pi and Claude Code learn the user profile. They are [global only](#global-only-settings). A project config cannot set them. OMMS ignores the value and writes one log line with the key name.
+These six settings control how OpenCode, Pi, Claude Code and Antigravity learn the user profile. They are [global only](#global-only-settings). A project config cannot set them. OMMS ignores the value and writes one log line with the key name.
 
 | Setting                        | Default | Accepted values          | Meaning                                                                                                                       |
 | ------------------------------ | ------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -204,7 +205,7 @@ These six settings control how OpenCode, Pi and Claude Code learn the user profi
 | `showUserProfileToasts`        | `true`  | `true` or `false`        | Show a notice when a learning pass ends.                                                                                      |
 | `userProfileDuringCatchUp`     | `learn` | `learn` or `pause`       | `learn` keeps live learning running during a profile catch-up run. `pause` stops it until the run ends.                       |
 
-- Every setting applies to all three hosts.
+- Every setting applies to every host.
 - A value that is not accepted is a config problem. The problem names the key and the accepted values, and OMMS uses the default for that key.
 - On the Memory page, **Reset to default** removes the six keys from the global file. A `null` value sent to the settings API removes one key in the same way.
 - `userProfileValidationEnabled` and `showUserProfileToasts` were project-overridable before. A project value is now ignored.
@@ -252,7 +253,7 @@ OMMS ignores the removed keys `chatMessage.maxMemories`, `chatMessage.maxAgeDays
 OMMS estimates tokens as `Math.ceil(utf8ByteLength(text) / 4)`. The final emitted memory text fits within `retrievalMaxTokens * 4` UTF-8 bytes. This includes headings, explanatory text, omission markers, delimiters, and retrieval wrappers. Host prompts are outside this allowance. A provider can count more or fewer tokens.
 
 - The allowance covers supported prompt retrieval, the opening context, subagent memory, and memory restoration after compaction or resume.
-- Sections added in one host request share one allowance. Claude Code also keeps its existing 9500-character hook limit.
+- Sections added in one host request share one allowance. Claude Code and Antigravity also keep a 9500-character hook limit.
 - Profile text uses at most one quarter of the payload space after fixed formatting. Unused profile space goes to memories.
 - Memories keep their incoming order. OMMS shortens the first entry that exceeds the remaining space, marks it, and stops.
 - Packing preserves valid Unicode and closes generated delimiters. When useful content cannot fit, OMMS emits no section.
@@ -316,7 +317,7 @@ A project file can override `keywordBoost` and `keywordMode`. OMMS builds the wo
 
 ## Reranker
 
-An optional second stage for memory search, off by default. When on, a search takes the 50 best memories by similarity (with no threshold applied), asks your reranker server to order them, and keeps the top `maxMemories`. OpenCode, Pi, and Claude Code all use it, because prompt retrieval and manual search share one search path.
+An optional second stage for memory search, off by default. When on, a search takes the 50 best memories by similarity (with no threshold applied), asks your reranker server to order them, and keeps the top `maxMemories`. OpenCode, Pi, Claude Code, and Antigravity all use it, because prompt retrieval and manual search share one search path.
 
 | Setting             | Default | Accepted values                             | Meaning                                                             |
 | ------------------- | ------- | ------------------------------------------- | ------------------------------------------------------------------- |
@@ -363,7 +364,7 @@ Valid edits apply at the next relevant search, injection, capture, or OpenCode p
 
 ## Automatic history import and login web app
 
-`autoBackfill` defaults to `true`. About 30 seconds after Pi or OpenCode starts, that host imports its own past chats in the background. For Claude Code, the web app runs the backfill after the first Claude Code session start that reaches it. See [Claude Code history import](claude-code-history-import.md#automatic-import).
+`autoBackfill` defaults to `true`. About 30 seconds after Pi or OpenCode starts, that host imports its own past chats in the background. For Claude Code, the web app runs the backfill after the first Claude Code session start that reaches it. See [Claude Code history import](claude-code-history-import.md#automatic-import). Antigravity works the same way: the web app runs the backfill after the first Antigravity `SessionStart` hook that reaches it. See [Antigravity history import](antigravity-history-import.md#automatic-import).
 
 - It covers projects whose directories resolve, and it records profile prompts.
 - It resumes from the ledger after a restart.
@@ -400,12 +401,12 @@ On the Settings page you can **Pause** and **Resume** each host's backfill.
 - A signed-in `provider/model` chooses another backfill model without changing live capture.
 - Any other value is a config error.
 - If no model is available, the backfill stops and records an error.
-- Claude Code has no backfill model setting. Its backfill always uses the external API. There is no `claudeBackfillModel` key.
+- Claude Code and Antigravity have no backfill model setting. Their backfill always uses the external API. There is no `claudeBackfillModel` key and no `antigravityBackfillModel` key.
 
 `webServerAutoStart` defaults to `true`. When `webServerEnabled` is also true, OMMS registers a per-user login item for the web app.
 
 - On macOS it is a LaunchAgent. On Linux it is a systemd user unit. On Windows it is a Startup-folder entry.
-- Each OpenCode and Pi start checks the item. If you turn either setting off, the next start removes it. Claude Code never installs or removes the item.
+- Each OpenCode and Pi start checks the item. If you turn either setting off, the next start removes it. Claude Code and Antigravity never install or remove the item.
 - To apply a change at once, run `om-memory-system web install` or `om-memory-system web uninstall`.
 - The item needs Node or Bun. It uses the same port and authentication settings as the OpenCode-hosted web app.
 
@@ -416,18 +417,19 @@ On the Settings page you can **Pause** and **Resume** each host's backfill.
 Each host shows one notice at its first session on a computer. It says what OMMS does on its own and how to turn each part off. OMMS leaves out a part that is already off in your config.
 
 - **Automatic history import.** OMMS reads your past chats and makes model calls to save memories. Turn it off with `"autoBackfill": false` in the global config, or pause it on the Settings page.
-- **Login item.** OMMS starts its web app when you sign in. Turn it off with `"webServerAutoStart": false` in the global config. The notice names this part for OpenCode and Pi only, because Claude Code never installs the item.
+- **Login item.** OMMS starts its web app when you sign in. Turn it off with `"webServerAutoStart": false` in the global config. The notice names this part for OpenCode and Pi only, because Claude Code and Antigravity never install the item.
 - **Embedding model.** OMMS downloads a local model once, the first time it saves a memory. The download is about 550 MB. Skip it by setting an embedding API URL in Settings. See [Embeddings](#embeddings).
 
-The notice shows once for each host. The record is `first-run-notices.json` in the global storage folder, so switching memory space does not show it again. Claude Code records the notice only after its hook has shown it, so a slow first start shows it at the next session instead of losing it. If OMMS cannot read or write that file, the session still starts. `npx om-memory-system@latest setup` prints the same text before it asks for your answer. See [CLI: setup](cli.md#setup).
+The notice shows once for each host. The record is `first-run-notices.json` in the global storage folder, so switching memory space does not show it again. Claude Code records the notice only after its hook has shown it, so a slow first start shows it at the next session instead of losing it. Antigravity records it when you select **Dismiss** on its Memory page. If OMMS cannot read or write that file, the session still starts. `npx om-memory-system@latest setup` prints the same text before it asks for your answer. See [CLI: setup](cli.md#setup).
 
 Each host shows the notice in its own way:
 
-| Host        | Where you see it                                                                                                                 |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| OpenCode    | The terminal interface. Without a terminal interface (`opencode serve`), the OpenCode log, at each start until one has shown it. |
-| Pi          | A Pi notification.                                                                                                               |
-| Claude Code | A line from the `SessionStart` hook. It does not enter the model context.                                                        |
+| Host        | Where you see it                                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenCode    | The terminal interface. Without a terminal interface (`opencode serve`), the OpenCode log, at each start until one has shown it.             |
+| Pi          | A Pi notification.                                                                                                                           |
+| Claude Code | A line from the `SessionStart` hook. It does not enter the model context.                                                                    |
+| Antigravity | `setup` prints it. The Antigravity page of the Memory page shows it until you select **Dismiss**. Antigravity hooks cannot show text to you. |
 
 ## Claude Code folder
 
@@ -462,9 +464,9 @@ Each host shows the notice in its own way:
 
 ## Visible recall
 
-`visibleRecall` controls whether OMMS draws a row for each memory recall in the OpenCode terminal TUI (the `tui` entrypoint), in Pi's interactive terminal and in Claude Code. See [OpenCode adapter: Recall rows](opencode-adapter.md#recall-rows), [Pi adapter: Recall rows](pi-adapter.md#recall-rows) and [Claude Code adapter: Recall rows](claude-code-adapter.md#memory-tool-and-recall-rows).
+`visibleRecall` controls whether OMMS draws a row for each memory recall in the OpenCode terminal TUI (the `tui` entrypoint), in Pi's interactive terminal and in Claude Code. Antigravity draws no recall rows. See [OpenCode adapter: Recall rows](opencode-adapter.md#recall-rows), [Pi adapter: Recall rows](pi-adapter.md#recall-rows) and [Claude Code adapter: Recall rows](claude-code-adapter.md#memory-tool-and-recall-rows).
 
-On OpenCode and Pi the setting does not change what OMMS recalls or injects. On Claude Code, the hook command can reach the recall module only through the injected text. While rows are off, each injected section carries one marker line, `<!--omms:rows-off-->` (21 bytes), right after the opening tag. The marker holds no memory text and counts in the size budget.
+On OpenCode and Pi the setting does not change what OMMS recalls or injects. On Claude Code, the hook command can reach the recall module only through the injected text. While rows are off, each injected section carries one marker line, `<!--omms:rows-off-->` (21 bytes), right after the opening tag. Antigravity sections carry the same marker, because the web app builds them the same way. The marker holds no memory text and counts in the size budget.
 
 ```jsonc
 {
@@ -508,14 +510,15 @@ Auto-capture and profile learning send a background AI request. It summarises te
 2. **External API:** if no host model is set, `memoryModel`, `memoryApiUrl`, and `memoryApiKey` (below).
 3. **Session model:** if neither is set, the session's own model.
 
-Claude Code uses step 2 only. Its hooks cannot call the Claude Code session's
-model, so there is no Claude Code host model setting and no session model path.
+Claude Code and Antigravity use step 2 only. Their hooks cannot call the session
+model, so there is no Claude Code or Antigravity host model setting and no
+session model path.
 
-- Set `memoryModel`, `memoryApiUrl`, and `memoryApiKey` to turn on Claude Code capture and profile learning.
-- When the external API is not fully configured, Claude Code capture and profile learning are off. The web app logs the missing settings once, and the Settings page shows them.
+- Set `memoryModel`, `memoryApiUrl`, and `memoryApiKey` to turn on Claude Code and Antigravity capture and profile learning.
+- When the external API is not fully configured, Claude Code and Antigravity capture and profile learning are off. The web app logs the missing settings once, and the Settings page shows them.
 - Retrieval and the `om-memory-system memory` command work without the external API.
 
-See [Claude Code adapter](claude-code-adapter.md#the-external-api-is-required).
+See [Claude Code adapter](claude-code-adapter.md#the-external-api-is-required) and [Antigravity adapter](antigravity-adapter.md#configuration).
 
 How failures are handled:
 
@@ -699,18 +702,18 @@ OMMS deletes memories by age only when you turn it on. It is off by default.
 ```
 
 - With `autoDeleteOldMemories` set to `true`, OMMS deletes each unpinned memory that nobody updated for `autoCleanupRetentionDays` days, in every project of the active [memory space](memory-spaces.md). It also deletes saved prompts older than that, together with the memories captured from them, in the same run. It keeps pinned memories and memorisations. You cannot restore a deleted memory.
-- The deletion runs at most once a day per OMMS process, on all three hosts: OpenCode after the idle capture, Pi after a turn settles, and the web app on a daily timer, which covers Claude Code.
+- The deletion runs at most once a day per OMMS process, on all four hosts: OpenCode after the idle capture, Pi after a turn settles, and the web app on a daily timer, which covers Claude Code and Antigravity.
 - Turn it on with the switch on the **Memory cleanup** card of the Settings page. The page first shows how many memories it would delete now and asks you to confirm.
 - Both keys are global only. A project file cannot change them.
 - `autoCleanupEnabled` was removed in 7.0.0. OMMS ignores it, `true` or `false`, with no error and no warning. A config file written by an older OMMS therefore never deletes memories. OMMS does not change the file. You can delete the line. See [Upgrading](upgrading.md#automatic-memory-deletion-is-off-until-you-turn-it-on).
 - The **Cleanup** button on the memory list does not change. After you confirm, it deletes the unpinned memories older than `autoCleanupRetentionDays`, whatever `autoDeleteOldMemories` says.
 - Each run that deletes something, daily or from the **Cleanup** button, writes one log line, `Cleanup: old memories deleted`, with the number of memories and prompts, `retentionDays` and the trigger. It never holds memory text, ids or project names.
 
-Daily housekeeping is separate and always runs, once a day per process, on all three hosts. It removes capture attempt records older than `captureAttemptRetentionDays`, capture retry rows older than `captureRetryRetentionHours` and expired cleanup undo records, and compacts the prompt database. It never deletes a memory or a prompt, and neither cleanup key changes it.
+Daily housekeeping is separate and always runs, once a day per process, on all four hosts. It removes capture attempt records older than `captureAttemptRetentionDays`, capture retry rows older than `captureRetryRetentionHours` and expired cleanup undo records, and compacts the prompt database. It never deletes a memory or a prompt, and neither cleanup key changes it.
 
 ## Capture diagnostics
 
-Every capture attempt, on Pi, OpenCode, and Claude Code, for live capture and history
+Every capture attempt, on Pi, OpenCode, Claude Code, and Antigravity, for live capture and history
 imports, writes one `Capture attempt` line to `~/.omms/omms.log`. The line
 holds metadata only: host, source (`live-capture` or `history-import`),
 session ID, extraction path (`host-model` or `external-api`), provider, model,
@@ -808,6 +811,7 @@ OMMS no longer reads `maxProfileItems`, `userProfileDisplayPreferences`, `userPr
   - A switch written as text, such as `"false"`, counts as a bad value.
 - Auto-capture failures do not block manual `memory` tool usage.
 - If Claude Code captures nothing, look for `Claude Code capture is off` in `~/.omms/omms.log`. It names the missing external API settings. See [Claude Code adapter: Troubleshooting](claude-code-adapter.md#troubleshooting).
+- If Antigravity captures nothing, look for `Antigravity capture is off` in `~/.omms/omms.log`. It names the missing external API settings. See [Antigravity adapter: Troubleshooting](antigravity-adapter.md#troubleshooting).
 - To find out why captures fail, read the `reason` in the `Capture attempt` log lines, or turn on a capture trace. See [Capture diagnostics](#capture-diagnostics).
 - If auto-capture reports that a provider is not connected, confirm the provider name with `opencode providers list` and configure that provider in opencode first.
 - If a proxy or custom provider returns plain text instead of structured/tool output, choose another model/provider or use one of the manual provider modes above.

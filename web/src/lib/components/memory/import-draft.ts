@@ -20,7 +20,10 @@ export function initialImportDraft(): ImportDraft {
     modelChoice: "external",
   });
   return {
-    hosts: { pi: host(true), opencode: host(false), "claude-code": host(false) },
+    // Pi is ticked first, as before; every other host starts unticked.
+    hosts: Object.fromEntries(
+      IMPORT_HOSTS.map((name) => [name, host(name === "pi")])
+    ) as ImportDraft["hosts"],
     scope: "all-projects",
     project: "",
     since: "",

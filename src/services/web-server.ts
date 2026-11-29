@@ -27,6 +27,7 @@ const importer = {
   health: () => import("../importer/settings-health.js"),
   models: () => import("../importer/settings-models.js"),
   claudeHook: () => import("../importer/claude-hook-api.js"),
+  antigravityHook: () => import("../importer/antigravity-hook-api.js"),
 };
 export type ImporterModules = typeof importer;
 
@@ -130,6 +131,11 @@ export class WebServer extends WebControl {
       void importer
         .claudeHook()
         .then(({ startClaudeCodeWorker }) => startClaudeCodeWorker())
+        .catch(() => {});
+      // The same for the Antigravity hooks.
+      void importer
+        .antigravityHook()
+        .then(({ startAntigravityWorker }) => startAntigravityWorker())
         .catch(() => {});
       void Promise.all([import("./web-jobs.js"), loadConfig()])
         .then(([jobs, config]) => jobs.startWebJobs(() => config.CONFIG))

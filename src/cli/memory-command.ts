@@ -1,3 +1,4 @@
+import { commandHost } from "../shared/hosts.js";
 import { resolve } from "node:path";
 import type { MemoryOperationArgs, MemoryOperationMode } from "../core/memory-operations.js";
 
@@ -13,6 +14,8 @@ export interface MemoryCommandIO {
   cwd?: string;
   stdout?: (text: string) => void;
   stderr?: (text: string) => void;
+  /** Environment that names the calling host. Defaults to `process.env`. */
+  env?: Record<string, string | undefined>;
 }
 
 const MODES: Record<MemoryOperationMode, string> = {
@@ -62,7 +65,8 @@ const BOOLEAN_FLAGS: Record<string, "dryRun" | "allowLinkedSource"> = {
 export const memoryCommandUsage = `Usage: om-memory-system memory <mode> [options]
 
 Runs one memory operation for the current project and prints one JSON
-document. Memories added here are stored with host claude-code.
+document. Memories added here are stored with the host whose agent ran the
+command (Antigravity sets ANTIGRAVITY_CONVERSATION_ID), otherwise claude-code.
 
 Modes:
 ${Object.entries(MODES)
@@ -233,7 +237,7 @@ export async function runMemoryCommand(argv: string[], io: MemoryCommandIO = {})
       result = await executeMemoryOperation(parsed.args, {
         config: configModule,
         directory,
-        host: "claude-code",
+        host: commandHost(io.env ?? process.env) ?? "claude-code",
         hostSessionId: parsed.hostSessionId,
       });
     } finally {

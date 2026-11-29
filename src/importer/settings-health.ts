@@ -5,6 +5,8 @@ import {
   resolvePiLiveModel,
 } from "../services/ai/live-model-choice.js";
 import { isLoopbackHost } from "../services/web-api-auth.js";
+import { existsSync } from "node:fs";
+import { defaultAntigravityRoot } from "./antigravity-paths.js";
 import { HOSTS, hostLabel, type MemoryHost } from "../shared/hosts.js";
 import { missingSettingsText } from "../shared/setting-words.js";
 import { safeHealthError } from "../services/safe-health-error.js";
@@ -50,6 +52,11 @@ const ROW_FIXES: Record<string, string> = {
   "Pi model test": `Start a Pi session to test a Pi model, or ${SETTINGS_API}.`,
   "Claude Code model test":
     "Check the URL, model and key in the External API card on the Settings page.",
+  "Antigravity model": `Antigravity capture needs the external API: ${SETTINGS_API}.`,
+  "Antigravity folder":
+    "Start Antigravity once so it creates its data folder (~/.gemini), or import from another folder with --root.",
+  "Antigravity model test":
+    "Check the URL, model and key in the External API card on the Settings page.",
 };
 
 /** Adds the row's host and, for a row that is not a pass, the fix. */
@@ -90,35 +97,47 @@ export function captureFailureHealth(
   };
 }
 
+type ModelStatus = { ready: boolean; issues?: string[] };
 type ClaudeSnapshot = {
-  effective?: { "claude-code"?: { ready: boolean; issues?: string[] } };
+  effective?: { "claude-code"?: ModelStatus; antigravity?: ModelStatus };
   claudeFolder?: { root: string; exists: boolean };
 };
 
-/** Claude Code rows from the settings snapshot; missing data is a failure, never a throw. */
-function claudeCodeRows(snapshot: ClaudeSnapshot): HealthRow[] {
-  const model = snapshot.effective?.["claude-code"];
-  const folder = snapshot.claudeFolder;
+/**
+ * The model and folder rows of a host that captures with the external API
+ * only. Missing data is a failure, never a throw.
+ */
+function externalApiHostRows(
+  label: string,
+  model: ModelStatus | undefined,
+  folder: { root: string; exists: boolean } | undefined
+): HealthRow[] {
   return [
     {
-      check: "Claude Code model",
+      check: `${label} model`,
       status: model?.ready ? "pass" : "fail",
       reason: !model
-        ? "Claude Code model status is unavailable"
+        ? `${label} model status is unavailable`
         : model.ready
           ? "Resolved: external API"
           : externalApiReason(model.issues ?? []),
     },
     {
-      check: "Claude Code folder",
+      check: `${label} folder`,
       status: !folder ? "fail" : folder.exists ? "pass" : "warn",
       reason: !folder
-        ? "Claude Code folder status is unavailable"
+        ? `${label} folder status is unavailable`
         : folder.exists
           ? `Found: ${folder.root}`
           : `Folder not found: ${folder.root}`,
     },
   ];
+}
+
+/** The Gemini folder Antigravity history import reads; only its existence is checked. */
+function antigravityFolder(): { root: string; exists: boolean } {
+  const root = defaultAntigravityRoot();
+  return { root, exists: existsSync(root) };
 }
 
 export interface HealthInput {
@@ -190,7 +209,14 @@ export async function runSettingsHealth(input: HealthInput): Promise<{ checks: H
     status: pi.kind === "unready" ? "fail" : "pass",
     reason: pi.kind === "unready" ? externalApiReason(pi.issues) : `Resolved: ${pi.kind}`,
   });
-  checks.push(...claudeCodeRows(snapshot));
+  checks.push(
+    ...externalApiHostRows(
+      "Claude Code",
+      snapshot.effective?.["claude-code"],
+      snapshot.claudeFolder
+    ),
+    ...externalApiHostRows("Antigravity", snapshot.effective?.antigravity, antigravityFolder())
+  );
   try {
     const { queryCaptureAttempts } = await import("../services/capture-attempt-store.js");
     const { byModel, byReason } = await queryCaptureAttempts(Date.now() - 86400000, Date.now());
@@ -262,6 +288,12 @@ export async function runSettingsHealth(input: HealthInput): Promise<{ checks: H
     }
     if (snapshot.effective?.["claude-code"]?.ready) {
       await check("Claude Code model test", async () => {
+        await probeExternal();
+        return "Fixed prompt completed";
+      });
+    }
+    if (snapshot.effective?.antigravity?.ready) {
+      await check("Antigravity model test", async () => {
         await probeExternal();
         return "Fixed prompt completed";
       });

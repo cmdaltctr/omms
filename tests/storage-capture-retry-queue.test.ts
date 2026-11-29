@@ -99,6 +99,7 @@ describe("capture retry queue storage", () => {
       opencode: 0,
       pi: 1,
       "claude-code": 0,
+      antigravity: 0,
     });
   });
 
@@ -163,6 +164,7 @@ describe("capture retry queue storage", () => {
       opencode: 0,
       pi: 0,
       "claude-code": 0,
+      antigravity: 0,
     });
     config.CONFIG.captureRetryRetentionHours = 72;
   });
@@ -182,6 +184,7 @@ describe("capture retry queue storage", () => {
       opencode: 0,
       pi: 0,
       "claude-code": 0,
+      antigravity: 0,
     });
     await queue.enqueueCaptureRetry(unit("in-B", { host: "opencode" }), network, config.CONFIG, T0);
     expect(
@@ -198,6 +201,7 @@ describe("capture retry queue storage", () => {
       opencode: 0,
       pi: 1,
       "claude-code": 0,
+      antigravity: 0,
     });
     expect(
       (await queue.listDueCaptureRetries("pi", config.CONFIG, T0 + HOUR)).map((row) => row.turnId)
