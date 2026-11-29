@@ -12,7 +12,7 @@ import {
   type ModelBackfillHost,
 } from "$lib/auto-import-settings";
 import { externalMissing } from "$lib/external-api-settings";
-import { hostLabel, type WebHost } from "$lib/host-label";
+import { externalApiOnly, hostLabel, type WebHost } from "$lib/host-label";
 import { useSettingsText } from "$lib/i18n/settings";
 import { TurnOnDialog } from "./TurnOnAction";
 import type { Backfill } from "./use-backfill";
@@ -106,11 +106,11 @@ export function HostSettings({ host, backfill }: { host: WebHost; backfill: Back
       aria-label={`${hostLabel(host)} ${s("settings")}`}
     >
       <h2 className="text-section-title font-semibold">{`${hostLabel(host)} ${s("settings")}`}</h2>
-      {host === "claude-code" ? (
+      {externalApiOnly(host) ? (
         <p className="text-sm text-muted-foreground">
           {s(
-            "Claude Code backfill always uses the external API. It has no backfill model setting."
-          )}
+            "{host} backfill always uses the external API. It has no backfill model setting."
+          ).replace("{host}", hostLabel(host))}
         </p>
       ) : (
         <div className="space-y-2 text-sm">

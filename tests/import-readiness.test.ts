@@ -207,6 +207,7 @@ it("reports whether each host's default history source exists on this machine", 
     pi: false,
     opencode: false,
     "claude-code": false,
+    antigravity: false,
   });
   const { defaultImportSourcePath } = await import("../src/importer/import-sources.js");
   present.add(defaultImportSourcePath("opencode"));
@@ -216,7 +217,12 @@ it("reports whether each host's default history source exists on this machine", 
     claudeRoot: () => "/claude/projects",
     sourceExists: (path) => present.has(path),
   });
-  expect(second.defaultSourceFound).toEqual({ pi: false, opencode: true, "claude-code": true });
+  expect(second.defaultSourceFound).toEqual({
+    pi: false,
+    opencode: true,
+    "claude-code": true,
+    antigravity: false,
+  });
 });
 
 it("gives each host's blocked reason with and without a model (characterisation)", async () => {
@@ -277,7 +283,12 @@ it("lists each host's default source check in host order", async () => {
     claudeRoot: () => "/claude/projects",
     sourceExists: () => false,
   });
-  expect(Object.keys(readiness.defaultSourceFound)).toEqual(["pi", "opencode", "claude-code"]);
+  expect(Object.keys(readiness.defaultSourceFound)).toEqual([
+    "pi",
+    "opencode",
+    "claude-code",
+    "antigravity",
+  ]);
 });
 
 it("says whether profile learning knows whose profile it is, from the profile email rule", async () => {

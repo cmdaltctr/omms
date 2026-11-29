@@ -32,6 +32,7 @@ type Snapshot = {
     opencode: { mode?: string; ready: boolean };
     pi: { kind: string };
     "claude-code"?: ClaudeCaptureState;
+    antigravity?: ClaudeCaptureState;
   };
   secrets: Record<string, { set: boolean; source: string | null }>;
 };
@@ -194,6 +195,7 @@ export function ModelsSection() {
       ))}
       <ReadOnlyNote show={readOnly} />
       <ClaudeCaptureStatus status={snapshot?.effective["claude-code"]} />
+      <ClaudeCaptureStatus host="antigravity" status={snapshot?.effective.antigravity} />
       {message && (
         <p role="status" className="text-sm">
           {message}

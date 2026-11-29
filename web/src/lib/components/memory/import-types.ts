@@ -1,7 +1,8 @@
+import { HOSTS } from "$shared/hosts";
 import type { WebHost } from "$lib/host-label";
 import type { ChosenSource } from "../settings/ImportSourcePicker";
 
-export const IMPORT_HOSTS = ["pi", "opencode", "claude-code"] as const;
+export const IMPORT_HOSTS = HOSTS;
 export type SessionRow = {
   key: string;
   sessionId: string | null;

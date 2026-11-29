@@ -25,7 +25,8 @@ The [project README](../README.md#documentation) lists the user and developer gu
 - [OpenCode adapter](opencode-adapter.md) covers the OpenCode plugin.
 - [Pi adapter](pi-adapter.md) covers the Pi extension.
 - [Claude Code adapter](claude-code-adapter.md) covers the Claude Code plugin and hooks.
-- History imports: [OpenCode](opencode-history-import.md), [Pi](pi-history-import.md) and [Claude Code](claude-code-history-import.md).
+- [Antigravity adapter](antigravity-adapter.md) covers the Antigravity plugin and hooks.
+- History imports: [OpenCode](opencode-history-import.md), [Pi](pi-history-import.md), [Claude Code](claude-code-history-import.md) and [Antigravity](antigravity-history-import.md).
 
 ## Development
 

@@ -5,7 +5,7 @@ import {
 } from "../src/lib/components/memory/host-status";
 import type { HostStatuses } from "../src/lib/components/memory/use-host-statuses";
 
-export const hosts = ["pi", "opencode", "claude-code"] as const;
+export const hosts = ["pi", "opencode", "claude-code", "antigravity"] as const;
 
 type FakeOptions = {
   autoImport?: boolean;
@@ -70,4 +70,4 @@ export function fakeStatuses(
     line: (host) => cardLine(input(host)),
   } as unknown as HostStatuses;
 }
-export const allSetUp = { pi: true, opencode: true, "claude-code": true };
+export const allSetUp = { pi: true, opencode: true, "claude-code": true, antigravity: true };

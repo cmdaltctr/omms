@@ -8,8 +8,8 @@ import { belowMinimum, detectHosts, type DetectedHost, type Machine } from "./ho
 
 export const setupUsage = `Usage: om-memory-system setup [--yes] [--dry-run]
 
-Finds OpenCode, Pi and Claude Code on this computer and adds OMMS to each one
-through the host's own install command. It prints a plan and asks before it
+Finds OpenCode, Pi, Claude Code and Antigravity on this computer and adds OMMS
+to each one through the host's own install command. It prints a plan and asks before it
 changes anything. A host that already has OMMS is left alone.
 
 Options:
@@ -20,6 +20,7 @@ Options:
 /** What `setup` reads from the OMMS config. */
 export interface SetupConfig {
   notice: FirstRunNoticeConfig;
+  /** External API capture is ready. Claude Code and Antigravity share this state. */
   claudeCaptureReady: boolean;
   /** Link to the External API card on the Settings page. */
   settingsUrl: string;
@@ -57,6 +58,7 @@ function planLines(hosts: DetectedHost[], config: SetupConfig): string[] {
     else {
       lines.push(`- ${label}: will run`);
       for (const step of host.setup.installSteps(host.deps)) lines.push(`    ${commandText(step)}`);
+      if (host.problem) lines.push(`  Note: ${host.problem.reason}`);
     }
     if (belowMinimum(host.version, minVersion)) {
       lines.push(`  Warning: ${name} ${minVersion} or later is needed for every OMMS feature.`);
@@ -114,7 +116,9 @@ export async function runSetupCommand(argv: string[], deps: SetupCommandDeps): P
   const dryRun = argv.includes("--dry-run");
   const hosts = detectHosts(deps);
   if (!hosts.some((host) => host.program)) {
-    deps.out("No OpenCode, Pi or Claude Code was found on this computer. Nothing changed.");
+    deps.out(
+      "No OpenCode, Pi, Claude Code or Antigravity was found on this computer. Nothing changed."
+    );
     deps.out("Install a host first, then run: npx om-memory-system@latest setup");
     for (const host of hosts) deps.out(`- ${host.setup.name}: ${host.setup.homepage}`);
     return 1;

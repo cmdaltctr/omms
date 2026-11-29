@@ -21,6 +21,13 @@ it("always picks the external API for Claude Code", () => {
   expect(defaultImportModel("claude-code", "inherit", ready)).toBe("external");
 });
 
+it("always picks the external API for Antigravity, also in a new draft", () => {
+  const ready = readiness([LISTED]);
+  expect(defaultImportModel("antigravity", "anthropic/claude-sonnet", ready)).toBe("external");
+  expect(defaultImportModel("antigravity", null, ready)).toBe("external");
+  expect(initialImportDraft().hosts.antigravity.modelChoice).toBe("external");
+});
+
 it("uses a Pi backfill model that the connected OpenCode lists", () => {
   expect(defaultImportModel("pi", "anthropic/claude-sonnet", readiness([LISTED]))).toBe(
     "anthropic/claude-sonnet"

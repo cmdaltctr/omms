@@ -26,6 +26,7 @@ const notReady = {
   opencode: { ready: true, mode: "session", issues: [] },
   pi: { kind: "unready", issues: ["memoryModel is not configured"] },
   "claude-code": { ready: false, issues: ["memoryApiKey is not configured"] },
+  antigravity: { ready: false, issues: ["memoryApiKey is not configured"] },
 };
 
 it("shows with total 0 and no filter, and hides with memories or a filter", () => {
@@ -67,8 +68,9 @@ it("lists one line per host with Ready or Needs setup and the reason", () => {
   expect(html).toContain("OpenCode");
   expect(html).toContain("Pi");
   expect(html).toContain("Claude Code");
+  expect(html).toContain("Antigravity");
   expect(html.match(/Ready/g)?.length).toBe(1);
-  expect(html.match(/Needs setup/g)?.length).toBe(2);
+  expect(html.match(/Needs setup/g)?.length).toBe(3);
   expect(html).toContain("Missing: model");
   expect(html).toContain("Missing: API key");
   expect(html).not.toContain("memoryModel");
@@ -80,8 +82,9 @@ it("reads every host as ready when each one can capture", () => {
     opencode: { ready: true, mode: "opencode", issues: [] },
     pi: { kind: "pi" },
     "claude-code": { ready: true, mode: "manual", issues: [] },
+    antigravity: { ready: true, mode: "manual", issues: [] },
   });
-  expect(hosts.map((host) => host.ready)).toEqual([true, true, true]);
+  expect(hosts.map((host) => host.ready)).toEqual([true, true, true, true]);
   const html = renderToStaticMarkup(<WelcomeView hosts={hosts} />);
   expect(html).not.toContain("Needs setup");
 });

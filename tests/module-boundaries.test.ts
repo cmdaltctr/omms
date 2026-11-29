@@ -1,7 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { HOST_SDK_SPECIFIER, crossings, localImports, srcRoot, tsFiles } from "./source-imports.js";
+import {
+  HOST_SDK_SPECIFIER,
+  crossings,
+  localImports,
+  srcRoot,
+  staticImportClosure,
+  tsFiles,
+} from "./source-imports.js";
 
 // Shared layers that must not name any host SDK.
 const sharedAreas = ["core", "services", "types", "utils", "shared", "config.ts"];
@@ -77,5 +84,29 @@ describe("module boundaries", () => {
         .map((target) => `src/${file} -> src/${target}`)
     );
     expect(offenders).toEqual([]);
+  });
+
+  // The hook runs on every prompt, so it must start fast: no store, no embedding model (design decision 1).
+  it("keeps the Antigravity hook client and command from loading the store, the memory client or embeddings at start-up", () => {
+    const forbidden = (file: string) =>
+      file.startsWith("services/turso/") ||
+      file.startsWith("services/storage/") ||
+      /^services\/client[.-]/.test(file) ||
+      file.startsWith("services/embedding");
+    const entries = ["adapters/antigravity/hook-client.ts", "adapters/antigravity/hook-command.ts"];
+    for (const entry of entries) {
+      const closure = staticImportClosure(entry);
+      // Guards the scan: a closure that stops at the entry would pass the check below.
+      expect(closure).toContain("core/hook-client-base.ts");
+      expect(closure).toContain("adapters/antigravity/hook-client.ts");
+      expect([entry, closure.filter(forbidden)]).toEqual([entry, []]);
+    }
+  });
+
+  it("leaves the lazy imports of the Antigravity hook command out of the start-up closure", () => {
+    const closure = staticImportClosure("adapters/antigravity/hook-command.ts");
+    // The command loads the update and the logger with import(), so they are not start-up files.
+    expect(closure).not.toContain("adapters/antigravity/plugin-self-update.ts");
+    expect(closure).not.toContain("services/logger.ts");
   });
 });

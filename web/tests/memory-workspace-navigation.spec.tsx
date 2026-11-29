@@ -152,7 +152,7 @@ it("opens a collapsed Shared row when a link names it", () => {
   expect(details.open).toBe(true);
   expect(scroll).toHaveBeenCalledTimes(1);
 });
-it("shows four Memory views and stores its tree independently of Settings", async () => {
+it("shows five Memory views and stores its tree independently of Settings", async () => {
   const { MEMORY_SECTIONS } = await import("../src/lib/memory-sections.ts");
   const dismissed: boolean[] = [];
   const render = () => {
@@ -183,8 +183,8 @@ it("shows four Memory views and stores its tree independently of Settings", asyn
     tree,
     (node) => node.type === "a" && String(node.props.href).startsWith("/memory/")
   );
-  // Pi, OpenCode, Claude Code and Shared.
-  expect(links).toHaveLength(4);
+  // Pi, OpenCode, Claude Code, Antigravity and Shared.
+  expect(links).toHaveLength(5);
   const toggle = find(tree, (node) => node.props["aria-controls"] === "sidebar-memory-tree")[0];
   (toggle.props.onClick as () => void)();
   tree = render();
@@ -198,7 +198,7 @@ it("shows four Memory views and stores its tree independently of Settings", asyn
     document: { getElementById: () => ({ scrollIntoView: () => {} }) },
     requestAnimationFrame: (fn: () => void) => fn(),
   });
-  (links[3].props.onClick as (event: unknown) => void)({ button: 0, preventDefault: () => {} });
+  (links[4].props.onClick as (event: unknown) => void)({ button: 0, preventDefault: () => {} });
   expect(location.pathname + location.hash).toBe("/memory/shared");
   expect(dismissed.at(-1)).toBe(false);
 });

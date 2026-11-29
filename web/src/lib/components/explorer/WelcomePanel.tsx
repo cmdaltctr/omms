@@ -13,6 +13,7 @@ type Effective = {
   opencode?: { ready: boolean; issues?: string[] };
   pi?: { kind: string; issues?: string[] };
   "claude-code"?: { ready: boolean; issues?: string[] };
+  antigravity?: { ready: boolean; issues?: string[] };
 };
 
 export type WelcomeHost = { host: WebHost; ready: boolean; issues: string[] };
@@ -46,6 +47,11 @@ export function welcomeHosts(effective: Effective): WelcomeHost[] {
       host: "claude-code",
       ready: effective["claude-code"]?.ready === true,
       issues: effective["claude-code"]?.issues ?? [],
+    },
+    {
+      host: "antigravity",
+      ready: effective.antigravity?.ready === true,
+      issues: effective.antigravity?.issues ?? [],
     },
   ];
 }

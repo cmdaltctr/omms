@@ -1,13 +1,11 @@
 import type { CaptureWorkUnit } from "../core/capture.js";
-import { stripRetrievalSections } from "../core/retrieval.js";
-import { handleFinishedTurn } from "../core/turn-outputs.js";
-import { isFullyPrivate, stripPrivateContent } from "../services/privacy.js";
 import type { SkillTurnRecorder } from "../services/skill-learning/settings-for.js";
 import {
   extractClaudeWindowsAfter,
   type ClaudeConversationWindow,
   type ClaudeTranscriptEntry,
 } from "./claude-conversation.js";
+import { cleanWorkUnit, rawSkillUnit, recordWindowsAsSkillTurns } from "./hook-turn-units.js";
 
 // Work units for the Claude Code Stop hook (`claude-hook-api.ts`): the cleaned
 // unit memory capture reads, and the raw unit skill learning records.
@@ -54,63 +52,24 @@ export function workUnitOf(
   window: ClaudeConversationWindow,
   directory: string
 ): CaptureWorkUnit | null {
-  const prompt = stripRetrievalSections(window.userPrompt);
-  if (!prompt || isFullyPrivate(prompt)) return null;
-  return {
-    host: HOST,
-    hostSessionId: sessionId,
-    sourceType: "live-capture",
-    projectDirectory: directory,
-    userPrompt: stripPrivateContent(prompt),
-    promptId: window.userEntryId,
-    textResponses: window.textResponses.map(stripPrivateContent),
-    toolCalls: window.toolCalls.map((call) => ({
-      name: call.name,
-      input: stripPrivateContent(call.input),
-      ...(call.memorise ? { memorise: call.memorise } : {}),
-    })),
-    sourceEntryIds: window.sourceEntryIds,
-    ...(window.sourceTimestamp !== undefined ? { sourceTimestamp: window.sourceTimestamp } : {}),
-  };
+  return cleanWorkUnit(HOST, sessionId, window, directory);
 }
 
-/**
- * The unit skill learning records: OMMS's injected memories removed, nothing
- * else. Private text and secrets are the skill output's job, by its setting,
- * and the tool calls keep their outcome, error and path.
- */
+/** The unit skill learning records: OMMS's injected memories removed, nothing else. */
 export function skillUnitOf(
   sessionId: string,
   window: ClaudeConversationWindow,
   directory: string
 ): CaptureWorkUnit {
-  return {
-    host: HOST,
-    hostSessionId: sessionId,
-    sourceType: "live-capture",
-    projectDirectory: directory,
-    userPrompt: stripRetrievalSections(window.userPrompt),
-    promptId: window.userEntryId,
-    textResponses: window.textResponses,
-    toolCalls: window.toolCalls,
-    sourceEntryIds: window.sourceEntryIds,
-    ...(window.sourceTimestamp !== undefined ? { sourceTimestamp: window.sourceTimestamp } : {}),
-  };
+  return rawSkillUnit(HOST, sessionId, window, directory);
 }
 
 /** Records windows that memory capture does not run for. Never moves the capture cursor. */
-export async function recordClaudeSkillTurns(
+export function recordClaudeSkillTurns(
   windows: ClaudeConversationWindow[],
   sessionId: string,
   directory: string,
   recorder: SkillTurnRecorder | undefined
 ): Promise<void> {
-  if (!recorder) return;
-  for (const window of windows) {
-    await handleFinishedTurn(
-      skillUnitOf(sessionId, window, directory),
-      { memories: false, skills: true },
-      { recordSkillTurn: recorder }
-    );
-  }
+  return recordWindowsAsSkillTurns(HOST, windows, sessionId, directory, recorder);
 }

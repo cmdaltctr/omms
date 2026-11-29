@@ -1,5 +1,5 @@
-import { hostLabel, type WebHost } from "$lib/host-label";
-import type { StatusText } from "./host-status";
+import { externalApiOnly, hostLabel, type WebHost } from "$lib/host-label";
+import { statusText, type StatusText } from "./host-status";
 import type { ImportDraft, Readiness } from "./import-types";
 
 const EXTERNAL_REASONS: Record<string, string> = {
@@ -12,8 +12,11 @@ const EXTERNAL_REASONS: Record<string, string> = {
     "This external API provider cannot run imports. Choose another provider in the External API settings.",
 };
 
-/** `host` is null when the reason is about the external API, which no single host owns. */
-export type ModelBlock = { host: WebHost | null; reason: string };
+/**
+ * `host` is null when the reason is about the external API, which no single host owns.
+ * `params` fills the reason's placeholders after translation.
+ */
+export type ModelBlock = { host: WebHost | null; reason: string; params?: Record<string, string> };
 
 /**
  * The first host that cannot import for lack of a model, with the English
@@ -29,6 +32,7 @@ export function modelBlock(
   for (const host of hosts) {
     const model = draft.hosts[host].modelChoice;
     let reason: string | null = null;
+    let params: Record<string, string> | undefined;
     let external = false;
     if (!readiness) reason = "Model readiness is unknown. Reload the page.";
     else if (!model)
@@ -37,15 +41,16 @@ export function modelBlock(
     else if (model === "external" && readiness.external.state !== "ready") {
       reason = EXTERNAL_REASONS[readiness.external.state] ?? "The external API is not ready";
       external = true;
-    } else if (host === "claude-code" && model !== "external")
-      reason = "Claude Code imports use the external API. Complete the external API settings.";
-    else if (
+    } else if (externalApiOnly(host) && model !== "external") {
+      reason = "{host} imports use the external API. Complete the external API settings.";
+      params = { host: hostLabel(host) };
+    } else if (
       model !== "external" &&
       !readiness.opencode.models.some((item) => `${item.provider}/${item.model}` === model)
     )
       reason =
         "No import model is ready. Connect a model in OpenCode or complete the external API settings.";
-    if (reason) return { host: external ? null : host, reason };
+    if (reason) return { host: external ? null : host, reason, ...(params ? { params } : {}) };
   }
   return null;
 }
@@ -59,7 +64,8 @@ export function modelBlockedReason(
 ): string | null {
   const block = modelBlock(hosts, draft, readiness);
   if (!block) return null;
-  return block.host ? `${hostLabel(block.host)}: ${s(block.reason)}` : s(block.reason);
+  const reason = statusText(s, { text: block.reason, params: block.params });
+  return block.host ? `${hostLabel(block.host)}: ${reason}` : reason;
 }
 
 const isListed = (readiness: Readiness | null, model: string) =>
@@ -69,14 +75,14 @@ const isListed = (readiness: Readiness | null, model: string) =>
  * The import model to tick for a host. The web app has no session model, so
  * `inherit` cannot run here. A backfill model that a connected OpenCode lists
  * keeps one model for both imports; anything else uses the saved external API.
- * Claude Code has no host model.
+ * Claude Code and Antigravity have no host model.
  */
 export function defaultImportModel(
   host: WebHost,
   backfillModel: string | null | undefined,
   readiness: Readiness | null
 ): string {
-  if (host === "claude-code" || !backfillModel) return "external";
+  if (externalApiOnly(host) || !backfillModel) return "external";
   return isListed(readiness, backfillModel) ? backfillModel : "external";
 }
 
@@ -113,7 +119,7 @@ function modelEntry(choice: string, readiness: Readiness | null): StatusText {
 /**
  * Name the import model once per distinct choice, and add a note for each host
  * whose automatic import resolves to a different model. `backfill` holds each
- * host's saved backfill model; Claude Code has none and always uses the
+ * host's saved backfill model; Claude Code and Antigravity have none and always use the
  * external API, and a host missing from `backfill` has not loaded yet.
  */
 export function importModelLine(
@@ -125,7 +131,7 @@ export function importModelLine(
   const choices = [...new Set(hosts.map((host) => draft.hosts[host].modelChoice).filter(Boolean))];
   const notes: StatusText[] = [];
   for (const host of hosts) {
-    if (host === "claude-code") continue;
+    if (externalApiOnly(host)) continue;
     const saved = backfill[host];
     if (!saved) continue;
     const choice = draft.hosts[host].modelChoice;

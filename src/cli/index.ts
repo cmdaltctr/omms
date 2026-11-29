@@ -17,12 +17,13 @@ const COMMANDS = new Map<string, ImportHost>(
 const usage = `Usage: om-memory-system <command> [options]
 
 Commands:
-  setup [--yes] [--dry-run] Add OMMS to OpenCode, Pi and Claude Code on this computer
+  setup [--yes] [--dry-run] Add OMMS to OpenCode, Pi, Claude Code and Antigravity on this computer
   doctor [--json] [--skip-model-test]
                             Check the OMMS install and print a fix for each problem
   import-opencode-history   Import OpenCode history into omms
   import-pi-history         Import Pi history into omms
   import-claude-history     Import Claude Code history into omms
+  import-antigravity-history  Import Antigravity history into omms
   web                       Start the web app in the foreground
   web install|uninstall|status  Manage the web app login item
   web update                Update the global install and restart the web app
@@ -33,21 +34,23 @@ Commands:
   profile-normalise-categories  Preview or confirm profile category renames (run with --help)
   profile-cleanup-categories    Group category names by meaning; preview, apply or undo (run with --help)
   claude-hook <event>       Run a Claude Code hook (used by the Claude Code plugin)
+  antigravity-hook <event>  Run an Antigravity hook (used by the Antigravity plugin)
 
 Options:
   --version, -v             Print the installed version
 
 Import commands take the same options; run one with --help to see them.
 Inside a session, /memory-import-opencode-history and /memory-import-pi-history
-use that session's model instead of an API key. import-claude-history always
-uses the external API or --provider, --api-url, and --api-key-env.`;
+use that session's model instead of an API key. import-claude-history and
+import-antigravity-history always use the external API or --provider, --api-url,
+and --api-key-env.`;
 
 export function parseImportArgs(argv: string[]): { host: ImportHost; args: HistoryImportArgs } {
   const [command, ...rest] = argv;
   const host = command ? COMMANDS.get(command) : undefined;
   if (!host) {
     throw new Error(
-      "Expected import-opencode-history, import-pi-history, or import-claude-history; use --help"
+      "Expected import-opencode-history, import-pi-history, import-claude-history, or import-antigravity-history; use --help"
     );
   }
   const args = parseHistoryImportArgs(rest, { host, surface: "cli" });
@@ -73,6 +76,12 @@ export async function runCli(argv: string[]): Promise<number> {
     const { runClaudeHookCommand } = await import("../adapters/claude-code/hook-command.js");
     await runClaudeHookCommand(argv.slice(1));
     // An idle fetch connection could keep the hook alive past its Claude Code timeout.
+    process.exit(0);
+  }
+  if (argv[0] === "antigravity-hook") {
+    const { runAntigravityHookCommand } = await import("../adapters/antigravity/hook-command.js");
+    await runAntigravityHookCommand(argv.slice(1));
+    // An idle fetch connection could keep the hook alive past its Antigravity timeout.
     process.exit(0);
   }
   if (argv[0] === "setup") {

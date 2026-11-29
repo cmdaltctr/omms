@@ -46,7 +46,7 @@ bun install --frozen-lockfile
 | Command                 | What it does                                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `bun run check`         | Format check, lint, typecheck. Fast and deterministic.                                                             |
-| `bun run ci:local`      | `bun run check`, then build, then the full test suite.                                                             |
+| `bun run ci:local`      | `bun run check`, then build, the Antigravity plugin check, then the full test suite.                               |
 | `bun run build`         | Clean build of `dist/` and the web UI.                                                                             |
 | `bun run check:package` | Published-package shape: entry points and web UI present (`verify:package`), `publint`, and `attw`. Needs a build. |
 | `bun run test`          | Every test file through the isolated runner, without check or build.                                               |
@@ -285,7 +285,8 @@ wrote the pull request:
 - The author is `omms-release[bot]`, and the base is `main`.
 - Every commit has the App as author and a GitHub (`web-flow`) signature.
 - The changed files are only `CHANGELOG.md` (additions only), `package.json`,
-  `.claude-plugin/plugin.json` and `.release-please-manifest.json`.
+  `.claude-plugin/plugin.json`, `.antigravity-plugin/plugin.json` and
+  `.release-please-manifest.json`.
 - The JSON files change only the version, and all versions agree.
 
 The guard runs from `main` and reads the pull request through the API. It

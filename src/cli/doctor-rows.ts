@@ -1,4 +1,4 @@
-import type { DoctorRow, HostId, SetupFileCheck } from "../core/host-setup.js";
+import type { DoctorRow, HostId, RegistrationProblem, SetupFileCheck } from "../core/host-setup.js";
 import type { HealthRow } from "../importer/settings-health.js";
 import type { Probe } from "../services/web-ensure.js";
 import { compareVersions } from "../services/version-compare.js";
@@ -16,6 +16,8 @@ export interface DoctorHostFacts {
   found: boolean;
   version: string | null;
   registered: boolean;
+  /** Why OMMS is not registered, when the host can say more than "not installed". */
+  problem?: RegistrationProblem | null;
   files: Array<Pick<SetupFileCheck, "check" | "state" | "reason" | "fix">>;
 }
 
@@ -46,6 +48,7 @@ const HEALTH_ROWS: Array<[string, HostId | null]> = [
   ["OpenCode model", "opencode"],
   ["Pi model", "pi"],
   ["Claude Code model", "claude-code"],
+  ["Antigravity model", "antigravity"],
 ];
 
 const pass = (check: string, reason: string, host: HostId | null): DoctorRow => ({
@@ -94,8 +97,8 @@ function hostRows(host: DoctorHostFacts): DoctorRow[] {
       : {
           check: `${host.name} plugin`,
           status: "fail",
-          reason: `OMMS is not set up in ${host.name}.`,
-          fix: SETUP_FIX,
+          reason: host.problem?.reason ?? `OMMS is not set up in ${host.name}.`,
+          fix: host.problem?.fix ?? SETUP_FIX,
           host: host.id,
         }
   );

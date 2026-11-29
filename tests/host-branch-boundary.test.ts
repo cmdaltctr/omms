@@ -7,7 +7,7 @@ import { srcRoot, tsFiles } from "./source-imports.js";
 // Shared code reads host facts from the registry (`src/shared/hosts.ts`,
 // `src/importer/host-importers.ts`), so it never compares or lists host ids.
 // "claude" is Claude Code's command name, as in `import-claude-history`.
-const HOST_IDS = new Set(["pi", "opencode", "claude-code", "claude"]);
+const HOST_IDS = new Set(["pi", "opencode", "claude-code", "claude", "antigravity"]);
 
 // Host code, the registry itself, and the one file CLAUDE.md names for the live-model rule.
 const allowedAreas = [
@@ -94,6 +94,7 @@ describe("host branch boundary", () => {
     expect(hostBranchLines('switch (host) {\n  case "claude-code":\n    break;\n}')).toEqual([2]);
     expect(hostBranchLines('const order = ["pi", "opencode"];')).toEqual([1]);
     expect(hostBranchLines('if (name === "claude") run();')).toEqual([1]);
+    expect(hostBranchLines('if (host === "antigravity") run();')).toEqual([1]);
   });
 
   it("finds a host union type, a host regex and a host-keyed Set or Map", () => {

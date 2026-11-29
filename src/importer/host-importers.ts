@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import type { CaptureSummaryProvider } from "../core/host.js";
 import type { SettingsModel } from "./backfill-controls.js";
 import { claudeProjectsRoot } from "../services/claude-folder.js";
+import { defaultAntigravityRoot } from "./antigravity-paths.js";
 import type { MemoryHost } from "../shared/hosts.js";
 import { DEFAULT_PI_SESSION_ROOT, discoverPiSessions, readPiSessionHeader } from "./discovery.js";
 import type { HistoryImportArgs } from "./import-args.js";
@@ -18,7 +19,8 @@ import type { HistoryImportReport, HistoryImportRun } from "./run-import.js";
  * storage engine stay behind `import()`. Callers pass config values in.
  */
 
-export type ImportSourceKind = "pi-folder" | "pi-file" | "opencode-db" | "claude-projects";
+export type ImportSourceKind =
+  "pi-folder" | "pi-file" | "opencode-db" | "claude-projects" | "antigravity-folder";
 
 /** One listed session before its project is resolved. */
 export interface HostSessionRow {
@@ -215,6 +217,35 @@ export const HOST_IMPORTERS: Record<MemoryHost, HostImporter> = {
     readerBlocked: () => null,
     worktreeHints: false,
     // Claude Code cannot lend a session model, so it has no list.
+    settingsModels: null,
+  },
+  antigravity: {
+    defaultSourcePath: () => defaultAntigravityRoot(),
+    browseStart: () => defaultAntigravityRoot(),
+    sourceKind(_realPath, info) {
+      if (!info.isDirectory()) return { error: "Choose the Antigravity data folder (~/.gemini)" };
+      return { kind: "antigravity-folder" };
+    },
+    // An Antigravity source is always a folder, so the picker lists folders only.
+    browseFileKind: () => null,
+    async listSessions(source) {
+      // The reader loads the storage engine, so it stays out of this module's static imports.
+      const { discoverAntigravityConversations } = await import("./antigravity-reader.js");
+      const found = await discoverAntigravityConversations({ root: source.realPath });
+      return found.sessions.map((session) => ({
+        key: session.key,
+        sessionId: session.sessionId,
+        createdAt: session.timestamp,
+        recordedDirectory: session.cwd,
+      }));
+    },
+    async runImport({ deps, filters }) {
+      const { importAntigravityHistory } = await import("./antigravity-import.js");
+      return importAntigravityHistory(deps, filters);
+    },
+    readerBlocked: () => null,
+    worktreeHints: false,
+    // Antigravity cannot lend a session model, so it has no list.
     settingsModels: null,
   },
 };

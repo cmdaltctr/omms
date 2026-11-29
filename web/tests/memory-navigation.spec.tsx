@@ -51,14 +51,15 @@ beforeEach(() => {
   store.clear();
 });
 
-it("registers the four Memory views once and retains unrelated Settings order with Profiles identity", () => {
+it("registers the five Memory views once and retains unrelated Settings order with Profiles identity", () => {
   const ids = MEMORY_SECTIONS.map((section) => section.id);
-  expect(new Set(ids).size).toBe(4);
-  expect(ids).toEqual(["pi", "opencode", "claude-code", "shared"]);
+  expect(new Set(ids).size).toBe(5);
+  expect(ids).toEqual(["pi", "opencode", "claude-code", "antigravity", "shared"]);
   expect(MEMORY_SECTIONS.map((section) => section.title)).toEqual([
     "Pi",
     "OpenCode",
     "Claude Code",
+    "Antigravity",
     "Shared",
   ]);
   expect(SETTINGS_SECTIONS.map((section) => section.id)).toEqual([
@@ -223,6 +224,7 @@ it("marks only the Memory view on screen as current", () => {
     ["/memory/pi", undefined],
     ["/memory/opencode", "page"],
     ["/memory/claude-code", undefined],
+    ["/memory/antigravity", undefined],
     ["/memory/shared", undefined],
   ]);
 });

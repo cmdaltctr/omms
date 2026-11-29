@@ -4,6 +4,7 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import ts from "typescript";
 
 export const srcRoot = join(import.meta.dir, "../src");
 
@@ -54,4 +55,36 @@ export function crossings(fromAreas: string[], forbiddenAreas: string[]): string
     }
   }
   return offenders;
+}
+
+/** The relative modules a file loads when it starts: static imports and re-exports, not `import()` or type-only ones. */
+function startupImports(file: string): string[] {
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(join(srcRoot, file), "utf8"),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const targets: string[] = [];
+  for (const statement of source.statements) {
+    const isImport = ts.isImportDeclaration(statement);
+    if (!isImport && !ts.isExportDeclaration(statement)) continue;
+    const typeOnly = isImport ? statement.importClause?.isTypeOnly : statement.isTypeOnly;
+    const specifier = statement.moduleSpecifier;
+    if (typeOnly || !specifier || !ts.isStringLiteral(specifier)) continue;
+    if (specifier.text.startsWith(".")) targets.push(resolveSpecifier(file, specifier.text));
+  }
+  return targets;
+}
+
+/** Every `src/`-relative file `entry` loads at start-up, itself included, following static imports. */
+export function staticImportClosure(entry: string): string[] {
+  const seen = new Set<string>();
+  const pending = [entry];
+  for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    pending.push(...startupImports(file));
+  }
+  return [...seen].sort();
 }

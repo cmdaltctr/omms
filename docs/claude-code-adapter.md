@@ -1,8 +1,8 @@
 # Claude Code Adapter
 
 OMMS includes a Claude Code plugin. It uses the same shared memory engine as
-the OpenCode plugin and the Pi extension. All three hosts read and write one
-store for each project. So Claude Code can find memories that OpenCode or Pi
+the OpenCode plugin, the Pi extension and the Antigravity plugin. All four hosts read and write one
+store for each project. So Claude Code can find memories that OpenCode, Pi or Antigravity
 captured, and the other hosts can find memories that Claude Code captured.
 
 The plugin is a set of shell hooks, one skill, and one small module. Each hook
@@ -331,7 +331,10 @@ has written its answer. The web app records only the keys it knows.
 
 The routes are in `src/services/web-server.ts`. The handlers are in
 `src/importer/claude-hook-api.ts`, because they use the transcript reader. The
-web server loads them with a dynamic `import()`.
+web server loads them with a dynamic `import()`. The capture queue is in
+`src/importer/hook-capture-queue.ts` and the request checks are in
+`src/importer/hook-request.ts`. The hook client's host-neutral steps are in
+`src/core/hook-client-base.ts`.
 
 ### Retrieval
 

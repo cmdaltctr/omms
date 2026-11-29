@@ -1,7 +1,7 @@
 # Contributing to OMMS
 
 Thank you for helping. OMMS is a memory plugin for OpenCode, the Pi coding
-agent, and Claude Code. Bug reports, fixes, documentation, and new features are all welcome.
+agent, Claude Code and Antigravity. Bug reports, fixes, documentation, and new features are all welcome.
 
 ## Before you start
 
@@ -36,7 +36,7 @@ needs internet access once.
 
 1. Create a branch from `main`. Never commit to `main` directly.
 2. Keep the change focused on one thing.
-3. If you change a feature for one host (OpenCode, Pi, or Claude Code),
+3. If you change a feature for one host (OpenCode, Pi, Claude Code or Antigravity),
    change it for the other hosts too. All hosts must offer the same
    capabilities. A difference that must stay needs a row with its reason in
    [Host differences](docs/using-memory.md#host-differences).

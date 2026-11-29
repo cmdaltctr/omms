@@ -1,3 +1,4 @@
+import { antigravityText } from "./antigravity";
 import { importFlowText } from "./import-flow";
 import { importResultText } from "./import-result";
 import { importStatusText } from "./import-status";
@@ -17,6 +18,7 @@ const text = {
   ...importStatusText,
   ...importFlowText,
   ...importResultText,
+  ...antigravityText,
   Sections: ["分区", "الأقسام"],
   "Import chat history": ["导入聊天记录", "استيراد سجل المحادثات"],
   "Memory limits": ["记忆限制", "حدود الذاكرة"],
@@ -578,10 +580,10 @@ const text = {
   Copied: ["已复制", "تم النسخ"],
   "No matching log records.": ["没有匹配的日志记录。", "لا توجد سجلات مطابقة."],
   "External API": ["外部 API", "واجهة API الخارجية"],
-  "An OpenAI- or Anthropic-compatible endpoint that OpenCode, Pi and Claude Code can use for capture and backfill. Claude Code needs it for capture.":
+  "An OpenAI- or Anthropic-compatible endpoint that OpenCode, Pi, Claude Code and Antigravity can use for capture and backfill. Claude Code and Antigravity need it for capture.":
     [
-      "兼容 OpenAI 或 Anthropic 的端点，OpenCode、Pi 和 Claude Code 都可以用它来保存记忆和补录。Claude Code 的捕获必须使用它。",
-      "نقطة نهاية متوافقة مع OpenAI أو Anthropic يمكن لـ OpenCode وPi وClaude Code استخدامها للالتقاط والتعبئة اللاحقة. يحتاجها Claude Code للالتقاط.",
+      "兼容 OpenAI 或 Anthropic 的端点，OpenCode、Pi、Claude Code 和 Antigravity 都可以用它来保存记忆和补录。Claude Code 和 Antigravity 的捕获必须使用它。",
+      "نقطة نهاية متوافقة مع OpenAI أو Anthropic يمكن لـ OpenCode وPi وClaude Code وAntigravity استخدامها للالتقاط والتعبئة اللاحقة. يحتاجها Claude Code وAntigravity للالتقاط.",
     ],
   Provider: ["提供商", "المزوّد"],
   "API URL": ["API 地址", "عنوان API"],
@@ -773,10 +775,11 @@ const text = {
   "not needed": ["不需要", "غير مطلوب"],
   "External API key": ["外部 API 密钥", "مفتاح واجهة API الخارجية"],
   "Embedding server key": ["嵌入服务器密钥", "مفتاح خادم التضمين"],
-  "Capture and profile learning through the external API. Claude Code always uses it.": [
-    "通过外部 API 进行捕获和用户画像学习。Claude Code 始终使用它。",
-    "الالتقاط وتعلّم الملف الشخصي عبر واجهة API الخارجية. يستخدمه Claude Code دائماً.",
-  ],
+  "Capture and profile learning through the external API. Claude Code and Antigravity always use it.":
+    [
+      "通过外部 API 进行捕获和用户画像学习。Claude Code 和 Antigravity 始终使用它。",
+      "الالتقاط وتعلّم الملف الشخصي عبر واجهة API الخارجية. يستخدمه Claude Code وAntigravity دائماً.",
+    ],
   "Sent to an embedding server on another machine.": [
     "发送给另一台机器上的嵌入服务器。",
     "يُرسَل إلى خادم تضمين على جهاز آخر.",
@@ -1365,10 +1368,10 @@ const text = {
     "新会话打开时不会添加任何内容。",
     "لا يُضاف شيء عند فتح جلسة جديدة.",
   ],
-  "Claude Code can add memories when a session opens. Pi and OpenCode V2 cannot. To keep all three the same, OMMS adds them with the first message on every host.":
+  "Claude Code can add memories when a session opens. Pi and OpenCode V2 cannot. To keep every host the same, OMMS adds them with the first message on every host.":
     [
-      "Claude Code 可以在会话打开时添加记忆，Pi 和 OpenCode V2 不能。为了让三者保持一致，OMMS 在所有宿主上都随第一条消息添加记忆。",
-      "يمكن لـ Claude Code إضافة الذكريات عند فتح الجلسة، ولا يمكن ذلك لـ Pi وOpenCode V2. للإبقاء على الثلاثة متطابقة، يضيف OMMS الذكريات مع الرسالة الأولى على كل مضيف.",
+      "Claude Code 可以在会话打开时添加记忆，Pi 和 OpenCode V2 不能。为了让所有宿主保持一致，OMMS 在所有宿主上都随第一条消息添加记忆。",
+      "يمكن لـ Claude Code إضافة الذكريات عند فتح الجلسة، ولا يمكن ذلك لـ Pi وOpenCode V2. للإبقاء على جميع المضيفين متطابقين، يضيف OMMS الذكريات مع الرسالة الأولى على كل مضيف.",
     ],
   "Added when a session resumes or compacts. Restores the memories that session captured.": [
     "会话恢复或压缩时添加。还原该会话捕获的记忆。",

@@ -16,7 +16,7 @@ export type ModelOutcome = Omit<OutcomeRow, "host"> & {
 
 export type HostOutcome = Omit<OutcomeRow, "provider" | "model"> & { models: ModelOutcome[] };
 
-const HOST_ORDER = ["opencode", "pi", "claude-code"];
+const HOST_ORDER = ["opencode", "pi", "claude-code", "antigravity"];
 
 function modelLabel(row: OutcomeRow): string | null {
   if (!row.provider && !row.model) return null;

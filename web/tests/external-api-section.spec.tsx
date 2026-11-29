@@ -490,10 +490,10 @@ it("uses no raw button and no window.confirm", () => {
   expect(source).not.toMatch(/<button|<input|window\.confirm/);
 });
 
-it("names all three hosts in its description", async () => {
+it("names all four hosts in its description", async () => {
   const tree = await settle(<ExternalApiSection />, own);
   const words = allText(tree);
-  expect(words).toContain("OpenCode, Pi and Claude Code");
+  expect(words).toContain("OpenCode, Pi, Claude Code and Antigravity");
   expect(words).not.toContain("either host");
 });
 

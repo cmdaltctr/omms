@@ -191,6 +191,11 @@ export function MemoryInjectionSection() {
       </Callout>
       <p className="text-xs text-muted-foreground">
         {s(
+          "These options apply to OpenCode V2, Pi and Claude Code. Antigravity uses only the session-start option."
+        )}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {s(
           "A project config can turn the first-message and subagent options off. It can turn restore on or off."
         )}
       </p>
@@ -219,7 +224,7 @@ export function MemoryInjectionSection() {
           <Callout tone="info">
             <p>
               {s(
-                "Claude Code can add memories when a session opens. Pi and OpenCode V2 cannot. To keep all three the same, OMMS adds them with the first message on every host."
+                "Claude Code can add memories when a session opens. Pi and OpenCode V2 cannot. To keep every host the same, OMMS adds them with the first message on every host."
               )}
             </p>
           </Callout>

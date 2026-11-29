@@ -200,7 +200,7 @@ This is an excerpt, not the complete job. The three fake children share prompt i
 
 ### Read-only preview example
 
-Prerequisites: the local web app is running, all selected default histories exist, and Node 24 is available. This example lists all three histories across projects and submits a dry run. It makes no model calls. Listing can record unresolved-folder metadata and create an OpenCode snapshot.
+Prerequisites: the local web app is running, all selected default histories exist, and Node 24 is available. This example lists the Pi, OpenCode and Claude Code histories across projects and submits a dry run. It makes no model calls. Listing can record unresolved-folder metadata and create an OpenCode snapshot.
 
 ```bash
 BASE=http://127.0.0.1:4747

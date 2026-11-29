@@ -1,6 +1,6 @@
 # Repository Instructions
 
-OMMS (npm `om-memory-system`) is a memory plugin for AI coding agents. One shared engine runs behind three hosts: the OpenCode plugin, the Pi extension, and the Claude Code hooks. All hosts use one store per project.
+OMMS (npm `om-memory-system`) is a memory plugin for AI coding agents. One shared engine runs behind four hosts: the OpenCode plugin, the Pi extension, the Claude Code hooks, and the Antigravity hooks. All hosts use one store per project.
 
 ## GitHub Flow
 
@@ -89,7 +89,7 @@ Pi and OpenCode must have the same user capabilities.
 
 Plan behaviour changes with OpenSpec (spec-driven schema, CLI `openspec`) before you write code.
 
-Use a change for a new feature, a change to user-visible behaviour, a breaking change, or work across both hosts. Skip it for typo fixes, docs-only edits, dependency bumps, and bug fixes that restore specified behaviour.
+Use a change for a new feature, a change to user-visible behaviour, a breaking change, or work across more than one host. Skip it for typo fixes, docs-only edits, dependency bumps, and bug fixes that restore specified behaviour.
 
 1. If the scope is unclear, investigate first with the `openspec-explore` skill. Do not edit code in this step.
 2. Create the change with the `openspec-propose` skill. It writes `proposal.md`, `design.md`, `tasks.md`, and `specs/<capability>/spec.md` under `openspec/changes/<name>/`.

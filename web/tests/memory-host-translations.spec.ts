@@ -5,6 +5,7 @@ import { translateSettings } from "../src/lib/i18n/settings";
 const files = [
   "lib/components/memory/HostCard.tsx",
   "lib/components/memory/HostView.tsx",
+  "lib/components/memory/AntigravityNotice.tsx",
   "lib/components/memory/HostStatusHeader.tsx",
   "lib/components/memory/HostSettings.tsx",
   "lib/components/memory/HostRunDetails.tsx",

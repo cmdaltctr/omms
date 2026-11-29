@@ -4,10 +4,18 @@ import { useSettingsText } from "$lib/i18n/settings";
 import type { WebHost } from "$lib/host-label";
 
 export type ChosenSource = {
-  kind: "pi-folder" | "pi-file" | "opencode-db" | "claude-projects";
+  kind: "pi-folder" | "pi-file" | "opencode-db" | "claude-projects" | "antigravity-folder";
   displayPath: string;
   sourceToken: string;
 };
+/** The path field's label: what each host reads its history from. */
+const SOURCE_LABEL: Record<WebHost, string> = {
+  pi: "Pi sessions folder or one .jsonl session file",
+  opencode: "OpenCode database file",
+  "claude-code": "Claude Code transcripts folder",
+  antigravity: "Antigravity data folder",
+};
+
 type BrowseEntry = { name: string; path: string; kind: "folder" | "pi-file" | "opencode-db" };
 type BrowseResult = {
   path: string;
@@ -73,11 +81,7 @@ export function ImportSourcePicker(props: {
   return (
     <div className="space-y-2 text-sm">
       <label className="block">
-        {props.host === "pi"
-          ? s("Pi sessions folder or one .jsonl session file")
-          : props.host === "claude-code"
-            ? s("Claude Code transcripts folder")
-            : s("OpenCode database file")}
+        {s(SOURCE_LABEL[props.host])}
         <input
           className="mt-1 block w-full rounded border border-border bg-background p-2 font-mono"
           dir="ltr"
@@ -143,7 +147,7 @@ export function ImportSourcePicker(props: {
                     {entry.name}
                   </bdi>
                 )}
-                {/* Pi and Claude Code read a folder; OpenCode reads one database file. */}
+                {/* Pi, Claude Code and Antigravity read a folder; OpenCode reads one database file. */}
                 {(entry.kind !== "folder" || props.host !== "opencode") && (
                   <button
                     type="button"

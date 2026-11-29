@@ -119,7 +119,7 @@ The **Memory basics** card is the first card on the Settings page. It edits thes
 
 | Setting               | Default     | Affects                                                                                                                       |
 | --------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `autoCaptureEnabled`  | `true`      | Saves memories from your conversations by itself, on all three hosts.                                                         |
+| `autoCaptureEnabled`  | `true`      | Saves memories from your conversations by itself, on every host.                                                              |
 | `chatMessage.enabled` | `true`      | Adds matching memories to each prompt. `false` also turns off the opening search and subagent memory.                         |
 | `visibleRecall`       | `true`      | Shows a row for each memory recall in the OpenCode terminal, in Pi and in Claude Code. See [Visible recall](#visible-recall). |
 | `injectProfile`       | `true`      | Adds your user profile (preferences, patterns, workflows) to the memory context.                                              |
@@ -154,7 +154,7 @@ OMMS adds memories to the model's context in four ways. Each way has its own set
 
 ### Opening context
 
-"Injection with the first message" means the first message of a new session, on every host. OpenCode V2 and Pi send no model request before the first prompt, so there is nothing earlier to add to. Claude Code could add text when the session starts. It uses its first `UserPromptSubmit` instead, so all three hosts behave the same. Claude Code adds nothing at `SessionStart` for `startup` and `clear`.
+"Injection with the first message" means the first message of a new session, on every host. OpenCode V2 and Pi send no model request before the first prompt, so there is nothing earlier to add to. Claude Code could add text when the session starts. It uses its first `UserPromptSubmit` instead, so all four hosts behave the same. Antigravity also adds them with its first prompt. Claude Code adds nothing at `SessionStart` for `startup` and `clear`.
 
 - The opening search uses the same relevance filter, result limit and size budget (`retrievalMaxTokens`) as the prompt recall. The prompt's own section is packed first. The opening section gets what is left.
 - A project with no matching memory adds nothing.
@@ -171,7 +171,7 @@ A subagent session gets up to one retrieval budget (`retrievalMaxTokens`) of ext
 
 ### Restore after compaction or resume
 
-`compaction.enabled` and `compaction.memoryLimit` control one restore on all three hosts. OMMS adds the session's own memories from the same host, up to `compaction.memoryLimit`, as a short reminder. On OpenCode V2 and Pi the full history stays after a resume, so the restore is a reminder only. Pi's own compaction summary is not replaced.
+`compaction.enabled` and `compaction.memoryLimit` control one restore on OpenCode V2, Pi and Claude Code. Antigravity has no restore. OMMS adds the session's own memories from the same host, up to `compaction.memoryLimit`, as a short reminder. On OpenCode V2 and Pi the full history stays after a resume, so the restore is a reminder only. Pi's own compaction summary is not replaced.
 
 ### Project config
 
@@ -204,7 +204,7 @@ These six settings control how OpenCode, Pi and Claude Code learn the user profi
 | `showUserProfileToasts`        | `true`  | `true` or `false`        | Show a notice when a learning pass ends.                                                                                      |
 | `userProfileDuringCatchUp`     | `learn` | `learn` or `pause`       | `learn` keeps live learning running during a profile catch-up run. `pause` stops it until the run ends.                       |
 
-- Every setting applies to all three hosts.
+- Every setting applies to every host.
 - A value that is not accepted is a config problem. The problem names the key and the accepted values, and OMMS uses the default for that key.
 - On the Memory page, **Reset to default** removes the six keys from the global file. A `null` value sent to the settings API removes one key in the same way.
 - `userProfileValidationEnabled` and `showUserProfileToasts` were project-overridable before. A project value is now ignored.
@@ -699,14 +699,14 @@ OMMS deletes memories by age only when you turn it on. It is off by default.
 ```
 
 - With `autoDeleteOldMemories` set to `true`, OMMS deletes each unpinned memory that nobody updated for `autoCleanupRetentionDays` days, in every project of the active [memory space](memory-spaces.md). It also deletes saved prompts older than that, together with the memories captured from them, in the same run. It keeps pinned memories and memorisations. You cannot restore a deleted memory.
-- The deletion runs at most once a day per OMMS process, on all three hosts: OpenCode after the idle capture, Pi after a turn settles, and the web app on a daily timer, which covers Claude Code.
+- The deletion runs at most once a day per OMMS process, on all four hosts: OpenCode after the idle capture, Pi after a turn settles, and the web app on a daily timer, which covers Claude Code and Antigravity.
 - Turn it on with the switch on the **Memory cleanup** card of the Settings page. The page first shows how many memories it would delete now and asks you to confirm.
 - Both keys are global only. A project file cannot change them.
 - `autoCleanupEnabled` was removed in 7.0.0. OMMS ignores it, `true` or `false`, with no error and no warning. A config file written by an older OMMS therefore never deletes memories. OMMS does not change the file. You can delete the line. See [Upgrading](upgrading.md#automatic-memory-deletion-is-off-until-you-turn-it-on).
 - The **Cleanup** button on the memory list does not change. After you confirm, it deletes the unpinned memories older than `autoCleanupRetentionDays`, whatever `autoDeleteOldMemories` says.
 - Each run that deletes something, daily or from the **Cleanup** button, writes one log line, `Cleanup: old memories deleted`, with the number of memories and prompts, `retentionDays` and the trigger. It never holds memory text, ids or project names.
 
-Daily housekeeping is separate and always runs, once a day per process, on all three hosts. It removes capture attempt records older than `captureAttemptRetentionDays`, capture retry rows older than `captureRetryRetentionHours` and expired cleanup undo records, and compacts the prompt database. It never deletes a memory or a prompt, and neither cleanup key changes it.
+Daily housekeeping is separate and always runs, once a day per process, on all four hosts. It removes capture attempt records older than `captureAttemptRetentionDays`, capture retry rows older than `captureRetryRetentionHours` and expired cleanup undo records, and compacts the prompt database. It never deletes a memory or a prompt, and neither cleanup key changes it.
 
 ## Capture diagnostics
 

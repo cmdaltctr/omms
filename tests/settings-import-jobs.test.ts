@@ -175,7 +175,7 @@ describe("web import jobs", () => {
       "Claude Code imports use the external API"
     );
     expect(() => validateWebImportRequest({ ...base, host: "codex" })).toThrow(
-      "Choose Pi, OpenCode, or Claude Code"
+      "Choose Pi, OpenCode, Claude Code, or Antigravity"
     );
     // Pi keeps an unset model choice unset.
     expect(validateWebImportRequest({ ...base, host: "pi" }).modelChoice).toBeUndefined();

@@ -265,7 +265,7 @@ const SETTINGS_PAGE_CATALOGUE: readonly CatalogueEntry[] = [
     "settings",
     "settings-section-web-app",
     "Start the web app at login",
-    "Adds a login item that starts the OMMS web app when you sign in to your computer. OpenCode, Pi and Claude Code all use the web app.",
+    "Adds a login item that starts the OMMS web app when you sign in to your computer. OpenCode, Pi, Claude Code and Antigravity all use the web app.",
     DEFAULT.on,
     AFFECTS.web
   ),

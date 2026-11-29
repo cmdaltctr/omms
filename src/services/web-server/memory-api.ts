@@ -50,7 +50,37 @@ async function claudeHookResponse(web: RouteHost, req: Request, path: string): P
   }
 }
 
-/** The memory, prompt and profile routes, and the Claude Code hooks; null for any other path. */
+/** Antigravity hook and notice requests; they reach this point only with a valid API token. */
+async function antigravityHookResponse(
+  web: RouteHost,
+  req: Request,
+  path: string
+): Promise<Response> {
+  const api = await web.importer.antigravityHook();
+  try {
+    if (path === "/api/antigravity/notices") return jsonResponse(api.antigravityNotices());
+    if (path === "/api/antigravity/notices/dismiss") {
+      return jsonResponse(api.dismissAntigravityNotice());
+    }
+    const body: unknown = await req.json().catch(() => null);
+    if (path === "/api/antigravity/capture") {
+      return jsonResponse(api.handleAntigravityCapture(body), 202);
+    }
+    const cwd = web.config.directory ?? process.cwd();
+    return jsonResponse(
+      await api.handleAntigravityRetrieve(body, {
+        startBackfill: async () => (await web.backfillControls()).startAuto("antigravity", cwd),
+      })
+    );
+  } catch (error) {
+    if (error instanceof api.AntigravityHookRequestError) {
+      return jsonResponse({ error: error.message }, error.status);
+    }
+    throw error;
+  }
+}
+
+/** The memory, prompt and profile routes, and the Claude Code and Antigravity hooks; null for any other path. */
 export async function routeMemoryApi(
   web: RouteHost,
   req: Request,
@@ -125,6 +155,13 @@ export async function routeMemoryApi(
 
   if (/^\/api\/claude\/(retrieve|capture|notices)$/.test(path) && method === "POST") {
     return claudeHookResponse(web, req, path);
+  }
+
+  if (
+    (/^\/api\/antigravity\/(retrieve|capture|notices\/dismiss)$/.test(path) && method === "POST") ||
+    (path === "/api/antigravity/notices" && method === "GET")
+  ) {
+    return antigravityHookResponse(web, req, path);
   }
 
   if (path === "/api/stats" && method === "GET") {

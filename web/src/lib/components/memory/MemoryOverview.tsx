@@ -23,7 +23,7 @@ export function MemoryOverview({
       <p className="text-sm text-muted-foreground">
         {s("Choose a host to see its history import, sessions and settings.")}
       </p>
-      <ul className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-4">
+      <ul className="grid grid-cols-2 items-stretch gap-3 lg:grid-cols-5">
         {MEMORY_VIEWS.map((view) => {
           const host = view === "shared" ? null : view;
           const line: StatusText = host ? statuses.line(host) : { text: "Settings for every host" };

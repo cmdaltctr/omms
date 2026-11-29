@@ -124,6 +124,19 @@ it("has the help texts, the host note and the project note", () => {
   );
 });
 
+it("names the hosts the options apply to, and says Antigravity uses only the session-start option", () => {
+  const html = section();
+  expect(html).toContain(
+    "These options apply to OpenCode V2, Pi and Claude Code. Antigravity uses only the session-start option."
+  );
+  expect(html).not.toContain("OpenCode V1");
+  setLanguage("zh");
+  expect(section()).not.toContain("Antigravity uses only the session-start option.");
+  setLanguage("ar");
+  expect(section()).not.toContain("Antigravity uses only the session-start option.");
+  setLanguage("en");
+});
+
 it("has Save and Reset to default, and disables Save while busy or when the limit is invalid", () => {
   const button = (html: string, label: string) =>
     html.match(new RegExp(`<button[^>]*>${label}</button>`))![0];

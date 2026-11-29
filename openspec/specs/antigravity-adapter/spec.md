@@ -1,0 +1,214 @@
+# antigravity-adapter Specification
+
+## Purpose
+
+Defines how OMMS works inside Google Antigravity (App, CLI and IDE): the plugin, the hook client, per-prompt recall, live capture, profile learning and the manual memory path.
+
+## Requirements
+
+### Requirement: Antigravity integrates through one plugin and the terminal command
+
+OMMS SHALL ship an Antigravity plugin with a manifest, a hooks file and the `omms-memory` and `omms-remember` skills. The plugin SHALL declare hooks for `SessionStart`, `PreInvocation` and `Stop`. Each hook SHALL run `om-memory-system antigravity-hook <event>` through the plugin's launcher. One install in the global plugins folder SHALL serve the Antigravity App, CLI and IDE.
+
+#### Scenario: Plugin installed once
+
+- **WHEN** the user runs `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`
+- **THEN** `agy plugin list --json` SHALL list `omms` with the skills `omms-memory` and `omms-remember` and its hooks
+- **AND** a new `agy` conversation SHALL run the OMMS hooks
+
+### Requirement: The Antigravity plugin layout validates
+
+The manifest SHALL sit in `.antigravity-plugin/plugin.json` and the hooks file SHALL be `hooks.json` at the plugin root. `agy plugin validate --json` on the plugin folder SHALL report no errors. Its only warnings SHALL be the expected multi-tool warnings for the root `AGENTS.md` and the Claude Code `hooks/hooks.json`.
+
+#### Scenario: Manifest validates
+
+- **WHEN** CI runs `agy plugin validate --json` on the plugin folder
+- **THEN** the report SHALL hold no errors
+- **AND** its only warnings SHALL name `AGENTS.md` or `hooks/hooks.json`
+
+### Requirement: The Antigravity plugin updates itself
+
+At `SessionStart`, the hook client SHALL compare the installed plugin version with npm `latest`. When the plugin is older, it SHALL start `agy plugin install https://github.com/cmdaltctr/omms/tree/stable` in the background and SHALL NOT wait for it. It SHALL start at most one update for the same release within 30 minutes. `OMMS_DISABLE_UPDATE_CHECK=1` SHALL turn the check off. A failed check SHALL NOT change the hook answer.
+
+#### Scenario: A newer release on npm
+
+- **WHEN** the plugin is 7.5.0 and npm `latest` is 7.6.0
+- **THEN** the `SessionStart` hook SHALL start the reinstall from the `stable` branch in the background
+- **AND** it SHALL still print `{}` within its budget
+
+#### Scenario: Plugin is current
+
+- **WHEN** the plugin version equals npm `latest`
+- **THEN** the hook SHALL start no update
+
+#### Scenario: Update check turned off
+
+- **WHEN** `OMMS_DISABLE_UPDATE_CHECK` is `1`
+- **THEN** the hook SHALL make no npm request and start no update
+
+### Requirement: Antigravity hooks never block the agent
+
+Every `antigravity-hook` command SHALL exit with code 0 and print one JSON object to stdout, also when the web app is down, the config is invalid, or the request fails. Logs and warnings SHALL go to stderr. `PreInvocation` SHALL answer within its 10 s timeout. When the hook cannot get memories it SHALL print `{}`.
+
+#### Scenario: Web app cannot start
+
+- **WHEN** `PreInvocation` runs and the web app cannot start
+- **THEN** the hook SHALL print `{}` and exit with code 0
+- **AND** Antigravity SHALL call the model without added memories
+
+### Requirement: The Antigravity hook starts the web app on demand
+
+`SessionStart` SHALL start the web app when none is running on the configured port, with the same start rules as the Claude Code hook. The web app it starts SHALL run the daily maintenance on its own timer, as for Claude Code. `SessionStart` SHALL also start the background backfill and the capture retry pass. `SessionStart` SHALL return no memories.
+
+#### Scenario: First conversation of the day
+
+- **WHEN** no web app runs and the user starts an Antigravity conversation
+- **THEN** the `SessionStart` hook SHALL start the web app
+- **AND** it SHALL print `{}`
+
+### Requirement: Memories are added once per Antigravity user turn
+
+On `PreInvocation` the web app SHALL search memory with `lastUserInput` only when it differs from the last value it answered for that `conversationId`. Model calls inside the same turn SHALL get `{}`. When memories match, the hook SHALL print one `injectSteps` entry with a `systemMessage` that holds the shared retrieval section, wrapped in the retrieval tag and cut to the context limit. Text inside `<private>` tags SHALL be removed from the query.
+
+#### Scenario: A prompt that matches saved memories
+
+- **WHEN** the user sends a prompt about a topic with saved memories in that workspace
+- **THEN** the first `PreInvocation` of that turn SHALL inject those memories as a system message
+
+#### Scenario: Tool loop in the same turn
+
+- **WHEN** the agent calls three tools after one prompt and `PreInvocation` fires three more times with the same `lastUserInput`
+- **THEN** each of those three hooks SHALL print `{}`
+
+#### Scenario: Nothing matches
+
+- **WHEN** no memory matches the prompt and `openingContext` is off
+- **THEN** the hook SHALL print `{}`
+
+### Requirement: The first Antigravity turn adds the opening section
+
+On the first user turn of a conversation, when `openingContext` is on, the injected system message SHALL hold the prompt's section and then the opening section for `openingContextQuery`. Later turns SHALL NOT add the opening section.
+
+#### Scenario: Opening context on
+
+- **WHEN** `openingContext` is on and the first prompt of a new conversation arrives
+- **THEN** the system message SHALL hold the prompt's section and then the opening section
+
+#### Scenario: Second turn
+
+- **WHEN** `openingContext` is on and the user sends a second prompt in the same conversation
+- **THEN** the system message SHALL NOT hold the opening section
+
+### Requirement: Each Antigravity turn is captured through the shared pipeline
+
+On `Stop` with `fullyIdle` set to `true`, the hook SHALL send the conversation id, the transcript path and the first workspace path to the capture endpoint. The endpoint SHALL queue the work and answer at once. The web app SHALL read only the transcript steps after the last step it captured for that conversation. Each new turn SHALL run through the shared capture pipeline with host `antigravity`, source type `live-capture`, and source entry ids `<conversationId>:<step_index>`.
+
+#### Scenario: A finished turn
+
+- **WHEN** the agent finishes a reply and `Stop` fires with `fullyIdle` true
+- **THEN** the web app SHALL capture that turn into the workspace's project store
+
+#### Scenario: Background work still running
+
+- **WHEN** `Stop` fires with `fullyIdle` false
+- **THEN** the hook SHALL NOT send a capture request
+
+#### Scenario: Capture is not repeated
+
+- **WHEN** `Stop` fires twice for the same conversation with no new user input between them
+- **THEN** the second capture SHALL find no new steps and save nothing
+
+### Requirement: Antigravity capture keeps only turn text and bounded tool inputs
+
+Capture SHALL build one work unit per user input step, with the user text inside the `<USER_REQUEST>` wrapper (the `<ADDITIONAL_METADATA>` block left out), the agent's reply text and bounded tool call names and inputs. It SHALL NOT use tool output, system messages, checkpoints or model thinking. Text inside `<private>` tags SHALL be removed before any storage. When the transcript is missing or a line cannot be parsed, the endpoint SHALL log one metadata record and skip it.
+
+#### Scenario: Tool output left out
+
+- **WHEN** a turn ran `run_command` and the transcript holds its output
+- **THEN** the work unit SHALL hold the command name and its bounded input
+- **AND** it SHALL NOT hold the command output
+
+#### Scenario: Private text
+
+- **WHEN** the user's prompt holds `<private>token 123</private>`
+- **THEN** no stored memory, trace or retry entry SHALL hold `token 123`
+
+### Requirement: The Antigravity capture endpoint reads only Antigravity transcripts
+
+The capture endpoint SHALL accept a transcript path only when, after symlinks are resolved, it is `<app data folder>/brain/<conversationId>/.system_generated/logs/transcript_full.jsonl` or `.../logs/transcript.jsonl` with the conversation id from the same request. The app data folder SHALL be `~/.gemini/antigravity`, `~/.gemini/antigravity-cli` or `~/.gemini/antigravity-ide`. It SHALL answer any other path with `400` and SHALL NOT read the file.
+
+#### Scenario: A CLI transcript
+
+- **WHEN** a capture request names `~/.gemini/antigravity-cli/brain/c1/.system_generated/logs/transcript_full.jsonl` for conversation `c1`
+- **THEN** the endpoint SHALL accept it
+
+### Requirement: Antigravity hook endpoints need the API token
+
+The Antigravity retrieval and capture endpoints SHALL require the same API token as the other `/api/` routes. The `antigravity-hook` command SHALL read the token the same way the web app creates it. A request without a valid token SHALL get the existing unauthorised response.
+
+#### Scenario: Missing token
+
+- **WHEN** a process posts to the Antigravity capture endpoint without the token
+- **THEN** the web app SHALL reject it and SHALL NOT read the transcript
+
+#### Scenario: Path outside the brain folder
+
+- **WHEN** a capture request names `/etc/passwd` as the transcript path
+- **THEN** the endpoint SHALL answer `400` and SHALL NOT read the file
+
+#### Scenario: Conversation id mismatch
+
+- **WHEN** the transcript path names conversation `A` and the request names conversation `B`
+- **THEN** the endpoint SHALL answer `400`
+
+### Requirement: Antigravity capture uses the external API only
+
+Live capture and profile learning for Antigravity SHALL use the external API (`memoryModel`, `memoryApiUrl`, `memoryApiKey`). When the external API is not set up, the web app SHALL skip capture, SHALL keep manual memory operations working, and SHALL inject one system message that asks the agent to tell the user that capture needs setup.
+
+#### Scenario: External API missing
+
+- **WHEN** `memoryApiKey` is empty and a turn finishes
+- **THEN** no capture SHALL run
+- **AND** the next `PreInvocation` SHALL inject one line that says capture needs the external API, and SHALL NOT repeat it in that conversation
+
+### Requirement: Failed Antigravity captures use the retry queue
+
+A retryable capture failure for Antigravity SHALL store the turn in the capture retry queue under the same rules as the other hosts, and SHALL retry it on a later `SessionStart` or capture.
+
+#### Scenario: Model timeout
+
+- **WHEN** the external API times out during an Antigravity capture
+- **THEN** the turn SHALL go into the capture retry queue
+- **AND** a later capture SHALL retry it
+
+### Requirement: Antigravity prompts feed profile learning
+
+The user text of each captured Antigravity turn SHALL go to profile learning with host `antigravity`, under the same settings and limits as the other hosts.
+
+#### Scenario: Prompt recorded for learning
+
+- **WHEN** an Antigravity turn is captured and profile learning is on
+- **THEN** its user text SHALL be recorded for the next profile analysis
+
+### Requirement: Manual memory operations run through the skill and terminal command
+
+The `omms-memory` skill SHALL tell an Antigravity agent to run `om-memory-system memory` from the workspace folder with its command tool. The command SHALL accept the same modes as on the other hosts and SHALL print one JSON document.
+
+#### Scenario: Agent searches memory
+
+- **WHEN** the user asks the Antigravity agent "did we fix this before?"
+- **THEN** the agent SHALL run `om-memory-system memory search "<query>"` from the workspace folder and read the JSON result
+
+#### Scenario: Agent saves a memory with the command
+
+- **WHEN** the Antigravity agent runs `om-memory-system memory add` and Antigravity has set `ANTIGRAVITY_CONVERSATION_ID` for the command
+- **THEN** the saved memory SHALL carry host `antigravity`
+
+### Requirement: The Antigravity adapter respects layer boundaries
+
+The Antigravity adapter SHALL NOT import another host's adapter, and no other host and no shared layer SHALL import it. Only two entry points MAY import it: the terminal command, through a dynamic import, and the host setup list `src/cli/host-setups.ts`, which imports each host's `setup.ts`. The hook client SHALL load no store and no embedding model. Shared code SHALL NOT compare or list the host name `antigravity`.
+
+#### Scenario: Boundary tests
+
+- **WHEN** `tests/module-boundaries.test.ts` and `tests/host-branch-boundary.test.ts` run
+- **THEN** they SHALL pass with the new adapter folder and no new exception

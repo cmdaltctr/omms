@@ -52,9 +52,9 @@ Rules:
   `src/importer/*`. The one exception is `src/services/web-server.ts`. It
   reaches the importer only through dynamic imports of
   `src/importer/web-import-api.ts`, `src/importer/settings-health.ts`,
-  `src/importer/web-import-jobs.ts`, `src/importer/settings-models.ts`, and
-  `src/importer/claude-hook-api.ts`. `tests/pi-adapter-boundary.test.ts`
-  enforces this.
+  `src/importer/web-import-jobs.ts`, `src/importer/settings-models.ts`,
+  `src/importer/claude-hook-api.ts`, and `src/importer/antigravity-hook-api.ts`.
+  `tests/pi-adapter-boundary.test.ts` enforces this.
 - The OpenCode entry points (`src/v2/adapter.ts`, `src/v2/plugin.ts`,
   `src/v2/startup.ts`) must not import `importer/` or `@earendil-works`
   directly. They load importer code through `src/adapters/opencode/*`.
@@ -209,14 +209,22 @@ The pass returns `{ outcome: "saved" | "skipped" | "failed", reason? }` and neve
 
 ### Shared modules added for Claude Code
 
-| Module                                           | Purpose                                                                                                      |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `src/importer/claude-conversation.ts`            | Pure transcript parsing and window building, for live capture and history import                             |
-| `src/importer/claude-reader.ts`                  | Transcript discovery under `~/.claude/projects` or `--root`, as a `LazyImportSource`                         |
-| `src/importer/claude-import.ts`                  | `importClaudeHistory`: the shared importer, ledger, and profile steps with host `claude-code`                |
-| `src/importer/claude-hook-api.ts`                | Web app handlers for `POST /api/claude/retrieve` and `POST /api/claude/capture`, capture worker, retry drain |
-| `src/services/storage/claude-capture-cursors.ts` | The last captured user entry for each Claude Code session, in `user-prompts.db`                              |
-| `src/cli/memory-command.ts`                      | `om-memory-system memory <mode>`: the shared `memory` operations from a terminal, with host `claude-code`    |
+| Module                                                | Purpose                                                                                                                                |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/importer/claude-conversation.ts`                 | Pure transcript parsing and window building, for live capture and history import                                                       |
+| `src/importer/claude-reader.ts`                       | Transcript discovery under `~/.claude/projects` or `--root`, as a `LazyImportSource`                                                   |
+| `src/importer/claude-import.ts`                       | `importClaudeHistory`: the shared importer, ledger, and profile steps with host `claude-code`                                          |
+| `src/importer/claude-hook-api.ts`                     | Web app handlers for `POST /api/claude/retrieve` and `POST /api/claude/capture`, transcript path rule                                  |
+| `src/importer/hook-capture-queue.ts`                  | The one-worker capture queue and retry drain behind a host's hook capture route. The host passes its reader and path rule              |
+| `src/importer/hook-request.ts`                        | Request checks shared by the hook routes: `HookRequestError`, body, session and path helpers                                           |
+| `src/core/hook-client-base.ts`                        | Host-neutral hook client steps: stdin reader, web app start on demand, token headers, context cut, retrieval tag                       |
+| `src/services/storage/claude-capture-cursors.ts`      | The last captured user entry for each Claude Code session, in `user-prompts.db`                                                        |
+| `src/importer/hook-turn-units.ts`                     | Host-neutral work-unit builders for hook capture, used by the Claude Code and Antigravity routes                                       |
+| `src/importer/antigravity-hook-api.ts`                | Web app handlers for `/api/antigravity/*`, transcript path rule                                                                        |
+| `src/importer/antigravity-hook-retrieve.ts`           | Antigravity retrieval: once per user turn, opening section, setup line                                                                 |
+| `src/services/storage/antigravity-capture-cursors.ts` | The last captured user step of each Antigravity conversation, in `user-prompts.db`                                                     |
+| `src/services/storage/antigravity-workspaces.ts`      | The workspace a live Antigravity hook recorded for each conversation, in `import-ledger.db`                                            |
+| `src/cli/memory-command.ts`                           | `om-memory-system memory <mode>`: the shared `memory` operations from a terminal. Host from `HOST_INFO.commandEnv`, else `claude-code` |
 
 `resolveClaudeCodeLiveModel` in `src/services/ai/live-model-choice.ts` is the
 Claude Code model rule: the external API only. See
@@ -362,7 +370,7 @@ compiler then names files 2 and 3, because each holds a per-host table keyed by
 3. `src/services/ai/live-model-choice.ts`: one `LIVE_MODELS` entry (the live-model status and whether it picks the external API). CLAUDE.md keeps the live-model rule in this file.
 4. `src/cli/index.ts`: the `import-<name>-history` line in the help text and in the "Expected ..." message. The compiler does not see this file. Its text lists OpenCode first, so building it from `HOSTS` would change the output. The command map itself comes from `HOSTS`.
 
-Everything else is built from the registry: the import source flags, the default source checks, the import run rows, the per-host API objects (capture saves, retry counts, directory-map suggestions, live-model statuses), the host routes in the web app, and the "Choose Pi, OpenCode, or Claude Code" messages.
+Everything else is built from the registry: the import source flags, the default source checks, the import run rows, the per-host API objects (capture saves, retry counts, directory-map suggestions, live-model statuses), the host routes in the web app, and the "Choose Pi, OpenCode, Claude Code, or Antigravity" messages.
 
 Extra edits only when they apply:
 

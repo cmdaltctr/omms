@@ -27,3 +27,16 @@ it("shows no capture state before the settings load", () => {
   expect(html).not.toContain("capture is off");
   expect(html).not.toContain("uses the external API");
 });
+
+it("shows the same external-API capture state for Antigravity", () => {
+  const off = renderToStaticMarkup(
+    <ClaudeCaptureStatus host="antigravity" status={{ ready: false, issues: [] }} />
+  );
+  expect(off).toContain(">Antigravity<");
+  expect(off).toContain("Antigravity capture is off. Complete the external API settings.");
+  const on = renderToStaticMarkup(
+    <ClaudeCaptureStatus host="antigravity" status={{ ready: true, issues: [] }} />
+  );
+  expect(on).toContain("Antigravity capture uses the external API.");
+  expect(on).not.toContain("Claude Code");
+});

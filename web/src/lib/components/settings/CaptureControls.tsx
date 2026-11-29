@@ -7,6 +7,7 @@ import { Checkbox } from "$lib/components/ui/checkbox";
 import { Input } from "$lib/components/ui/input";
 import { SettingsChangeList } from "$lib/components/settings/SettingsChangeList";
 import { hostLabel, type WebHost } from "$lib/host-label";
+import { HOSTS } from "$shared/hosts";
 import { useCardText } from "$lib/i18n/settings-cards";
 import { settingsRequest } from "$lib/settings-api";
 import { saveSettingEdits } from "$lib/settings-save";
@@ -20,7 +21,6 @@ export type CaptureSnapshot = {
 };
 export type Trace = { file: string; size: number };
 
-const HOSTS = ["pi", "opencode", "claude-code"] as const;
 const DAY_KEYS = ["captureTraceRetentionDays", "captureAttemptRetentionDays"] as const;
 const HOURS_KEY = "captureRetryRetentionHours";
 const ALL_KEYS = [...DAY_KEYS, HOURS_KEY] as const;

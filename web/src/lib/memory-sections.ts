@@ -1,5 +1,6 @@
+import { isMemoryHost } from "$shared/hosts";
 import { hostLabel } from "./host-label";
-import { MEMORY_VIEWS, memoryPath, type MemoryViewId } from "./routes";
+import { MEMORY_VIEWS, memoryPath } from "./routes";
 
 /** Memory views in sidebar order. Host names are not translated. */
 export const MEMORY_SECTIONS = MEMORY_VIEWS.map((id) => ({
@@ -47,8 +48,7 @@ const MEMORY_ANCHORS: Record<string, string> = {
 export function legacyMemoryDestination(path: string, hash: string): string | null {
   if (path !== "/settings" && path !== OVERVIEW) return null;
   const id = hash.replace(/^#/, "");
-  const host = /^directory-maps-(pi|opencode|claude-code)$/.exec(id)?.[1] as
-    MemoryViewId | undefined;
-  if (host) return `${memoryPath(host)}#host-unresolved`;
+  const host = /^directory-maps-([a-z-]+)$/.exec(id)?.[1];
+  if (isMemoryHost(host)) return `${memoryPath(host)}#host-unresolved`;
   return (path === "/settings" ? SETTINGS_ANCHORS : MEMORY_ANCHORS)[id] ?? null;
 }

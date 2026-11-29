@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { externalApiNextStep } from "../../core/external-api-next-step.js";
 import type { HostSetup } from "../../core/host-setup.js";
 
 // How `setup` and `doctor` see Claude Code. Registration comes from Claude
@@ -39,12 +40,5 @@ export const claudeCodeSetup: HostSetup = {
       { label: "Install the OMMS plugin", command: "claude", args: PLUGIN_INSTALL_ARGS },
     ];
   },
-  nextStep(facts) {
-    const capture = facts.captureReady
-      ? ""
-      : `Capture needs the external API: fill in the External API card at ${facts.settingsUrl}`;
-    return [facts.changed ? "Start a new Claude Code session." : "", capture]
-      .filter(Boolean)
-      .join(" ");
-  },
+  nextStep: (facts) => externalApiNextStep(facts, "Start a new Claude Code session."),
 };

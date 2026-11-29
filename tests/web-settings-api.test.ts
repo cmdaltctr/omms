@@ -76,7 +76,12 @@ describe("settings API", () => {
       return { empty, untouched, status: backfill.status, rows: await backfill.json(),
         loginStatus: login.status, login: await login.json() };
     `);
-    expect(result.empty).toEqual({ pi: null, opencode: null, "claude-code": null });
+    expect(result.empty).toEqual({
+      pi: null,
+      opencode: null,
+      "claude-code": null,
+      antigravity: null,
+    });
     expect(result.untouched).toBe(true);
     expect(result.status).toBe(200);
     expect(result.rows.pi).toMatchObject({
@@ -667,7 +672,7 @@ describe("settings API", () => {
         claude, claudeStarted, claudeDue,
         form: form.status, noToken: noToken.status, off: off.status, afterOff };
     `);
-    expect(result.counts).toEqual({ pi: 2, opencode: 1, "claude-code": 0 });
+    expect(result.counts).toEqual({ pi: 2, opencode: 1, "claude-code": 0, antigravity: 0 });
     expect(result.scheduled).toEqual({ result: "scheduled" });
     expect(result.dueOpencode).toBe(1);
     expect(result.startedResult).toEqual({ result: "started" });
@@ -679,7 +684,7 @@ describe("settings API", () => {
     expect(result.form).toBe(415);
     expect(result.noToken).toBe(401);
     expect(result.off).toBe(200);
-    expect(result.afterOff).toEqual({ pi: 0, opencode: 0, "claude-code": 0 });
+    expect(result.afterOff).toEqual({ pi: 0, opencode: 0, "claude-code": 0, antigravity: 0 });
   });
 
   it("rejects traversal in trace endpoints", async () => {
@@ -1006,7 +1011,14 @@ describe("settings API", () => {
     expect(result.browsePath).toContain(".claude");
     expect(result.unknown).toBe(400);
     // The Directory maps section lists Claude Code's unresolved directories too.
-    expect(result.mapHosts).toEqual(["claude-code", "ignored", "opencode", "pi", "saved"]);
+    expect(result.mapHosts).toEqual([
+      "antigravity",
+      "claude-code",
+      "ignored",
+      "opencode",
+      "pi",
+      "saved",
+    ]);
     expect(result.started).toBe(202);
     // One slot: the second request is refused, either as busy or for its model.
     expect([400, 409]).toContain(result.other);
@@ -1071,7 +1083,9 @@ describe("settings API", () => {
       const refused = await network.handleRequest(new Request("http://127.0.0.1:4747/api/settings/last-saved"));
       return { body, refused: refused.status };
     `);
-    expect(result.body).toEqual({ hosts: { pi: 1000, opencode: null, "claude-code": null } });
+    expect(result.body).toEqual({
+      hosts: { pi: 1000, opencode: null, "claude-code": null, antigravity: null },
+    });
     expect(result.refused).toBe(401);
   });
 
@@ -1112,7 +1126,7 @@ describe("settings API", () => {
         retryQueue: diagnostics.retryQueue, retryKeys: keys(diagnostics.retryQueue),
         saved: saved.hosts, savedKeys: keys(saved.hosts), mapKeys: keys(maps) };
     `);
-    expect(result.effectiveKeys).toEqual(["opencode", "pi", "claude-code"]);
+    expect(result.effectiveKeys).toEqual(["opencode", "pi", "claude-code", "antigravity"]);
     expect(result.effective).toEqual({
       opencode: { ready: true, mode: "session", issues: [] },
       pi: { kind: "session" },
@@ -1124,11 +1138,31 @@ describe("settings API", () => {
           "memoryApiKey is not configured",
         ],
       },
+      antigravity: {
+        ready: false,
+        issues: [
+          "memoryModel is not configured",
+          "memoryApiUrl is not configured",
+          "memoryApiKey is not configured",
+        ],
+      },
     });
-    expect(result.retryKeys).toEqual(["opencode", "pi", "claude-code"]);
-    expect(result.retryQueue).toEqual({ opencode: 0, pi: 0, "claude-code": 0 });
-    expect(result.savedKeys).toEqual(["pi", "opencode", "claude-code"]);
-    expect(result.saved).toEqual({ pi: null, opencode: null, "claude-code": null });
-    expect(result.mapKeys).toEqual(["saved", "ignored", "pi", "opencode", "claude-code"]);
+    expect(result.retryKeys).toEqual(["opencode", "pi", "claude-code", "antigravity"]);
+    expect(result.retryQueue).toEqual({ opencode: 0, pi: 0, "claude-code": 0, antigravity: 0 });
+    expect(result.savedKeys).toEqual(["pi", "opencode", "claude-code", "antigravity"]);
+    expect(result.saved).toEqual({
+      pi: null,
+      opencode: null,
+      "claude-code": null,
+      antigravity: null,
+    });
+    expect(result.mapKeys).toEqual([
+      "saved",
+      "ignored",
+      "pi",
+      "opencode",
+      "claude-code",
+      "antigravity",
+    ]);
   });
 });

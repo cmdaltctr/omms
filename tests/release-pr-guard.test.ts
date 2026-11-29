@@ -9,6 +9,7 @@ const SHA = "c".repeat(40);
 const root = join(import.meta.dir, "..");
 const basePackage = readFileSync(join(root, "package.json"), "utf8");
 const basePlugin = readFileSync(join(root, ".claude-plugin/plugin.json"), "utf8");
+const baseAgPlugin = readFileSync(join(root, ".antigravity-plugin/plugin.json"), "utf8");
 const baseManifest = readFileSync(join(root, ".release-please-manifest.json"), "utf8");
 const bump = (text: string) => text.replace(/"version": "[^"]+"/, '"version": "9.9.9"');
 
@@ -29,6 +30,7 @@ function releasePr() {
       },
     ] as Record<string, unknown>[],
     files: [
+      { filename: ".antigravity-plugin/plugin.json", status: "modified", deletions: 1 },
       { filename: ".claude-plugin/plugin.json", status: "modified", deletions: 1 },
       { filename: ".release-please-manifest.json", status: "modified", deletions: 1 },
       { filename: "CHANGELOG.md", status: "modified", deletions: 0 },
@@ -38,11 +40,13 @@ function releasePr() {
       base: {
         "package.json": basePackage,
         ".claude-plugin/plugin.json": basePlugin,
+        ".antigravity-plugin/plugin.json": baseAgPlugin,
         ".release-please-manifest.json": baseManifest,
       } as Record<string, string>,
       head: {
         "package.json": bump(basePackage),
         ".claude-plugin/plugin.json": bump(basePlugin),
+        ".antigravity-plugin/plugin.json": bump(baseAgPlugin),
         ".release-please-manifest.json": JSON.stringify({ ".": "9.9.9" }),
       } as Record<string, string>,
     },
@@ -114,6 +118,22 @@ describe("release pull request guard", () => {
     expect(releasePrProblems(input)).toContain(
       ".claude-plugin/plugin.json changes more than the version"
     );
+  });
+
+  it("refuses an Antigravity manifest change beyond the version", () => {
+    const input = releasePr();
+    const head = JSON.parse(input.contents.head[".antigravity-plugin/plugin.json"]!);
+    head.skills = "./evil";
+    input.contents.head[".antigravity-plugin/plugin.json"] = JSON.stringify(head);
+    expect(releasePrProblems(input)).toContain(
+      ".antigravity-plugin/plugin.json changes more than the version"
+    );
+  });
+
+  it("refuses an Antigravity manifest version that disagrees", () => {
+    const input = releasePr();
+    input.contents.head[".antigravity-plugin/plugin.json"] = baseAgPlugin;
+    expect(releasePrProblems(input)).toContain("version files disagree");
   });
 
   it("refuses version files that disagree or are not plain versions", () => {

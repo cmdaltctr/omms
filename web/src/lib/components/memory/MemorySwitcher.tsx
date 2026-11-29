@@ -5,7 +5,7 @@ import { HostCard } from "./HostCard";
 import { statusText, type StatusText } from "./host-status";
 import type { HostStatuses } from "./use-host-statuses";
 
-/** The four cards at the top of every view, so one click reaches any other view. */
+/** The five cards at the top of every view, so one click reaches any other view. */
 export function MemorySwitcher({
   current,
   statuses,
@@ -18,7 +18,7 @@ export function MemorySwitcher({
   const failing = health && !health.ok ? (health.reason ?? "") : null;
   return (
     <nav aria-label={s("Memory views")}>
-      <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-2 lg:grid-cols-5">
         {MEMORY_VIEWS.map((view) => {
           const host = view === "shared" ? null : view;
           const line: StatusText = host ? statuses.line(host) : { text: "Every host" };

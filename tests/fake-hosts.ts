@@ -1,17 +1,24 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Fake `opencode`, `pi` and `claude` programs for `setup` and `doctor` tests.
+// Fake `opencode`, `pi`, `claude` and `agy` programs for `setup` and `doctor` tests.
 // Each one is a script run by this test runtime's own binary, so it needs no
 // `PATH` and never reaches a real host. Each call is appended to `calls.log`.
 // Install commands change the scratch state the way the real host would.
 
-export type FakeHost = "opencode" | "pi" | "claude";
+export type FakeHost = "opencode" | "pi" | "claude" | "agy";
 
 export interface FakeHostOptions {
   version?: string;
   /** Exit 1 with this text on standard error for the install command. */
   failInstall?: string;
+  /** `agy` only: the plugins `agy plugin list --json` prints before an install. */
+  plugins?: unknown[];
+  /** `agy` only: print this text for `agy plugin list --json` and exit with `listStatus`. */
+  listOutput?: string;
+  listStatus?: number;
+  /** `agy` only: OMMS is already installed, with its plugin folder and manifest. */
+  installed?: boolean;
 }
 
 const SCRIPT = String.raw`
@@ -32,7 +39,8 @@ const fail = () => {
   process.exit(1);
 };
 if (key === "--version") {
-  console.log(name + " " + options.version);
+  // "agy --version" prints a bare version; the other hosts print their name first.
+  console.log(name === "agy" ? options.version : name + " " + options.version);
   process.exit(0);
 }
 if (name === "opencode" && key === "plugin add om-memory-system") {
@@ -66,6 +74,30 @@ if (name === "claude") {
     process.exit(0);
   }
 }
+if (name === "agy") {
+  // An install writes the plugin folder with its manifest, as agy does.
+  const pluginDir = path.join(process.env.HOME, ".gemini", "config", "plugins", "omms");
+  const omms = { name: "omms", enabled: true, version: "7.5.0", source: "antigravity", path: pluginDir, skills: ["omms-memory"], hooks: ["omms"] };
+  const install = () => {
+    write(path.join(pluginDir, ".antigravity-plugin", "plugin.json"), JSON.stringify({ name: "omms" }));
+    write(state("installed"), "yes");
+  };
+  if (options.installed && !fs.existsSync(state("installed"))) install();
+  if (key === "plugin list --json") {
+    if (options.listOutput !== undefined) {
+      process.stdout.write(options.listOutput);
+      process.exit(options.listStatus ?? 0);
+    }
+    const before = (options.plugins ?? []).filter((entry) => !fs.existsSync(state("installed")) || entry.name !== "omms");
+    console.log(JSON.stringify(fs.existsSync(state("installed")) ? [...before, omms] : before));
+    process.exit(0);
+  }
+  if (key === "plugin install https://github.com/cmdaltctr/omms/tree/stable") {
+    if (options.failInstall) fail();
+    install();
+    process.exit(0);
+  }
+}
 process.stderr.write("fake " + name + ": unknown command " + key + "\n");
 process.exit(2);
 `;
@@ -94,7 +126,7 @@ export function fakeCalls(bin: string): string[] {
 /** Calls other than `--version` and the read-only list commands. */
 export function changingCalls(bin: string): string[] {
   return fakeCalls(bin).filter(
-    (call) => !/ (--version|plugin list|plugin marketplace list)$/.test(call)
+    (call) => !/ (--version|plugin list|plugin list --json|plugin marketplace list)$/.test(call)
   );
 }
 

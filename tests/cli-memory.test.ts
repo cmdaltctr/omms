@@ -335,6 +335,26 @@ scenario = { add, rows };
     expect(scenario.rows[0].metadata.host).toBe("claude-code");
   });
 
+  it("adds a memory with host antigravity when an Antigravity agent runs the command", async () => {
+    const { home, run } = createHarness();
+    writeGlobalConfig(home);
+    const scenario = await run(`
+process.env.ANTIGRAVITY_CONVERSATION_ID = "c1";
+const add = await cli(["add", "--content", "Use Valkey for the cache"]);
+delete process.env.ANTIGRAVITY_CONVERSATION_ID;
+const plain = await cli(["add", "--content", "Use libSQL for the store"]);
+${LOAD_STORED_ROWS}
+scenario = { add, plain, rows };
+`);
+
+    expect(onlyJson(scenario.add).success).toBe(true);
+    expect(onlyJson(scenario.plain).success).toBe(true);
+    const hostOf = (summary: string) =>
+      scenario.rows.find((row: any) => row.summary === summary)?.metadata.host;
+    expect(hostOf("Use Valkey for the cache")).toBe("antigravity");
+    expect(hostOf("Use libSQL for the store")).toBe("claude-code");
+  });
+
   it("strips <private> text before storage and blocks fully private content", async () => {
     const { home, run } = createHarness();
     writeGlobalConfig(home);

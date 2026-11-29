@@ -6,7 +6,7 @@ import { MemoryOverview } from "../src/lib/components/memory/MemoryOverview";
 import { WriteHealthNotice } from "../src/lib/components/memory/WriteHealthStrip";
 import { allSetUp, fakeStatuses, hosts } from "./fake-statuses";
 
-it("shows the four cards in order, each linking to its own view", () => {
+it("shows the five cards in order, each linking to its own view", () => {
   const html = renderToStaticMarkup(
     <MemoryOverview statuses={fakeStatuses(allSetUp)} profilePreset={0} />
   );
@@ -15,22 +15,52 @@ it("shows the four cards in order, each linking to its own view", () => {
     "/memory/pi",
     "/memory/opencode",
     "/memory/claude-code",
+    "/memory/antigravity",
     "/memory/shared",
   ]);
-  const names = ["Pi", "OpenCode", "Claude Code", "Shared"].map((name) =>
+  const names = ["Pi", "OpenCode", "Claude Code", "Antigravity", "Shared"].map((name) =>
     html.indexOf(`>${name}<`)
   );
   expect(names.every((index) => index > 0)).toBe(true);
   expect([...names].sort((a, b) => a - b)).toEqual(names);
   // Every card sits in the same grid cell shape.
-  expect(html.match(/<li class="min-w-0">/g)).toHaveLength(4);
+  expect(html.match(/<li class="min-w-0">/g)).toHaveLength(5);
+  // Two columns on a phone, so the Shared card sits alone in the last row; five from lg up.
+  expect(html).toMatch(/<ul class="grid grid-cols-2 [^"]*lg:grid-cols-5"/);
 });
 
-it("offers Change icon on the three hosts only, and the all-hosts import with its cost note", () => {
+it("opens /memory/antigravity from the Antigravity card", () => {
+  const html = renderToStaticMarkup(<HostCard view="antigravity" line="Running" />);
+  expect(html).toContain('href="/memory/antigravity"');
+  expect(html).toContain(">Antigravity<");
+  expect(html).toContain('aria-label="Change icon: Antigravity"');
+});
+
+it("shows the Antigravity view like Claude Code: header, import, folders and external-API settings", () => {
+  const html = renderToStaticMarkup(
+    <HostView host="antigravity" statuses={fakeStatuses(allSetUp)} />
+  );
+  // The switcher holds five cards, with Antigravity marked.
+  expect(html.match(/<li class="min-w-0">/g)).toHaveLength(5);
+  expect(html).toMatch(
+    /href="\/memory\/antigravity"[^>]*aria-current="page"|aria-current="page"[^>]*href="\/memory\/antigravity"/
+  );
+  expect(html).toContain("State:");
+  expect(html).toMatch(/<button[^>]*>Import new chats<\/button>/);
+  expect(html).toContain("Antigravity: Unresolved directories");
+  expect(html).not.toContain("Claude Code: Unresolved directories");
+  expect(html).toContain("Antigravity settings");
+  expect(html).toContain(
+    "Antigravity backfill always uses the external API. It has no backfill model setting."
+  );
+  expect(html).not.toContain('aria-label="Antigravity Backfill model"');
+});
+
+it("offers Change icon on the four hosts only, and the all-hosts import with its cost note", () => {
   const html = renderToStaticMarkup(
     <MemoryOverview statuses={fakeStatuses(allSetUp)} profilePreset={0} />
   );
-  expect(html.match(/aria-label="Change icon: /g)).toHaveLength(3);
+  expect(html.match(/aria-label="Change icon: /g)).toHaveLength(4);
   expect(html).not.toContain("Change icon: Shared");
   expect(html).toContain("Import all hosts");
   expect(html).toContain("can cost money");
@@ -173,7 +203,8 @@ it("gives each host its own monogram so the defaults are told apart", async () =
       ""
     )
   );
-  expect(marks).toEqual(["Pi", "OC", "CC"]);
+  // Antigravity's stand-in mark is two plain letters, not the product's logo.
+  expect(marks).toEqual(["Pi", "OC", "CC", "AG"]);
 });
 
 it("opens every folder row in a host view so its folder field is visible, and keeps them closed in a list of many hosts", async () => {

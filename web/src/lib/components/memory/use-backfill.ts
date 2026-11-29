@@ -8,6 +8,7 @@ import {
 import { onSettingsSnapshot, reloadSettingsSnapshot, settingsRequest } from "$lib/settings-api";
 import { useSettingsText } from "$lib/i18n/settings";
 import { latestReply } from "$lib/latest-reply";
+import { HOSTS } from "$shared/hosts";
 
 export type Snapshot = {
   revision: string;
@@ -48,7 +49,9 @@ const POLL_MS = 3000;
 export function useBackfill() {
   const s = useSettingsText();
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [rows, setRows] = useState<Rows>({ pi: null, opencode: null, "claude-code": null });
+  const [rows, setRows] = useState<Rows>(
+    () => Object.fromEntries(HOSTS.map((host) => [host, null])) as Rows
+  );
   const [runs, setRuns] = useState<Runs>();
   const [lists, setLists] = useState<Record<string, ModelList>>({});
   const [message, setMessage] = useState("");

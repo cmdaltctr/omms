@@ -1,7 +1,7 @@
 import { Button } from "$lib/components/ui/button";
 import { Checkbox } from "$lib/components/ui/checkbox";
 import { Select } from "$lib/components/ui/select";
-import { hostLabel, type WebHost } from "$lib/host-label";
+import { externalApiOnly, hostLabel, type WebHost } from "$lib/host-label";
 import { useSettingsText } from "$lib/i18n/settings";
 import { formatDate } from "$lib/format";
 import { ImportSourcePicker } from "../settings/ImportSourcePicker";
@@ -71,14 +71,18 @@ export function HostSessionSelection({
           )}
         </p>
       )}
-      {host === "claude-code" && readiness?.claudeCode && (
+      {externalApiOnly(host) && (
         <p className="text-xs text-muted-foreground">
-          {s("Claude Code transcripts")}:{" "}
-          <bdi dir="ltr" className="font-mono break-all">
-            {readiness.claudeCode.defaultRoot}
-          </bdi>{" "}
-          ({s(readiness.claudeCode.defaultRootFound ? "found" : "not found")}).{" "}
-          {s("Claude Code imports always use the external API.")}
+          {host === "claude-code" && readiness?.claudeCode && (
+            <>
+              {s("Claude Code transcripts")}:{" "}
+              <bdi dir="ltr" className="font-mono break-all">
+                {readiness.claudeCode.defaultRoot}
+              </bdi>{" "}
+              ({s(readiness.claudeCode.defaultRootFound ? "found" : "not found")}).{" "}
+            </>
+          )}
+          {s("{host} imports always use the external API.").replace("{host}", hostLabel(host))}
         </p>
       )}
       <div hidden={!advanced}>
@@ -215,7 +219,7 @@ export function HostSessionSelection({
             value={child.modelChoice}
             onChange={(event) => onChange({ modelChoice: event.target.value })}
           >
-            {host !== "claude-code" &&
+            {!externalApiOnly(host) &&
               readiness?.opencode.models.map((model) => (
                 <option
                   key={`${model.provider}/${model.model}`}

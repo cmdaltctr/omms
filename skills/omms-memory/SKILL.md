@@ -10,7 +10,7 @@ OMMS keeps memories for each project: earlier fixes, decisions, and conventions.
 ## How to call OMMS
 
 - If your tool list has a `memory` tool, use it. Pi and OpenCode call it `memory`. Claude Code with the OMMS plugin calls it `mcp__omms__memory`.
-- If no `memory` tool is listed, run the `om-memory-system memory` command with the Bash tool from the project directory. Each command prints one JSON document. A result with `"success": false` has an `error` field.
+- If no `memory` tool is listed, run the `om-memory-system memory` command with your command tool (Bash, or `run_command` in Antigravity) from the project directory. Each command prints one JSON document. A result with `"success": false` has an `error` field.
 
 ## Using OMMS in Claude Code
 
@@ -21,6 +21,13 @@ OMMS keeps memories for each project: earlier fixes, decisions, and conventions.
 - Each injected memory shows its id. When the user asks you to remove that memory, pass the id to `forget`.
 - Memory spaces keep separate stores. The context line `Active memory space: <name>` names the one in use. Use `space` mode to list or switch spaces when the user asks. Deleting a space and moving memories between spaces are only possible in the web app. Export and import of a space run in the web app or with `om-memory-system space` in a terminal; the tool refuses them.
 - Capture runs after each reply in the background. Do not save the same turn again, unless it holds a decision, a fix or a preference that the user asked you to keep.
+
+## Using OMMS in Antigravity
+
+- Antigravity has no `memory` tool for OMMS. Run `om-memory-system memory` with the `run_command` tool. Set the working folder to the workspace folder, so the command uses that project's store.
+- Recall arrives once per prompt as a system message wrapped in the OMMS retrieval tag. It holds the closest matches only.
+- Capture runs after each reply in the background. Do not save the same turn again, unless it holds a decision, a fix or a preference that the user asked you to keep.
+- When a system message says that capture needs the external API, tell the user once. Searching and saving with the command still work.
 
 ## When to search
 

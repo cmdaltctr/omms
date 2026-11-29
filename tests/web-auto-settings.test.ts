@@ -89,8 +89,8 @@ it("renders each host's automatic import controls in its Memory view and web con
   // A slow first load never replaces a newer published snapshot.
   expect(claude).toContain("read.isCurrent()");
   expect(claude).toContain("isValidClaudeConfigDir");
-  // Claude Code gets a backfill card without a model select.
-  expect(hostSettings).toContain('host === "claude-code" ? (');
+  // Claude Code and Antigravity get a backfill card without a model select.
+  expect(hostSettings).toContain("externalApiOnly(host) ? (");
 });
 
 describe("import status badge", () => {

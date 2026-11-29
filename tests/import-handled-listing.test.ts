@@ -184,7 +184,7 @@ it("looks up handled by session id for every host's key shape and never for a nu
 it("refuses an unknown host in a session-list request with the host choice message", () => {
   for (const host of ["codex", "claude", undefined, 1]) {
     expect(() => validateSessionListRequest({ host })).toThrow(
-      new Error("Choose Pi, OpenCode, or Claude Code")
+      new Error("Choose Pi, OpenCode, Claude Code, or Antigravity")
     );
   }
 });

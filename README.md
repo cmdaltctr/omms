@@ -10,7 +10,7 @@
 
 OMMS gives AI coding agents long-term project memory. It captures technical
 work, recalls relevant notes in later sessions and learns your working
-preferences. One shared engine serves **OpenCode**, **Pi** and **Claude Code**,
+preferences. One shared engine serves **OpenCode**, **Pi**, **Claude Code** and **Antigravity**,
 so each host can retrieve memories captured by the others in the same project.
 
 Memories are stored locally, by default in `~/.omms/data`. Embeddings run
@@ -22,7 +22,7 @@ for model choices and privacy controls.
 
 ## Set up
 
-Run one command. It finds OpenCode, Pi and Claude Code on your computer, shows
+Run one command. It finds OpenCode, Pi, Claude Code and Antigravity on your computer, shows
 what it will change and asks once before it installs OMMS into each host:
 
 ```bash
@@ -41,6 +41,7 @@ You need these versions:
 | OpenCode    | 2.0.22 (OpenCode v2 only; older versions cannot load OMMS) |
 | Claude Code | 2.1.295                                                    |
 | Pi          | 0.86.1                                                     |
+| Antigravity | 1.3.2 (the `agy` CLI)                                      |
 
 > Automatic history import is enabled by default and makes model calls.
 > To disable it before your first session, set `"autoBackfill": false` in
@@ -80,6 +81,12 @@ Install the OMMS plugin using the [Claude Code guide](docs/claude-code-adapter.m
 Capture and profile learning require a configured external API; retrieval and
 manual memory operations remain available without it. A global npm install is optional.
 
+### Antigravity
+
+Run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`, then start a new
+conversation. OMMS is tested with the `agy` CLI. Capture needs
+the external API, as for Claude Code. See the [Antigravity guide](docs/antigravity-adapter.md).
+
 ### Check it works
 
 ```bash
@@ -92,8 +99,8 @@ exits 1 when a check fails. See [CLI: doctor](docs/cli.md#doctor).
 ### Model and web app
 
 With no model settings, OpenCode and Pi use the session model. You can choose a
-host model or configure an external API under **Settings**. Claude Code uses
-only the external API. See [Choosing the model](docs/configuration.md#choosing-the-model)
+host model or configure an external API under **Settings**. Claude Code and
+Antigravity use only the external API. See [Choosing the model](docs/configuration.md#choosing-the-model)
 for the selection order and credentials.
 
 Start a host session, then open [http://127.0.0.1:4747](http://127.0.0.1:4747).
@@ -129,7 +136,7 @@ Browse captured notes alongside example user input and technical outcomes.
 
 ### Memory
 
-Pick a host card (Pi, OpenCode or Claude Code) to see its import status, sessions
+Pick a host card (Pi, OpenCode, Claude Code or Antigravity) to see its import status, sessions
 and folders that need a map. The Shared card holds profile learning, memory limits
 and other settings that apply to every host. The cards also warn you when memories
 cannot be saved.
@@ -168,7 +175,8 @@ Choose models and manage access. Diagnostics show capture outcomes and component
 | [Contributing](CONTRIBUTING.md)             | Development workflow and pull requests                            |
 
 History import guides: [OpenCode](docs/opencode-history-import.md),
-[Pi](docs/pi-history-import.md) and [Claude Code](docs/claude-code-history-import.md).
+[Pi](docs/pi-history-import.md), [Claude Code](docs/claude-code-history-import.md)
+and [Antigravity](docs/antigravity-history-import.md).
 See [UPDATES.md](UPDATES.md) for host update commands and
 [CHANGELOG.md](CHANGELOG.md) for release changes. Existing `opencode-mem` users
 can follow the [migration guide](docs/omms-migration.md).

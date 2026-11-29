@@ -36,6 +36,8 @@ if (!npmPrefix || npmPrefix.startsWith("..") || isAbsolute(npmPrefix)) {
 
 // A hook test must never update the real Claude plugin, even when Claude Code started the run.
 delete process.env.CLAUDE_PLUGIN_ROOT;
+// Nor the real Antigravity plugin (`PLUGIN_ROOT` is set in Antigravity hook commands).
+delete process.env.PLUGIN_ROOT;
 
 process.env.OMMS_SKIP_LEGACY_MIGRATION = "1";
 process.env.OMMS_SKIP_TAG_PREFIX_MIGRATION = "1";
