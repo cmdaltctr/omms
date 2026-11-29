@@ -32,7 +32,7 @@ it("shows an Antigravity model row and a folder row, tagged with the host", () =
   expect(folder.host).toBe("antigravity");
   // The test home has no ~/.gemini folder, so the row warns with the path it checked.
   expect(folder.status).toBe("warn");
-  expect(folder.reason).toEndWith("/.gemini");
+  expect(folder.reason).toMatch(/[\\/]\.gemini$/);
   expect(folder.fix).toContain("Start Antigravity once");
   expect(JSON.stringify(rows)).not.toContain("antigravity-health-secret");
 });

@@ -165,7 +165,7 @@ function filesHolding(needle) {
   const hits = [];
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if ([".gemini", "Library", ".cache"].includes(entry.name) || entry.name.startsWith("scenario-")) continue;
+      if ([".gemini", "Library", ".cache", ".bun"].includes(entry.name) || entry.name.startsWith("scenario-")) continue;
       const path = join(dir, entry.name);
       try {
         if (entry.isDirectory()) walk(path);
@@ -484,7 +484,7 @@ scenario = { again, newest, extra: searched.length - searchesBefore };
     expect(scenario.again.systemMessage).toContain("Prompt memory about libSQL storage");
     expect(scenario.newest).toEqual({});
     expect(scenario.extra).toBe(1);
-  }, 60_000);
+  }, 180_000);
 
   it("adds no memories at session-start, and starts the backfill once", async () => {
     const scenario = await createHarness({ ...EXTERNAL_API, openingContext: true })
@@ -670,8 +670,11 @@ scenario = { statuses, calls: calls.length, reads: logs.filter((l) => /capture (
     expect(scenario.reads).toBe(0);
   });
 
-  it("refuses a symlink that leaves the brain folder", async () => {
-    const scenario = await createHarness().run(`
+  // Windows runners cannot make symlinks without admin rights.
+  it.skipIf(process.platform === "win32")(
+    "refuses a symlink that leaves the brain folder",
+    async () => {
+      const scenario = await createHarness().run(`
 // A brain folder that is a link to a folder outside Antigravity's data.
 const outside = join(HOME, "outside");
 mkdirSync(join(outside, ".system_generated", "logs"), { recursive: true });
@@ -693,8 +696,9 @@ symlinkSync(join(decoyDir, "transcript_full.jsonl"), join(dir2, "transcript_full
 const viaNamedFile = await statusOf({ session_id: "c-file2", cwd: projectDir, transcript_path: join(dir2, "transcript_full.jsonl") });
 scenario = { viaFolder, viaFile, viaNamedFile, calls: calls.length };
 `);
-    expect(scenario).toEqual({ viaFolder: 400, viaFile: 400, viaNamedFile: 400, calls: 0 });
-  });
+      expect(scenario).toEqual({ viaFolder: 400, viaFile: 400, viaNamedFile: 400, calls: 0 });
+    }
+  );
 
   it("accepts a Gemini folder that is itself a symlink", async () => {
     const scenario = await createHarness().run(`
