@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { HOSTS } from "../src/shared/hosts.js";
 import { SettingsImportJobs, validateWebImportRequest } from "../src/importer/web-import-jobs.js";
 import type { ImportHost } from "../src/importer/import-args.js";
 import type { HistoryImportReport, HistoryImportRun } from "../src/importer/run-import.js";
@@ -94,6 +95,16 @@ describe("grouped web import requests", () => {
       options: request().options,
     });
   });
+  it("accepts every registered host in one grouped import", () => {
+    const all = {
+      ...request(),
+      hosts: HOSTS.map((host) => ({ host, source: host, selection, modelChoice: "external" })),
+    };
+    const parsed = validateWebImportRequest(all) as { hosts: Array<{ host: string }> };
+    expect(parsed.hosts.map((child) => child.host)).toEqual([...HOSTS]);
+    expect(HOSTS.length).toBeGreaterThan(3);
+  });
+
   it("rejects empty, duplicate, unsupported and per-child options, ambiguous shapes and no output", () => {
     for (const value of [
       { ...request(), hosts: [] },
