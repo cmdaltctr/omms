@@ -16,21 +16,27 @@ import type { WebHost } from "$lib/host-label";
 import { HOSTS } from "$shared/hosts";
 import {
   confirmedEdits,
-  groupSavedMaps,
+  countConfirmedActions,
   ignorableRows,
   ignoreAllList,
   recoveryNotice,
-  reviewDirectoryMaps,
   type DirectoryMapReview,
   type DirectoryMapsSnapshot as Snapshot,
   type DirectoryMapsView as View,
   type SuggestedDirectory as Suggested,
+  type UnresolvedAction,
 } from "$lib/directory-maps";
+import {
+  fetchDirectoryMapsRefresh,
+  localSmartResolve,
+  patchDirectoryMapsSettings,
+  resolveWithAiFallback,
+} from "$lib/directory-maps-api";
 import { DirectoryMapIgnoredList } from "./DirectoryMapIgnoredList";
+import { DirectoryMapAiFallbackToggle, DirectoryMapSavedList } from "./DirectoryMapSavedList";
 import { DirectoryMapHost } from "../settings/DirectoryMapHost";
 import { DirectoryMapReviewDialog } from "../settings/DirectoryMapReviewDialog";
 import { IgnoreAllDialog } from "../settings/IgnoreAllDialog";
-import { Button } from "$lib/components/ui/button";
 import { ReadOnlyNote } from "../settings/ReadOnlyNote";
 
 const ALL_HOSTS = HOSTS;
@@ -61,7 +67,12 @@ export function DirectoryMapsSection({
   const [decisions, setDecisions] = useState<Record<string, MapDecision>>({});
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ host: WebHost; review: DirectoryMapReview }>();
+  const [resolvingHost, setResolvingHost] = useState<WebHost>();
+  const [pending, setPending] = useState<{
+    host: WebHost;
+    review: DirectoryMapReview;
+    aiNotice: string;
+  }>();
   const [reviewError, setReviewError] = useState("");
   const [refreshNeeded, setRefreshNeeded] = useState<"saved" | "conflict">();
   const saving = useRef(false);
@@ -118,10 +129,38 @@ export function DirectoryMapsSection({
     };
   }, []);
   const readOnly = snapshot?.readOnly === true;
+  const aiFallback =
+    snapshot?.settings?.smartResolveAiFallback?.globalValue === true ||
+    snapshot?.settings?.smartResolveAiFallback?.value === true;
+
+  function toggleAiFallback(enabled: boolean) {
+    if (!ready() || readOnly) return;
+    const done = enabled
+      ? "AI fallback enabled for unmatched folders in Smart resolve."
+      : "AI fallback disabled for Smart resolve.";
+    confirms.askAiFallback(aiFallback, enabled, () =>
+      saveNow(
+        { smartResolveAiFallback: enabled },
+        done,
+        "AI fallback setting could not be saved. Try again."
+      )
+    );
+  }
+
   function smartResolve(host: WebHost, rows: Suggested[]) {
-    if (saving.current || refreshNeeded) return;
+    if (saving.current || refreshNeeded || resolvingHost) return;
     setReviewError("");
-    setPending({ host, review: reviewDirectoryMaps(rows, decisions) });
+    const local = localSmartResolve(rows, decisions);
+    if (!aiFallback || !local.unmatched.length) {
+      setPending({ host, review: local.review, aiNotice: "" });
+      return;
+    }
+    setResolvingHost(host);
+    void resolveWithAiFallback(host, rows, decisions, local).then((res) => {
+      if (!mounted.current) return;
+      setResolvingHost(undefined);
+      setPending({ host, review: res.review, aiNotice: res.aiNotice ? s(res.aiNotice) : "" });
+    });
   }
   function decide(row: Suggested, target: string) {
     setDecisions((previous) => ({
@@ -146,10 +185,7 @@ export function DirectoryMapsSection({
     saving.current = true;
     setBusy(true);
     try {
-      await settingsRequest("/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ edits, revision: snapshot.revision }),
-      });
+      await patchDirectoryMapsSettings(edits, snapshot.revision);
     } catch (error) {
       const conflict = error instanceof SettingsRequestError && error.status === 409;
       try {
@@ -238,10 +274,7 @@ export function DirectoryMapsSection({
     );
   }
   async function refreshReview() {
-    const [nextSnapshot, nextView] = await Promise.all([
-      settingsRequest<Snapshot>("/api/settings"),
-      settingsRequest<View>("/api/settings/import-maps"),
-    ]);
+    const [nextSnapshot, nextView] = await fetchDirectoryMapsRefresh<Snapshot, View>();
     viewRevision.current = nextSnapshot.revision;
     publishSettingsSnapshot(nextSnapshot);
     setView(nextView);
@@ -266,18 +299,24 @@ export function DirectoryMapsSection({
     if (notice.target === "review") setReviewError(notice.text);
     else setMessage(notice.text);
   }
-  async function confirm(ticked: Set<string>) {
+  async function confirm(
+    ticked: Set<string>,
+    unresolvedActions: Record<string, UnresolvedAction> = {}
+  ) {
     if (!snapshot || !view || !pending || saving.current || refreshNeeded) return;
-    const edits = confirmedEdits(savedMaps(), ignoredList(), pending.review, ticked);
+    const edits = confirmedEdits(
+      savedMaps(),
+      ignoredList(),
+      pending.review,
+      ticked,
+      unresolvedActions
+    );
     if (!edits.importPathMaps && !edits.importIgnoredDirectories) return;
     saving.current = true;
     setBusy(true);
     setReviewError("");
     try {
-      await settingsRequest("/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ edits, revision: snapshot.revision }),
-      });
+      await patchDirectoryMapsSettings(edits, snapshot.revision);
     } catch (error) {
       const conflict = error instanceof SettingsRequestError && error.status === 409;
       setReviewError(
@@ -300,7 +339,12 @@ export function DirectoryMapsSection({
       return;
     }
     // Retire global source decisions only after persistence succeeds.
-    const sources = new Set(ticked);
+    const sources = new Set([
+      ...ticked,
+      ...Object.entries(unresolvedActions)
+        .filter(([, action]) => action.kind === "ignore" || action.target.trim().length > 0)
+        .map(([source]) => source),
+    ]);
     setDecisions((previous) =>
       Object.fromEntries(Object.entries(previous).filter(([source]) => !sources.has(source)))
     );
@@ -315,8 +359,11 @@ export function DirectoryMapsSection({
         : previous
     );
     setPending(undefined);
-    const mapCount = pending.review.maps.filter((map) => ticked.has(map.from)).length;
-    const ignoreCount = pending.review.ignores.filter((item) => ticked.has(item.directory)).length;
+    const { mapCount, ignoreCount } = countConfirmedActions(
+      pending.review,
+      ticked,
+      unresolvedActions
+    );
     setMessage(
       `${s("Saved maps")}: ${mapCount} · ${s("Ignored directories")}: ${ignoreCount}. ${s("They apply to the next import or backfill run. No sessions were imported.")}`
     );
@@ -352,75 +399,31 @@ export function DirectoryMapsSection({
           "Map a directory that was moved or deleted to the project it belongs to. A change applies to the next import or backfill run."
         )}
       </p>
+      <ReadOnlyNote show={readOnly} />
       {saved && (
         <>
-          <details className="min-w-0 rounded-lg border border-border p-3">
-            <summary className="cursor-pointer rounded font-medium focus-visible:outline-2 focus-visible:outline-ring">
-              <h3 className="inline text-subsection-title font-semibold">{s("Saved maps")}</h3> ·{" "}
-              {view?.saved.length ?? 0}
-              <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                {s("Saved maps apply to every host.")}
-              </span>
-            </summary>
-            <div className="mt-3 space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {s(
-                  "Keep a map after its sessions import. Every import checks the map before it skips a session, so removing a map makes its sessions unresolved again on the next run."
-                )}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={
-                  busy || readOnly || !!refreshNeeded || !snapshot || !view || removed.size === 0
-                }
-                onClick={saveRemovals}
-              >
-                {s("Save removals")}
-              </Button>
-              <ReadOnlyNote show={readOnly} />
-              {!view?.saved.length && <p className="text-sm text-muted-foreground">{s("none")}</p>}
-              {groupSavedMaps(view?.saved ?? []).map((group) => (
-                <details key={group.target} className="min-w-0 border-t border-border pt-2">
-                  <summary className="cursor-pointer rounded text-sm focus-visible:outline-2 focus-visible:outline-ring">
-                    <code dir="ltr" className="break-all">
-                      {group.target}
-                    </code>{" "}
-                    · {group.maps.length}
-                  </summary>
-                  <ul className="mt-2 space-y-1 text-sm">
-                    {group.maps.map((map) => (
-                      <li key={map.from} className="flex min-w-0 items-start gap-2">
-                        <code
-                          dir="ltr"
-                          className={`min-w-0 flex-1 break-all ${removed.has(map.from) ? "line-through" : ""}`}
-                        >
-                          {map.from}
-                        </code>
-                        <button
-                          type="button"
-                          className="shrink-0 rounded border border-border px-2 py-0.5 text-xs"
-                          aria-label={`${removed.has(map.from) ? s("Keep") : s("Remove")} ${map.from}`}
-                          disabled={busy}
-                          onClick={() =>
-                            setRemoved((previous) => {
-                              const next = new Set(previous);
-                              if (next.has(map.from)) next.delete(map.from);
-                              else next.add(map.from);
-                              return next;
-                            })
-                          }
-                        >
-                          {removed.has(map.from) ? s("Keep") : s("Remove")}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-            </div>
-          </details>
+          <DirectoryMapAiFallbackToggle
+            enabled={aiFallback}
+            disabled={busy || readOnly || !!refreshNeeded || !snapshot}
+            onChange={toggleAiFallback}
+          />
+          <DirectoryMapSavedList
+            saved={view?.saved}
+            removed={removed}
+            busy={busy}
+            saveDisabled={
+              busy || readOnly || !!refreshNeeded || !snapshot || !view || removed.size === 0
+            }
+            onToggleRemove={(from) =>
+              setRemoved((previous) => {
+                const next = new Set(previous);
+                if (next.has(from)) next.delete(from);
+                else next.add(from);
+                return next;
+              })
+            }
+            onSaveRemovals={saveRemovals}
+          />
           <DirectoryMapIgnoredList
             ignored={view?.ignored}
             restoreDisabled={busy || readOnly || !!refreshNeeded || !snapshot}
@@ -436,9 +439,13 @@ export function DirectoryMapsSection({
             host={host}
             rows={rows}
             decisions={decisions}
-            busy={busy || !!refreshNeeded || !snapshot || !view}
+            busy={busy || !!resolvingHost || !!refreshNeeded || !snapshot || !view}
+            aiFallback={aiFallback}
+            aiFallbackDisabled={readOnly}
+            resolving={resolvingHost === host}
+            onToggleAiFallback={toggleAiFallback}
             onDecide={decide}
-            onResolve={() => smartResolve(host, rows)}
+            onResolve={() => void smartResolve(host, rows)}
             onIgnore={ignore}
             onIgnoreAll={() => setIgnoringAll({ host, rows: ignorableRows(rows) })}
             open={hosts.length === 1}
@@ -458,6 +465,8 @@ export function DirectoryMapsSection({
         <DirectoryMapReviewDialog
           host={pending.host}
           review={pending.review}
+          knownProjects={view?.knownProjects ?? []}
+          aiNotice={pending.aiNotice}
           busy={busy}
           canConfirm={!refreshNeeded}
           error={s(reviewError)}
@@ -465,7 +474,7 @@ export function DirectoryMapsSection({
           onClose={() => {
             if (!saving.current) setPending(undefined);
           }}
-          onConfirm={(ticked) => void confirm(ticked)}
+          onConfirm={(ticked, unresolvedActions) => void confirm(ticked, unresolvedActions)}
         />
       )}
       {refreshNeeded && !pending && (

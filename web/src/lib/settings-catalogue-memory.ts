@@ -30,6 +30,15 @@ export const MEMORY_CATALOGUE: readonly CatalogueEntry[] = [
     AFFECTS.imports
   ),
   row(
+    "smartResolveAiFallback",
+    "memory",
+    "shared-directory-maps",
+    "AI folder matching fallback",
+    "Asks your external model to match missing folders that local rules cannot place, using folder paths and, where known, Git remotes of existing projects.",
+    DEFAULT.off,
+    AFFECTS.imports
+  ),
+  row(
     "userProfileAutoCleanupEnabled",
     "memory",
     "shared-profile",

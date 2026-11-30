@@ -124,6 +124,8 @@ interface OmmsConfig extends Partial<profileLearning.ProfileLearningSettings> {
   importPathMaps?: Array<{ from: string; to: string }>;
   /** Unresolved directories the Directory maps page hides. Display only. Global config only. */
   importIgnoredDirectories?: string[];
+  /** Opt-in AI fallback for unmatched directories in Smart resolve. Default false. Global only. */
+  smartResolveAiFallback?: boolean;
   /** Claude Code's folder (its transcripts are in `<folder>/projects`). Empty means `CLAUDE_CONFIG_DIR`, then `~/.claude`. Global config only. */
   claudeConfigDir?: string;
   webServerAutoStart?: boolean;
@@ -261,6 +263,7 @@ const DEFAULTS: Required<
   piBackfillModel: "inherit",
   importPathMaps: [],
   importIgnoredDirectories: [],
+  smartResolveAiFallback: false,
   claudeConfigDir: "",
   webServerAutoStart: true,
   webServerEnabled: true,
@@ -613,6 +616,7 @@ function buildConfig(fileConfig: OmmsConfig) {
     piBackfillModel: fileConfig.piBackfillModel ?? DEFAULTS.piBackfillModel,
     importPathMaps,
     importIgnoredDirectories,
+    smartResolveAiFallback: fileConfig.smartResolveAiFallback === true,
     claudeConfigDir: expandPath(fileConfig.claudeConfigDir?.trim() ?? DEFAULTS.claudeConfigDir),
     webServerAutoStart: fileConfig.webServerAutoStart ?? DEFAULTS.webServerAutoStart,
     webServerEnabled: fileConfig.webServerEnabled ?? DEFAULTS.webServerEnabled,
@@ -856,11 +860,7 @@ export function initConfig(directory: string, options: { strict?: boolean } = {}
   lastConfigSignature = signature;
 }
 
-/**
- * Rebuild CONFIG from the last loaded file config. Used after the legacy
- * migration runs so the storage default can flip from the legacy layout to
- * ~/.omms/data when the migration marker says it succeeded.
- */
+/** Rebuild CONFIG after the legacy store migration flips the default storage layout. */
 function refreshStorageResolution(): void {
   CONFIG = withSkillStorage(buildConfig(lastFileConfig), lastGlobalFileConfig);
 }

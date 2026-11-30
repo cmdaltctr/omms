@@ -387,6 +387,12 @@ Valid edits apply at the next relevant search, injection, capture, or OpenCode p
 - Imports do not change. Sessions in an ignored folder stay unimported.
 - **Ignore** and **Restore** on the Settings page edit the list.
 
+`smartResolveAiFallback` defaults to `false` (global config only).
+
+- When `true`, pressing **Smart resolve directories** calls the configured external memory model (`memoryProvider`, `memoryModel`, `memoryApiUrl`, `memoryApiKey`) only for missing folders that local rules could not match.
+- It sends missing folder paths and existing known project paths and git remotes only, never conversation content.
+- Every AI-proposed map target is checked on disk before display. AI proposals carry **Guess** confidence with a short reason and start unticked until confirmed.
+
 On the Settings page you can **Pause** and **Resume** each host's backfill.
 
 - A paused backfill does not start when the host starts. It waits until you resume it.

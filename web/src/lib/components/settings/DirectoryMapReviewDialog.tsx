@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { defaultTicks, NO_DIRECTORY, type DirectoryMapReview } from "$lib/directory-maps";
+import {
+  countConfirmedActions,
+  defaultTicks,
+  type DirectoryMapReview,
+  type UnresolvedAction,
+} from "$lib/directory-maps";
 import { hostLabel, type WebHost } from "$lib/host-label";
 import { useSettingsText } from "$lib/i18n/settings";
 import { Button } from "$lib/components/ui/button";
@@ -12,22 +17,27 @@ import {
   DialogFooter,
 } from "$lib/components/ui/dialog";
 import { confidenceLabel, ignoreReasonLabel } from "./DirectoryMapLabels";
+import { DirectoryMapReviewUnresolved } from "./DirectoryMapReviewUnresolved";
 
 type Props = {
   host: WebHost;
   review: DirectoryMapReview;
+  knownProjects?: readonly string[];
+  aiNotice?: string;
   busy: boolean;
   canConfirm: boolean;
   onRefresh: () => void;
   error: string;
   onClose: () => void;
-  onConfirm: (ticked: Set<string>) => void;
+  onConfirm: (ticked: Set<string>, unresolvedActions: Record<string, UnresolvedAction>) => void;
 };
 
-/** Display a proposal with its own ticks; the section owns drafts and persistence. */
+/** Display a proposal with its own ticks and interactive No target choices. */
 export function DirectoryMapReviewDialog({
   host,
   review,
+  knownProjects = [],
+  aiNotice = "",
   busy,
   canConfirm,
   onRefresh,
@@ -36,26 +46,55 @@ export function DirectoryMapReviewDialog({
   onConfirm,
 }: Props) {
   const s = useSettingsText();
-  // Ticks belong to one review; a new review starts again from the default ticks.
-  const [state, setState] = useState(() => ({ review, ticked: defaultTicks(review) }));
+  // Ticks and interactive choices belong to one review; a new review resets both.
+  const [state, setState] = useState<{
+    review: DirectoryMapReview;
+    ticked: Set<string>;
+    actions: Record<string, UnresolvedAction>;
+  }>(() => ({ review, ticked: defaultTicks(review), actions: {} }));
+
   const ticked = state.review === review ? state.ticked : defaultTicks(review);
+  const actions = state.review === review ? state.actions : {};
+
   const toggle = (key: string, on: boolean) =>
     setState((previous) => {
-      const next = new Set(previous.review === review ? previous.ticked : defaultTicks(review));
+      const same = previous.review === review;
+      const next = new Set(same ? previous.ticked : defaultTicks(review));
       if (on) next.add(key);
       else next.delete(key);
-      return { review, ticked: next };
+      return { review, ticked: next, actions: same ? previous.actions : {} };
     });
+
+  const setDirectories = (directories: readonly string[], action: UnresolvedAction | null) =>
+    setState((previous) => {
+      const same = previous.review === review;
+      const nextActions = { ...(same ? previous.actions : {}) };
+      for (const dir of directories) {
+        if (action) nextActions[dir] = action;
+        else delete nextActions[dir];
+      }
+      return {
+        review,
+        ticked: same ? previous.ticked : defaultTicks(review),
+        actions: nextActions,
+      };
+    });
+
+  const ignoreRemaining = (directories: readonly string[]) =>
+    setDirectories(directories, { kind: "ignore" });
+
   const items = [
     ...review.maps.map((map) => map.from),
     ...review.ignores.map((item) => item.directory),
   ];
-  const tickedCount = items.filter((key) => ticked.has(key)).length;
+  const counts = countConfirmedActions(review, ticked, actions);
+
   const sessions = (count: number) => (
     <div className="text-xs text-muted-foreground">
       {s("Sessions")}: {count}
     </div>
   );
+
   return (
     <Dialog
       open
@@ -88,10 +127,18 @@ export function DirectoryMapReviewDialog({
             {s("Proposed maps")}: {review.maps.length} · {s("Suggested to ignore")}:{" "}
             {review.ignores.length} · {s("No target")}: {review.unmapped.length}
           </p>
-          {!items.length && (
-            <p className="text-sm">
+          {aiNotice && (
+            <p
+              role="status"
+              className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            >
+              {aiNotice}
+            </p>
+          )}
+          {counts.total === 0 && (
+            <p className="text-sm text-muted-foreground">
               {s(
-                "Nothing to save. Type a target in a row, or press Ignore for folders that are not projects."
+                "Pick a known project, enter a target directory, or mark folders to ignore below, then press Confirm."
               )}
             </p>
           )}
@@ -124,7 +171,11 @@ export function DirectoryMapReviewDialog({
                       </div>
                       <div className="text-xs">
                         {s("Confidence")}: {confidenceLabel(s, map.confidence)}
+                        {map.source === "ai" ? ` · ${s("AI suggestion")}` : ""}
                       </div>
+                      {map.reason && (
+                        <div className="text-xs text-muted-foreground">{map.reason}</div>
+                      )}
                       {sessions(map.sessions)}
                     </div>
                   </li>
@@ -153,7 +204,10 @@ export function DirectoryMapReviewDialog({
                       <code dir="ltr" className="block break-all">
                         {item.directory}
                       </code>
-                      <div className="mt-1">{ignoreReasonLabel(s, item.reason)}</div>
+                      <div className="mt-1">
+                        {ignoreReasonLabel(s, item.reason)}
+                        {item.detail ? `: ${item.detail}` : ""}
+                      </div>
                       {sessions(item.sessions)}
                     </div>
                   </li>
@@ -162,31 +216,14 @@ export function DirectoryMapReviewDialog({
             </section>
           )}
           {review.unmapped.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-subsection-title font-semibold">{s("No target")}</h3>
-              <ul className="space-y-3">
-                {review.unmapped.map((row, index) => (
-                  <li
-                    key={`${row.directory}-${index}`}
-                    className="min-w-0 border-t border-border pt-2 text-sm"
-                  >
-                    {row.directory === NO_DIRECTORY ? (
-                      s("No directory recorded")
-                    ) : (
-                      <code dir="ltr" className="block break-all">
-                        {row.directory}
-                      </code>
-                    )}
-                    <div>
-                      {row.directory === NO_DIRECTORY
-                        ? s("These sessions cannot be mapped.")
-                        : s("No target chosen")}
-                    </div>
-                    {sessions(row.sessions)}
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <DirectoryMapReviewUnresolved
+              rows={review.unmapped}
+              knownProjects={knownProjects}
+              actions={actions}
+              busy={busy}
+              onSetDirectories={setDirectories}
+              onIgnoreRemaining={ignoreRemaining}
+            />
           )}
         </div>
         {error && (
@@ -205,8 +242,10 @@ export function DirectoryMapReviewDialog({
           )}
           <Button
             type="button"
-            disabled={busy || !canConfirm || tickedCount === 0}
-            onClick={() => onConfirm(new Set(items.filter((key) => ticked.has(key))))}
+            disabled={busy || !canConfirm || counts.total === 0}
+            onClick={() =>
+              onConfirm(new Set(items.filter((key) => ticked.has(key))), { ...actions })
+            }
           >
             {busy ? s("Saving…") : s("Confirm")}
           </Button>

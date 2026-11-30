@@ -16,7 +16,9 @@ mock.module("react", () => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
   useState: (initial: unknown) => {
     const index = cursor++;
-    if (!(index in states)) states[index] = initial;
+    if (!(index in states)) {
+      states[index] = typeof initial === "function" ? (initial as () => unknown)() : initial;
+    }
     return [
       states[index],
       (value: unknown) => {
@@ -95,7 +97,18 @@ function walk(value: ReactNode): Node[] {
   if (!react.isValidElement(value)) return [];
   const node = value as Node;
   const name = typeof node.type === "function" ? node.type.name : "";
-  if (["DirectoryMapIgnoredList", "DirectoryMapHost", "DirectoryMapReviewDialog"].includes(name)) {
+  if (
+    [
+      "DirectoryMapSavedList",
+      "DirectoryMapIgnoredList",
+      "DirectoryMapHost",
+      "DirectoryMapReviewDialog",
+      "DirectoryMapReviewUnresolved",
+      "RowControls",
+      "BusyTip",
+      "PagedList",
+    ].includes(name)
+  ) {
     return [node, ...walk((node.type as (props: Node["props"]) => ReactNode)(node.props))];
   }
   return [node, ...walk(node.props.children)];
@@ -253,7 +266,9 @@ it("shows edited targets and disables Confirm when all targets are cleared", asy
   edit("opencode", "");
   open("opencode");
   expect(button("Confirm").props.disabled).toBe(true);
-  expect(tree().some((node) => text(node.props.children).includes("Nothing to save."))).toBe(true);
+  expect(tree().some((node) => text(node.props.children).includes("Pick a known project"))).toBe(
+    true
+  );
   click(button("Confirm"));
   await flush();
   expect(patches()).toHaveLength(0);
@@ -620,4 +635,131 @@ it("reloads the list when another section saves, so Ignore keeps newer ignores",
     revision: "rev-newer",
     edits: { importIgnoredDirectories: ["/elsewhere", "/missing"] },
   });
+});
+
+it("resolves unmatched rows interactively in Smart resolve via known project and Ignore remaining", async () => {
+  reply = (call) => {
+    if (call.method === "PATCH") return defaultReply(call);
+    if (call.url === "/api/settings") return Response.json({ revision, settings: {} });
+    return Response.json({
+      saved,
+      ignored,
+      knownProjects: ["/code/omrs", "/code/omms"],
+      pi: [
+        { directory: "/code/rag-mcp-feat-a", sessions: 4, suggestion: null },
+        { directory: "/code/rag-mcp-deps-major", sessions: 9, suggestion: null },
+        { directory: "/code/orphan-misc", sessions: 2, suggestion: null },
+        { directory: "", sessions: 1, suggestion: null },
+      ],
+      opencode: [],
+      "claude-code": [],
+    });
+  };
+  await mount();
+  open("pi");
+  expect(button("Confirm").props.disabled).toBe(true);
+  // Pick known project /code/omrs for the grouped rag-mcp-* family.
+  const familySelect = tree().find(
+    (node) => node.props["aria-label"] === "Known project /code/rag-mcp-*"
+  );
+  expect(familySelect).toBeDefined();
+  (familySelect!.props.onChange as (event: unknown) => void)({ target: { value: "/code/omrs" } });
+  // Override one family member (/code/rag-mcp-feat-a) to ignore inside the dialog, then ignore the remaining standalone row.
+  const ignoreMember = tree().find(
+    (node) =>
+      node.props["aria-label"] === "Ignore /code/rag-mcp-feat-a" &&
+      node.props["aria-pressed"] === false &&
+      typeof node.props.onClick === "function"
+  );
+  expect(ignoreMember).toBeDefined();
+  click(ignoreMember!);
+  const ignoreRestBtn = tree().find(
+    (node) =>
+      text(node.props.children).startsWith("Ignore remaining") &&
+      typeof node.props.onClick === "function"
+  );
+  expect(ignoreRestBtn).toBeDefined();
+  click(ignoreRestBtn!);
+  expect(button("Confirm").props.disabled).toBe(false);
+  click(button("Confirm"));
+  await flush();
+  expect(patches()).toHaveLength(1);
+  expect(patches()[0].body).toEqual({
+    revision: "rev-1",
+    edits: {
+      importPathMaps: [
+        { from: "/saved", to: "/keep" },
+        { from: "/code/rag-mcp-deps-major", to: "/code/omrs" },
+      ],
+      importIgnoredDirectories: ["/code/rag-mcp-feat-a", "/code/orphan-misc"],
+    },
+  });
+});
+
+it("confirms AI fallback toggle via the shared confirm dialog and sends nothing on Cancel", async () => {
+  await mount();
+  (host("pi").props.onToggleAiFallback as (enabled: boolean) => void)(true);
+  expect(patches()).toHaveLength(0);
+  expect(confirmDialog()).toBeDefined();
+  // Cancel sends nothing.
+  (confirmDialog().props.onClose as () => void)();
+  expect(patches()).toHaveLength(0);
+  // Confirm saves smartResolveAiFallback.
+  (host("pi").props.onToggleAiFallback as (enabled: boolean) => void)(true);
+  await agree();
+  expect(patches()).toHaveLength(1);
+  expect(patches()[0].body).toEqual({
+    revision: "rev-1",
+    edits: { smartResolveAiFallback: true },
+  });
+});
+
+it("calls AI fallback only when enabled, keeps AI proposals unticked, and handles model errors", async () => {
+  let aiFail = false;
+  reply = (call) => {
+    if (call.method === "PATCH") return defaultReply(call);
+    if (call.url === "/api/settings") {
+      return Response.json({
+        revision,
+        settings: { smartResolveAiFallback: { value: true, globalValue: true } },
+      });
+    }
+    if (call.url === "/api/settings/import-maps/smart-resolve" && call.method === "POST") {
+      if (aiFail) {
+        return Response.json({ suggestions: {}, error: "Model unreachable" });
+      }
+      return Response.json({
+        suggestions: {
+          "/missing": {
+            kind: "map",
+            target: "/code/omrs",
+            confidence: "guess",
+            source: "ai",
+            reason: "Renamed repo",
+          },
+        },
+      });
+    }
+    return defaultReply(call);
+  };
+  await mount();
+  (host("pi").props.onResolve as () => void)();
+  await flush();
+  const aiCalls = calls.filter((c) => c.url === "/api/settings/import-maps/smart-resolve");
+  expect(aiCalls).toHaveLength(1);
+  const dialog = review();
+  const aiMap = (dialog.props.review as { maps: { from: string; source?: string }[] }).maps.find(
+    (m) => m.from === "/missing"
+  );
+  expect(aiMap?.source).toBe("ai");
+  // AI proposal starts unticked until the user ticks it.
+  const aiBox = tree().find((node) => node.props["aria-label"] === "Save this map /missing");
+  expect(aiBox?.props.checked).toBe(false);
+  click(button("Cancel"));
+
+  // Model error opens dialog with non-blocking notice.
+  aiFail = true;
+  (host("pi").props.onResolve as () => void)();
+  await flush();
+  expect(review().props.aiNotice).toContain("AI fallback could not run");
 });

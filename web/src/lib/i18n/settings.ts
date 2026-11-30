@@ -1005,6 +1005,58 @@ const text = {
     "没有可保存的内容。请在行中输入目标，或对不是项目的文件夹点击忽略。",
     "لا يوجد ما يُحفظ. اكتب مجلداً مستهدفاً في صف، أو اضغط تجاهل للمجلدات التي ليست مشاريع.",
   ],
+  "Pick a known project, enter a target directory, or mark folders to ignore below, then press Confirm.":
+    [
+      "请在下方选择已知项目、输入目标目录或标记要忽略的文件夹，然后点击确认。",
+      "اختر مشروعاً معروفاً أو أدخل مجلداً مستهدفاً أو حدّد مجلدات لتجاهلها أدناه، ثم اضغط تأكيد.",
+    ],
+  "Known project": ["已知项目", "مشروع معروف"],
+  "Choose a known project": ["选择已知项目", "اختر مشروعاً معروفاً"],
+  "Marked to ignore": ["已标记忽略", "محدّد للتجاهل"],
+  "Or type a target directory": ["或输入目标目录", "أو اكتب مجلداً مستهدفاً"],
+  "Ignore remaining": ["忽略剩余项", "تجاهل الباقي"],
+  "Mixed choices inside group": ["组内包含不同选择", "اختيارات مختلفة داخل المجموعة"],
+  "Show individual directories": ["显示单个目录", "عرض المجلدات الفردية"],
+  "AI suggestion": ["AI 建议", "اقتراح بالذكاء الاصطناعي"],
+  "Resolving…": ["正在解析…", "جارٍ الحل…"],
+  "AI fallback for unmatched folders": [
+    "未匹配文件夹启用 AI 回退",
+    "استخدام الذكاء الاصطناعي للمجلدات غير المطابقة",
+  ],
+  "Change AI folder matching fallback?": [
+    "更改 AI 文件夹匹配回退？",
+    "تغيير مساعدة الذكاء الاصطناعي لمطابقة المجلدات؟",
+  ],
+  "Wait for the current save to finish.": ["请等待当前保存完成。", "انتظر حتى يكتمل الحفظ الحالي."],
+  "When enabled, Smart resolve asks your external memory model about folders that local rules cannot match, sending folder paths and git remotes only.":
+    [
+      "启用后，智能解析会向外部记忆模型询问本地规则无法匹配的文件夹，仅发送文件夹路径和 Git 远程地址。",
+      "عند التفعيل، يسأل الحلّ الذكي نموذج الذاكرة الخارجي عن المجلدات التي تعذّر مطابقتها محلياً، مع إرسال مسارات المجلدات وعناوين Git البعيدة فقط.",
+    ],
+  "AI fallback enabled for unmatched folders in Smart resolve.": [
+    "已为智能解析中的未匹配文件夹启用 AI 回退。",
+    "تم تفعيل مساعدة الذكاء الاصطناعي للمجلدات غير المطابقة في الحلّ الذكي.",
+  ],
+  "AI fallback disabled for Smart resolve.": [
+    "已禁用智能解析中的 AI 回退。",
+    "تم تعطيل مساعدة الذكاء الاصطناعي في الحلّ الذكي.",
+  ],
+  "AI fallback setting could not be saved. Try again.": [
+    "无法保存 AI 回退设置。请重试。",
+    "تعذّر حفظ إعداد مساعدة الذكاء الاصطناعي. حاول مجدداً.",
+  ],
+  "AI fallback needs an external memory model in Settings. Local rules and manual choices are ready below.":
+    [
+      "AI 回退需要在设置中配置外部记忆模型。下方仍可使用本地规则和手动选择。",
+      "تتطلب مساعدة الذكاء الاصطناعي إعداد نموذج ذاكرة خارجي في الإعدادات. القواعد المحلية والاختيارات اليدوية جاهزة أدناه.",
+    ],
+  "AI fallback could not run. Local rules and manual choices are ready below.": [
+    "AI 回退未能运行。下方仍可使用本地规则和手动选择。",
+    "تعذّر تشغيل مساعدة الذكاء الاصطناعي. القواعد المحلية والاختيارات اليدوية جاهزة أدناه.",
+  ],
+  "Target groups": ["个目标分组", "مجموعات مستهدفة"],
+  Maps: ["映射数", "الخرائط"],
+  Folder: ["文件夹", "المجلد"],
   "Ignored directories": ["已忽略的目录", "المجلدات المتجاهَلة"],
   "Ignored directories stay unimported and leave the unresolved counts.": [
     "已忽略的目录保持未导入，并且不计入未解析数量。",

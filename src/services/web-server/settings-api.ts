@@ -226,29 +226,34 @@ export async function routeSettingsApi(
       web.importer.api(),
       web.loadConfig(),
     ]);
-    // Every save on the page reloads this list; the store's projects rarely change.
-    // A memory space switch moves the store, so the cache holds one store path.
-    if (
-      !web.storeProjects ||
-      web.storeProjects.storagePath !== CONFIG.storagePath ||
-      Date.now() - web.storeProjects.readAt > 60_000
-    ) {
-      web.storeProjects = {
-        readAt: Date.now(),
-        storagePath: CONFIG.storagePath,
-        projects: readStoreProjects(web.config.directory ?? process.cwd()),
-      };
-    }
-    let knownProjects: Awaited<typeof web.storeProjects.projects>;
-    try {
-      knownProjects = await web.storeProjects.projects;
-    } catch (error) {
-      web.storeProjects = undefined;
-      throw error;
-    }
-    // An empty result is a failed read or no store yet; try again next time.
-    if (!knownProjects.length) web.storeProjects = undefined;
+    const knownProjects = await cachedStoreProjects(web, CONFIG.storagePath, readStoreProjects);
     return jsonResponse(await directoryMapsView({ knownProjects }));
+  }
+
+  if (path === "/api/settings/import-maps/smart-resolve" && method === "POST") {
+    const body = (await readCappedJsonObject(req)) as { host?: unknown; unresolved?: unknown };
+    if (!isMemoryHost(body.host)) return jsonResponse({ error: "Invalid host" }, 400);
+    if (
+      !Array.isArray(body.unresolved) ||
+      !body.unresolved.every((item) => typeof item === "string")
+    ) {
+      return jsonResponse({ error: "unresolved must be a list of directory paths" }, 400);
+    }
+    const [api, { CONFIG }, { resolveClaudeFolder }] = await Promise.all([
+      web.importer.api(),
+      web.loadConfig(),
+      import("../claude-folder.js"),
+    ]);
+    if (!CONFIG.smartResolveAiFallback) {
+      return jsonResponse({ suggestions: {}, skipped: "disabled" });
+    }
+    const storeProjects = await cachedStoreProjects(web, CONFIG.storagePath, api.readStoreProjects);
+    const knownMeta = api.existingKnownProjectsMeta(
+      [...storeProjects, ...CONFIG.importPathMaps.map((map) => ({ path: map.to }))],
+      { claudeFolder: resolveClaudeFolder(CONFIG.claudeConfigDir).folder }
+    );
+    const unresolved = body.unresolved.slice(0, api.MAX_AI_UNRESOLVED);
+    return jsonResponse(await api.suggestMapTargetsWithAi(unresolved, knownMeta, CONFIG));
   }
 
   if (path === "/api/settings/models" && method === "GET") {
@@ -426,4 +431,32 @@ async function lastQueuedRetry(web: RouteHost): Promise<number | null> {
   } catch {
     return null;
   }
+}
+
+/** Cache the memory store's known projects per storage path for 60 seconds. */
+async function cachedStoreProjects(
+  web: RouteHost,
+  storagePath: string,
+  readStoreProjects: Awaited<ReturnType<RouteHost["importer"]["api"]>>["readStoreProjects"]
+) {
+  if (
+    !web.storeProjects ||
+    web.storeProjects.storagePath !== storagePath ||
+    Date.now() - web.storeProjects.readAt > 60_000
+  ) {
+    web.storeProjects = {
+      readAt: Date.now(),
+      storagePath,
+      projects: readStoreProjects(web.config.directory ?? process.cwd()),
+    };
+  }
+  let knownProjects: Awaited<typeof web.storeProjects.projects>;
+  try {
+    knownProjects = await web.storeProjects.projects;
+  } catch (error) {
+    web.storeProjects = undefined;
+    throw error;
+  }
+  if (!knownProjects.length) web.storeProjects = undefined;
+  return knownProjects;
 }

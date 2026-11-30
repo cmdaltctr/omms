@@ -76,5 +76,27 @@ export function useDirectoryMapConfirm() {
         folder,
         run
       ),
+    askAiFallback: (current: boolean, next: boolean, run: Save) =>
+      ask({
+        title: s("Change AI folder matching fallback?"),
+        body: (
+          <SettingsChangeList
+            changes={changes(
+              { smartResolveAiFallback: current },
+              { smartResolveAiFallback: next },
+              [
+                {
+                  key: "smartResolveAiFallback",
+                  label: name("smartResolveAiFallback"),
+                  print: (value) => (value ? s("On") : s("Off")),
+                },
+              ]
+            )}
+          />
+        ),
+        confirmLabel: s("Save"),
+        busyLabel: s("Saving…"),
+        run: () => answer(run),
+      }),
   };
 }

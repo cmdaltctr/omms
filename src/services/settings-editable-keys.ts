@@ -25,6 +25,7 @@ export const PAGE_KEYS: ReadonlySet<string> = new Set([
   "memoryApiKey",
   "importPathMaps",
   "importIgnoredDirectories",
+  "smartResolveAiFallback",
   "claudeConfigDir",
   "autoCaptureLanguage",
   "maxMemories",

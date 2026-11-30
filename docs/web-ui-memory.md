@@ -481,11 +481,11 @@ See [Configuration: Reranker](configuration.md#reranker) for the endpoint contra
 
 A directory map links a recorded project folder to its current folder, for example after moving a repository or deleting a worktree. Saved maps apply globally to every host at the next import or backfill run.
 
-- **Saved maps** starts collapsed and shows the `importPathMaps` count. Maps are grouped by target folder, largest group first. Each target group is collapsed.
+- **Saved maps** starts collapsed and shows the `importPathMaps` count. Maps are grouped by target folder, largest group first, and paged five groups to a page using the shared page-size, sort and page controls. Each target group is collapsed.
 - **Remove** marks a saved map for removal; **Keep** undoes it. **Save removals** shows how many saved maps remain, and saves after you confirm.
 - Keep maps after importing their sessions. Resolution happens before ledger checks. Removing a needed map makes its sessions unresolved again. Previously stored memories remain.
-- **Ignored directories** lists `importIgnoredDirectories`. **Restore** names the folder in a dialog, and saves its removal from that list after you confirm. The folder returns to each host list that reported it.
-- Each host view lists its **Unresolved directories** open, with a folder field on every row. Its summary counts directories, unresolved sessions and rows with targets. Collapsing keeps unsaved targets. **Shared** keeps **Saved maps** and **Ignored directories**.
+- **Ignored directories** lists `importIgnoredDirectories`, paged five folders to a page. **Restore** names the folder in a dialog, and saves its removal from that list after you confirm. The folder returns to each host list that reported it.
+- Each host view lists its **Unresolved directories** open, paged five folders to a page with the shared toolbar and footer, with a folder field on every row. Its summary counts all directories, unresolved sessions and rows with targets across every page. Paging and collapsing keep unsaved targets. **Shared** keeps **Saved maps**, **Ignored directories** and the **AI fallback for unmatched folders** toggle.
 - **Ignore** names the folder in a dialog, and saves it to `importIgnoredDirectories` after you confirm. Its sessions leave unresolved counts and stay unimported. Maps, ledger and history files remain unchanged.
 - **Ignore all** lists every directory it will ignore, with session counts, and saves them in one global save after you confirm. Cancel saves nothing. It never covers **No directory recorded**.
 - Sessions with **No directory recorded** cannot be mapped or ignored.
@@ -499,23 +499,26 @@ For each missing folder, the first matching rule supplies a proposal:
 1. **Not a project.** Temporary folders, paths containing `node_modules`, `~/Library/Application Support`, `~/.agents/skills` and Claude Code's skills folder get an ignore proposal with a reason. Temporary locations include `/tmp`, `/private/tmp`, `/private/var/folders` and the system temporary folder.
 2. **Same remote.** Exactly one existing known project with the recorded git remote gives an **Exact** target.
 3. **OpenCode record.** OpenCode's recorded project folder gives an **Exact** target. When missing, the other project-resolution suggestion rules apply to it.
-4. **Deleted worktree.** The main repository gives a **Name match**. For `~/code/app-feat-x` or `~/workspaces/app/feat-x`, the suggestion is `~/code/app`. A linked worktree's `.git` file leads to its main repository; a live linked worktree is never the target.
-5. **Moved folder.** Exactly one known project with the same folder name gives a **Name match**. Multiple matches give no suggestion.
-6. **Rename guess.** Exactly one neighbouring project whose name parts match gives a **Guess**. Parts must equal old parts or their initials in order, with at least two exact parts. For example, `om-pi-subagents` can match `opinionated-modular-pi-subagents-system-ompss`.
+4. **Saved map sibling.** When an existing saved map in the same parent folder covers the same repository or a sibling deleted worktree and points to one existing target, that target gives a **Name match**.
+5. **Deleted worktree.** The main repository gives a **Name match**, searching known project parent folders up to two levels deep. For `~/code/app-feat-x` or `~/workspaces/app/feat-x`, the suggestion is `~/code/app`. A linked worktree's `.git` file leads to its main repository; a live linked worktree is never the target.
+6. **Moved folder.** Exactly one known project (or project found up to two levels under known project parents) with the same folder name gives a **Name match**. Multiple matches give no suggestion.
+7. **Rename guess.** Exactly one neighbouring project whose name parts match gives a **Guess**. Parts must equal old parts or their initials in order, with at least two exact parts. For example, `om-pi-subagents` can match `opinionated-modular-pi-subagents-system-ompss`.
 
-Known projects come from the memory store, saved map targets and OpenCode's recorded folders. Suggestions read local data without changing the store, history or Git, and make no network requests. Claude Code's folder follows `claudeConfigDir`, then `CLAUDE_CONFIG_DIR`, then `~/.claude`. **No suggestion found.** means you must type a target, ignore the folder or leave it unresolved.
+Known projects come from the memory store, saved map targets and OpenCode's recorded folders. Local suggestions read local data without changing the store, history or Git, and make no network requests on page load. Claude Code's folder follows `claudeConfigDir`, then `CLAUDE_CONFIG_DIR`, then `~/.claude`.
+
+When `smartResolveAiFallback` is turned on (default off), pressing **Smart resolve directories** calls the configured external memory model for rows left without a local suggestion, sending missing folder paths and existing known project paths and git remotes only, never conversation content. Every AI target is checked to exist on disk before display, and AI proposals start unticked with **Guess** confidence and a short reason. If the model is unconfigured or unavailable, the dialog still opens with local rules and interactive controls.
 
 ### Smart resolve
 
-**Smart resolve directories** opens the host's review dialog. It is the way to save unresolved-folder maps. Review shows **Proposed maps**, **Suggested to ignore** and **No target**. Maps include target, session count and confidence; ignores include reason and session count. An edited target counts as Exact; a cleared target stays empty.
+**Smart resolve directories** opens the host's review dialog. It is the way to save unresolved-folder maps. Review shows **Proposed maps**, **Suggested to ignore** and an interactive **No target** section. Maps include target, session count and confidence; ignores include reason and session count. An edited target counts as Exact; a cleared target stays empty.
 
-Exact and Name match proposals and all ignore proposals start ticked. Guess proposals start unticked. **Confirm** saves ticked maps to `importPathMaps` and ticked ignores to `importIgnoredDirectories` in one global save. It is disabled with no ticked proposals.
+Local Exact and Name match proposals and local ignore proposals start ticked. Guess proposals and AI suggestions start unticked. Inside **No target**, sibling deleted worktrees sharing a repository prefix group into one family card so choosing a known project, typing a target path, or clicking **Ignore** resolves the whole group at once; expanding the group lets you override individual folders. **Ignore remaining** marks every still-unassigned mappable folder to ignore, while **No directory recorded** stays non-actionable. **Confirm** saves all ticked proposals and interactive choices to `importPathMaps` and `importIgnoredDirectories` in one global save. It stays disabled until at least one map or ignore is selected.
 
-1. Expand the host.
+1. Expand the host, and optionally turn on **AI fallback for unmatched folders**.
 2. Expand a row to type or edit a target, if needed.
 3. Select **Smart resolve directories**.
-4. Review the ticks and targets.
-5. Tick a Guess only after checking its target.
+4. Review the ticks and targets, and resolve any grouped or standalone folders in **No target** (or leave them unmapped).
+5. Tick any Guess or AI suggestion only after checking its target.
 6. Select **Confirm**.
 
 Existing maps and ignored folders stay. Unrelated target drafts and pending removals stay unsaved. A confirmed source has one global map across hosts. Cancel, Escape and closing the dialog change nothing. A rejected save keeps the review, ticks and error. If settings changed elsewhere, review again before confirming. Saving prevents duplicate submissions and dismissal.

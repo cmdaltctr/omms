@@ -2,14 +2,23 @@ import { describe, expect, it } from "bun:test";
 import {
   NO_DIRECTORY,
   confirmedEdits,
-  ignorableRows,
-  ignoreAllList,
+  countConfirmedActions,
   defaultTicks,
   groupSavedMaps,
+  groupUnresolvedFamilies,
+  ignorableRows,
+  ignoreAllList,
+  mergeAiSuggestions,
   reviewDirectoryMaps,
   type SuggestedDirectory,
+  type UnresolvedAction,
 } from "../web/src/lib/directory-maps.js";
 import { mapsToSave } from "../web/src/lib/external-api-settings.js";
+import {
+  DEFAULT_PER_PAGE,
+  paginate,
+  sortItems,
+} from "../web/src/lib/components/paged-list/paging.js";
 
 describe("Directory map review helpers", () => {
   const rows: SuggestedDirectory[] = [
@@ -179,5 +188,156 @@ describe("Ignore all", () => {
       "/Users/me/Open Design/x",
     ]);
     expect(existing).toEqual(["/old/ignored", "/private/tmp/oc-mem-phase1/project"]);
+  });
+});
+
+describe("Worktree family grouping and interactive No target resolution", () => {
+  const familyRows: SuggestedDirectory[] = [
+    { directory: "/code/rag-mcp-harden-pipeline", sessions: 13, suggestion: null },
+    { directory: "/code/rag-mcp-deps-major", sessions: 9, suggestion: null },
+    { directory: "/code/rag-mcp-exp5b-worker", sessions: 4, suggestion: null },
+    { directory: "/code/rag-mcp-feat-community", sessions: 4, suggestion: null },
+    { directory: "/code/rag-original/llama_index", sessions: 2, suggestion: null },
+    { directory: "/code/my-blog", sessions: 1, suggestion: null },
+    { directory: "/code/my-notes", sessions: 1, suggestion: null },
+    { directory: "/code/app-feat-a", sessions: 3, suggestion: null },
+    { directory: "/code/app-fix-b", sessions: 2, suggestion: null },
+    { directory: NO_DIRECTORY, sessions: 5, suggestion: null },
+  ];
+
+  it("groups sibling deleted worktrees without merging unrelated folders", () => {
+    const { groups, noDirectory } = groupUnresolvedFamilies(familyRows);
+    expect(noDirectory).toEqual({ directory: NO_DIRECTORY, sessions: 5, suggestion: null });
+
+    const ragGroup = groups.find((g) => g.prefix === "rag-mcp");
+    expect(ragGroup).toBeDefined();
+    expect(ragGroup!.rows.map((r) => r.directory)).toEqual([
+      "/code/rag-mcp-harden-pipeline",
+      "/code/rag-mcp-deps-major",
+      "/code/rag-mcp-exp5b-worker",
+      "/code/rag-mcp-feat-community",
+    ]);
+    expect(ragGroup!.sessions).toBe(30);
+
+    const appGroup = groups.find((g) => g.prefix === "app");
+    expect(appGroup).toBeDefined();
+    expect(appGroup!.rows.length).toBe(2);
+    expect(appGroup!.sessions).toBe(5);
+
+    // Unrelated single-segment siblings stay standalone.
+    expect(groups.find((g) => g.id === "/code/my-blog")?.prefix).toBeNull();
+    expect(groups.find((g) => g.id === "/code/my-notes")?.prefix).toBeNull();
+    expect(groups.find((g) => g.id === "/code/rag-original/llama_index")?.prefix).toBeNull();
+  });
+
+  it("merges AI fallback suggestions only on unmatched rows and leaves AI proposals unticked", () => {
+    const rows: SuggestedDirectory[] = [
+      {
+        directory: "/code/app-feat-x",
+        sessions: 2,
+        suggestion: { kind: "map", target: "/code/app", confidence: "name" },
+      },
+      { directory: "/code/rag-mcp-deps-major", sessions: 9, suggestion: null },
+      { directory: "/code/scratch-temp", sessions: 1, suggestion: null },
+    ];
+    const merged = mergeAiSuggestions(rows, {
+      "/code/app-feat-x": {
+        kind: "map",
+        target: "/code/wrong",
+        confidence: "guess",
+        source: "ai",
+        reason: "Should not overwrite local rule",
+      },
+      "/code/rag-mcp-deps-major": {
+        kind: "map",
+        target: "/code/omrs",
+        confidence: "guess",
+        source: "ai",
+        reason: "Renamed repository",
+      },
+      "/code/scratch-temp": {
+        kind: "ignore",
+        reason: "ai",
+        source: "ai",
+        detail: "Temporary scratch folder",
+      },
+    });
+    const review = reviewDirectoryMaps(merged, {});
+    expect(review.maps.find((m) => m.from === "/code/app-feat-x")?.to).toBe("/code/app");
+    expect(review.maps.find((m) => m.from === "/code/rag-mcp-deps-major")).toMatchObject({
+      to: "/code/omrs",
+      confidence: "guess",
+      source: "ai",
+      reason: "Renamed repository",
+    });
+    expect(review.ignores).toEqual([
+      {
+        directory: "/code/scratch-temp",
+        sessions: 1,
+        reason: "ai",
+        source: "ai",
+        detail: "Temporary scratch folder",
+      },
+    ]);
+    // Local name map starts ticked; AI map and AI ignore start unticked.
+    expect([...defaultTicks(review)]).toEqual(["/code/app-feat-x"]);
+  });
+
+  it("saves family mappings, per-member overrides, and Ignore remaining in one payload", () => {
+    const review = reviewDirectoryMaps(familyRows, {});
+    const actions: Record<string, UnresolvedAction> = {
+      "/code/rag-mcp-harden-pipeline": { kind: "map", target: "/code/omrs" },
+      "/code/rag-mcp-deps-major": { kind: "map", target: "/code/omrs" },
+      "/code/rag-mcp-exp5b-worker": { kind: "ignore" }, // member override
+      "/code/my-blog": { kind: "ignore" },
+    };
+    expect(countConfirmedActions(review, new Set(), actions)).toEqual({
+      mapCount: 2,
+      ignoreCount: 2,
+      total: 4,
+    });
+    const edits = confirmedEdits(
+      [{ from: "/existing", to: "/keep" }],
+      ["/already/ignored"],
+      review,
+      new Set(),
+      actions
+    );
+    expect(edits).toEqual({
+      importPathMaps: [
+        { from: "/existing", to: "/keep" },
+        { from: "/code/rag-mcp-harden-pipeline", to: "/code/omrs" },
+        { from: "/code/rag-mcp-deps-major", to: "/code/omrs" },
+      ],
+      importIgnoredDirectories: ["/already/ignored", "/code/rag-mcp-exp5b-worker", "/code/my-blog"],
+    });
+  });
+
+  it("pages unresolved directories, Saved maps, and Ignored directories at 5 per page", () => {
+    expect(DEFAULT_PER_PAGE).toBe(5);
+    const twentyTwo: SuggestedDirectory[] = Array.from({ length: 22 }, (_, i) => ({
+      directory: `/code/dir-${String(i + 1).padStart(2, "0")}`,
+      sessions: 22 - i,
+      suggestion: null,
+    }));
+    twentyTwo.push({ directory: NO_DIRECTORY, sessions: 99, suggestion: null });
+    const sorted = sortItems(
+      twentyTwo,
+      (a, b) => a.sessions - b.sessions || a.directory.localeCompare(b.directory),
+      "desc",
+      (row) => row.directory === NO_DIRECTORY
+    );
+    const page1 = paginate(sorted, 1, DEFAULT_PER_PAGE);
+    const lastPage = paginate(sorted, page1.pageCount, DEFAULT_PER_PAGE);
+    expect(page1.items.length).toBe(5);
+    expect(page1.pageCount).toBe(5);
+    expect(lastPage.items[lastPage.items.length - 1]?.directory).toBe(NO_DIRECTORY);
+
+    // Unsaved edits from page 1 remain intact when reviewing all rows.
+    const drafts = { "/code/dir-01": { directory: "/code/dir-01", target: "/code/omrs" } };
+    const review = reviewDirectoryMaps(twentyTwo, drafts);
+    expect(review.maps).toEqual([
+      { from: "/code/dir-01", to: "/code/omrs", sessions: 22, confidence: "exact" },
+    ]);
   });
 });

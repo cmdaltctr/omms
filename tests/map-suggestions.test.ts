@@ -312,6 +312,50 @@ describe("the suggestion rules", () => {
     expect(suggestMapTarget(join(ext, "ompts-todo"), { home })).toBeNull();
   });
 
+  it("inherits an existing target from a saved map for a sibling deleted worktree", () => {
+    const home = root();
+    const code = join(home, "code");
+    const target = repo(join(code, "om-systems", "omrs", "omrs"));
+    const savedMaps = [{ from: join(code, "rag-mcp-feat-a"), to: target }];
+    expect(suggestMapTarget(join(code, "rag-mcp-deps-major"), { home, savedMaps })).toEqual(
+      map(target, "name")
+    );
+    // Direct root saved map also applies to sibling worktrees.
+    const rootSaved = [{ from: join(code, "rag-mcp"), to: target }];
+    expect(
+      suggestMapTarget(join(code, "rag-mcp-exp5b-worker"), { home, savedMaps: rootSaved })
+    ).toEqual(map(target, "name"));
+    // Ambiguous saved maps pointing to two distinct existing targets return null.
+    const otherTarget = repo(join(code, "other-repo"));
+    const ambiguous = [
+      { from: join(code, "rag-mcp-feat-a"), to: target },
+      { from: join(code, "rag-mcp-feat-b"), to: otherTarget },
+    ];
+    expect(
+      suggestMapTarget(join(code, "rag-mcp-deps-major"), { home, savedMaps: ambiguous })
+    ).toBeNull();
+    // Single-segment unrelated sibling names do not inherit without a worktree marker.
+    const unrelatedSaved = [{ from: join(code, "my-blog"), to: target }];
+    expect(
+      suggestMapTarget(join(code, "my-notes"), { home, savedMaps: unrelatedSaved })
+    ).toBeNull();
+  });
+
+  it("finds a repository moved into a nested subfolder up to 2 levels under a parent", () => {
+    const home = root();
+    const code = join(home, "code");
+    const nested = repo(join(code, "group", "tool"));
+    expect(suggestMapTarget(join(code, "tool-feat-x"), { home })).toEqual(map(nested, "name"));
+    // Also matches an exact moved folder name inside a known project's parent.
+    const anchor = repo(join(code, "anchor"));
+    expect(
+      suggestMapTarget(join(home, "clients", "tool"), {
+        home,
+        knownProjects: [{ path: anchor }],
+      })
+    ).toEqual(map(nested, "name"));
+  });
+
   it("uses the first rule that gives a result", () => {
     const home = root();
     const missing = join(home, "clients", "shop");
@@ -364,6 +408,27 @@ describe("the Directory maps view", () => {
       expect(view.ignored).toEqual(["/x/scratch"]);
       expect(view.pi.map((item) => item.directory)).toEqual(["/x/kept"]);
       expect(view["claude-code"]).toEqual([]);
+      expect(Array.isArray(view.knownProjects)).toBe(true);
+    } finally {
+      await cleanupTursoTestDirectory(storage);
+    }
+  });
+
+  it("returns sorted unique existing known projects in directoryMapsView", async () => {
+    const storage = mkdtempSync(join(tmpdir(), "omms-maps-view-known-"));
+    const base = root();
+    try {
+      const a = repo(join(base, "code", "alpha"));
+      const b = repo(join(base, "code", "group", "beta"));
+      CONFIG.storagePath = storage;
+      CONFIG.importPathMaps = [{ from: join(base, "code", "alpha-old"), to: a }];
+      CONFIG.importIgnoredDirectories = [];
+      const view = await directoryMapsView({
+        opencodeDbPath: join(storage, "none.db"),
+        knownProjects: [{ path: a }, { path: join(base, "code", "gone") }],
+        home: base,
+      });
+      expect(view.knownProjects).toEqual([a, b].sort());
     } finally {
       await cleanupTursoTestDirectory(storage);
     }

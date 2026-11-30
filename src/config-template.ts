@@ -56,6 +56,8 @@ export const CONFIG_TEMPLATE = `{
   // "importPathMaps": [{ "from": "~/code/app-feat-x", "to": "~/code/app" }],
   // Unresolved directories to hide on the Directory maps page. They stay unimported.
   // "importIgnoredDirectories": ["/private/tmp/scratch"],
+  // Use the external memory model as a fallback for unmatched folders in Smart resolve (paths and remotes only).
+  // "smartResolveAiFallback": false,
   // Claude Code's folder, when it is not ~/.claude (like CLAUDE_CONFIG_DIR).
   // "claudeConfigDir": "~/.claude-work",
 
