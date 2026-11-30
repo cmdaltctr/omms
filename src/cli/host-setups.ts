@@ -55,7 +55,7 @@ function cmdNodeEntrypoint(
 ): string | null {
   const content = readFile(cmdPath);
   if (!content) return null;
-  const match = /(?:%dp0%|%~dp0)[\\/]+([^"\r\n]+\.(?:mjs|cjs|js))/i.exec(content);
+  const match = /(?:%dp0%|%~dp0)[\\/]*([^"\r\n]+\.(?:mjs|cjs|js))/i.exec(content);
   if (!match?.[1]) return null;
   return win32.join(win32.dirname(cmdPath), match[1]);
 }

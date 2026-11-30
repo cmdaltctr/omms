@@ -54,7 +54,7 @@ describe("space switch isolation and generation guards", () => {
     }
     const omms = join(homedir(), ".omms");
     rmSync(join(omms, "spaces.json"), { force: true });
-    rmSync(join(omms, "spaces"), { recursive: true, force: true });
+    await cleanupTursoTestDirectory(join(omms, "spaces"));
   });
 
   it("increments spaceGeneration synchronously on resetStoreHandles and resets prepared caches", async () => {

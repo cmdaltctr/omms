@@ -97,17 +97,48 @@ describe("Windows shell-free spawning", () => {
     });
   });
 
+  it("resolves %~dp0 shims without a trailing slash to Node script + verbatim args", () => {
+    const cmdPath = "C:\\Users\\dev\\AppData\\Local\\Programs\\agy\\agy.CMD";
+    const entryJs = "C:\\Users\\dev\\AppData\\Local\\Programs\\agy\\agy.js";
+    const cmdContent = `@"${process.execPath}" "%~dp0agy.js" %*\r\n`;
+
+    const invocation = resolveHostInvocation("agy", METACHAR_ARGS, {
+      machine: {
+        platform: "win32",
+        home: "C:\\Users\\dev",
+        env: { PATH: "C:\\Users\\dev\\AppData\\Local\\Programs\\agy" },
+      },
+      program: cmdPath,
+      execPath: "C:\\Program Files\\nodejs\\node.exe",
+      isFile: (p) => p === cmdPath || p === entryJs,
+      readFile: (p) => (p === cmdPath ? cmdContent : null),
+    });
+
+    expect(invocation).toEqual({
+      command: "C:\\Program Files\\nodejs\\node.exe",
+      args: [entryJs, ...METACHAR_ARGS],
+    });
+  });
+
   it("preserves spaces and shell metacharacters verbatim when running hostRunner", () => {
     const dir = makeTempDir("omms-host-runner-");
-    const script = join(dir, "echo-host");
-    writeFileSync(
-      script,
-      `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv.slice(2)));\n`,
-      { mode: 0o755 }
-    );
+    let program: string;
+    if (process.platform === "win32") {
+      const scriptJs = join(dir, "echo-host.js");
+      writeFileSync(scriptJs, "console.log(JSON.stringify(process.argv.slice(2)));\n");
+      program = join(dir, "echo-host.cmd");
+      writeFileSync(program, `@"${process.execPath}" "%~dp0echo-host.js" %*\r\n`);
+    } else {
+      program = join(dir, "echo-host");
+      writeFileSync(
+        program,
+        `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv.slice(2)));\n`,
+        { mode: 0o755 }
+      );
+    }
     const run = hostRunner(
       { platform: process.platform, home: dir, env: { ...process.env, PATH: dir } },
-      script,
+      program,
       5000
     );
     const result = run("echo-host", METACHAR_ARGS);

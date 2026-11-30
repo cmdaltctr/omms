@@ -235,11 +235,28 @@ describe("Task 3.4 web lifecycle, URL normalisation, CLI Basic Auth, and HTTP 40
     (globalThis as { setTimeout: typeof setTimeout }).setTimeout = ((cb: () => void) =>
       originalSetTimeout(cb, 10)) as typeof setTimeout;
     try {
-      await nodeInstallDeps().killTree(child as never);
+      await nodeInstallDeps("linux").killTree(child as never);
     } finally {
       (globalThis as { setTimeout: typeof setTimeout }).setTimeout = originalSetTimeout;
     }
     expect(signals).toEqual(["SIGTERM", "SIGKILL"]);
+
+    // Verify Windows taskkill fallback resolves with SIGKILL when taskkill fails or exits non-zero.
+    const winChild = new EventEmitter() as EventEmitter & {
+      pid?: number;
+      kill: (sig?: NodeJS.Signals) => boolean;
+      stderr: null;
+    };
+    winChild.pid = 999_999;
+    winChild.stderr = null;
+    const winSignals: Array<NodeJS.Signals | undefined> = [];
+    winChild.kill = (sig) => {
+      winSignals.push(sig);
+      if (sig === "SIGKILL") winChild.emit("exit", null);
+      return true;
+    };
+    await nodeInstallDeps("win32").killTree(winChild as never);
+    expect(winSignals).toContain("SIGKILL");
   });
 
   it("returns HTTP 400 on malformed JSON, JSON null objects, and malformed percent-encoding", async () => {

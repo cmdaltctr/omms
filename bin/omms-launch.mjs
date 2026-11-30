@@ -278,14 +278,14 @@ export function resolveNpxCommand({
     return { command: "npx", argsPrefix: [] };
   }
   const candidates = [];
+  for (const dir of pathFolders(env, platform)) {
+    candidates.push(win32.join(dir, "node_modules", "npm", "bin", "npx-cli.js"));
+    candidates.push(win32.join(dir, "npx.exe"));
+  }
   if (execPath) {
     candidates.push(
       win32.join(win32.dirname(execPath), "node_modules", "npm", "bin", "npx-cli.js")
     );
-  }
-  for (const dir of pathFolders(env, platform)) {
-    candidates.push(win32.join(dir, "node_modules", "npm", "bin", "npx-cli.js"));
-    candidates.push(win32.join(dir, "npx.exe"));
   }
   for (const candidate of candidates) {
     if (!exists(candidate)) continue;

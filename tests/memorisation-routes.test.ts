@@ -173,11 +173,12 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  const { cleanupTursoTestDirectory } = await import("./turso-test-utils.js");
   const { closeAllCachedSpaceReadStores } =
     await import("../src/services/spaces/read-store-cache.js");
   await closeAllCachedSpaceReadStores();
   rmSync(join(OMMS, "spaces.json"), { force: true });
-  rmSync(SPACES_ROOT, { recursive: true, force: true });
+  await cleanupTursoTestDirectory(SPACES_ROOT);
   rmSync(join(OMMS, "backups"), { recursive: true, force: true });
 });
 
@@ -188,8 +189,7 @@ afterEach(async () => {
   const { closeAllCachedSpaceReadStores } =
     await import("../src/services/spaces/read-store-cache.js");
   await closeAllCachedSpaceReadStores();
-  await cleanupTursoTestDirectory();
-  rmSync(SPACES_ROOT, { recursive: true, force: true });
+  await cleanupTursoTestDirectory(SPACES_ROOT);
   useRegistry(["beta"]);
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });

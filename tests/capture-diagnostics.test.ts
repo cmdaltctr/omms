@@ -18,6 +18,9 @@ const logged: Array<{ message: string; data: unknown }> = [];
 mock.module("../src/services/logger.js", () => ({
   log: (message: string, data?: unknown) => logged.push({ message, data }),
 }));
+mock.module("../src/services/capture-attempt-store.js", () => ({
+  saveCaptureAttempt: async () => {},
+}));
 
 const {
   buildCaptureAttemptRecord,
