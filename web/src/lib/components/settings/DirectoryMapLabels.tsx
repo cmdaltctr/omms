@@ -14,5 +14,6 @@ export function ignoreReasonLabel(s: Text, reason: IgnoreReason): string {
   if (reason === "temporary") return s("Temporary folder");
   if (reason === "node_modules") return s("node_modules folder");
   if (reason === "app-data") return s("App data folder");
+  if (reason === "ai") return s("AI suggestion");
   return s("Skills folder");
 }

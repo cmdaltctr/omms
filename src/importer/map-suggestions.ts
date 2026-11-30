@@ -1,16 +1,37 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, parse, resolve, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, parse, resolve } from "node:path";
 import type { UnresolvedDirectory } from "../services/storage/backfill-state.js";
 import { HOSTS, type MemoryHost } from "../shared/hosts.js";
-
-const PROJECT_MARKERS = [".git", "package.json", "pyproject.toml", "Cargo.toml", "go.mod"];
+import type { ImportPathMap } from "./importer.js";
+import {
+  childDirectories,
+  collectExistingKnownProjects,
+  isDirectory,
+  isLeadingPart,
+  isProject,
+  isRenameOf,
+  nestedCandidateDirectories,
+  notProjectReason,
+  originUrl,
+  projectRoot,
+  savedMapSiblingTarget,
+  type KnownProjectMeta,
+  type LocalIgnoreReason,
+} from "./map-suggestion-rules.js";
 
 export type MapConfidence = "exact" | "name" | "guess";
-export type IgnoreReason = "temporary" | "node_modules" | "app-data" | "skills";
+export type IgnoreReason = LocalIgnoreReason | "ai";
 export type MapSuggestion =
-  | { kind: "map"; target: string; confidence: MapConfidence }
-  | { kind: "ignore"; reason: IgnoreReason };
+  | {
+      kind: "map";
+      target: string;
+      confidence: MapConfidence;
+      source?: "local" | "ai";
+      reason?: string;
+    }
+  | { kind: "ignore"; reason: IgnoreReason; source?: "local" | "ai"; detail?: string };
+export { isDirectory, projectRoot, type KnownProjectMeta };
 
 /** A project the user has history for. Store projects carry their recorded paths and remote. */
 export interface KnownProject {
@@ -21,134 +42,11 @@ export interface KnownProject {
   remote?: string | null;
 }
 
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function isProject(path: string, projects?: Map<string, boolean>): boolean {
-  const cached = projects?.get(path);
-  if (cached !== undefined) return cached;
-  const found = PROJECT_MARKERS.some((marker) => existsSync(join(path, marker)));
-  projects?.set(path, found);
-  return found;
-}
-
-/** Windows paths can mix `\` and `/`, so both count as a separator here. */
-function isInside(path: string, folder: string): boolean {
-  const slashes = (value: string) => value.replace(/\\/g, "/").replace(/\/+$/, "");
-  const inner = slashes(path);
-  const outer = slashes(folder);
-  return inner === outer || inner.startsWith(`${outer}/`);
-}
-
-/**
- * The main working tree of a linked Git worktree, from the `gitdir:` line of
- * its `.git` file; the folder itself otherwise. Null when a linked worktree's
- * main tree is gone. Reads one file and starts no `git` process.
- */
-function projectRoot(path: string): string | null {
-  let gitFile: string;
-  try {
-    if (!statSync(join(path, ".git")).isFile()) return path;
-    gitFile = readFileSync(join(path, ".git"), "utf8");
-  } catch {
-    return path;
-  }
-  const gitdir = /^gitdir:\s*(.+)$/m.exec(gitFile)?.[1]?.trim();
-  if (!gitdir) return path;
-  const marker = `${sep}.git${sep}worktrees${sep}`;
-  const at = resolve(path, gitdir).indexOf(marker);
-  if (at < 0) return path;
-  const main = resolve(path, gitdir).slice(0, at);
-  return isDirectory(main) && isProject(main) ? main : null;
-}
-
-function childDirectories(parent: string, cache?: Map<string, string[]>): string[] {
-  const cached = cache?.get(parent);
-  if (cached) return cached;
-  let children: string[];
-  try {
-    children = readdirSync(parent, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(parent, entry.name));
-  } catch {
-    children = [];
-  }
-  cache?.set(parent, children);
-  return children;
-}
-
-/** `app` is a leading part of `app`, `app-feat-x`, and `app-feat-x-2`, not of `apple`. */
-function isLeadingPart(candidate: string, name: string): boolean {
-  return name === candidate || name.startsWith(`${candidate}-`);
-}
-
-function nameParts(name: string): string[] {
-  return name
-    .toLowerCase()
-    .split(/[-_.]+/)
-    .filter(Boolean);
-}
-
-/**
- * True when every part of `candidate` matches, in order, one part of
- * `missing` or the initials of two or more consecutive parts, and at least two
- * parts match exactly: `om-pi-subagents` for `opinionated-modular-pi-subagents-system`.
- */
-function isRenameOf(candidate: string, missing: string): boolean {
-  const want = nameParts(missing);
-  let next = 0;
-  let exact = 0;
-  for (const part of nameParts(candidate)) {
-    let matched = false;
-    for (let at = next; at < want.length && !matched; at++) {
-      if (want[at] === part) {
-        exact++;
-        next = at + 1;
-        matched = true;
-        continue;
-      }
-      for (let end = at + 2; end <= want.length; end++) {
-        const initials = want
-          .slice(at, end)
-          .map((word) => word[0])
-          .join("");
-        if (initials !== part) continue;
-        next = end;
-        matched = true;
-        break;
-      }
-    }
-    if (!matched) return false;
-  }
-  return exact >= 2;
-}
-
-/** Folders that never hold a project worth mapping. Pure path checks. */
-function notProjectReason(
-  missing: string,
-  home: string,
-  claudeFolder = join(home, ".claude")
-): IgnoreReason | null {
-  if (missing.split(/[\\/]/).includes("node_modules")) return "node_modules";
-  if (isInside(missing, join(home, "Library", "Application Support"))) return "app-data";
-  const skills = [join(home, ".agents", "skills"), join(claudeFolder, "skills")];
-  if (skills.some((folder) => isInside(missing, folder))) return "skills";
-  const temporary = ["/tmp", "/private/tmp", "/private/var/folders", tmpdir()];
-  if (!temporary.some((folder) => isInside(missing, folder))) return null;
-  // A test home sits in a temporary folder; its projects are not temporary.
-  // Windows is the other way round: its temporary folder sits in the home folder.
-  const homeIsTemporary = temporary.some((folder) => isInside(home, folder));
-  return homeIsTemporary && isInside(missing, home) ? null : "temporary";
-}
-
 export interface MapSuggestionContext {
   /** Existing project directories the user has history for; their parents are searched too. */
   knownProjects?: readonly KnownProject[];
+  /** Saved directory maps; used to inherit targets for sibling deleted worktrees. */
+  savedMaps?: readonly ImportPathMap[];
   /** OpenCode's recorded project worktree for a session directory, read without writing. */
   opencodeWorktree?: (directory: string) => string | null | undefined;
   /** The user's home folder; the search never climbs above it. Defaults to `homedir()`. */
@@ -199,19 +97,8 @@ function sameRemote(recorded: string, known: readonly KnownProject[]): string | 
   );
 }
 
-/** `remote.origin.url` from a repository's `.git/config`, read without starting `git`. */
-function originUrl(root: string): string | null {
-  try {
-    const config = readFileSync(join(root, ".git", "config"), "utf8");
-    const origin = /\[remote "origin"\]([^[]*)/.exec(config)?.[1] ?? "";
-    return /^\s*url\s*=\s*(.+?)\s*$/m.exec(origin)?.[1] ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Rule 4: the main repository of a deleted worktree, by the longest leading
+ * Rule 5: the main repository of a deleted worktree, by the longest leading
  * part of the directory's name or one of its parents' names.
  */
 function deletedWorktree(
@@ -229,7 +116,11 @@ function deletedWorktree(
     let best: { name: string; root: string } | null = null;
     for (const parent of parents) {
       if (blocked.has(parent)) continue;
-      for (const candidate of childDirectories(parent, cache)) {
+      const candidates =
+        parent === home
+          ? childDirectories(parent, cache)
+          : nestedCandidateDirectories(parent, cache);
+      for (const candidate of candidates) {
         if (candidate === ancestor || !isLeadingPart(basename(candidate), name)) continue;
         if (!isProject(candidate, projects)) continue;
         const root = projectRoot(candidate);
@@ -288,12 +179,16 @@ function searchRootsOf(
   return roots;
 }
 
-/** Rules 4 to 6 for one missing directory, first result wins. */
+/** Rules 4 to 7 for one missing directory, first result wins. */
 function suggestByName(
   missing: string,
   context: MapSuggestionContext,
   home: string
 ): MapResult | null {
+  const savedSibling = savedMapSiblingTarget(missing, context.savedMaps ?? [], (target) =>
+    isDirectory(target) ? projectRoot(target) : null
+  );
+  if (savedSibling) return { kind: "map", target: savedSibling, confidence: "name" };
   const known = context.knownProjects ?? [];
   const searchRoots = context.searchRoots ?? searchRootsOf(known, home, context.claudeFolder);
   // Never list the filesystem root or the folder that holds every home folder,
@@ -308,10 +203,22 @@ function suggestByName(
     context.projects
   );
   if (worktree) return { kind: "map", target: worktree, confidence: "name" };
+  const nestedMatches: string[] = [];
+  for (const parent of searchRoots) {
+    if (blocked.has(parent)) continue;
+    for (const candidate of nestedCandidateDirectories(parent, context.cache)) {
+      if (basename(candidate) === basename(missing) && isProject(candidate, context.projects)) {
+        nestedMatches.push(candidate);
+      }
+    }
+  }
   const moved = onlyTarget(
-    known
-      .flatMap((project) => [project.path, ...(project.candidates ?? [])])
-      .filter((path) => basename(path) === basename(missing)),
+    [
+      ...known
+        .flatMap((project) => [project.path, ...(project.candidates ?? [])])
+        .filter((path) => basename(path) === basename(missing)),
+      ...nestedMatches,
+    ],
     missing
   );
   if (moved) return { kind: "map", target: moved, confidence: "name" };
@@ -424,7 +331,11 @@ export async function readStoreProjects(currentDirectory: string): Promise<Known
  * counts only.
  */
 export async function directoryMapsView(
-  options: { opencodeDbPath?: string; knownProjects?: readonly KnownProject[] } = {}
+  options: {
+    opencodeDbPath?: string;
+    knownProjects?: readonly KnownProject[];
+    home?: string;
+  } = {}
 ) {
   const { CONFIG } = await import("../config.js");
   const { readUnresolvedDirectories } = await import("../services/storage/backfill-state.js");
@@ -445,6 +356,11 @@ export async function directoryMapsView(
     ...CONFIG.importPathMaps.map((map) => ({ path: map.to })),
     ...[...worktrees.values()].map((path) => ({ path })),
   ];
+  const home = options.home ?? homedir();
+  const cache = new Map<string, string[]>();
+  const projects = new Map<string, boolean>();
+  const searchRoots = searchRootsOf(knownProjects, home, claudeFolder);
+  const blocked = new Set([parse(home).root, dirname(home)]);
   const { HOST_IMPORTERS } = await import("./host-importers.js");
   const host = async (name: MemoryHost) => {
     const pending = (await readUnresolvedDirectories(name)).filter(
@@ -453,7 +369,12 @@ export async function directoryMapsView(
     );
     return suggestMapTargets(pending, {
       knownProjects,
+      savedMaps: CONFIG.importPathMaps,
+      home,
       claudeFolder,
+      cache,
+      projects,
+      searchRoots,
       ...(HOST_IMPORTERS[name].worktreeHints
         ? { opencodeWorktree: (dir: string) => worktrees.get(dir) }
         : {}),
@@ -462,5 +383,30 @@ export async function directoryMapsView(
   // One host at a time, in registry order, as before.
   const hosts = {} as Record<MemoryHost, Awaited<ReturnType<typeof host>>>;
   for (const name of HOSTS) hosts[name] = await host(name);
-  return { saved: CONFIG.importPathMaps, ignored, ...hosts };
+  const existingProjects = collectExistingKnownProjects(
+    knownProjects,
+    searchRoots,
+    blocked,
+    cache,
+    projects
+  );
+  return {
+    saved: CONFIG.importPathMaps,
+    ignored,
+    knownProjects: existingProjects.map((item) => item.path),
+    ...hosts,
+  };
+}
+
+/** Existing known projects (with git remote URLs) for on-demand Smart resolve. */
+export function existingKnownProjectsMeta(
+  knownProjects: readonly KnownProject[],
+  options: { home?: string; claudeFolder?: string } = {}
+): KnownProjectMeta[] {
+  const home = options.home ?? homedir();
+  const cache = new Map<string, string[]>();
+  const projects = new Map<string, boolean>();
+  const searchRoots = searchRootsOf(knownProjects, home, options.claudeFolder);
+  const blocked = new Set([parse(home).root, dirname(home)]);
+  return collectExistingKnownProjects(knownProjects, searchRoots, blocked, cache, projects);
 }

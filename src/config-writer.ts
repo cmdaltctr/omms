@@ -162,7 +162,8 @@ function isValidEdit(key: string, value: unknown): boolean {
     key === "chatMessage.enabled" ||
     key === "visibleRecall" ||
     key === "injectProfile" ||
-    key === "autoDeleteOldMemories"
+    key === "autoDeleteOldMemories" ||
+    key === "smartResolveAiFallback"
   ) {
     // The three memory injection switches take null too: it removes the key (reset to default).
     return typeof value === "boolean" || (value === null && RESETTABLE_KEYS.includes(key));

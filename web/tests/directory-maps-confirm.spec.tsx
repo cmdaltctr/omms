@@ -18,13 +18,22 @@ const { DirectoryMapsSection } =
   await import("../src/lib/components/memory/DirectoryMapsSection.tsx");
 const { DirectoryMapIgnoredList } =
   await import("../src/lib/components/memory/DirectoryMapIgnoredList.tsx");
+const { DirectoryMapSavedList } =
+  await import("../src/lib/components/memory/DirectoryMapSavedList.tsx");
+const { PagedList } = await import("../src/lib/components/paged-list/PagedList.tsx");
 const { DirectoryMapHost } = await import("../src/lib/components/settings/DirectoryMapHost.tsx");
 const { Button } = await import("../src/lib/components/ui/button.tsx");
 const { SettingsConfirmDialog } =
   await import("../src/lib/components/settings/SettingsConfirmDialog.tsx");
 const { setLanguage } = await import("../src/lib/i18n/index.ts");
 
-const own = [DirectoryMapsSection, DirectoryMapIgnoredList, DirectoryMapHost];
+const own = [
+  DirectoryMapsSection,
+  DirectoryMapSavedList,
+  DirectoryMapIgnoredList,
+  DirectoryMapHost,
+  PagedList,
+];
 const REFUSED = "Config changed. Reload settings and save again.";
 
 type PathMap = { from: string; to: string };

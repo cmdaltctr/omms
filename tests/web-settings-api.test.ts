@@ -1016,6 +1016,7 @@ describe("settings API", () => {
       "antigravity",
       "claude-code",
       "ignored",
+      "knownProjects",
       "opencode",
       "pi",
       "saved",
@@ -1160,10 +1161,44 @@ describe("settings API", () => {
     expect(result.mapKeys).toEqual([
       "saved",
       "ignored",
+      "knownProjects",
       "pi",
       "opencode",
       "claude-code",
       "antigravity",
     ]);
+  });
+
+  it("validates smartResolveAiFallback setting and POST /api/settings/import-maps/smart-resolve", async () => {
+    const result = await scenario(`
+      const { join } = await import("node:path");
+      const cfg = await import(${JSON.stringify(pathToFileURL(join(import.meta.dir, "../src/config.ts")).href)});
+      cfg.initConfig(join(configPath, "..", "..", "..", "project"));
+      const json = { "content-type": "application/json" };
+      const before = await (await send("/api/settings")).json();
+      const defaultVal = before.settings.smartResolveAiFallback.value;
+      const badHost = await send("/api/settings/import-maps/smart-resolve", "POST", { host: "unknown-host", unresolved: ["/a"] }, json);
+      const badBody = await send("/api/settings/import-maps/smart-resolve", "POST", { host: "opencode", unresolved: [123] }, json);
+      const disabled = await (await send("/api/settings/import-maps/smart-resolve", "POST", { host: "opencode", unresolved: ["/code/rag-mcp-feat-a"] }, json)).json();
+      const enable = await send("/api/settings", "PATCH", { edits: { smartResolveAiFallback: true }, revision: before.revision }, json);
+      const after = await (await send("/api/settings")).json();
+      const unconfigured = await (await send("/api/settings/import-maps/smart-resolve", "POST", { host: "opencode", unresolved: ["/code/rag-mcp-feat-a"] }, json)).json();
+      return {
+        defaultVal,
+        badHost: badHost.status,
+        badBody: badBody.status,
+        disabled,
+        enableStatus: enable.status,
+        afterVal: after.settings.smartResolveAiFallback.value,
+        unconfigured,
+      };
+    `);
+    expect(result.defaultVal).toBe(false);
+    expect(result.badHost).toBe(400);
+    expect(result.badBody).toBe(400);
+    expect(result.disabled).toEqual({ suggestions: {}, skipped: "disabled" });
+    expect(result.enableStatus).toBe(200);
+    expect(result.afterVal).toBe(true);
+    expect(result.unconfigured).toEqual({ suggestions: {}, skipped: "unconfigured" });
   });
 });
