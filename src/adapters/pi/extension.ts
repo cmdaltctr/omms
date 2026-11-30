@@ -21,7 +21,7 @@ import { createPiLiveModels } from "./live-model.js";
 import { registerPiHistoryImportCommand } from "./import-command.js";
 import { registerPiSkillsTool } from "./skills-tool.js";
 import { piNotifier } from "./notice.js";
-import { learnPiProfile } from "./profile.js";
+import { learnPiProfile, registerPiProfileModel, unregisterPiProfileModel } from "./profile.js";
 import { lastSettledPiPrompt, recordPiPrompt } from "./user-prompt.js";
 import { createPiRecallRows } from "./recall-rows.js";
 import { createPiSessionContext } from "./session-context.js";
@@ -29,8 +29,13 @@ import { createPiSelfUpdate } from "./self-update.js";
 import { createPiStartNotices } from "./start-notices.js";
 import { DEFAULT_RETRIEVAL_MAX_TOKENS, tokensToByteCeiling } from "../../core/context-budget.js";
 import { ommsStatusLabel, type StatusGlyphState } from "../../services/status-glyphs.js";
+import {
+  reconcileAutostartIfConfigured,
+  resetPluginWarmupState,
+  scheduleRuntimeRegistration,
+  warmupMemoryClientOnce,
+} from "../../services/host-startup.js";
 
-const GLOBAL_PLUGIN_WARMUP_KEY = Symbol.for("omms.plugin.warmedup");
 const GLOBAL_PI_BACKFILL_KEY = Symbol.for("omms.pi.backfill.scheduled");
 const OMMS_STATUS_KEY = "omms";
 type PiBackfillTask = { controller: AbortController; promise: Promise<void> };
@@ -117,6 +122,54 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
     if (ctx.hasUI) ctx.ui.setStatus(OMMS_STATUS_KEY, undefined);
   };
 
+  let registeredToolLanguage = getLanguageName(CONFIG.autoCaptureLanguage || "en");
+  const registerMemoryTool = (languageName: string): void => {
+    pi.registerTool({
+      name: "memory",
+      label: "Memory",
+      description: memoryToolDescription(languageName),
+      parameters: Type.Object({
+        mode: Type.Optional(Type.Union(MEMORY_TOOL_MODES.map((mode) => Type.Literal(mode)))),
+        content: Type.Optional(Type.String()),
+        query: Type.Optional(Type.String()),
+        tags: Type.Optional(Type.String()),
+        type: Type.Optional(Type.String()),
+        topic: Type.Optional(Type.String()),
+        done: Type.Optional(Type.String()),
+        doing: Type.Optional(Type.String()),
+        next: Type.Optional(Type.String()),
+        memoryId: Type.Optional(Type.String()),
+        limit: Type.Optional(Type.Number()),
+        scope: Type.Optional(Type.Union([Type.Literal("project"), Type.Literal("all-projects")])),
+        fromPath: Type.Optional(Type.String()),
+        fromHash: Type.Optional(Type.String()),
+        outputPath: Type.Optional(Type.String()),
+        inputPath: Type.Optional(Type.String()),
+        dryRun: Type.Optional(Type.Boolean()),
+        allowLinkedSource: Type.Optional(Type.Boolean()),
+        spaceAction: Type.Optional(Type.String()),
+        spaceName: Type.Optional(Type.String()),
+        spaceTo: Type.Optional(Type.String()),
+        spaceSince: Type.Optional(Type.String()),
+        spaceUntil: Type.Optional(Type.String()),
+        spaceProject: Type.Optional(Type.String()),
+        spaceIn: Type.Optional(Type.String()),
+      }),
+      async execute(_toolCallId, args, _signal, _onUpdate, ctx) {
+        const result = await executeMemoryOperation(args as any, {
+          config: configModule,
+          directory: ctx.cwd,
+          host: "pi",
+          hostSessionId: ctx.sessionManager.getSessionId(),
+        });
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result) }],
+          details: {},
+        };
+      },
+    });
+  };
+
   pi.on("session_start", async (event, ctx) => {
     const status = startStatus(ctx, "warming");
     // The update check does not delay the session and cannot stop memory work.
@@ -129,6 +182,12 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
     try {
       latestCtx = ctx;
       initConfigWithLegacyMigration(ctx.cwd);
+      registerPiProfileModel(() => latestCtx);
+      const configuredLanguage = getLanguageName(CONFIG.autoCaptureLanguage || "en");
+      if (configuredLanguage !== registeredToolLanguage) {
+        registeredToolLanguage = configuredLanguage;
+        registerMemoryTool(configuredLanguage);
+      }
       startNotices.firstRun(ctx, CONFIG);
       // A broken file or a rejected value uses the defaults; tell the user once per session.
       for (const problem of currentConfigProblems()) {
@@ -138,31 +197,8 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
       pruneTraces(CONFIG);
       captureState = createPiCaptureState();
       // Record this copy first: the login item and the other hosts run the newest recorded copy.
-      void import("../../services/runtime-handoff.js")
-        .then(({ registerOwnCopy }) => registerOwnCopy())
-        .catch((error: unknown) =>
-          log(
-            "Pi runtime record failed",
-            { code: error instanceof Error ? error.name : "unknown" },
-            "error"
-          )
-        );
-      if (
-        CONFIG.webServerAutoStart !== undefined &&
-        process.env.OMMS_DISABLE_WEB_AUTOSTART !== "1"
-      ) {
-        void import("../../services/web-autostart.js")
-          .then(({ reconcileWebAutostart }) => reconcileWebAutostart(CONFIG))
-          .catch((error: unknown) =>
-            log(
-              "Pi login item reconciliation failed",
-              {
-                code: error instanceof Error ? error.name : "unknown",
-              },
-              "error"
-            )
-          );
-      }
+      scheduleRuntimeRegistration("Pi");
+      reconcileAutostartIfConfigured("Pi", CONFIG);
       if (process.env.OMMS_DISABLE_WEB_AUTOSTART !== "1") {
         // Start the shared web app if none runs. The session does not wait for it.
         void Promise.all([
@@ -204,7 +240,7 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
             return drainCaptureRetries({
               host: "pi",
               provider: createPiLiveModels(ctx, piNotifier(ctx)).capture,
-              config: CONFIG,
+              config: { ...CONFIG },
               configModule,
               isReady: () => isConfigured() && !memoryClient.getEmbeddingInitError?.(),
             });
@@ -266,20 +302,9 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
             }
           });
       }
-      if (!globalScope[GLOBAL_PLUGIN_WARMUP_KEY] && isConfigured()) {
-        (async () => {
-          try {
-            await memoryClient.warmup();
-            globalScope[GLOBAL_PLUGIN_WARMUP_KEY] = true;
-            finishStatus(ctx, status, "connected");
-          } catch (error) {
-            log("Pi plugin memory warmup failed", { error: String(error) }, "error");
-            finishStatus(ctx, status, "error");
-          }
-        })();
-      } else {
-        finishStatus(ctx, status, "connected");
-      }
+      warmupMemoryClientOnce(isConfigured(), "Pi plugin memory warmup failed", (ok) => {
+        finishStatus(ctx, status, ok ? "connected" : "error");
+      });
       if (event.reason === "resume") {
         sessionContext.markSeen(sessionId);
         await sessionContext.loadRestore(ctx);
@@ -343,9 +368,13 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
       });
       // Housekeeping always; deletion by age only when the user turned it on (ADR-051).
       // Not awaited: a slow or failed run never holds up or breaks the session.
+      const cleanupConfig = { ...CONFIG };
       void import("../../services/cleanup-service.js")
         .then(({ cleanupService }) =>
-          cleanupService.runDailyMaintenance(CONFIG.autoDeleteOldMemories === true, CONFIG)
+          cleanupService.runDailyMaintenance(
+            cleanupConfig.autoDeleteOldMemories === true,
+            cleanupConfig
+          )
         )
         .catch((error: unknown) =>
           log("Pi daily maintenance failed", { code: errorCode(error) }, "error")
@@ -353,7 +382,7 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
 
       // Pi records each settled prompt in the shared store; the shared pass learns from it.
       const settled = lastSettledPiPrompt(entries);
-      if (settled) {
+      if (settled && CONFIG.autoCaptureEnabled) {
         await recordPiPrompt(
           ctx.sessionManager.getSessionId(),
           settled.entryId,
@@ -384,12 +413,16 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
 
   pi.on("session_shutdown", async (_event, ctx) => {
     selfUpdate.stop();
+    unregisterPiProfileModel();
+    void import("../../services/capture-retry-drain.js")
+      .then(({ registerCaptureRetryDrain }) => registerCaptureRetryDrain("pi", null))
+      .catch(() => {});
     clearStatus(ctx);
     recallRows.reset(ctx);
     sessionContext.reset();
     latestCtx = null;
     captureState = createPiCaptureState();
-    (globalThis as any)[GLOBAL_PLUGIN_WARMUP_KEY] = false;
+    resetPluginWarmupState();
     const task = (globalThis as any)[GLOBAL_PI_BACKFILL_KEY] as PiBackfillTask | undefined;
     task?.controller.abort();
     if (task) await task.promise;
@@ -402,50 +435,7 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
     }
   });
 
-  pi.registerTool({
-    name: "memory",
-    label: "Memory",
-    description: memoryToolDescription(getLanguageName(CONFIG.autoCaptureLanguage || "en")),
-    parameters: Type.Object({
-      mode: Type.Optional(Type.Union(MEMORY_TOOL_MODES.map((mode) => Type.Literal(mode)))),
-      content: Type.Optional(Type.String()),
-      query: Type.Optional(Type.String()),
-      tags: Type.Optional(Type.String()),
-      type: Type.Optional(Type.String()),
-      topic: Type.Optional(Type.String()),
-      done: Type.Optional(Type.String()),
-      doing: Type.Optional(Type.String()),
-      next: Type.Optional(Type.String()),
-      memoryId: Type.Optional(Type.String()),
-      limit: Type.Optional(Type.Number()),
-      scope: Type.Optional(Type.Union([Type.Literal("project"), Type.Literal("all-projects")])),
-      fromPath: Type.Optional(Type.String()),
-      fromHash: Type.Optional(Type.String()),
-      outputPath: Type.Optional(Type.String()),
-      inputPath: Type.Optional(Type.String()),
-      dryRun: Type.Optional(Type.Boolean()),
-      allowLinkedSource: Type.Optional(Type.Boolean()),
-      spaceAction: Type.Optional(Type.String()),
-      spaceName: Type.Optional(Type.String()),
-      spaceTo: Type.Optional(Type.String()),
-      spaceSince: Type.Optional(Type.String()),
-      spaceUntil: Type.Optional(Type.String()),
-      spaceProject: Type.Optional(Type.String()),
-      spaceIn: Type.Optional(Type.String()),
-    }),
-    async execute(_toolCallId, args, _signal, _onUpdate, ctx) {
-      const result = await executeMemoryOperation(args as any, {
-        config: configModule,
-        directory: ctx.cwd,
-        host: "pi",
-        hostSessionId: ctx.sessionManager.getSessionId(),
-      });
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify(result) }],
-        details: {},
-      };
-    },
-  });
+  registerMemoryTool(registeredToolLanguage);
 
   pi.registerCommand("omms-recall", {
     description: "Unfold or fold the OMMS recall rows",

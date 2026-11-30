@@ -314,7 +314,7 @@ describe("Claude Code history import with skill turns", () => {
   it("keeps one row for a turn recorded live and then imported", () => {
     const out = runScenario(`
 const { loadClaudeSession } = await import(${url("../src/importer/claude-reader.js")});
-const { recordClaudeSkillTurns } = await import(${url("../src/importer/claude-turn-units.js")});
+const { recordClaudeSkillTurns } = await import(${url("../src/services/hooks/claude-turn-units.js")});
 const { skillTurnRecorder } = await import(${url("../src/services/skill-learning/settings-for.js")});
 const session = loadClaudeSession(claudeRoot + "/-tmp-claude-fixture-project/11111111-1111-4111-8111-111111111111.jsonl");
 await recordClaudeSkillTurns(session.windows, session.sessionId, main, skillTurnRecorder(main, await import(${url("../src/config.js")})));

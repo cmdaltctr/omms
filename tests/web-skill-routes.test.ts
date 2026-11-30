@@ -64,7 +64,8 @@ async function scenario(body: string, setup: Setup = {}) {
     const send = (path, method = "GET", body, headers = {}) => server.handleRequest(
       new Request("http://127.0.0.1:4747" + path, { method,
         headers: { "x-omms-token": token, ...(method === "GET" ? {} : json), ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body) })
+        body: body === undefined ? undefined : JSON.stringify(body) }),
+      "127.0.0.1"
     );
     const call = async (path, method, body, headers) => {
       const response = await send(path, method, body, headers);

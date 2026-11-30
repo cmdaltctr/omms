@@ -71,7 +71,9 @@ export function buildV2Windows(
   const units: ImportWindow[] = [];
   let current: ImportWindow | null = null;
   const finish = () => {
-    if (current?.sourceEntryIds?.length) units.push(current);
+    if (current && (current.textResponses.length > 0 || current.toolCalls.length > 0)) {
+      units.push(current);
+    }
     current = null;
   };
   for (const message of messages) {

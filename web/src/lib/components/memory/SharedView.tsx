@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { onSettingsSnapshot, settingsRequest } from "$lib/settings-api";
+import { loadSettingsSnapshot, onSettingsSnapshot, settingsRequest } from "$lib/settings-api";
 import { useSettingsText } from "$lib/i18n/settings";
 import { injectionDraftFromSettings } from "$lib/injection-controls";
 import { navigate } from "$lib/router";
@@ -75,7 +75,7 @@ export function SharedView({
   useEffect(() => {
     let active = true;
     const load = () => {
-      void settingsRequest<{ settings: SharedSettings }>("/api/settings")
+      void loadSettingsSnapshot<{ settings: SharedSettings }>()
         .then((value) => active && setSettings(value.settings))
         .catch(() => {});
       void settingsRequest<{ saved: unknown[]; ignored?: string[] }>("/api/settings/import-maps")

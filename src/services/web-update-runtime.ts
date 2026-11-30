@@ -53,11 +53,13 @@ export function globalInstallProblem(): string | null {
 }
 
 /** The real npm process, shared by the update button and `web update`. */
-export function nodeInstallDeps(): InstallDeps {
+const KILL_GRACE_MS = 2_000;
+
+export function nodeInstallDeps(platform: NodeJS.Platform = process.platform): InstallDeps {
   return {
     execPath: process.execPath,
     pathEnv: process.env.PATH,
-    platform: process.platform,
+    platform,
     spawn: (command, args, options) =>
       spawn(command, args, {
         shell: options.shell,
@@ -66,17 +68,41 @@ export function nodeInstallDeps(): InstallDeps {
         windowsHide: true,
       }) as InstallChild,
     // Resolves once npm has stopped. `taskkill /T` also stops npm under the cmd.exe
-    // wrapper that `shell: true` starts; the child's own exit confirms it.
+    // wrapper that `shell: true` starts; falls back to SIGKILL if SIGTERM is ignored.
     killTree: (child) =>
       new Promise<void>((resolve) => {
-        child.on("exit", () => resolve());
-        if (process.platform === "win32" && child.pid) {
-          spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        let settled = false;
+        let killTimer: ReturnType<typeof setTimeout> | undefined;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (killTimer !== undefined) clearTimeout(killTimer);
+          resolve();
+        };
+        const forceKill = () => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Child may already be gone.
+          }
+        };
+        child.on("exit", finish);
+        child.on("error", finish);
+        if (platform === "win32" && child.pid) {
+          const killer = spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
             stdio: "ignore",
             windowsHide: true,
-          }).on("error", () => child.kill("SIGKILL"));
+          });
+          killer.on("error", forceKill);
+          killer.on("exit", (code) => {
+            if (code !== 0) forceKill();
+          });
+          killTimer = setTimeout(forceKill, KILL_GRACE_MS);
+          killTimer.unref?.();
         } else {
           child.kill("SIGTERM");
+          killTimer = setTimeout(forceKill, KILL_GRACE_MS);
+          killTimer.unref?.();
         }
       }),
     setTimeout: (callback, ms) => setTimeout(callback, ms),

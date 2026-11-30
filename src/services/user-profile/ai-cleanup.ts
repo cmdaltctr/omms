@@ -1,4 +1,10 @@
-import type { UserProfileData } from "./types.js";
+import type {
+  UserProfileData,
+  UserProfilePattern,
+  UserProfilePreference,
+  UserProfileWorkflow,
+} from "./types.js";
+import type { MergeableItem } from "./profile-host.js";
 import { log } from "../logger.js";
 import type { ModelPort } from "../../core/profile-analysis.js";
 import { resolveHostProfileModel } from "./profile-model.js";
@@ -12,14 +18,10 @@ export interface CleanupDiff {
   removed: Array<{ id: string; reason: string }>;
 }
 
-export interface IndexedProfileItem {
+export type IndexedProfileItem = MergeableItem & {
   id: string;
-  category?: string;
-  description: string;
-  confidence?: number;
-  frequency?: number;
   [key: string]: unknown;
-}
+};
 
 export interface IndexedProfile {
   preferences: IndexedProfileItem[];
@@ -269,11 +271,11 @@ export function rebuildProfileUsing(
       else counters.original++;
     }
 
-    const resultItem = { ...item };
-    delete (resultItem as any).id;
+    const { id: _ignoredId, ...copied } = item;
+    const resultItem: Omit<IndexedProfileItem, "id"> = copied;
 
     if (originalItem) {
-      const preserveKeys = [
+      const preserveKeys: Array<keyof MergeableItem> = [
         "centroid",
         "anchor",
         "weakHitCount",
@@ -292,14 +294,14 @@ export function rebuildProfileUsing(
         "pendingValidation",
       ];
       for (const key of preserveKeys) {
-        if ((originalItem as any)[key] !== undefined && (resultItem as any)[key] === undefined) {
-          (resultItem as any)[key] = (originalItem as any)[key];
+        if (originalItem[key] !== undefined && resultItem[key] === undefined) {
+          resultItem[key] = originalItem[key];
         }
       }
 
       if (cleanedItem && cleanedItem.description !== originalItem.description) {
-        (resultItem as any).centroid = undefined;
-        (resultItem as any).anchor = undefined;
+        resultItem.centroid = undefined;
+        resultItem.anchor = undefined;
       }
     }
 
@@ -310,79 +312,83 @@ export function rebuildProfileUsing(
       // entire cleanup run.
       if (!originalItem) continue;
       const group = mergedGroups.find((g) => g[0] === id)!;
-      let bestFreq = (originalItem as any).frequency || 0;
-      let bestCentroid = (originalItem as any).centroid;
-      let bestAnchor = (originalItem as any).anchor;
+      let bestFreq = originalItem.frequency || 0;
+      let bestCentroid = originalItem.centroid;
+      let bestAnchor = originalItem.anchor;
       for (let i = 1; i < group.length; i++) {
         const srcOriginal = originalById.get(group[i] ?? "");
         if (srcOriginal) {
-          const srcFreq = (srcOriginal as any).frequency || 0;
+          const srcFreq = srcOriginal.frequency || 0;
           if (srcFreq > bestFreq) {
             bestFreq = srcFreq;
-            bestCentroid = (srcOriginal as any).centroid;
-            bestAnchor = (srcOriginal as any).anchor;
+            bestCentroid = srcOriginal.centroid;
+            bestAnchor = srcOriginal.anchor;
           }
-          if ((srcOriginal as any).evidence) {
-            const existingEvidence = (resultItem as any).evidence || [];
-            const merged = [
-              ...new Set([...(srcOriginal as any).evidence, ...existingEvidence]),
-            ].slice(0, 10);
-            (resultItem as any).evidence = merged;
+          if (srcOriginal.evidence) {
+            const existingEvidence = Array.isArray(resultItem.evidence) ? resultItem.evidence : [];
+            const merged = [...new Set([...srcOriginal.evidence, ...existingEvidence])].slice(
+              0,
+              10
+            );
+            resultItem.evidence = merged;
           }
         }
       }
       // Take sum frequency — accumulating confirmed merges
-      let totalFreq = (originalItem as any).frequency || 0;
+      let totalFreq = originalItem.frequency || 0;
       for (let i = 1; i < group.length; i++) {
         const srcOriginal = originalById.get(group[i] ?? "");
         if (srcOriginal) {
-          totalFreq += (srcOriginal as any).frequency || 0;
+          totalFreq += srcOriginal.frequency || 0;
         }
       }
-      (resultItem as any).frequency = totalFreq;
+      resultItem.frequency = totalFreq;
       // Accumulate alpha/beta from merged items
-      const keeperAlpha = (originalItem as any).alpha || 1;
-      const keeperBeta = (originalItem as any).beta || 1;
+      const keeperAlpha = originalItem.alpha || 1;
+      const keeperBeta = originalItem.beta || 1;
       let mergedAlpha = keeperAlpha;
       let mergedBeta = keeperBeta;
       for (let i = 1; i < group.length; i++) {
         const srcOriginal = originalById.get(group[i] ?? "");
         if (srcOriginal) {
-          mergedAlpha += (srcOriginal as any).alpha || 1;
-          mergedBeta += (srcOriginal as any).beta || 1;
+          mergedAlpha += srcOriginal.alpha || 1;
+          mergedBeta += srcOriginal.beta || 1;
         }
       }
-      (resultItem as any).alpha = mergedAlpha;
-      (resultItem as any).beta = mergedBeta;
-      (resultItem as any).lastMatchTime = Math.max(
-        (originalItem as any).lastMatchTime || 0,
-        ...group.slice(1).map((id) => (originalById.get(id ?? "") as any)?.lastMatchTime || 0)
+      resultItem.alpha = mergedAlpha;
+      resultItem.beta = mergedBeta;
+      resultItem.lastMatchTime = Math.max(
+        originalItem.lastMatchTime || 0,
+        ...group.slice(1).map((gid) => originalById.get(gid ?? "")?.lastMatchTime || 0)
       );
-      (resultItem as any).lastSeen = Math.max(
-        (originalItem as any).lastSeen || 0,
-        ...group.slice(1).map((id) => (originalById.get(id ?? "") as any)?.lastSeen || 0)
+      resultItem.lastSeen = Math.max(
+        originalItem.lastSeen || 0,
+        ...group.slice(1).map((gid) => originalById.get(gid ?? "")?.lastSeen || 0)
       );
-      (resultItem as any).pendingValidation =
-        !!(originalItem as any).pendingValidation &&
-        group.slice(1).every((id) => !!(originalById.get(id ?? "") as any)?.pendingValidation);
-      let mergedWeakAlpha = (originalItem as any).weakAlpha || 1;
-      let mergedWeakBeta = (originalItem as any).weakBeta || 1;
+      resultItem.pendingValidation =
+        !!originalItem.pendingValidation &&
+        group.slice(1).every((gid) => !!originalById.get(gid ?? "")?.pendingValidation);
+      let mergedWeakAlpha = originalItem.weakAlpha || 1;
+      let mergedWeakBeta = originalItem.weakBeta || 1;
       for (let i = 1; i < group.length; i++) {
         const srcOriginal = originalById.get(group[i] ?? "");
         if (srcOriginal) {
-          mergedWeakAlpha += ((srcOriginal as any).weakAlpha || 1) - 1;
-          mergedWeakBeta += ((srcOriginal as any).weakBeta || 1) - 1;
+          mergedWeakAlpha += (srcOriginal.weakAlpha || 1) - 1;
+          mergedWeakBeta += (srcOriginal.weakBeta || 1) - 1;
         }
       }
-      (resultItem as any).weakAlpha = mergedWeakAlpha;
-      (resultItem as any).weakBeta = mergedWeakBeta;
-      if (bestCentroid) (resultItem as any).centroid = bestCentroid;
-      if (bestAnchor) (resultItem as any).anchor = bestAnchor;
+      resultItem.weakAlpha = mergedWeakAlpha;
+      resultItem.weakBeta = mergedWeakBeta;
+      if (bestCentroid) resultItem.centroid = bestCentroid;
+      if (bestAnchor) resultItem.anchor = bestAnchor;
     }
 
-    if (id.startsWith("pref_")) result.preferences.push(resultItem as any);
-    else if (id.startsWith("pat_")) result.patterns.push(resultItem as any);
-    else if (id.startsWith("wf_")) result.workflows.push(resultItem as any);
+    if (id.startsWith("pref_"))
+      result.preferences.push(resultItem as unknown as UserProfilePreference);
+    else if (id.startsWith("pat_"))
+      result.patterns.push(resultItem as unknown as UserProfilePattern);
+    else if (id.startsWith("wf_"))
+      result.workflows.push(resultItem as unknown as UserProfileWorkflow);
   }
 
   const allOriginalIds = new Set<string>();
@@ -399,18 +405,15 @@ export function rebuildProfileUsing(
   for (const id of unmentionedIds) {
     const originalItem = originalById.get(id);
     if (!originalItem) continue;
-    const resultItem = { ...originalItem };
-    delete (resultItem as any).id;
+    const { id: _ignoredId, ...resultItem } = originalItem;
     if (id.startsWith("pref_")) {
-      result.preferences.push(resultItem as any);
+      result.preferences.push(resultItem as unknown as UserProfilePreference);
     } else if (id.startsWith("pat_")) {
-      result.patterns.push(resultItem as any);
+      result.patterns.push(resultItem as unknown as UserProfilePattern);
     } else if (id.startsWith("wf_")) {
-      result.workflows.push(resultItem as any);
-    } else if (originalItem.category) {
-      result.preferences.push(resultItem as any);
+      result.workflows.push(resultItem as unknown as UserProfileWorkflow);
     } else {
-      result.preferences.push(resultItem as any);
+      result.preferences.push(resultItem as unknown as UserProfilePreference);
     }
   }
 

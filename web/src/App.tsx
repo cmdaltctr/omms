@@ -1,9 +1,10 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Select } from "$lib/components/ui/select";
-import { Loader, Menu, Plus, RefreshCw, Search, Trash, TriangleAlert, X } from "lucide-react";
+import { Loader, Menu, RefreshCw, Search, Trash, TriangleAlert, X } from "lucide-react";
 import { useMemoriesExplorer } from "@/hooks/useMemoriesExplorer";
 import { useSpaceReload } from "@/hooks/useSpaceReload";
 import { useUserProfile } from "@/hooks/useUserProfile";
+import { AddMemorySection } from "$lib/components/explorer/AddMemorySection";
 import { AiCleanupDialog } from "$lib/components/explorer/AiCleanupDialog";
 import { AiCleanupPill } from "$lib/components/explorer/AiCleanupPill";
 import { CategoryCleanupDialog } from "$lib/components/explorer/CategoryCleanupDialog";
@@ -26,7 +27,6 @@ import { Input } from "$lib/components/ui/input";
 import { Label } from "$lib/components/ui/label";
 import { Toaster } from "$lib/components/ui/sonner";
 import { Tooltip } from "$lib/components/ui/tooltip";
-import { Textarea } from "$lib/components/ui/textarea";
 import { setLanguage, useI18n } from "$lib/i18n";
 import type { Lang } from "$lib/i18n/translations";
 import { getDisplayedMemoryCount } from "$lib/memory-count";
@@ -37,7 +37,6 @@ import { useProfileCount } from "$lib/profile-count";
 import { clearTagMigrationClose, rememberTagMigrationClose } from "$lib/tag-migration-prompt";
 import { initRouter, navigate, ROUTES, useAppView } from "$lib/router";
 import { useMemorySidebar } from "$lib/memory-sidebar";
-import { MEMORY_TYPES } from "$lib/memory-types";
 
 export default function App() {
   const { t, language } = useI18n();
@@ -50,26 +49,30 @@ export default function App() {
   const profile = useUserProfile();
   const spaceEpoch = useSpaceReload(explorer, profile);
 
+  const periodicRefreshRef = useRef({ currentView, explorer });
+  periodicRefreshRef.current = { currentView, explorer };
+
   useEffect(() => {
     const stopRouter = initRouter();
     void (async () => {
-      await explorer.loadTags();
-      await explorer.loadMemories();
-      await explorer.loadStats();
-      await explorer.checkMigrationStatus();
-      await explorer.checkAuthWarning();
+      const { explorer: current } = periodicRefreshRef.current;
+      await current.loadTags();
+      await current.loadMemories();
+      await current.loadStats();
+      await current.checkMigrationStatus();
+      await current.checkAuthWarning();
     })();
     const refreshTimer = setInterval(() => {
-      void explorer.loadStats();
-      if (!explorer.isSearching && currentView === "project") {
-        void explorer.loadMemories();
+      const { currentView: view, explorer: current } = periodicRefreshRef.current;
+      void current.loadStats();
+      if (!current.isSearching && view === "project") {
+        void current.loadMemories();
       }
     }, 30000);
     return () => {
       stopRouter();
       clearInterval(refreshTimer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only init
   }, []);
 
   const loadUserProfile = profile.loadUserProfile;
@@ -361,66 +364,18 @@ export default function App() {
                   <h2 className="text-section-title font-semibold text-muted-foreground">
                     {t("section-add")}
                   </h2>
-                  <form className="space-y-3" onSubmit={explorer.addMemory}>
-                    <div className="grid gap-3 md:grid-cols-3">
-                      <div className="space-y-1">
-                        <Label htmlFor="add-tag">{t("label-tag")}</Label>
-                        <Select
-                          id="add-tag"
-                          required
-                          className="w-full"
-                          value={explorer.addTag}
-                          onChange={(e) => explorer.setAddTag(e.target.value)}
-                        >
-                          <option value="">{t("opt-select-tag")}</option>
-                          {explorer.tags.map((tag) => (
-                            <option key={tag.tag} value={tag.tag}>
-                              {tag.displayName || tag.tag}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="add-type">{t("label-type")}</Label>
-                        <Select
-                          id="add-type"
-                          className="w-full"
-                          value={explorer.addType}
-                          onChange={(e) => explorer.setAddType(e.target.value)}
-                        >
-                          {MEMORY_TYPES.map((type) => (
-                            <option key={type || "other"} value={type}>
-                              {t(type ? `opt-${type}` : "opt-other")}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="add-tags">{t("label-tags")}</Label>
-                        <Input
-                          id="add-tags"
-                          placeholder={t("placeholder-tags")}
-                          value={explorer.addTags}
-                          onChange={(e) => explorer.setAddTags(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="add-content">{t("label-content")}</Label>
-                      <Textarea
-                        id="add-content"
-                        rows={4}
-                        required
-                        placeholder={t("placeholder-content")}
-                        value={explorer.addContent}
-                        onChange={(e) => explorer.setAddContent(e.target.value)}
-                      />
-                    </div>
-                    <Button type="submit">
-                      <Plus className="size-3.5" />
-                      {t("btn-add-memory")}
-                    </Button>
-                  </form>
+                  <AddMemorySection
+                    tags={explorer.tags}
+                    addTag={explorer.addTag}
+                    setAddTag={explorer.setAddTag}
+                    addType={explorer.addType}
+                    setAddType={explorer.setAddType}
+                    addTags={explorer.addTags}
+                    setAddTags={explorer.setAddTags}
+                    addContent={explorer.addContent}
+                    setAddContent={explorer.setAddContent}
+                    onSubmit={explorer.addMemory}
+                  />
                 </section>
               </>
             ) : currentView === "memory" ? (
@@ -436,12 +391,14 @@ export default function App() {
             ) : currentView === "spaces-archive" ? (
               <ArchiveView />
             ) : currentView === "settings" ? (
-              <SettingsView />
+              <SettingsView key={spaceEpoch} />
             ) : (
               <ProfileView
+                key={spaceEpoch}
                 profile={profile.userProfile}
                 loading={profile.loadingProfile}
                 onRefresh={profile.refreshProfile}
+                onReload={profile.loadUserProfile}
                 onCleanup={() => profile.setAiCleanupOpen(true)}
                 onCategoryCleanup={() => profile.setCategoryCleanupOpen(true)}
                 categoryCleanupOpen={profile.categoryCleanupOpen}
@@ -472,6 +429,7 @@ export default function App() {
         }}
       />
       <AiCleanupDialog
+        key={`ai-${spaceEpoch}`}
         open={profile.aiCleanupOpen}
         onOpenChange={profile.setAiCleanupOpen}
         onMinimise={profile.minimiseAiCleanup}
@@ -485,6 +443,7 @@ export default function App() {
         />
       ) : null}
       <CategoryCleanupDialog
+        key={`cat-${spaceEpoch}`}
         open={profile.categoryCleanupOpen}
         onOpenChange={profile.setCategoryCleanupOpen}
         onApplied={profile.loadUserProfile}

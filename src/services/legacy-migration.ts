@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { log } from "./logger.js";
 
 /**
@@ -258,10 +259,42 @@ function copyTreeWithVerification(sourceRoot: string, destRoot: string): BackupM
   return copyFilesWithVerification(sourceRoot, destRoot, files);
 }
 
+/**
+ * Validate a relative manifest path against traversal, absolute paths, and
+ * null bytes, returning the resolved child path strictly under `root`.
+ */
+export function safeManifestEntryPath(root: string, relPath: string): string {
+  if (
+    typeof relPath !== "string" ||
+    !relPath ||
+    relPath.includes("\0") ||
+    isAbsolute(relPath) ||
+    /^[A-Za-z]:/.test(relPath) ||
+    relPath.startsWith("\\")
+  ) {
+    throw new Error(`Invalid manifest path: ${String(relPath)}`);
+  }
+  const parts = relPath.split(/[\\/]+/);
+  if (parts.some((part) => !part || part === "." || part === "..")) {
+    throw new Error(`Unsafe manifest path: ${relPath}`);
+  }
+  const rootResolved = resolve(root);
+  const target = resolve(rootResolved, relPath);
+  const rel = relative(rootResolved, target);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Manifest path escapes root: ${relPath}`);
+  }
+  return target;
+}
+
 function verifyManifest(root: string, manifest: BackupManifestEntry[]): void {
   for (const entry of manifest) {
-    const path = join(root, entry.path);
-    const size = statSync(path).size;
+    const path = safeManifestEntryPath(root, entry.path);
+    const lstat = lstatSync(path);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) {
+      throw new Error(`Invalid backup file type for ${entry.path}`);
+    }
+    const size = lstat.size;
     if (size !== entry.size) {
       throw new Error(`size mismatch for ${entry.path}: ${size} != ${entry.size}`);
     }

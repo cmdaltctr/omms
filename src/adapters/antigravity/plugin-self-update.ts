@@ -1,9 +1,14 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { findProgram } from "../../services/find-program.js";
-import { availableUpdate, latestNpmVersion } from "../../services/update-check.js";
+import { writeMarkerFile } from "../../services/host-self-update.js";
+import {
+  PLUGIN_SELF_UPDATE_RETRY_MS,
+  runPluginSelfUpdate,
+  type BasePluginSelfUpdateCode,
+} from "../../services/plugin-self-update-base.js";
 
 // `agy` updates Marketplace plugins only. A plugin installed from GitHub is a git
 // clone that nothing updates. At session start OMMS compares the plugin with npm
@@ -11,23 +16,14 @@ import { availableUpdate, latestNpmVersion } from "../../services/update-check.j
 // background. The new copy loads in the next conversation.
 
 /** A second session does not start another update for the same release within this time. */
-export const SELF_UPDATE_RETRY_MS = 30 * 60 * 1000;
+export const SELF_UPDATE_RETRY_MS = PLUGIN_SELF_UPDATE_RETRY_MS;
 
 /** The release channel: the `stable` branch moves only after a release is approved on npm. */
 export const STABLE_INSTALL_URL = "https://github.com/cmdaltctr/omms/tree/stable";
 
 const MANIFEST = join(".antigravity-plugin", "plugin.json");
 
-export type PluginSelfUpdateCode =
-  | "started"
-  | "current"
-  | "recent"
-  | "disabled"
-  | "no-plugin"
-  | "unreadable-plugin"
-  | "unreachable"
-  | "no-agy"
-  | "spawn-failed";
+export type PluginSelfUpdateCode = BasePluginSelfUpdateCode | "no-agy";
 
 export interface PluginSelfUpdateDeps {
   /** False when `OMMS_DISABLE_UPDATE_CHECK` is `1`. */
@@ -46,54 +42,30 @@ export interface PluginSelfUpdateDeps {
   log: (message: string, data: Record<string, unknown>) => void | Promise<void>;
 }
 
-const LOGGED: PluginSelfUpdateCode[] = ["started", "spawn-failed", "no-agy"];
+const LOGGED: readonly PluginSelfUpdateCode[] = ["started", "spawn-failed", "no-agy"];
 
 /** Start a background plugin reinstall when npm has a newer release. Never throws. */
-export async function startPluginSelfUpdate(
-  deps: PluginSelfUpdateDeps
-): Promise<PluginSelfUpdateCode> {
-  const outcome = await decide(deps);
-  if (LOGGED.includes(outcome.code)) {
-    await deps.log("Antigravity plugin self-update", {
-      code: outcome.code,
-      plugin: outcome.plugin,
-      latest: outcome.latest,
-    });
-  }
-  return outcome.code;
-}
-
-async function decide(
-  deps: PluginSelfUpdateDeps
-): Promise<{ code: PluginSelfUpdateCode; plugin?: string; latest?: string }> {
-  if (!deps.enabled) return { code: "disabled" };
-  if (!deps.pluginRoot) return { code: "no-plugin" };
-  let plugin: string;
-  try {
-    plugin = deps.readPluginVersion(deps.pluginRoot);
-  } catch {
-    return { code: "unreadable-plugin" };
-  }
-  const latest = await latestNpmVersion(deps.fetch);
-  if (latest === null) return { code: "unreachable" };
-  const newer = availableUpdate(plugin, latest);
-  if (!newer) return { code: "current" };
-
-  const marker = deps.readMarker();
-  const now = deps.now();
-  if (marker?.version === newer && now - marker.startedAt <= SELF_UPDATE_RETRY_MS) {
-    return { code: "recent" };
-  }
-  const agy = deps.findAgy();
-  if (!agy) return { code: "no-agy", plugin, latest: newer };
-  // Write first, so a session that starts during the update does not start another.
-  deps.writeMarker({ version: newer, startedAt: now });
-  try {
-    deps.spawnDetached(agy, ["plugin", "install", STABLE_INSTALL_URL]);
-  } catch {
-    return { code: "spawn-failed", plugin, latest: newer };
-  }
-  return { code: "started", plugin, latest: newer };
+export function startPluginSelfUpdate(deps: PluginSelfUpdateDeps): Promise<PluginSelfUpdateCode> {
+  return runPluginSelfUpdate<"no-agy">({
+    enabled: deps.enabled,
+    pluginRoot: deps.pluginRoot,
+    logLabel: "Antigravity plugin self-update",
+    loggedCodes: LOGGED,
+    readPluginVersion: deps.readPluginVersion,
+    fetch: deps.fetch,
+    now: deps.now,
+    readMarker: deps.readMarker,
+    writeMarker: deps.writeMarker,
+    beforeSpawn: () => {
+      const agy = deps.findAgy();
+      return agy
+        ? { command: agy, args: ["plugin", "install", STABLE_INSTALL_URL] }
+        : { errorCode: "no-agy" };
+    },
+    spawnDetached: deps.spawnDetached,
+    writeMarkerAfterSpawn: true,
+    log: deps.log,
+  });
 }
 
 /**
@@ -140,10 +112,7 @@ export function pluginSelfUpdateDeps(
         return null;
       }
     },
-    writeMarker: (value) => {
-      mkdirSync(dirname(markerPath), { recursive: true });
-      writeFileSync(markerPath, JSON.stringify(value));
-    },
+    writeMarker: (value) => writeMarkerFile(markerPath, value),
     findAgy: () => findProgram("agy", [], { env, platform: process.platform }),
     spawnDetached: (command, args) => {
       // A Windows `agy.cmd` needs a shell; the quotes keep a path with spaces in one piece.

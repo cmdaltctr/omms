@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, platform } from "node:os";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
 const DATA_DIR = join(homedir(), ".omms");
 const TOKEN_FILE = join(DATA_DIR, ".auth-token");
@@ -65,5 +65,9 @@ export function getRequestToken(req: Request): string | undefined {
 
 export function isAuthorizedApiRequest(req: Request): boolean {
   const token = getOrCreateAuthToken();
-  return getRequestToken(req) === token;
+  const provided = getRequestToken(req);
+  if (!provided) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(token, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
 }

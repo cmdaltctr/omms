@@ -52,8 +52,8 @@ const { captureConversation } = await import("../src/core/capture.js");
 const configModule = await import("../src/config.js");
 const { extractOpenCodeConversation } = await import("../src/adapters/opencode/conversation.js");
 const { extractPiConversation } = await import("../src/importer/pi-conversation.js");
-const { extractClaudeConversationWindows } = await import("../src/importer/claude-conversation.js");
-const { workUnitOf } = await import("../src/importer/claude-turn-units.js");
+const { extractClaudeConversationWindows } = await import("../src/core/claude-conversation.js");
+const { workUnitOf } = await import("../src/services/hooks/claude-turn-units.js");
 const { performAutoCapture } = await import("../src/services/auto-capture.js");
 const { capturePiSettledWorkUnit, createPiCaptureState } =
   await import("../src/adapters/pi/capture.js");

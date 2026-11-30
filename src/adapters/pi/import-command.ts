@@ -1,7 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { initConfig, initConfigWithLegacyMigration, isConfigured } from "../../config.js";
-import { log } from "../../services/logger.js";
-import { memoryClient } from "../../services/client.js";
 import {
   historyImportUsage,
   importNeedsModel,
@@ -9,14 +7,9 @@ import {
   tokenizeImportArgs,
   type HistoryImportArgs,
 } from "../../importer/import-args.js";
-import {
-  formatHistoryImportReport,
-  summarizeHistoryImportReport,
-  runHistoryImport,
-} from "../../importer/run-import.js";
+import { executeSessionHistoryImport } from "../../importer/import-command-base.js";
 import { createPiCaptureProvider, resolveImportModel } from "./provider.js";
 import { adaptPiProfileModel } from "./profile.js";
-import { beginManualImport } from "../../importer/manual-import-guard.js";
 
 /**
  * Pi command surface for the historical-session importer:
@@ -99,51 +92,28 @@ export function registerPiHistoryImportCommand(
       }
 
       importCommandRunning = true;
-      const endManualImport = beginManualImport("pi");
       try {
-        // Best-effort warmup so failures surface as per-unit errors instead of
-        // every unit failing on embedding initialisation.
-        if (!parsed.dryRun) {
-          try {
-            await memoryClient.warmup();
-          } catch (error) {
-            log("Pi import: memory warmup failed", { error: String(error) }, "error");
-          }
-        }
-
-        let lastProgressNotify = 0;
-        const report = await runHistoryImport("pi", parsed, {
-          cwd: ctx.cwd,
-          track: { surface: "slash" },
-          models:
-            selectedModel && !parsed.dryRun
-              ? {
-                  capture: createPiCaptureProvider(() => selectedModel),
-                  profile: adaptPiProfileModel(selectedModel),
-                }
-              : {},
-          onProgress: (processed, total, promptPreview) => {
-            if (processed - lastProgressNotify >= 25 || processed === total) {
-              lastProgressNotify = processed;
-              notify(`Pi import: ${processed}/${total} units (${promptPreview})`);
-            }
-          },
-        });
-
-        log("Pi history import report", summarizeHistoryImportReport(report));
         notify(
-          formatHistoryImportReport(
-            "pi",
-            report,
-            selectedModel ? `${selectedModel.provider}/${selectedModel.modelId}` : undefined
-          )
+          await executeSessionHistoryImport({
+            host: "pi",
+            hostLabel: "Pi",
+            commandName: PI_IMPORT_COMMAND,
+            cwd: ctx.cwd,
+            parsed,
+            models:
+              selectedModel && !parsed.dryRun
+                ? {
+                    capture: createPiCaptureProvider(() => selectedModel),
+                    profile: adaptPiProfileModel(selectedModel),
+                  }
+                : {},
+            modelLabel: selectedModel
+              ? `${selectedModel.provider}/${selectedModel.modelId}`
+              : undefined,
+            notify,
+          })
         );
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        log("Pi history import failed", { error: message }, "error");
-        notify(`memory-import-pi-history failed: ${message}`);
       } finally {
-        endManualImport();
         importCommandRunning = false;
       }
     },

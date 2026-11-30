@@ -18,10 +18,12 @@ import {
 import { importSourceKey } from "./import-sources.js";
 import {
   formatHistoryImportReport,
+  historyImportFailed,
   runHistoryImport,
   summarizeHistoryImportReport,
   type HistoryImportRun,
 } from "./run-import.js";
+import { importSkillTurnsOn, skillTurnsOnly } from "./import-turn-outputs.js";
 import { safeHealthError } from "./settings-health.js";
 import { startImportGroup, type GroupImportJob, type GroupImportDeps } from "./web-import-group.js";
 
@@ -257,6 +259,7 @@ export class SettingsImportJobs {
     });
     if (blocked) throw new ImportJobError(blocked);
 
+    const controller = new AbortController();
     let selection;
     try {
       selection = await this.resolveSelection(input.source, input.selection, {
@@ -265,6 +268,12 @@ export class SettingsImportJobs {
         ...(args.project ? { project: args.project } : {}),
         pathMaps: args.pathMaps,
         cwd: directory,
+        signal: controller.signal,
+        outputs: importSkillTurnsOn(args)
+          ? { memories: false, profile: false }
+          : { memories: !args.skipMemories, profile: !args.skipProfile },
+        ...(args.force ? { force: true } : {}),
+        ...(skillTurnsOnly(args, !args.skipProfile) ? { skillTurnsOnly: true } : {}),
       });
     } catch (error) {
       const status = (error as { status?: number }).status ?? 400;
@@ -281,7 +290,6 @@ export class SettingsImportJobs {
       processed: 0,
       total: 0,
     };
-    const controller = new AbortController();
     this.job = job;
     this.controller = controller;
     void Promise.resolve().then(async () => {
@@ -328,7 +336,19 @@ export class SettingsImportJobs {
           formatHistoryImportReport(input.host, report, input.modelChoice),
           [CONFIG.memoryApiKey]
         );
-        job.state = controller.signal.aborted ? "cancelled" : "done";
+        if (controller.signal.aborted) {
+          job.state = "cancelled";
+        } else if (historyImportFailed(report) || report.profile?.error) {
+          job.state = "failed";
+          job.error = safeHealthError(
+            report.profile?.error
+              ? "Profile learning failed. Completed memory work is saved."
+              : "Some memory units failed. Completed work is saved.",
+            [CONFIG.memoryApiKey, CONFIG.embeddingApiKey]
+          );
+        } else {
+          job.state = "done";
+        }
       } catch (error) {
         job.error = safeHealthError(error, [CONFIG.memoryApiKey, CONFIG.embeddingApiKey]);
         job.state = controller.signal.aborted ? "cancelled" : "failed";

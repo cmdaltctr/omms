@@ -1,6 +1,7 @@
 import { isAuthorizedApiRequest } from "../auth-token.js";
 import { isLoopbackAddress } from "../web-api-auth.js";
 import type { RouteHost } from "./route-host.js";
+import { readCappedJsonObject } from "./route-policy.js";
 import { jsonResponse } from "./static-files.js";
 
 // Settings routes that only a caller on this machine may change.
@@ -24,7 +25,7 @@ export async function tokenRoute(
     return jsonResponse({ tokens: tokens.listApiTokens() });
   }
   if (path === "/api/settings/tokens" && method === "POST") {
-    const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const body = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
     try {
       const expiry = body?.expiresInDays ?? null;
       return jsonResponse(
@@ -99,7 +100,7 @@ export async function profilesRoute(
     return jsonResponse({ profiles: await listProfiles(store, current) });
   }
   if (method !== "POST") return null;
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
   try {
     if (path === "/api/settings/profiles/use") {
       const userId = typeof body?.userId === "string" ? body.userId : "";
@@ -144,7 +145,7 @@ export async function webPasswordRoute(
   if (!isLoopbackAddress(remoteAddress) || !isAuthorizedApiRequest(req)) {
     return jsonResponse({ error: "Only this machine can change the browser password" }, 403);
   }
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = await readCappedJsonObject(req);
   const password = typeof body?.password === "string" ? body.password : "";
   if (typeof body?.revision !== "string") {
     return jsonResponse({ error: "Revision required" }, 400);
@@ -192,7 +193,7 @@ export async function embeddingRoute(
     return jsonResponse({ error: "Only this machine can change the embedder" }, 403);
   }
   // The body can hold a pasted key: never log it, and never echo it back.
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
   const pasted = (body?.candidate ?? body) as { key?: { value?: unknown } } | null;
   const secret = typeof pasted?.key?.value === "string" ? pasted.key.value.trim() : "";
   try {

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { CONFIG } from "../config.js";
 import { EmbeddingService, type EmbedderSettings } from "./embedding.js";
 import { log } from "./logger.js";
+import { resettable, spaceGeneration } from "./spaces/store-handles.js";
 import {
   MemoryKeySourceError,
   parseMemoryKeySource,
@@ -103,7 +104,14 @@ function candidateHash(candidate: EmbeddingCandidate, resolvedKey: string | unde
     .digest("hex");
 }
 
-const passedTests = new Map<string, { dimensions: number; at: number }>();
+const passedTests = resettable(
+  "embedding-change",
+  new Map<string, { dimensions: number; at: number }>(),
+  (map) => {
+    map.clear();
+    run = { state: "idle", progress: { processed: 0, total: 0 } };
+  }
+);
 
 /** Embed the fixed sentence with a one-off embedder; the shared one is not touched. */
 export async function testEmbeddingCandidate(
@@ -162,11 +170,14 @@ export async function startReembed(): Promise<void> {
     throw new EmbeddingChangeError("A re-embed is already running", 409);
   }
   run = { state: "running", progress: { processed: 0, total: 0 } };
+  const gen = spaceGeneration();
   void migrationService
     .migrateToNewModel("re-embed", (progress) => {
+      if (spaceGeneration() !== gen) return;
       run.progress = { processed: progress.processed, total: progress.total };
     })
     .then((result) => {
+      if (spaceGeneration() !== gen) return;
       run = result.success
         ? { state: "done", progress: run.progress }
         : { state: "failed", progress: run.progress, error: result.error ?? "Re-embed failed" };
@@ -176,6 +187,7 @@ export async function startReembed(): Promise<void> {
       });
     })
     .catch((error) => {
+      if (spaceGeneration() !== gen) return;
       run = { state: "failed", progress: run.progress, error: String(error) };
     });
 }

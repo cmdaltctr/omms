@@ -9,7 +9,7 @@ import {
   parseAntigravityTranscript,
   readAntigravityTranscript,
   readAntigravityUnitsAfter,
-} from "../src/importer/antigravity-conversation.js";
+} from "../src/core/antigravity-conversation.js";
 
 const FIXTURES = join(import.meta.dir, "fixtures", "antigravity");
 const FULL = join(FIXTURES, "transcript_full.jsonl");

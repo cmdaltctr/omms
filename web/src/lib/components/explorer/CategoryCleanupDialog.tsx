@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { fetchAPI } from "$lib/api";
+import { createLatestGate } from "$lib/settings-api";
 import {
   categoriesAfter,
   groupsToApply,
@@ -76,14 +77,32 @@ export function CategoryCleanupDialog({ open = false, onOpenChange, onApplied }:
   const [failed, setFailed] = useState<string | null>(null);
   const wasOpen = useRef(false);
   // Each load gets a number; a closed dialog or a newer load stops an older poll.
-  const loadId = useRef(0);
+  const loadGate = useRef(createLatestGate());
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     if (open && !wasOpen.current) void load(false);
-    if (!open) loadId.current++;
+    if (!open) {
+      loadGate.current.begin();
+      if (pollTimer.current !== undefined) {
+        clearTimeout(pollTimer.current);
+        pollTimer.current = undefined;
+      }
+    }
     wasOpen.current = open;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only load on dialog open edge
   }, [open]);
+
+  useEffect(() => {
+    const currentLoadGate = loadGate.current;
+    return () => {
+      currentLoadGate.begin();
+      if (pollTimer.current !== undefined) {
+        clearTimeout(pollTimer.current);
+        pollTimer.current = undefined;
+      }
+    };
+  }, []);
 
   function show(next: CleanupPreview) {
     setPreview(next);
@@ -93,13 +112,18 @@ export function CategoryCleanupDialog({ open = false, onOpenChange, onApplied }:
 
   /** Shows a finished job, follows a running one, or starts a new one. */
   async function load(fresh: boolean) {
-    const id = ++loadId.current;
+    const isLatest = loadGate.current.begin();
+    if (pollTimer.current !== undefined) {
+      clearTimeout(pollTimer.current);
+      pollTimer.current = undefined;
+    }
     setPreview(null);
     setProgress(null);
     setFailed(null);
     let job: CleanupJob | null = null;
     if (!fresh) {
       const current = await fetchAPI<CleanupJob | null>("/api/user-profile/category-cleanup");
+      if (!isLatest()) return;
       job = current.success ? (current.data ?? null) : null;
     }
     if (!job || job.status.state === "failed") {
@@ -108,13 +132,14 @@ export function CategoryCleanupDialog({ open = false, onOpenChange, onApplied }:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
+      if (!isLatest()) return;
       if (!started.success || !started.data) {
         setFailed(started.error || t("toast-category-cleanup-failed"));
         return;
       }
       job = started.data;
     }
-    while (id === loadId.current) {
+    while (isLatest()) {
       const status = job!.status;
       if (status.state === "done") return show(status.preview);
       if (status.state === "failed") return setFailed(status.error);
@@ -123,8 +148,15 @@ export function CategoryCleanupDialog({ open = false, onOpenChange, onApplied }:
           ? { done: status.done, total: status.total }
           : null
       );
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      await new Promise<void>((resolve) => {
+        pollTimer.current = setTimeout(() => {
+          pollTimer.current = undefined;
+          resolve();
+        }, POLL_MS);
+      });
+      if (!isLatest()) return;
       const next = await fetchAPI<CleanupJob | null>("/api/user-profile/category-cleanup");
+      if (!isLatest()) return;
       if (!next.success || !next.data)
         return setFailed(next.error || t("toast-category-cleanup-failed"));
       job = next.data;

@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isProcessAlive, reclaimStaleLock } from "../../utils/stale-lock.js";
 import { getStoragePath } from "../storage/active-space-access.js";
 
 const OPERATION_LOCK = ".turso-operation.lock";
@@ -11,15 +12,6 @@ interface LockState {
   operation?: string;
 }
 
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function readLiveLock(path: string): LockState | null {
   if (!existsSync(path)) return null;
   try {
@@ -28,14 +20,9 @@ function readLiveLock(path: string): LockState | null {
       return state;
     }
   } catch {
-    // Corrupt locks are stale and removed below.
+    // Corrupt locks are handled by reclaimStaleLock below once grace expires.
   }
-  try {
-    unlinkSync(path);
-  } catch {
-    // Already removed (race) or held open (Windows) — either way the lock is
-    // gone or unowned; do not let cleanup failure block writes.
-  }
+  reclaimStaleLock(path);
   return null;
 }
 
@@ -56,19 +43,25 @@ export function acquireTursoOperationLock(
   operation: string,
   root: string = getStoragePath()
 ): () => void {
-  assertNoTursoMigrationInProgress(root);
   const path = join(root, OPERATION_LOCK);
   const state: LockState = {
     pid: process.pid,
     timestamp: new Date().toISOString(),
     operation,
   };
-  writeFileSync(path, JSON.stringify(state), { flag: "wx" });
-
-  return () => {
-    const current = readLiveLock(path);
-    if (current?.pid === process.pid && existsSync(path)) {
-      unlinkSync(path);
+  const payload = JSON.stringify(state);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    assertNoTursoMigrationInProgress(root);
+    try {
+      writeFileSync(path, payload, { flag: "wx" });
+      return () => {
+        reclaimStaleLock(path, (_p, text) => text === payload);
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt === 3) {
+        throw error;
+      }
     }
-  };
+  }
+  throw new Error("Failed to acquire Turso operation lock");
 }

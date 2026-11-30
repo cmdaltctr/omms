@@ -2,6 +2,7 @@ import {
   decrementShardCount,
   ensureMemoryStoreReady,
   listEveryMemoryShard,
+  withMemoryScopeWriteLock,
 } from "./storage/memory/shards.js";
 import {
   deleteMemoryRow,
@@ -159,8 +160,12 @@ export class CleanupService {
     for (const { shard, memories } of found.shards) {
       for (const memory of memories) {
         try {
-          await deleteMemoryRow(shard, String(memory.id));
-          await decrementShardCount(shard.id);
+          const removed = await withMemoryScopeWriteLock(shard.scope, shard.scopeHash, async () => {
+            const deleted = await deleteMemoryRow(shard, String(memory.id));
+            if (deleted) await decrementShardCount(shard.id);
+            return deleted;
+          });
+          if (!removed) continue;
           totalDeleted++;
           if (linkedMemoryIds.has(String(memory.id))) linkedDeleted++;
 

@@ -57,3 +57,10 @@ export function webReviewDeps(
 export function startWebSkillReview(getConfig: () => WebSkillReviewConfig): void {
   stopLoop ??= startAutoReviewLoop(webReviewDeps(getConfig));
 }
+
+/** Stops the automatic skill review loop and drops cached store handles. */
+export function stopWebSkillReview(): void {
+  stopLoop?.();
+  stopLoop = null;
+  opened.clear();
+}

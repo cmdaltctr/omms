@@ -202,7 +202,7 @@ async function runOperation(
 }
 
 /** Delete every recorded turn with its tool calls and skill uses (spec: The user can delete recorded turns). */
-async function runDeleteTurns(argv: string[], print: Print): Promise<number> {
+async function runDeleteTurns(argv: string[], print: Print, printError: Print): Promise<number> {
   let yes = false;
   for (const flag of argv) {
     if (flag === "--yes") yes = true;
@@ -212,7 +212,7 @@ async function runDeleteTurns(argv: string[], print: Print): Promise<number> {
       );
       return 0;
     } else {
-      print(`Unknown option ${flag}; use --help`);
+      printError(`Unknown option ${flag}; use --help`);
       return 1;
     }
   }
@@ -235,7 +235,7 @@ async function runDeleteTurns(argv: string[], print: Print): Promise<number> {
     print(`Deleted ${deleted} recorded turns. Proposals and saved skill versions stay.`);
     return 0;
   } catch (error) {
-    print(`Delete turns failed: ${error instanceof Error ? error.message : String(error)}`);
+    printError(`Delete turns failed: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
 }
@@ -253,9 +253,9 @@ export async function runSkillsCommand(
   if (OPERATION_MODES.has(mode)) return runOperation(mode, rest, print, printError);
   if (mode === "record-past") {
     const { runSkillsRecordPast } = await import("./skills-record-past.js");
-    return runSkillsRecordPast(rest, print);
+    return runSkillsRecordPast(rest, print, printError, printError);
   }
-  if (mode === "delete-turns") return runDeleteTurns(rest, print);
-  print(`Unknown skills mode: ${mode}\n\n${usage}`);
+  if (mode === "delete-turns") return runDeleteTurns(rest, print, printError);
+  printError(`Unknown skills mode: ${mode}\n\n${usage}`);
   return 1;
 }

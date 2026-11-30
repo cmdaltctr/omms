@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import type {
   HostSetup,
@@ -41,10 +41,74 @@ export interface DetectedHost {
 const INSTALL_TIMEOUT_MS = 120_000;
 const VERSION_TIMEOUT_MS = 10_000;
 
+function defaultIsFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function cmdNodeEntrypoint(
+  cmdPath: string,
+  readFile: (path: string) => string | null
+): string | null {
+  const content = readFile(cmdPath);
+  if (!content) return null;
+  const match = /(?:%dp0%|%~dp0)[\\/]*([^"\r\n]+\.(?:mjs|cjs|js))/i.exec(content);
+  if (!match?.[1]) return null;
+  return win32.join(win32.dirname(cmdPath), match[1]);
+}
+
+export interface HostInvocationDeps {
+  machine: Machine;
+  program: string | null;
+  env?: Record<string, string | undefined>;
+  execPath?: string;
+  readFile?: (path: string) => string | null;
+  isFile?: (path: string) => boolean;
+}
+
 /**
- * Runs a host command the way self-update does (`shell` on Windows, hidden window),
- * but synchronously with captured output. The host's folder goes first on `PATH`, so a
- * host found in an install folder outside `PATH` still runs by its bare name.
+ * Resolve a host CLI invocation so Windows runs Node scripts and native binaries
+ * directly with `shell: false`, never passing arguments through `cmd.exe`.
+ */
+export function resolveHostInvocation(
+  command: string,
+  args: string[],
+  deps: HostInvocationDeps
+): { command: string; args: string[] } {
+  if (deps.machine.platform !== "win32") {
+    return { command, args };
+  }
+  const env = deps.env ?? deps.machine.env;
+  const isFile = deps.isFile ?? defaultIsFile;
+  const readFile = deps.readFile ?? readText;
+  const execPath = deps.execPath ?? process.execPath;
+  const programMatches =
+    deps.program !== null &&
+    win32.basename(deps.program, win32.extname(deps.program)).toLowerCase() ===
+      command.toLowerCase();
+  const resolved = isFile(command)
+    ? command
+    : programMatches
+      ? deps.program!
+      : findProgram(command, [], { env, platform: "win32", isFile });
+  if (!resolved) return { command, args };
+  if (/\.(cmd|bat)$/i.test(resolved)) {
+    const entry = cmdNodeEntrypoint(resolved, readFile);
+    if (entry && isFile(entry)) {
+      return { command: execPath, args: [entry, ...args] };
+    }
+  }
+  return { command: resolved, args };
+}
+
+/**
+ * Runs a host command directly without a shell (`shell: false`), resolving Windows `.cmd`
+ * npm shims to `node <script>` so spaces and shell metacharacters are preserved verbatim.
+ * The host's folder goes first on `PATH`, so a host found in an install folder outside `PATH`
+ * still runs cleanly.
  */
 export function hostRunner(
   machine: Machine,
@@ -59,10 +123,11 @@ export function hostRunner(
     [pathKey]: [folder, machine.env[pathKey]].filter(Boolean).join(windows ? ";" : ":"),
   };
   return (command, args) => {
-    const result = spawnSync(command, args, {
+    const resolved = resolveHostInvocation(command, args, { machine, program, env });
+    const result = spawnSync(resolved.command, resolved.args, {
       encoding: "utf8",
       env,
-      shell: windows,
+      shell: false,
       windowsHide: true,
       timeout: timeoutMs,
     });

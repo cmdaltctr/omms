@@ -7,7 +7,7 @@ import type {
   AIMessage,
 } from "../ai/session/session-types.js";
 import { tursoConnectionManager } from "../turso/connection-manager.js";
-import { resettable } from "../spaces/store-handles.js";
+import { resettable, spaceGeneration } from "../spaces/store-handles.js";
 import { getAiSessionRetentionDays, getStoragePath } from "./active-space-access.js";
 import type { InValue } from "@libsql/client";
 import type { TursoDb } from "../turso/turso-db.js";
@@ -34,11 +34,17 @@ export class AISessionManager {
       return this.initPromise;
     }
 
-    this.dbPath = join(getStoragePath(), AI_SESSIONS_DB_NAME);
+    const path = join(getStoragePath(), AI_SESSIONS_DB_NAME);
+    const gen = spaceGeneration();
 
     this.initPromise = (async () => {
       try {
-        this.db = await tursoConnectionManager.getConnection(this.dbPath);
+        const db = await tursoConnectionManager.getConnection(path);
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during session store initialization");
+        }
+        this.dbPath = path;
+        this.db = db;
         // Sessions hold prompts, including skill drafts built from recorded
         // turns. Zero deleted rows so their text does not stay in free pages.
         await this.db.execute("PRAGMA secure_delete = ON");
@@ -51,6 +57,9 @@ export class AISessionManager {
           // Best effort: another process may hold the file; the next open tries again.
         }
         await this.initDatabase();
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during session store initialization");
+        }
       } catch (error) {
         this.initPromise = null;
         this.db = null;

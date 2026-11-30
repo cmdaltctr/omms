@@ -4,7 +4,7 @@ import { buildBoundedSummaryPrompt } from "../core/capture-context.js";
 import { httpStatusError } from "../core/capture-retry-policy.js";
 import {
   buildCaptureSystemPrompt,
-  captureSummaryToolSchema,
+  buildCaptureTool,
   normalizeStopReason,
   parseCaptureSummary,
 } from "../core/extraction.js";
@@ -83,14 +83,7 @@ export function selectImportModel(flags: ImportModelFlags): SelectedImportModel 
           ? CONFIG.autoCaptureLanguage
           : detectLanguage(request.userPrompt);
       const system = buildCaptureSystemPrompt(getLanguageName(target));
-      const tool = {
-        type: "function" as const,
-        function: {
-          name: "save_memory",
-          description: "Save a technical memory",
-          parameters: captureSummaryToolSchema,
-        },
-      };
+      const tool = buildCaptureTool();
       const result = await provider.executeToolCall(
         system,
         buildBoundedSummaryPrompt(request.context, system, tool, CONFIG.autoCaptureMaxContextBytes),

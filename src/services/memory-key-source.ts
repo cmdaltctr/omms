@@ -24,6 +24,7 @@ export const secretsDirectory = () => join(homedir(), ".config", "omms", "secret
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const KEY_FILE_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+const RESERVED_KEY_NAMES = new Set(["web-password"]);
 
 function expandHome(path: string): string {
   if (path === "~") return homedir();
@@ -51,6 +52,9 @@ export function parseMemoryKeySource(body: unknown): MemoryKeySourceRequest {
       throw new MemoryKeySourceError(
         "Name the key file with letters, digits, dashes, or underscores"
       );
+    }
+    if (RESERVED_KEY_NAMES.has(request.name.toLowerCase())) {
+      throw new MemoryKeySourceError("web-password is reserved for browser authentication", 400);
     }
     if (typeof request.value !== "string" || !request.value.trim()) {
       throw new MemoryKeySourceError("Paste the key");

@@ -1,4 +1,6 @@
+import { parseArgs } from "node:util";
 import type { CleanupDeps } from "../services/user-profile/category-cleanup.js";
+import { redactSecrets } from "../utils/redact-secrets.js";
 
 const usage = `Usage: om-memory-system profile-cleanup-categories [options]
 
@@ -18,20 +20,36 @@ const MERGE_NOTE =
 export async function runProfileCleanupCategoriesCommand(
   argv: string[],
   print: (line: string) => void = console.log,
-  deps?: CleanupDeps
+  deps?: CleanupDeps,
+  printError?: (line: string) => void
 ): Promise<number> {
-  for (const option of argv) {
-    if (!["--yes", "--undo", "--help", "-h"].includes(option)) {
-      print(`Unknown option ${option}; use --help`);
-      return 1;
-    }
+  const errorOut = printError ?? (print === console.log ? console.error : print);
+  let values: { yes: boolean; undo: boolean; help: boolean };
+  try {
+    values = parseArgs({
+      args: argv,
+      options: {
+        yes: { type: "boolean", default: false },
+        undo: { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    }).values;
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)).replace(
+      /^Unknown option '([^']+)'/,
+      "Unknown option $1"
+    );
+    errorOut(`${message}; use --help`);
+    return 1;
   }
-  if (argv.includes("--help") || argv.includes("-h")) {
+  if (values.help) {
     print(usage);
     return 0;
   }
-  const undo = argv.includes("--undo");
-  const save = argv.includes("--yes") || undo;
+  const undo = values.undo;
+  const save = values.yes || undo;
   const { CONFIG, initConfig, initConfigWithLegacyMigration } = await import("../config.js");
   try {
     if (save) initConfigWithLegacyMigration(process.cwd());
@@ -74,7 +92,7 @@ export async function runProfileCleanupCategoriesCommand(
     print(`Groups: ${preview.groups.length}`);
     if (preview.groups.length === 0) return 0;
     print(MERGE_NOTE);
-    if (!argv.includes("--yes")) {
+    if (!values.yes) {
       print("Preview only. Run again with --yes to apply every group.");
       return 0;
     }
@@ -93,9 +111,8 @@ export async function runProfileCleanupCategoriesCommand(
     print(`Renamed ${result.renamed} items.`);
     return 0;
   } catch (error) {
-    let message = error instanceof Error ? error.message : String(error);
-    if (CONFIG.memoryApiKey) message = message.replaceAll(CONFIG.memoryApiKey, "[redacted]");
-    print(`Profile category cleanup failed: ${message}`);
+    const raw = error instanceof Error ? error.message : String(error);
+    errorOut(`Profile category cleanup failed: ${redactSecrets(raw, CONFIG)}`);
     return 1;
   }
 }

@@ -1,3 +1,5 @@
+import { redactSecrets } from "../../../utils/redact-secrets.js";
+
 export interface ToolCallResult {
   success: boolean;
   data?: any;
@@ -79,7 +81,6 @@ export function validationLogFields(error: unknown, stopReason: string | undefin
   };
 }
 
-/** The error a failed tool reply returns. It says when the reply was cut off. */
 export function validationFailureMessage(error: unknown, stopReason: string | undefined): string {
   const cutOff = stopReason === "length" ? " (the reply was cut off)" : "";
   return `Validation failed: ${describeValidationError(error)}${cutOff}`;
@@ -87,7 +88,7 @@ export function validationFailureMessage(error: unknown, stopReason: string | un
 
 /** An error body from the API with the configured key removed, so it is safe to log and return. */
 export function redactApiKey(text: string, apiKey: string | undefined): string {
-  return apiKey ? text.split(apiKey).join("[redacted]") : text;
+  return redactSecrets(text, undefined, [apiKey]);
 }
 
 const PROTECTED_KEYS = new Set([

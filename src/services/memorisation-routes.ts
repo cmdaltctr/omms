@@ -49,7 +49,26 @@ export async function routeMemorisations(
   if (method === "POST" && path === "/api/memorisations/bulk-delete" && readBody) {
     return bulkDelete(await readBody(), config);
   }
+  const single = /^\/api\/memorisations\/([^/]+)$/.exec(path);
+  if (method === "DELETE" && single) {
+    return deleteOne(single[1]!, config);
+  }
   return undefined;
+}
+
+async function deleteOne(rawId: string, config: MemorisationRouteConfig): Promise<RouteResult> {
+  let id: string;
+  try {
+    id = decodeURIComponent(rawId);
+  } catch {
+    return fail(400, "Invalid memorisation ID");
+  }
+  if (!isMemorisationId(id)) return fail(404, "Memorisation not found");
+  const { deleteMemorisation } = await import("./memorisation-store.js");
+  const outcome = await deleteMemorisation(id, null, config.linked);
+  if (outcome === "deleted") return ok({ deleted: true, deletedPrompt: false });
+  if (outcome === "linked") return fail(409, "Cannot delete a memorisation in a linked space");
+  return fail(404, "Memorisation not found");
 }
 
 async function listMemorisations(

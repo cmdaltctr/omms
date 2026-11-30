@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { MemoryHost } from "../../types/index.js";
 import { tursoConnectionManager } from "../turso/connection-manager.js";
 import { getStoragePath } from "./active-space-access.js";
 
@@ -18,6 +19,13 @@ import { getStoragePath } from "./active-space-access.js";
 export const IMPORT_LEDGER_DB_NAME = "import-ledger.db";
 
 export type ImportLedgerStatus = "in-progress" | "imported" | "skipped" | "failed";
+
+export interface HandledSessionOptions {
+  /** Scope ledger lookup to entries prefixed by this host (`<host>:%`). */
+  host?: MemoryHost;
+  /** Minimum finished unit count per session required to consider its memory rows handled. */
+  expectedUnits?: ReadonlyMap<string, number>;
+}
 
 export interface ImportLedgerRow {
   key: string;
@@ -150,7 +158,8 @@ export class ImportLedger {
    */
   async handledSessionIds(
     sessionIds: readonly string[],
-    outputs: { memories: boolean; profile: boolean }
+    outputs: { memories: boolean; profile: boolean },
+    options?: HandledSessionOptions
   ): Promise<Set<string>> {
     const handled = new Set<string>();
     const ids = [...new Set(sessionIds.filter((id) => id !== ""))];
@@ -162,9 +171,11 @@ export class ImportLedger {
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'import_ledger'`
     );
     if (!table) return handled;
+    const hostPrefix = options?.host ? `${options.host}:%` : null;
     const kinds = new Map<string, { memory: [number, number]; profile: [number, number] }>();
     for (let start = 0; start < ids.length; start += 500) {
       const chunk = ids.slice(start, start + 500);
+      const args: Array<string | number> = hostPrefix ? [...chunk, hostPrefix] : [...chunk];
       const rows = await db.all(
         `
           SELECT session_id,
@@ -173,9 +184,10 @@ export class ImportLedger {
                  SUM(CASE WHEN status IN ('imported', 'skipped') THEN 1 ELSE 0 END) AS done
           FROM import_ledger
           WHERE session_id IN (${chunk.map(() => "?").join(", ")})
+          ${hostPrefix ? "AND key LIKE ?" : ""}
           GROUP BY session_id, kind
         `,
-        chunk
+        args
       );
       for (const row of rows) {
         const entry = kinds.get(String(row.session_id)) ?? {
@@ -189,9 +201,11 @@ export class ImportLedger {
         kinds.set(String(row.session_id), entry);
       }
     }
-    const passes = ([total, done]: [number, number]) => total > 0 && total === done;
+    const passes = ([total, done]: [number, number], minDone?: number) =>
+      total > 0 && total === done && (minDone === undefined || done >= minDone);
     for (const [sessionId, entry] of kinds) {
-      if (outputs.memories && !passes(entry.memory)) continue;
+      const expected = options?.expectedUnits?.get(sessionId);
+      if (outputs.memories && !passes(entry.memory, expected)) continue;
       if (outputs.profile && !passes(entry.profile)) continue;
       handled.add(sessionId);
     }

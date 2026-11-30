@@ -7,7 +7,7 @@ import {
   ensureHookServer,
   hookClientDefaults,
   hookRequestHeaders,
-  hookServerSettings,
+  loadHookServerSettings,
   parseHookObject,
   postHookRequest,
   readHookInput,
@@ -130,10 +130,8 @@ function productionDefaults(): Required<
 }
 
 /** Port, bind address, and auth as `om-memory-system web` reads them (global config from home). */
-async function loadWebSettings(): Promise<HookServerSettings> {
-  const config = await import("../../config.js");
-  config.initConfig(homedir());
-  return hookServerSettings(config.CONFIG);
+function loadWebSettings(): Promise<HookServerSettings> {
+  return loadHookServerSettings(homedir(), () => import("../../config.js"));
 }
 
 /** Run one hook event. Never throws; the result says what happened. */

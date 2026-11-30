@@ -6,10 +6,11 @@ import {
   ensureHookServer,
   hookClientDefaults,
   hookRequestHeaders,
-  hookServerSettings,
+  loadHookServerSettings,
   parseHookObject,
   postHookRequest,
   readHookInput,
+  settleWithin,
   writeHookLine,
   type HookClientCode,
   type HookClientOptions,
@@ -118,10 +119,8 @@ function productionDefaults(): Required<
 }
 
 /** Port, bind address, and auth as `om-memory-system web` reads them (global config home). */
-async function loadWebSettings(): Promise<HookServerSettings> {
-  const config = await import("../../config.js");
-  config.initConfig(homedir());
-  return hookServerSettings(config.CONFIG);
+function loadWebSettings(): Promise<HookServerSettings> {
+  return loadHookServerSettings(homedir(), () => import("../../config.js"));
 }
 
 /**
@@ -181,18 +180,6 @@ function startSelfUpdate(selfUpdate: AntigravityHookOptions["selfUpdate"]): Prom
     () => undefined,
     () => undefined
   );
-}
-
-/** Resolves when `work` ends or `ms` pass, whichever is first. The timer never keeps the process alive. */
-async function settleWithin(work: Promise<void>, ms: number): Promise<void> {
-  if (ms <= 0) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-    timer.unref?.();
-  });
-  await Promise.race([work, limit]);
-  clearTimeout(timer);
 }
 
 type Deps = ReturnType<typeof productionDefaults> & AntigravityHookOptions;

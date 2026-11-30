@@ -173,11 +173,12 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  const { cleanupTursoTestDirectory } = await import("./turso-test-utils.js");
   const { closeAllCachedSpaceReadStores } =
     await import("../src/services/spaces/read-store-cache.js");
   await closeAllCachedSpaceReadStores();
   rmSync(join(OMMS, "spaces.json"), { force: true });
-  rmSync(SPACES_ROOT, { recursive: true, force: true });
+  await cleanupTursoTestDirectory(SPACES_ROOT);
   rmSync(join(OMMS, "backups"), { recursive: true, force: true });
 });
 
@@ -188,8 +189,7 @@ afterEach(async () => {
   const { closeAllCachedSpaceReadStores } =
     await import("../src/services/spaces/read-store-cache.js");
   await closeAllCachedSpaceReadStores();
-  await cleanupTursoTestDirectory();
-  rmSync(SPACES_ROOT, { recursive: true, force: true });
+  await cleanupTursoTestDirectory(SPACES_ROOT);
   useRegistry(["beta"]);
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -256,11 +256,19 @@ describe("GET /api/memorisations", () => {
     expect(result!.body.data.memorisations).toEqual([]);
   }, 60_000);
 
-  it("drops a memorisation after the existing memory delete route removes it", async () => {
+  it("drops a memorisation after DELETE /api/memorisations/:id removes it", async () => {
     const project = await freshProject();
     const saved = await operation({ mode: "memorise", content: "to be deleted" }, project);
     const { handleDeleteMemory } = await import("../src/services/api-handlers.js");
-    expect((await handleDeleteMemory(saved.id)).success).toBe(true);
+    expect((await handleDeleteMemory(saved.id)).success).toBe(false);
+    const { routeMemorisations } = await import("../src/services/memorisation-routes.js");
+    const url = new URL(`http://localhost/api/memorisations/${saved.id}`);
+    const deleted = await routeMemorisations(url.pathname, "DELETE", url, {
+      linked: { linkedSpaces: [] },
+      rerank: false,
+      search: (await import("../src/config.js")).CONFIG,
+    });
+    expect(deleted?.status).toBe(200);
     const rows = (await get(project, "/api/memorisations"))!.body.data.memorisations;
     expect(rows).toEqual([]);
   }, 60_000);

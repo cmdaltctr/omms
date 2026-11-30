@@ -85,7 +85,7 @@ export function t(
     key;
 
   for (const [k, v] of Object.entries(params)) {
-    text = text.replace(new RegExp(`\\{${k}\\}`, "g"), String(v));
+    text = text.replace(new RegExp(`\\{${k}\\}`, "g"), () => String(v));
   }
   return text;
 }

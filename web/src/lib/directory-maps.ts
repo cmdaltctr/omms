@@ -120,3 +120,48 @@ export function ignoreAllList(
 ): string[] {
   return [...new Set([...ignored, ...ignorableRows(rows).map((row) => row.directory)])];
 }
+
+export type DirectoryMapsSnapshot = {
+  readOnly?: boolean;
+  revision: string;
+  settings?: { importPathMaps?: { globalValue?: PathMap[] } };
+};
+
+export type DirectoryMapsView = {
+  saved: PathMap[];
+  ignored?: string[];
+  pi: SuggestedDirectory[];
+  opencode: SuggestedDirectory[];
+  "claude-code"?: SuggestedDirectory[];
+  antigravity?: SuggestedDirectory[];
+};
+
+export function recoveryNotice(
+  wasSaved: boolean,
+  hasPending: boolean,
+  ok: boolean
+): { target: "message" | "review"; text: string } {
+  if (ok) {
+    if (wasSaved)
+      return { target: "message", text: "Saved. Maps apply to the next import or backfill run." };
+    if (hasPending)
+      return {
+        target: "review",
+        text: "Settings changed elsewhere. Review these maps and confirm again.",
+      };
+    return { target: "message", text: "Settings refreshed. No maps were saved." };
+  }
+  if (wasSaved) {
+    return {
+      target: "message",
+      text: "Maps were saved, but the list could not be refreshed. Refresh the list without saving again.",
+    };
+  }
+  if (hasPending) {
+    return {
+      target: "review",
+      text: "Settings changed elsewhere and could not be refreshed. Refresh the list before confirming again.",
+    };
+  }
+  return { target: "message", text: "Settings could not be refreshed. Try Refresh list again." };
+}

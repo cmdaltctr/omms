@@ -37,7 +37,7 @@ The install goes to `~/.gemini/config/plugins/omms/`. OMMS is tested with the `a
 
 1. Run `bun run build` in the checkout.
 2. Run `agy plugin install <checkout folder>`.
-3. Run `node scripts/validate-antigravity-plugin.mjs` to check the manifest. `bun run ci:local` runs the same check when `agy` is installed.
+3. Run `node scripts/validate-antigravity-plugin.mjs` to check the manifest. When `agy` is not installed, it validates `.antigravity-plugin/plugin.json` and `hooks.json` structurally. `bun run ci:local` and GitHub CI run the same check.
 
 ## Configuration
 
@@ -57,7 +57,7 @@ The plugin's `hooks.json` holds three hooks. Each runs `node ./bin/omms-launch.m
 | `PreInvocation`   | `pre-invocation` | 10 s    | Adds the memories that match the prompt, once per user turn.                                                                           |
 | `Stop`            | `stop`           | 60 s    | Sends the transcript path for capture when the agent is fully idle.                                                                    |
 
-Every hook prints one JSON object and exits with code 0, also when the web app is down. On a failure it prints `{}`, and Antigravity goes on without memories.
+Every hook prints one JSON object and exits with code 0, also when the web app is down. On a failure it prints `{}`, and Antigravity goes on without memories. All three hooks (`SessionStart` 20 s, `PreInvocation` 10 s, `Stop` 60 s) stay synchronous within their declared timeout budgets, and `Stop` immediately receives `202` while capture work runs asynchronously in the web server's bounded queue.
 
 ### Web app routes
 
@@ -68,7 +68,7 @@ Every hook prints one JSON object and exits with code 0, also when the web app i
 | `GET /api/antigravity/notices`          | The first-run notice lines for `/memory/antigravity`, or `null` |
 | `POST /api/antigravity/notices/dismiss` | Marks the first-run notice as dismissed                         |
 
-Every route needs the API token, like the other `/api/` routes.
+Every route is governed by the web server's route security policy: `/api/` routes enforce bearer/header API-token or browser-session authentication and reject unexpected cross-origin state-changing requests (`POST` / `PUT` / `DELETE`), with loopback binding enforced unless `webServerApiToken` or Basic Auth is set.
 
 ### Recall
 

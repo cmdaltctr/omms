@@ -715,15 +715,17 @@ describe("server rules: auth and body size", () => {
     expect((await response.json()).code).toBe("invalid-file");
   });
 
-  it("keeps today's behaviour on non-import routes: no new body limit", async () => {
+  it("enforces the default 2 MB body limit on non-import routes", async () => {
     const body = JSON.stringify({ pad: "z".repeat(20 * 1024 * 1024) });
     const response = await fetch(`http://127.0.0.1:${port}/api/spaces`, {
       method: "POST",
       headers: { "x-omms-token": getOrCreateAuthToken(), "content-type": "application/json" },
       body,
     });
-    // The body arrived and was parsed: the refusal is about the missing name.
-    expect(response.status).toBe(400);
-    expect((await response.json()).code).toBe("invalid-name");
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      success: false,
+      error: expect.stringContaining("exceeds"),
+    });
   });
 });

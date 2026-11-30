@@ -4,6 +4,11 @@ import { isLoopbackHost } from "../web-api-auth.js";
 import { HOSTS, hostChoiceMessage, isMemoryHost, type MemoryHost } from "../../shared/hosts.js";
 import { importResponse, type RouteHost } from "./route-host.js";
 import {
+  HOST_LEVEL_SETTINGS_KEYS,
+  isLocalMachineRequest,
+  readCappedJsonObject,
+} from "./route-policy.js";
+import {
   catchUpRoute,
   embeddingRoute,
   profilesRoute,
@@ -113,7 +118,10 @@ export async function routeSettingsApi(
   }
 
   if (path === "/api/settings" && method === "PATCH") {
-    const body = (await req.json()) as { edits?: Record<string, unknown>; revision?: string };
+    const body = (await readCappedJsonObject(req)) as {
+      edits?: Record<string, unknown>;
+      revision?: string;
+    };
     if (
       !body ||
       typeof body.edits !== "object" ||
@@ -122,6 +130,12 @@ export async function routeSettingsApi(
       typeof body.revision !== "string"
     ) {
       return jsonResponse({ error: "Edits and revision required" }, 400);
+    }
+    if (
+      Object.keys(body.edits).some((key) => HOST_LEVEL_SETTINGS_KEYS.has(key)) &&
+      !isLocalMachineRequest(req, remoteAddress)
+    ) {
+      return jsonResponse({ error: "Only this machine can change host-level settings" }, 403);
     }
     if (
       body.edits.captureTrace === true &&
@@ -225,7 +239,13 @@ export async function routeSettingsApi(
         projects: readStoreProjects(web.config.directory ?? process.cwd()),
       };
     }
-    const knownProjects = await web.storeProjects.projects;
+    let knownProjects: Awaited<typeof web.storeProjects.projects>;
+    try {
+      knownProjects = await web.storeProjects.projects;
+    } catch (error) {
+      web.storeProjects = undefined;
+      throw error;
+    }
     // An empty result is a failed read or no store yet; try again next time.
     if (!knownProjects.length) web.storeProjects = undefined;
     return jsonResponse(await directoryMapsView({ knownProjects }));
@@ -277,7 +297,12 @@ export async function routeSettingsApi(
   }
 
   if (path.startsWith("/api/settings/traces/") && (method === "GET" || method === "DELETE")) {
-    const file = decodeURIComponent(path.slice("/api/settings/traces/".length));
+    let file: string;
+    try {
+      file = decodeURIComponent(path.slice("/api/settings/traces/".length));
+    } catch {
+      return jsonResponse({ error: "Invalid trace file name" }, 400);
+    }
     if (!/^capture-\d{4}-\d{2}-\d{2}\.jsonl$/.test(file)) {
       return jsonResponse({ error: "Invalid trace file name" }, 400);
     }
@@ -290,7 +315,9 @@ export async function routeSettingsApi(
   }
 
   if (path === "/api/settings/health" && method === "POST") {
-    const body = (await req.json()) as { testModels?: unknown };
+    const body = (await readCappedJsonObject(req, undefined, { allowEmptyObject: true })) as {
+      testModels?: unknown;
+    };
     if (
       !body ||
       typeof body !== "object" ||
@@ -323,7 +350,7 @@ export async function routeSettingsApi(
         403
       );
     }
-    const body = (await req.json()) as { host?: unknown; path?: unknown };
+    const body = (await readCappedJsonObject(req)) as { host?: unknown; path?: unknown };
     if (!isMemoryHost(body?.host)) {
       return jsonResponse({ error: hostChoiceMessage() }, 400);
     }
@@ -337,7 +364,10 @@ export async function routeSettingsApi(
   }
 
   if (path === "/api/settings/imports/sources/validate" && method === "POST") {
-    const body = (await req.json()) as { host?: unknown; path?: unknown };
+    if (!isLocalMachineRequest(req, remoteAddress)) {
+      return jsonResponse({ error: "Only this machine can validate import sources" }, 403);
+    }
+    const body = (await readCappedJsonObject(req)) as { host?: unknown; path?: unknown };
     if (!isMemoryHost(body?.host)) {
       return jsonResponse({ error: hostChoiceMessage() }, 400);
     }
@@ -346,7 +376,7 @@ export async function routeSettingsApi(
   }
 
   if (path === "/api/settings/imports/sessions" && method === "POST") {
-    const body = (await req.json()) as Record<string, unknown> | null;
+    const body = await readCappedJsonObject(req);
     const { listImportSessions, validateSessionListRequest } = await web.importer.api();
     return importResponse(async () => {
       const request = validateSessionListRequest(body);
@@ -359,10 +389,8 @@ export async function routeSettingsApi(
 
   if (path === "/api/settings/imports" && method === "POST") {
     const jobs = await web.importJobs();
-    return importResponse(
-      async () => jobs.start(await req.json(), web.config.directory ?? process.cwd()),
-      202
-    );
+    const body = await readCappedJsonObject(req);
+    return importResponse(async () => jobs.start(body, web.config.directory ?? process.cwd()), 202);
   }
 
   if (path === "/api/settings/imports/current" && method === "GET") {

@@ -31,7 +31,7 @@ async function scenario(body: string, globalConfig = "{}") {
     const server = new WebServer({ enabled: true, host: "127.0.0.1", port: 4747, directory: ${JSON.stringify(project)} });
     const send = async (path, method = "GET", body) => {
       const response = await server.handleRequest(new Request("http://127.0.0.1:4747" + path, {
-        method, headers: { "x-omms-token": token, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }));
+        method, headers: { "x-omms-token": token, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }), "127.0.0.1");
       const text = await response.text();
       let parsed; try { parsed = JSON.parse(text); } catch { parsed = { raw: text }; }
       return { status: response.status, body: parsed };

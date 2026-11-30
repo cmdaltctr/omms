@@ -23,7 +23,7 @@ export async function resolvePiBackfillModels(
     const live = createPiLiveModels(ctx);
     const profile = live.profile();
     if (!profile) throw new Error("Pi backfill: no live-capture model is available");
-    const model = profile.modelId || CONFIG.memoryModel;
+    const model = profile.modelId || config.memoryModel;
     return {
       model: `${profile.provider}/${model ?? "unknown"}`,
       models: { capture: live.capture, profile },

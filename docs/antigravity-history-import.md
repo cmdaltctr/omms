@@ -3,7 +3,7 @@
 Import your existing Google Antigravity conversations into the shared memory store.
 OMMS only reads the Antigravity files. It never changes them.
 
-- One import reads the three Antigravity app data folders: the App, the CLI (`agy`) and the IDE. OMMS is tested with the `agy` CLI only. The App and IDE folders are read the same way but are not tested.
+- One import reads the three Antigravity app data folders (`antigravity`, `antigravity-cli`, and `antigravity-ide`): CLI transcripts, App 2.0 Markdown artefacts, and IDE `conversation_summaries.db` summaries/FTS chunks (via WAL-safe read-only snapshots), deduplicated by conversation ID.
 - By default, OMMS also imports older conversations automatically after an Antigravity conversation starts. See [Automatic import](#automatic-import).
 - The terminal command below gives you a manual preview and control over scope and maps.
 - The Memory page offers reviewed single-host and selected-host imports. See [Web import](#web-import).
@@ -152,16 +152,19 @@ conversation has a folder `brain/<conversationId>/`, and the transcript is in
 `.system_generated/logs/` of that folder.
 
 1. OMMS lists every `antigravity*/brain/*` folder under the root.
-2. It reads `transcript_full.jsonl`. When that file is missing, it reads `transcript.jsonl` in the same folder. In that file each tool input is a JSON-encoded string, so OMMS decodes it. An input that does not decode stays as it is.
-3. A conversation folder with neither file is skipped and counted as "no transcript".
-4. Each `USER_INPUT` step starts a new turn. The turn collects the reply text and the tool calls of the `PLANNER_RESPONSE` steps until the next `USER_INPUT` step.
-5. Only the text inside `<USER_REQUEST>` is user text. The `<ADDITIONAL_METADATA>` block that follows it is left out.
-6. A turn with no reply text and no tool call is dropped.
-7. Every turn goes through the live-capture pipeline: privacy filter, extraction, deduplication, embedding, and storage.
-   - Provenance records `host=antigravity`, `sourceType=history-import`, the conversation ID, the source file, the step IDs, and the prompt timestamp.
-8. Each past user prompt is recorded once for profile learning. `--skip-profile` leaves out this step.
+2. Tier 1 reads `transcript_full.jsonl`. When that file is missing, it reads `transcript.jsonl` in the same folder. In that file each tool input is a JSON-encoded string, so OMMS decodes it. An input that does not decode stays as it is.
+3. Tier 2 (when no transcript file exists, common in Antigravity App 2.0) reads top-level `*.md` artefact files under `brain/<conversation-id>/` alongside optional `*.md.metadata.json`, ignoring `.resolved*` backups and hidden files, keyed `<id>:artifact:<filename>`.
+4. Tier 3 (when neither transcript nor artefacts exist) reads `conversations_fts` chunks from a read-only WAL-safe snapshot of `<surface>/conversation_summaries.db`, keyed `<id>:fts:<chunk_index>`.
+5. Cross-surface duplicates for the same conversation ID prefer the richest available tier (Tier 1 > Tier 2 > Tier 3) while merging known workspace URIs.
+6. A brain folder with no transcript, Markdown artefacts, or FTS chunks is skipped and counted as "no transcript".
+7. For Tier 1 transcripts, each `USER_INPUT` step starts a new turn. The turn collects the reply text and the tool calls of the `PLANNER_RESPONSE` steps until the next `USER_INPUT` step.
+8. Only the text inside the outermost `<USER_REQUEST>` wrapper is user text. The `<ADDITIONAL_METADATA>` block that follows it is left out.
+9. A turn with no reply text and no tool call is dropped.
+10. Every turn goes through the live-capture pipeline: privacy filter, extraction, deduplication, embedding, and storage.
+    - Provenance records `host=antigravity`, `sourceType=history-import`, the conversation ID, the source file, the step IDs, and the prompt timestamp.
+11. Each past user prompt is recorded once for profile learning. `--skip-profile` leaves out this step.
 
-Live capture uses the same reader (`src/importer/antigravity-conversation.ts`).
+Live capture uses the same parser (`src/core/antigravity-conversation.ts`).
 
 ## Project folder lookup
 
@@ -169,8 +172,9 @@ The transcript does not name the project folder. OMMS takes it from these
 places, in this order:
 
 1. The workspace that a live Antigravity hook recorded for the conversation. The web app keeps these records in `import-ledger.db` in the storage path.
-2. The `workspace` for the conversation ID in `history.jsonl` of the same app data folder. Only lines that hold a `conversationId` can name a conversation. When several lines name it, the last line wins.
-3. Otherwise the conversation has no folder. It is listed under the sessions that need a folder, and the import saves no memories for it.
+2. The `workspace` for the conversation ID in `history.jsonl` of the same app data folder (`antigravity-cli`). Only lines that hold a `conversationId` can name a conversation. When several lines name it, the last line wins.
+3. The `workspace_uris` column in a read-only snapshot of `conversation_summaries.db` (`file://` URIs decoded cleanly), used by App 2.0 and IDE surfaces where `history.jsonl` is absent.
+4. Otherwise the conversation has no folder. It is listed under the sessions that need a folder, and the import saves no memories for it.
 
 - `agy -p` (print mode) writes no line to `history.jsonl`. Older CLI lines often hold no `conversationId`.
 - A recorded folder that no longer exists is handled with `--map` or a saved directory map. See [Unresolvable directories](#unresolvable-directories).
@@ -251,5 +255,5 @@ types or change fields.
 
 - Fixture transcripts in `tests/fixtures/antigravity/` pin the agy 1.5.19 format.
 - Unknown step types and unreadable lines are skipped, not fatal.
-- Some App conversations keep their record only in `conversations/<id>.db`. OMMS does not read that file, so those conversations count as "no transcript".
+- App 2.0 and IDE sessions without transcripts fall back to `brain/<id>/*.md` artefacts and `conversation_summaries.db` `conversations_fts` chunks. Conversations with none of the three tiers still count as "no transcript".
 - If a new version produces far fewer units than expected, open an issue with the Antigravity version.

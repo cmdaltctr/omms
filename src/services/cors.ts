@@ -1,6 +1,8 @@
+import { AUTH_HEADER, LEGACY_AUTH_HEADER } from "./auth-token.js";
+
 const ALLOWED_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const CORS_ALLOWED_METHODS = "GET, POST, PUT, DELETE, OPTIONS";
-const CORS_ALLOWED_HEADERS = "Content-Type";
+const CORS_ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
+const CORS_ALLOWED_HEADERS = `Content-Type, ${AUTH_HEADER}, ${LEGACY_AUTH_HEADER}, Authorization`;
 
 export interface CorsAllowOptions {
   /**
@@ -30,7 +32,7 @@ export function isAllowedBrowserOrigin(
   }
 }
 
-function corsHeaders(
+export function corsHeaders(
   origin: string | null,
   options: CorsAllowOptions = {}
 ): Record<string, string> {

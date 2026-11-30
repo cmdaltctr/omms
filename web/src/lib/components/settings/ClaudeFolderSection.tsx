@@ -8,6 +8,7 @@ import type { ConfirmResult } from "$lib/components/settings/SettingsConfirmDial
 import { SettingRow } from "./SettingRow";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -44,7 +45,7 @@ export function ClaudeFolderSection() {
       );
     };
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (read.isCurrent()) show(value);
       })

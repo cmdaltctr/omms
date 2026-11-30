@@ -121,10 +121,14 @@ export async function handleListMemories(
     units.sort((a, b) => b.createdAt - a.createdAt);
     timeline = units.flatMap((unit) => unit.items);
 
+    const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1;
+    const safePageSize = Number.isFinite(pageSize)
+      ? Math.max(1, Math.min(200, Math.trunc(pageSize)))
+      : 20;
     const total = timeline.length;
-    const totalPages = Math.ceil(total / pageSize);
-    const offset = (page - 1) * pageSize;
-    const paginatedResults = timeline.slice(offset, offset + pageSize);
+    const totalPages = Math.ceil(total / safePageSize);
+    const offset = (safePage - 1) * safePageSize;
+    const paginatedResults = timeline.slice(offset, offset + safePageSize);
 
     const items = paginatedResults.map((item: any) => {
       if (item.type === "memory") {

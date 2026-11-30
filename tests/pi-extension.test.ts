@@ -984,6 +984,7 @@ captured = closeCalls.length;
 
   it("runs profile learning at the configured interval after settled prompts", async () => {
     const output = runScenario(`
+stubConfig.autoCaptureEnabled = true;
 const validProfile = JSON.stringify({
   preferences: [{ category: "style", description: "prefers Bun", confidence: 0.8, evidence: ["p1"] }],
   patterns: [],
@@ -1025,6 +1026,7 @@ captured = profileCreates.length;
       import.meta.url
     ).href;
     const output = runScenario(`
+stubConfig.autoCaptureEnabled = true;
 stubConfig.userProfileAnalysisInterval = 10;
 const reply = JSON.stringify({ preferences: [], patterns: [], workflows: [] });
 const branch = [];

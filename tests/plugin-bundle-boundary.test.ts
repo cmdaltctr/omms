@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { HOST_INFO, HOSTS } from "../src/shared/hosts.js";
 
 const tempDirs: string[] = [];
 
@@ -60,17 +61,27 @@ describe("OpenCode plugin loader bundle boundary", () => {
     expect(text).not.toContain("getVercelOidcToken");
   }, 30_000);
 
-  it("keeps the Claude Code hook client out of the OpenCode and Pi bundles", () => {
-    // The bundler marks each module with a `// dist/<path>` comment. The CLI
-    // bundle loads the hook command, so it proves the marker check works.
-    expect(buildDistEntry("./dist/cli/index.js").text).toContain("dist/adapters/claude-code/");
+  it("keeps hook-only host clients out of the OpenCode and Pi bundles", () => {
+    // Derive hook-only hosts dynamically from HOSTS so Claude Code and Antigravity are both verified.
+    const hookHosts = HOSTS.filter((host) => !HOST_INFO[host].sessionModel);
+    expect(hookHosts.length).toBeGreaterThanOrEqual(2);
+    const cliText = buildDistEntry("./dist/cli/index.js").text;
+    for (const host of hookHosts) {
+      expect(cliText).toContain(`dist/adapters/${host}/`);
+    }
 
-    // Collect entry names so a failure lists them instead of printing a whole bundle.
-    const leaking = [
+    // Collect entry names and leaking hosts so a failure lists them clearly.
+    const bundleEntries = [
       "./dist/plugin.js",
       "./dist/v2/plugin.js",
       "./dist/adapters/pi/extension.js",
-    ].filter((entry) => buildDistEntry(entry).text.includes("adapters/claude-code"));
+    ];
+    const leaking = bundleEntries.flatMap((entry) => {
+      const text = buildDistEntry(entry).text;
+      return hookHosts
+        .filter((host) => text.includes(`adapters/${host}`))
+        .map((host) => `${entry} -> adapters/${host}`);
+    });
     expect(leaking).toEqual([]);
   }, 30_000);
 

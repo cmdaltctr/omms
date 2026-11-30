@@ -44,7 +44,7 @@ function counts(report: HistoryImportReport): Counts {
     imported: report.unitsImported,
     skipped: report.unitsSkipped,
     failed: report.unitsFailed,
-    pending: report.unitsWouldImport,
+    pending: report.unitsWouldImport + (report.profile?.promptsWouldRecord ?? 0),
     unresolved: unresolvedSessionCount(report),
   };
 }

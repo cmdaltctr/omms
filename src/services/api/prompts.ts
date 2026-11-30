@@ -31,7 +31,10 @@ export async function handleBulkDeletePrompts(
   cascade: boolean = false
 ): Promise<ApiResponse<{ deleted: number }>> {
   try {
-    if (!ids || ids.length === 0) return { success: false, error: "ids array is required" };
+    if (!Array.isArray(ids) || ids.length === 0)
+      return { success: false, error: "ids array is required" };
+    if (ids.length > 500)
+      return { success: false, error: "At most 500 ids may be deleted at once" };
     let deleted = 0;
     for (const id of ids) {
       const result = await handleDeletePrompt(id, cascade);

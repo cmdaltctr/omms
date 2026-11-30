@@ -14,6 +14,7 @@ import { turnFailures, skillFailureGroups } from "./skill-learning/failures.js";
 import { explainFailures } from "./skill-learning/failure-explain.js";
 import { skillHistory, withCanUndo } from "./skill-learning/history.js";
 import { skillOperationsDeps } from "./skill-learning/operations-deps.js";
+import { JsonBodyError } from "./web-server/route-policy.js";
 import {
   getProposal,
   setSkillMode,
@@ -135,6 +136,7 @@ export async function routeSkills(
   try {
     return await dispatch(path, method, url, readBody, ctx);
   } catch (error) {
+    if (error instanceof JsonBodyError) throw error;
     if (error instanceof SkillStoreError) return fail("read-only", error.message);
     log(
       "skills route: error",
@@ -214,7 +216,13 @@ async function dispatch(
     if (path === "/api/skills/proposals") return proposals(url, store, settings.folders);
     const one = /^\/api\/skills\/proposals\/([^/]+)$/.exec(path);
     if (one) {
-      const proposal = await getProposal(store, decodeURIComponent(one[1]!));
+      let id: string;
+      try {
+        id = decodeURIComponent(one[1]!);
+      } catch {
+        return fail("invalid-args", "Invalid proposal id encoding");
+      }
+      const proposal = await getProposal(store, id);
       if (!proposal) return fail("not-found", "No such proposal");
       return ok("ok", {
         proposal,

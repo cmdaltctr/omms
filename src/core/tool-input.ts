@@ -1,6 +1,14 @@
 const MAX_TOOL_INPUT_LENGTH = 100;
-const READ_TOOLS = new Set(["read", "Read", "view"]);
-const READ_PATH_KEYS = ["file_path", "filePath", "path"];
+const READ_TOOLS = new Set(["read", "Read", "view", "view_file", "read_file"]);
+const READ_PATH_KEYS = [
+  "file_path",
+  "filePath",
+  "path",
+  "AbsolutePath",
+  "TargetFile",
+  "absolute_path",
+  "target_file",
+];
 
 /** Cut a formatted tool input to 100 characters plus "...", as memory capture expects. */
 export function boundToolInput(text: string): string {

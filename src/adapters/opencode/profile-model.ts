@@ -61,7 +61,7 @@ export function adaptOpencodeProfileModel(
     complete: (systemPrompt, userPrompt) =>
       completeViaGeneration(host, hostModel, systemPrompt, userPrompt),
     completeStructured: (systemPrompt, userPrompt, schema) =>
-      structuredOutput(hostModel, systemPrompt, userPrompt, schema),
+      structuredOutput(hostModel, systemPrompt, userPrompt, schema, host),
   };
 }
 
@@ -70,9 +70,10 @@ async function structuredOutput<T>(
   hostModel: OpencodeModelRef,
   systemPrompt: string,
   userPrompt: string,
-  schema: Parameters<NonNullable<ModelPort["completeStructured"]>>[2]
+  schema: Parameters<NonNullable<ModelPort["completeStructured"]>>[2],
+  host?: Pick<OpencodeHost, "generate">
 ): Promise<T> {
-  const profileHost = await getOpencodeProfileHost();
+  const profileHost = host?.generate ? host : await getOpencodeProfileHost();
   const { generateStructuredOutput } = await loadOpencodeProvider();
   return generateStructuredOutput({
     host: profileHost,

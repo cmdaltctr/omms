@@ -5,7 +5,13 @@ import {
   type ImportRunView,
   type ModelBackfillHost,
 } from "$lib/auto-import-settings";
-import { onSettingsSnapshot, reloadSettingsSnapshot, settingsRequest } from "$lib/settings-api";
+import {
+  beginSettingsRead,
+  loadSettingsSnapshot,
+  onSettingsSnapshot,
+  reloadSettingsSnapshot,
+  settingsRequest,
+} from "$lib/settings-api";
 import { useSettingsText } from "$lib/i18n/settings";
 import { latestReply } from "$lib/latest-reply";
 import { HOSTS } from "$shared/hosts";
@@ -63,8 +69,9 @@ export function useBackfill() {
 
   useEffect(() => {
     let active = true;
-    void settingsRequest<Snapshot>("/api/settings")
-      .then((value) => active && setSnapshot(value))
+    const read = beginSettingsRead();
+    void loadSettingsSnapshot<Snapshot>()
+      .then((value) => active && read.isCurrent() && setSnapshot(value))
       .catch((error: Error) => active && setMessage(error.message));
     void loadRows();
     void loadRuns();

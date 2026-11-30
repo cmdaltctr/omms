@@ -212,7 +212,9 @@ export async function productionWebUpdateDeps(options: {
     { spawn },
     { existsSync },
     { join },
+    configModule,
     { AUTH_HEADER, getOrCreateAuthToken },
+    { basicAuthHeaders },
     { packageVersion },
     { latestNpmVersion },
     { globalCommandVersion },
@@ -229,7 +231,9 @@ export async function productionWebUpdateDeps(options: {
     import("node:child_process"),
     import("node:fs"),
     import("node:path"),
+    import("../config.js"),
     import("../services/auth-token.js"),
+    import("../services/web-auth.js"),
     import("../services/package-version.js"),
     import("../services/update-check.js"),
     import("../services/global-version.js"),
@@ -247,7 +251,10 @@ export async function productionWebUpdateDeps(options: {
   const lockPath = startLockPath(options.home);
   return {
     url: options.url,
-    headers: { [AUTH_HEADER]: getOrCreateAuthToken() },
+    headers: {
+      ...basicAuthHeaders(configModule.CONFIG),
+      [AUTH_HEADER]: getOrCreateAuthToken(),
+    },
     version: packageVersion(),
     fetchFn: fetch,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

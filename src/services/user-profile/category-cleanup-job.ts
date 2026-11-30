@@ -1,4 +1,5 @@
 import { log } from "../logger.js";
+import { resettable, spaceGeneration } from "../spaces/store-handles.js";
 import {
   previewCategoryCleanup,
   type CategoryCleanupPreview,
@@ -24,11 +25,21 @@ export interface CleanupJob {
   status: CleanupJobStatus;
 }
 
-const jobs = new Map<string, CleanupJob>();
+const jobs = resettable("category-cleanup-jobs", new Map<string, CleanupJob>(), (map) => {
+  map.clear();
+});
 let nextId = 1;
 
 function running(job: CleanupJob | undefined): job is CleanupJob {
   return !!job && (job.status.state === "grouping" || job.status.state === "checking");
+}
+
+/** Whether any category-cleanup preview job is currently running. */
+export function hasActiveCategoryCleanupJob(): boolean {
+  for (const job of jobs.values()) {
+    if (running(job)) return true;
+  }
+  return false;
 }
 
 /** Starts a preview job for the user, or returns the one already running. */
@@ -39,6 +50,7 @@ export function startCategoryCleanupJob(
 ): CleanupJob {
   const current = jobs.get(userId);
   if (running(current)) return current;
+  const gen = spaceGeneration();
   const job: CleanupJob = {
     id: String(nextId++),
     startedAt: Date.now(),
@@ -50,13 +62,16 @@ export function startCategoryCleanupJob(
       const preview = await previewCategoryCleanup(userId, settings, {
         ...deps,
         onProgress: (done, total) => {
+          if (spaceGeneration() !== gen) return;
           job.status = { state: "checking", done, total };
         },
       });
+      if (spaceGeneration() !== gen) return;
       job.status = preview
         ? { state: "done", preview }
         : { state: "failed", error: "No profile found to clean up" };
     } catch (error) {
+      if (spaceGeneration() !== gen) return;
       log(
         "category cleanup job: failed",
         {

@@ -3,10 +3,13 @@ import { getStoragePath } from "./active-space-access.js";
 import { HOSTS, type MemoryHost } from "../../shared/hosts.js";
 import type { CaptureAttemptRecord } from "../capture-diagnostics.js";
 import { tursoConnectionManager } from "../turso/connection-manager.js";
+import { resettable } from "../spaces/store-handles.js";
 
-const prepared = new Set<string>();
-// Keyed by path: a store change mid-preparation must prepare the new store too.
 const preparing = new Map<string, Promise<void>>();
+const prepared = resettable("capture-attempts-prepared", new Set<string>(), (set) => {
+  set.clear();
+  preparing.clear();
+});
 
 async function database() {
   const path = join(getStoragePath(), "user-prompts.db");

@@ -297,12 +297,19 @@ describe("launcher process", () => {
     // A fake npx that records its arguments and the folder it runs in.
     const bin = join(base, "fakebin");
     mkdirSync(bin, { recursive: true });
-    // On Windows the launcher runs `npx.cmd` through a shell, so the fake is a batch file.
+    // On Windows the launcher runs `npx-cli.js` directly with Node without a shell.
     const windows = process.platform === "win32";
     if (windows) {
+      const npxCli = join(bin, "node_modules", "npm", "bin", "npx-cli.js");
+      mkdirSync(join(bin, "node_modules", "npm", "bin"), { recursive: true });
       writeFileSync(
-        join(bin, "npx.cmd"),
-        "@echo off\r\nfor %%a in (%*) do echo %%a\r\necho cwd:%CD%\r\n"
+        npxCli,
+        [
+          'const { realpathSync } = require("node:fs");',
+          "for (const arg of process.argv.slice(2)) console.log(arg);",
+          "console.log(`cwd:${realpathSync(process.cwd())}`);",
+          "",
+        ].join("\n")
       );
     } else {
       const npx = join(bin, "npx");

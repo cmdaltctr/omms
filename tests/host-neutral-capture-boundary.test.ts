@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { HOSTS } from "../src/shared/hosts.js";
 
 const hostNeutralFiles = [
   "src/core/host.ts",
@@ -37,13 +38,14 @@ const profileAndRetrievalFiles = sourceFiles("src").filter(
 );
 
 describe("host-neutral capture boundary", () => {
-  it("does not import OpenCode or Pi SDKs into the shared capture path", () => {
+  it("does not import host SDKs or adapters into the shared capture path", () => {
     for (const file of hostNeutralFiles) {
       const source = readFileSync(file, "utf8");
       expect(source).not.toContain("@opencode");
       expect(source).not.toContain("@earendil-works");
-      expect(source).not.toContain("/adapters/opencode");
-      expect(source).not.toContain("/adapters/pi");
+      for (const host of HOSTS) {
+        expect(source).not.toContain(`/adapters/${host}`);
+      }
     }
   });
 
@@ -55,11 +57,14 @@ describe("host-neutral capture boundary", () => {
   });
 
   it("keeps host SDKs and adapters out of skill learning", () => {
+    const adapterPattern = new RegExp(
+      `^@opencode(-ai)?/|^@earendil-works/|/adapters/(?:${HOSTS.join("|")})(?:/|$)`
+    );
     const files = sourceFiles(SKILL_FOLDER);
     expect(files.length).toBeGreaterThan(0);
     const leaking = files.flatMap((file) =>
       importsOf(file)
-        .filter((spec) => /^@opencode(-ai)?\/|^@earendil-works\/|\/adapters\//.test(spec))
+        .filter((spec) => adapterPattern.test(spec))
         .map((spec) => `${file}: ${spec}`)
     );
     expect(leaking).toEqual([]);

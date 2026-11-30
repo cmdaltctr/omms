@@ -35,6 +35,20 @@ export async function settingsRequest<T>(path: string, options: RequestInit = {}
 type SnapshotListener = (snapshot: unknown) => void;
 const snapshotListeners = new Set<SnapshotListener>();
 let snapshotGeneration = 0;
+let inFlightSnapshotRead: Promise<unknown> | null = null;
+
+/**
+ * Coalesces concurrent initial `GET /api/settings` reads across mounted cards
+ * into one request while leaving sequential reads and explicit reloads fresh.
+ */
+export function loadSettingsSnapshot<T>(): Promise<T> {
+  if (!inFlightSnapshotRead) {
+    inFlightSnapshotRead = settingsRequest<T>("/api/settings").finally(() => {
+      inFlightSnapshotRead = null;
+    });
+  }
+  return inFlightSnapshotRead as Promise<T>;
+}
 
 /**
  * Share a freshly loaded settings snapshot with every section. Each section
@@ -42,6 +56,7 @@ let snapshotGeneration = 0;
  * makes the next save in another look like an outside edit (409).
  */
 export function publishSettingsSnapshot(snapshot: unknown): void {
+  inFlightSnapshotRead = null;
   snapshotGeneration++;
   for (const listener of snapshotListeners) listener(snapshot);
 }

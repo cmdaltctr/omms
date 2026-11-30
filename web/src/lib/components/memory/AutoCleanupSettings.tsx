@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { onSettingsSnapshot, reloadSettingsSnapshot, settingsRequest } from "$lib/settings-api";
+import {
+  beginSettingsRead,
+  loadSettingsSnapshot,
+  onSettingsSnapshot,
+  reloadSettingsSnapshot,
+  settingsRequest,
+} from "$lib/settings-api";
 import { useSettingsConfirm } from "@/hooks/useSettingsConfirm";
 import { useSettingsChanges } from "@/hooks/useSettingsChanges";
 import { SettingRow } from "$lib/components/settings/SettingRow";
@@ -47,9 +53,10 @@ export function AutoCleanupSettings() {
 
   useEffect(() => {
     let active = true;
-    void settingsRequest<Snapshot>("/api/settings")
+    const read = beginSettingsRead();
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
-        if (active) setSnapshot(value);
+        if (active && read.isCurrent()) setSnapshot(value);
       })
       .catch((error: Error) => {
         if (active) setMessage(error.message);

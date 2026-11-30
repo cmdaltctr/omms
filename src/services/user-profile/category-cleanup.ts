@@ -75,8 +75,11 @@ function readReply(reply: unknown): Map<string, { keep: unknown; name: unknown }
   const byId = new Map<string, { keep: unknown; name: unknown }>();
   if (!Array.isArray(entries)) return byId;
   for (const entry of entries) {
-    if (entry && typeof entry === "object" && typeof (entry as any).group === "string") {
-      byId.set((entry as any).group, { keep: (entry as any).keep, name: (entry as any).name });
+    if (entry && typeof entry === "object") {
+      const candidate = entry as { group?: unknown; keep?: unknown; name?: unknown };
+      if (typeof candidate.group === "string") {
+        byId.set(candidate.group, { keep: candidate.keep, name: candidate.name });
+      }
     }
   }
   return byId;

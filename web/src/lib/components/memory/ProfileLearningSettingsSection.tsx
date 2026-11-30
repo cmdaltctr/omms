@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader } from "lucide-react";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -133,7 +134,7 @@ export function ProfileLearningSettingsSection() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) setSnapshot(value);
       })

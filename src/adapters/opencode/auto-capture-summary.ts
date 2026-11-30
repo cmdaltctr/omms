@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { OPENCODE_EMPTY_REPLY, OPENCODE_NO_JSON_REPLY } from "./opencode-provider.js";
+import { OPENCODE_EMPTY_REPLY, OPENCODE_NO_JSON_REPLY } from "./opencode-errors.js";
 import { CONFIG } from "../../config.js";
 import { resolveOpencodeHostModel } from "../../services/ai/live-model-choice.js";
 import { buildBoundedSummaryPrompt } from "../../core/capture-context.js";
 import { errorHttpStatus, errorRetryAfterMs } from "../../core/capture-retry-policy.js";
 import {
+  buildCaptureSystemPrompt,
+  buildCaptureTool,
   classifyCaptureReply,
   normalizeStopReason,
   parseCaptureSummary,
@@ -20,28 +22,6 @@ import { log } from "../../services/logger.js";
 import { loadOpencodeProvider } from "./opencode-provider-loader.js";
 
 type Notify = (notification: AutoCaptureNotification) => Promise<void> | void;
-
-function buildSystemPrompt(languageName: string): string {
-  return `You are a technical memory recorder for a software development project.
-
-RULES:
-1. ONLY capture technical work (code, bugs, features, architecture, config)
-2. SKIP non-technical by returning type="skip"
-3. NO meta-commentary or behavior analysis
-4. Include specific file names, functions, technical details
-5. Generate 2-4 technical tags (e.g., "react", "auth", "bug-fix")
-6. You MUST write the summary in ${languageName}.
-
-FORMAT:
-## Request
-[1-2 sentences: what was requested, in ${languageName}]
-
-## Outcome
-[1-2 sentences: what was done, include files/functions, in ${languageName}]
-
-SKIP if: greetings, casual chat, no code/decisions made
-CAPTURE if: code changed, bug fixed, feature added, decision made`;
-}
 
 /** Reason code for an error thrown on the OpenCode host-model path. */
 function hostModelFailureReason(error: unknown): CaptureFailureReason {
@@ -102,7 +82,7 @@ export async function generateOpenCodeAutoCaptureSummary(
         CONFIG.autoCaptureLanguage === "auto" || !CONFIG.autoCaptureLanguage
           ? detectLanguage(request.userPrompt)
           : CONFIG.autoCaptureLanguage;
-      const systemPrompt = buildSystemPrompt(getLanguageName(targetLang));
+      const systemPrompt = buildCaptureSystemPrompt(getLanguageName(targetLang));
 
       const { z } = await import("zod");
       const schema = z.object({
@@ -186,35 +166,9 @@ export async function generateOpenCodeAutoCaptureSummary(
     CONFIG.autoCaptureLanguage === "auto" || !CONFIG.autoCaptureLanguage
       ? detectLanguage(request.userPrompt)
       : CONFIG.autoCaptureLanguage;
-  const systemPrompt = buildSystemPrompt(getLanguageName(targetLang));
+  const systemPrompt = buildCaptureSystemPrompt(getLanguageName(targetLang));
 
-  const toolSchema = {
-    type: "function" as const,
-    function: {
-      name: "save_memory",
-      description: "Save the conversation summary as a memory",
-      parameters: {
-        type: "object",
-        properties: {
-          summary: {
-            type: "string",
-            description: "Markdown-formatted summary of the conversation",
-          },
-          type: {
-            type: "string",
-            description:
-              "Type of memory: 'skip' for non-technical conversations, or technical type (feature, bug-fix, refactor, analysis, configuration, discussion, other)",
-          },
-          tags: {
-            type: "array",
-            items: { type: "string" },
-            description: "List of 2-4 technical tags related to the memory",
-          },
-        },
-        required: ["summary", "type", "tags"],
-      },
-    },
-  };
+  const toolSchema = buildCaptureTool("Save the conversation summary as a memory");
 
   const aiPrompt = buildBoundedSummaryPrompt(
     request.context,

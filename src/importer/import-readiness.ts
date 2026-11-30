@@ -113,18 +113,17 @@ export async function importReadiness(deps: ReadinessDeps = {}): Promise<ImportR
     deps.claudeRoot?.() ?? defaultClaudeSourcePath(CONFIG.claudeConfigDir),
     exists
   );
+  const defaultSourceFound = Object.fromEntries(
+    HOSTS.map((host) => [host, exists(defaultImportSourcePath(host, CONFIG.claudeConfigDir))])
+  ) as Record<ImportHost, boolean>;
+  // Honour the `claudeRoot` test seam without duplicating a host-keyed object literal.
+  if (deps.claudeRoot) defaultSourceFound["claude-code"] = claudeCode.defaultRootFound;
   return {
     external: { state, provider: CONFIG.memoryProvider, model: CONFIG.memoryModel ?? null },
     opencode: { available: opencode.available, models: opencode.models ?? [] },
     piReader,
     claudeCode,
-    defaultSourceFound: {
-      ...(Object.fromEntries(
-        HOSTS.map((host) => [host, exists(defaultImportSourcePath(host, CONFIG.claudeConfigDir))])
-      ) as Record<ImportHost, boolean>),
-      // The same check as `claudeCode` above, which honours the `claudeRoot` test seam.
-      "claude-code": claudeCode.defaultRootFound,
-    },
+    defaultSourceFound,
     profileIdentity: Boolean(userEmail()),
   };
 }

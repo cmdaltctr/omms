@@ -1,5 +1,9 @@
 import { expect, it } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  resolveClaudeBinary,
   SELF_UPDATE_RETRY_MS,
   startPluginSelfUpdate,
   type PluginSelfUpdateDeps,
@@ -106,7 +110,40 @@ it("ignores a prerelease on npm", async () => {
   expect(await startPluginSelfUpdate(f.deps)).toBe("current");
 });
 
-it("reports a failed start without throwing", async () => {
+it("reports a failed start without throwing and writes no marker on spawn failure", async () => {
   const f = fake({ spawnThrows: true });
   expect(await startPluginSelfUpdate(f.deps)).toBe("spawn-failed");
+  expect(f.marker()).toBeNull();
+});
+
+it("never throws when writing the marker fails after spawn succeeds", async () => {
+  const f = fake({});
+  const deps: PluginSelfUpdateDeps = {
+    ...f.deps,
+    writeMarker: () => {
+      throw new Error("EACCES");
+    },
+  };
+  expect(await startPluginSelfUpdate(deps)).toBe("started");
+  expect(f.spawned).toHaveLength(1);
+});
+
+it("resolves ~/.local/bin/claude fallback when claude is absent from PATH", () => {
+  const dir = mkdtempSync(join(tmpdir(), "omms-claude-bin-"));
+  try {
+    const localBin = join(homedir(), ".local", "bin");
+    const claudeName = process.platform === "win32" ? "claude.exe" : "claude";
+    const resolved = resolveClaudeBinary({ PATH: dir });
+    if (resolved !== "claude") {
+      expect(resolved.startsWith(localBin)).toBe(true);
+    } else {
+      const customBin = join(dir, claudeName);
+      writeFileSync(customBin, "#!/bin/sh\n");
+      chmodSync(customBin, 0o755);
+      expect(resolveClaudeBinary({ PATH: dir })).toBe(customBin);
+    }
+    mkdirSync(join(dir, "sub"), { recursive: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

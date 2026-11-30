@@ -14,11 +14,25 @@ export async function fetchAPI<T = unknown>(
   endpoint: string,
   options: RequestInit & { timeout?: number } = {}
 ): Promise<ApiResult<T>> {
+  const controller = new AbortController();
+  const timeoutMs = options.timeout || 60000;
+  const {
+    timeout: _timeout,
+    headers: extraHeaders,
+    signal: callerSignal,
+    ...fetchOptions
+  } = options;
+  let onCallerAbort: (() => void) | undefined;
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      onCallerAbort = () => controller.abort(callerSignal.reason);
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const controller = new AbortController();
-    const timeoutMs = options.timeout || 60000;
-    const { timeout: _timeout, headers: extraHeaders, ...fetchOptions } = options;
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     const response = await fetch(endpoint, {
       ...fetchOptions,
       headers: {
@@ -27,11 +41,36 @@ export async function fetchAPI<T = unknown>(
       },
       signal: controller.signal,
     });
-    clearTimeout(timeoutId);
-    return (await response.json()) as ApiResult<T>;
+    let parsed: unknown = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      parsed = null;
+    }
+    if (!response.ok) {
+      if (parsed && typeof parsed === "object") {
+        const record = parsed as Record<string, unknown>;
+        return {
+          ...(record as ApiResult<T>),
+          success: false,
+          error:
+            typeof record.error === "string" ? record.error : `Request failed (${response.status})`,
+        };
+      }
+      return { success: false, error: `Request failed (${response.status})` };
+    }
+    if (!parsed || typeof parsed !== "object") {
+      return { success: false, error: "Invalid server response" };
+    }
+    return parsed as ApiResult<T>;
   } catch (error) {
     console.error("API Error:", error);
     return { success: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    clearTimeout(timeoutId);
+    if (callerSignal && onCallerAbort) {
+      callerSignal.removeEventListener("abort", onCallerAbort);
+    }
   }
 }
 

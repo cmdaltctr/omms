@@ -1,5 +1,7 @@
+import { parseArgs } from "node:util";
 import { canonicaliseCategories } from "../services/user-profile/profile-category.js";
 import type { UserProfileData } from "../services/user-profile/types.js";
+import { redactSecrets } from "../utils/redact-secrets.js";
 
 const usage = `Usage: om-memory-system profile-normalise-categories [options]
 
@@ -14,19 +16,35 @@ Options:
 /** Preview or confirm a category-only repair of the current user's profile. */
 export async function runProfileNormaliseCategoriesCommand(
   argv: string[],
-  print: (line: string) => void = console.log
+  print: (line: string) => void = console.log,
+  printError?: (line: string) => void
 ): Promise<number> {
-  for (const option of argv) {
-    if (!["--yes", "--dry-run", "--help", "-h"].includes(option)) {
-      print(`Unknown option ${option}; use --help`);
-      return 1;
-    }
+  const errorOut = printError ?? (print === console.log ? console.error : print);
+  let values: { yes: boolean; "dry-run": boolean; help: boolean };
+  try {
+    values = parseArgs({
+      args: argv,
+      options: {
+        yes: { type: "boolean", default: false },
+        "dry-run": { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    }).values;
+  } catch (error) {
+    const message = (error instanceof Error ? error.message : String(error)).replace(
+      /^Unknown option '([^']+)'/,
+      "Unknown option $1"
+    );
+    errorOut(`${message}; use --help`);
+    return 1;
   }
-  if (argv.includes("--help") || argv.includes("-h")) {
+  if (values.help) {
     print(usage);
     return 0;
   }
-  const save = argv.includes("--yes") && !argv.includes("--dry-run");
+  const save = values.yes && !values["dry-run"];
   const { CONFIG, initConfig, initConfigWithLegacyMigration } = await import("../config.js");
   try {
     if (save) initConfigWithLegacyMigration(process.cwd());
@@ -83,9 +101,8 @@ export async function runProfileNormaliseCategoriesCommand(
     print("Category renames saved. The previous snapshot remains in the profile changelog.");
     return 0;
   } catch (error) {
-    let message = error instanceof Error ? error.message : String(error);
-    if (CONFIG.memoryApiKey) message = message.replaceAll(CONFIG.memoryApiKey, "[redacted]");
-    print(`Profile category repair failed: ${message}`);
+    const raw = error instanceof Error ? error.message : String(error);
+    errorOut(`Profile category repair failed: ${redactSecrets(raw, CONFIG)}`);
     return 1;
   }
 }

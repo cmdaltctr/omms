@@ -54,7 +54,7 @@ om-memory-system space link "Client work" --in Experiments
 
 `space list` prints one line per space: `Name (id)`, with ` [active]` for the active space and ` [archived]` for an archived one, for example `Default (default) [active]` and `Old (space-zyx0000000) [archived]`.
 
-The `memory` tool has a `space` mode with the same actions: `list`, `status`, `create`, `use`, `archive`, `unarchive`, `preview`, `copy`, `link` and `unlink`. Pi, OpenCode V2 and Claude Code get the same mode. Antigravity has no `memory` tool, so its agent runs `om-memory-system memory space` instead. For example, tell the agent "save my work in the space Aizat" and it switches.
+The `memory` tool has a `space` mode with the same actions: `list`, `status`, `create`, `use`, `archive`, `unarchive`, `preview`, `copy`, `link` and `unlink`. Pi, OpenCode V2 and Claude Code get the same mode. Antigravity has no `memory` tool, so its agent runs `om-memory-system memory space` instead. For example, tell the agent "save my work in the space Work" and it switches.
 
 An agent or a terminal cannot delete, rename, back up, restore or move a space's memories. They answer "Only the web app can delete a space." and "Only the web app can move memories between spaces." Use the web app for those actions. Export and import run in the web app and the CLI. The `memory` tool refuses them: "The memory tool cannot export a space. Use the web app or the CLI."
 

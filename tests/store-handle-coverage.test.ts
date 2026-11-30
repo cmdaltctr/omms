@@ -13,6 +13,15 @@ await import("../src/services/user-profile/user-profile-manager.js");
 await import("../src/services/storage/ai-sessions.js");
 await import("../src/services/spaces/read-store-cache.js");
 await import("../src/services/storage/maintenance/tag-migration.js");
+await import("../src/services/client.js");
+await import("../src/services/chat/chat-runtime.js");
+await import("../src/services/user-profile/category-cleanup-job.js");
+await import("../src/services/user-profile/ai-cleanup-job.js");
+await import("../src/services/embedding-change.js");
+await import("../src/services/storage/capture-attempts.js");
+await import("../src/services/storage/capture-retry-queue.js");
+await import("../src/services/storage/claude-capture-cursors.js");
+await import("../src/services/storage/antigravity-capture-cursors.js");
 
 const srcRoot = join(import.meta.dir, "../src");
 
@@ -30,6 +39,8 @@ const KNOWN_DATABASES: Record<string, string> = {
   "import-ledger.db": "path from CONFIG on every call; connection closed by connections",
   "skills.db": "global, not tied to a space",
   "opencode.db": "OpenCode's own database, read only, outside storagePath",
+  "conversation_summaries.db":
+    "Antigravity surface summary DB, read only via snapshot, outside storagePath",
 };
 
 function sourceFiles(dir: string): string[] {
@@ -89,10 +100,12 @@ describe("storage port handle coverage", () => {
     );
   });
 
-  it("registers every file in src/services/storage that keeps a handle", () => {
+  it("registers every file in src/services that keeps a handle", () => {
     const offenders: string[] = [];
-    const dir = join(srcRoot, "services/storage");
+    const dir = join(srcRoot, "services");
+    const tursoPrefix = join(srcRoot, "services", "turso");
     for (const path of sourceFiles(dir)) {
+      if (path === tursoPrefix || path.startsWith(`${tursoPrefix}/`)) continue;
       const { kept, resettable } = keptHandles(readFileSync(path, "utf-8"));
       if (kept.length > 0 && !resettable) offenders.push(`${path}: ${kept.join(", ")}`);
     }
@@ -104,8 +117,17 @@ describe("memory space store reset coverage", () => {
   it("registers every long-lived store handle", () => {
     expect(registeredStoreResets().sort()).toEqual(
       [
+        "ai-cleanup-jobs",
         "ai-sessions",
+        "antigravity-capture-cursors-prepared",
+        "capture-attempts-prepared",
+        "capture-retry-queue-prepared",
+        "category-cleanup-jobs",
+        "chat-stores",
+        "claude-capture-cursors-prepared",
         "connections",
+        "embedding-change",
+        "memory-client",
         "shards",
         "space-read-stores",
         "tag-migration",
@@ -120,7 +142,7 @@ describe("memory space store reset coverage", () => {
     const found = new Set<string>();
     for (const path of sourceFiles(srcRoot)) {
       for (const match of readFileSync(path, "utf-8").matchAll(
-        /["'`]([a-z][a-z0-9-]*\.db)["'`]/g
+        /["'`]([a-z][a-z0-9_-]*\.db)["'`]/g
       )) {
         found.add(match[1]!);
       }

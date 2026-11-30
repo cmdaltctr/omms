@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -60,7 +61,7 @@ export function MemorySection() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) setSnapshot(value);
       })
@@ -322,7 +323,10 @@ export function MemorySection() {
           <Button
             type="submit"
             disabled={busy || !snapshot || readOnly || !canSave}
-            onClick={() => void save()}
+            onClick={(event) => {
+              event?.preventDefault();
+              void save();
+            }}
           >
             {s("Save memory limits")}
           </Button>

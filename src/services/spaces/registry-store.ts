@@ -1,16 +1,6 @@
-import { createHash } from "node:crypto";
-import {
-  existsSync,
-  linkSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isPidLockStale, reclaimStaleLock } from "../../utils/stale-lock.js";
 import {
   SpaceError,
   archiveSpace,
@@ -42,8 +32,6 @@ import { writeSpaceLabel } from "./space-label.js";
 
 const LOCK_TIMEOUT_MS = 5000;
 const LOCK_POLL_MS = 15;
-/** A lock file with no readable owner is stale only after this long, so a lock still being written is kept. */
-const UNREADABLE_LOCK_GRACE_MS = 2000;
 
 export interface SpaceFiles {
   /** `<omms folder>/spaces.json` */
@@ -68,69 +56,6 @@ export function spaceFiles(ommsDir: string): SpaceFiles {
   };
 }
 
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** True when the lock text names an owner that is gone, so the next writer may replace it. */
-function lockIsStale(lockPath: string, text: string): boolean {
-  try {
-    const state = JSON.parse(text) as { pid?: unknown };
-    return typeof state.pid === "number" && state.pid > 0 && !isProcessAlive(state.pid);
-  } catch {
-    try {
-      return Date.now() - statSync(lockPath).mtimeMs > UNREADABLE_LOCK_GRACE_MS;
-    } catch {
-      return false;
-    }
-  }
-}
-
-/**
- * Removes the lock only while it still holds the stale text this writer read.
- * Check-then-unlink let a writer delete a fresh lock that another writer had
- * just made. The writer that hard-links the lock to a tombstone named after the
- * stale text is the only one that may remove it, as with the start lock (TDR-094).
- */
-function reclaimStaleLock(lockPath: string): void {
-  let seen: string;
-  try {
-    seen = readFileSync(lockPath, "utf-8");
-  } catch {
-    return; // Gone already: try to take it again.
-  }
-  if (!lockIsStale(lockPath, seen)) return;
-  const tomb = `${lockPath}.${createHash("sha256").update(seen).digest("hex").slice(0, 16)}.stale`;
-  try {
-    linkSync(lockPath, tomb);
-  } catch {
-    // Another writer holds the tombstone, or a crashed one left it behind.
-    try {
-      if (Date.now() - statSync(tomb).mtimeMs > UNREADABLE_LOCK_GRACE_MS) unlinkSync(tomb);
-    } catch {
-      // No tombstone, or it went meanwhile.
-    }
-    return;
-  }
-  try {
-    // The lock was replaced after this writer read it: that lock is live.
-    if (readFileSync(tomb, "utf-8") === seen) unlinkSync(lockPath);
-  } catch {
-    // Another writer removed it first.
-  } finally {
-    try {
-      unlinkSync(tomb);
-    } catch {
-      // Already gone.
-    }
-  }
-}
-
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 async function acquireLock(lockPath: string): Promise<void> {
@@ -152,7 +77,7 @@ async function acquireLock(lockPath: string): Promise<void> {
         continue;
       }
     }
-    reclaimStaleLock(lockPath);
+    reclaimStaleLock(lockPath, (path, text) => isPidLockStale(path, text));
     if (!existsSync(lockPath)) continue;
     if (Date.now() > deadline) throw lockTimeout();
     await sleep(LOCK_POLL_MS);

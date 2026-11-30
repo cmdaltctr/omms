@@ -57,8 +57,9 @@ export async function handleGetProfileChangelog(
 ): Promise<ApiResponse<any[]>> {
   try {
     if (!profileId) return { success: false, error: "profileId is required" };
+    const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(500, Math.trunc(limit))) : 5;
     const { userProfileManager } = await import("../user-profile/user-profile-manager.js");
-    const changelogs = await userProfileManager.getProfileChangelogs(profileId, limit);
+    const changelogs = await userProfileManager.getProfileChangelogs(profileId, safeLimit);
     const formattedChangelogs = changelogs.map((c) => ({
       id: c.id,
       profileId: c.profileId,

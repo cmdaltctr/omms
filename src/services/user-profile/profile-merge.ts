@@ -100,19 +100,18 @@ async function mergeItems<T extends MergeableItem>(
   }
 
   for (const item of existing) {
-    lazyMigrateAlpha(item as any, config);
-    if ((item as any).lastSeen === undefined)
-      (item as any).lastSeen = (item as any).lastUpdated || Date.now();
-    if ((item as any).evidence === undefined) (item as any).evidence = [];
+    lazyMigrateAlpha(item, config);
+    if (item.lastSeen === undefined) item.lastSeen = item.lastUpdated || Date.now();
+    if (item.evidence === undefined) item.evidence = [];
 
-    if (useEmbedding && item.description.length >= minDescLen && !(item as any).centroid) {
+    if (useEmbedding && item.description.length >= minDescLen && !item.centroid) {
       try {
         const emb = await embed.embed(normalizeDescription(item.description), {
           task: "document",
         });
         const arr = Array.from(emb);
-        (item as any).centroid = arr;
-        (item as any).anchor = arr;
+        item.centroid = arr;
+        item.anchor = arr;
         log("profile centroid migrated", { desc: item.description.substring(0, 30) });
       } catch (e) {
         log(
@@ -132,9 +131,11 @@ async function mergeItems<T extends MergeableItem>(
   // Scope the cold buffer to this profile so we only drain items observed for the
   // same user (see COLD_BUFFER_DEFAULT_KEY for the unattributed case).
   const coldBuffer = host.getColdBuffer(profileId);
-  if (useEmbedding && (coldBuffer as any)[itemType + "s"].length > 0) {
-    const buffered = [...(coldBuffer as any)[itemType + "s"]];
-    (coldBuffer as any)[itemType + "s"] = [];
+  const coldKey =
+    itemType === "preference" ? "preferences" : itemType === "pattern" ? "patterns" : "workflows";
+  if (useEmbedding && coldBuffer[coldKey].length > 0) {
+    const buffered = [...coldBuffer[coldKey]] as T[];
+    coldBuffer[coldKey] = [];
     host.saveColdBuffers();
     log("profile cold start: draining buffer", {
       type: itemType,
@@ -160,14 +161,15 @@ async function mergeItems<T extends MergeableItem>(
     );
 
     if (exactIdx >= 0) {
-      const oldFreq = (existing[exactIdx] as any).frequency || 1;
-      existing[exactIdx] = mergeConfirmedMatch(existing[exactIdx], newItem, itemType, true, config);
+      const current = existing[exactIdx]!;
+      const oldFreq = current.frequency || 1;
+      existing[exactIdx] = mergeConfirmedMatch(current, newItem, itemType, true, config);
       matchCount++;
       log("profile matched: exact", {
         type: itemType,
         idx: exactIdx,
         cat: newItem.category,
-        frequency: `${oldFreq}→${(existing[exactIdx] as any).frequency || "?"}`,
+        frequency: `${oldFreq}→${existing[exactIdx]!.frequency || "?"}`,
       });
       continue;
     }
@@ -195,20 +197,19 @@ async function mergeItems<T extends MergeableItem>(
 
     if (!useEmbedding && newItem.description.length >= minDescLen) {
       const isExplicit =
-        (newItem as any).category === "explicit" ||
-        (Array.isArray((newItem as any).evidence) &&
-          (newItem as any).evidence.includes("manual-write"));
+        newItem.category === "explicit" ||
+        (Array.isArray(newItem.evidence) && newItem.evidence.includes("manual-write"));
       if (!isExplicit) {
-        (coldBuffer as any)[itemType + "s"].push(newItem);
-        if ((coldBuffer as any)[itemType + "s"].length > 50) {
-          (coldBuffer as any)[itemType + "s"].shift();
+        coldBuffer[coldKey].push(newItem);
+        if (coldBuffer[coldKey].length > 50) {
+          coldBuffer[coldKey].shift();
         }
         host.saveColdBuffers();
         log("profile cold start: buffered", {
           type: itemType,
           profileId: profileId || COLD_BUFFER_DEFAULT_KEY,
           cat: newItem.category,
-          bufferSize: (coldBuffer as any)[itemType + "s"].length,
+          bufferSize: coldBuffer[coldKey].length,
         });
         continue;
       }
@@ -228,7 +229,7 @@ async function mergeItems<T extends MergeableItem>(
       }
     }
 
-    existing.push(initItem(newItem, itemType, initCentroid, initAnchor, config) as T);
+    existing.push(initItem(newItem, itemType, initCentroid, initAnchor, config));
     newCount++;
     log("profile no match: appended new", {
       type: itemType,
@@ -244,5 +245,5 @@ async function mergeItems<T extends MergeableItem>(
     existingAfter: existing.length,
   });
 
-  return existing as T[];
+  return existing;
 }

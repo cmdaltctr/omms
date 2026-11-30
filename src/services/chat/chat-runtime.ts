@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { MemorySearchConfig } from "../client-read-settings.js";
 import { log } from "../logger.js";
+import { resettable } from "../spaces/store-handles.js";
 import type { ChatServiceDeps } from "./chat-service.js";
 import { ChatStore } from "../storage/chat-store.js";
 import type { MemoryHit, ProfileCandidate } from "./chat-retrieve.js";
@@ -23,7 +24,9 @@ export interface ChatRuntimeConfig extends Partial<Omit<ChatSkillsConfig, "stora
   userEmailOverride?: string;
 }
 
-const stores = new Map<string, Promise<ChatStore>>();
+const stores = resettable("chat-stores", new Map<string, Promise<ChatStore>>(), (m) => {
+  m.clear();
+});
 
 /** The chat store for this storage path, opened and migrated once. */
 export function chatStore(config: Pick<ChatRuntimeConfig, "storagePath">): Promise<ChatStore> {

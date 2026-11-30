@@ -35,7 +35,7 @@ async function scenario(body: string, globalConfig = "{}") {
     const send = async (path, method = "GET", body, headers = { "x-omms-token": token }) => {
       const response = await server.handleRequest(new Request("http://127.0.0.1:4747" + path, {
         method, headers: { "content-type": "application/json", ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body) }));
+        body: body === undefined ? undefined : JSON.stringify(body) }), "127.0.0.1");
       const text = await response.text();
       let parsed; try { parsed = JSON.parse(text); } catch { parsed = { raw: text }; }
       return { status: response.status, body: parsed, text };

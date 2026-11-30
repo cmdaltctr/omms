@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { CaptureSummaryRequest, CaptureToolCall } from "../src/core/host.js";
-import type { ClaudeTranscriptEntry } from "../src/importer/claude-conversation.js";
+import type { ClaudeTranscriptEntry } from "../src/core/claude-conversation.js";
+import { describe, expect, it, mock } from "bun:test";
 
 // Memory capture must send the same request whether or not the readers set
 // tool outcomes. Only `skills.db` uses `outcome` and `error`.
@@ -21,7 +22,7 @@ mock.module("../src/services/client.js", () => ({
 
 const { captureConversation } = await import("../src/core/capture.js");
 const configModule = await import("../src/config.js");
-const { extractClaudeConversationWindows } = await import("../src/importer/claude-conversation.js");
+const { extractClaudeConversationWindows } = await import("../src/core/claude-conversation.js");
 
 const baseUnit = {
   host: "claude-code" as const,

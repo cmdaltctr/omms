@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { createLatestGate } from "$lib/settings-api";
 import { memorisationApi } from "$lib/memorisation-api";
 import { withHosts, type BulkDeleteResult, type Memorisation } from "$lib/memorisation-model";
 import { parseRecallInput } from "$lib/memorisation-query";
@@ -23,6 +24,7 @@ export function useMemorisations(labels: readonly string[]) {
   const known = useRef(new Map<string, Memorisation>());
   // Only the newest list request may set the list: an older one can arrive later.
   const newest = useRef(0);
+  const searchGate = useRef(createLatestGate());
 
   const load = useCallback(async () => {
     const mine = ++newest.current;
@@ -41,8 +43,10 @@ export function useMemorisations(labels: readonly string[]) {
     const query = text.trim();
     const { q, labels: tags } = parseRecallInput(query);
     if (!q && tags.length === 0) return;
+    const isLatest = searchGate.current.begin();
     setRecall({ kind: "running", query });
     const result = await memorisationApi.recall(q, tags);
+    if (!isLatest()) return;
     if (result.success && result.data) {
       setRecall({
         kind: "done",
@@ -58,7 +62,10 @@ export function useMemorisations(labels: readonly string[]) {
     }
   }, []);
 
-  const clearSearch = useCallback(() => setRecall({ kind: "idle" }), []);
+  const clearSearch = useCallback(() => {
+    searchGate.current.begin();
+    setRecall({ kind: "idle" });
+  }, []);
 
   const leave = useCallback((ids: readonly string[]) => {
     setItems((current) => current?.filter((item) => !ids.includes(item.id)) ?? current);

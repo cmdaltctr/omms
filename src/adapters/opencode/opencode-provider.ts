@@ -13,12 +13,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { z } from "zod";
 import { getOpencodeHost, latestOpencodeSessionModel, type OpencodeHost } from "./opencode-host.js";
+import { OPENCODE_EMPTY_REPLY, OPENCODE_NO_JSON_REPLY } from "./opencode-errors.js";
 
 export { getOpencodeHost } from "./opencode-host.js";
-
-/** Error texts for a reply that holds no usable JSON; capture diagnostics classify them. */
-export const OPENCODE_EMPTY_REPLY = "omms: opencode returned an empty reply";
-export const OPENCODE_NO_JSON_REPLY = "omms: the model did not return a JSON object";
+export { OPENCODE_EMPTY_REPLY, OPENCODE_NO_JSON_REPLY } from "./opencode-errors.js";
 
 /** Hard ceiling for a single internal structured-output request. */
 export const STRUCTURED_OUTPUT_TIMEOUT_MS = 90_000;

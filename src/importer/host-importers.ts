@@ -3,12 +3,13 @@ import { dirname } from "node:path";
 import type { CaptureSummaryProvider } from "../core/host.js";
 import type { SettingsModel } from "./backfill-controls.js";
 import { claudeProjectsRoot } from "../services/claude-folder.js";
-import { defaultAntigravityRoot } from "./antigravity-paths.js";
+import { defaultAntigravityRoot } from "../utils/antigravity-paths.js";
 import type { MemoryHost } from "../shared/hosts.js";
 import { DEFAULT_PI_SESSION_ROOT, discoverPiSessions, readPiSessionHeader } from "./discovery.js";
 import type { HistoryImportArgs } from "./import-args.js";
 import type { ImportReadiness } from "./import-readiness.js";
 import type { ImportFilters, ImporterDeps, ImportPathMap } from "./importer.js";
+import { exactKeyLookup, type HandledLookup } from "./handled-lookup.js";
 import { DEFAULT_OPENCODE_DB } from "./opencode-reader.js";
 import type { HistoryImportReport, HistoryImportRun } from "./run-import.js";
 
@@ -63,6 +64,12 @@ export interface HostImporter {
   runImport(input: HostImportRun): Promise<HistoryImportReport>;
   /** Why this host's reader cannot run here, or null. */
   readerBlocked(readiness: ImportReadiness): string | null;
+  /** Optional custom ledger lookup for hosts whose unit keys changed across formats. */
+  handledLookup?: HandledLookup;
+  /** Optional health-check folder resolver when status comes from the settings snapshot instead of direct fs check. */
+  healthFolder?: (snapshot: {
+    claudeFolder?: { root: string; exists: boolean };
+  }) => { root: string; exists: boolean } | undefined;
   /** The host records worktrees that can suggest a directory map. */
   worktreeHints: boolean;
   /** The Settings list of the host's signed-in models, or null when it lends no session model. */
@@ -183,6 +190,17 @@ export const HOST_IMPORTERS: Record<MemoryHost, HostImporter> = {
       });
     },
     readerBlocked: () => null,
+    async handledLookup(ledger, query) {
+      const exact = await exactKeyLookup(ledger, query);
+      if (exact?.status === "imported" || exact?.status === "skipped") return exact;
+      return (
+        (await ledger.findHandledByPrefix(
+          query.sessionId,
+          `opencode:${query.sessionId}:${query.window.userEntryId}:`,
+          { readOnly: query.readOnly }
+        )) ?? exact
+      );
+    },
     worktreeHints: true,
     settingsModels: async () => (await import("./settings-models.js")).listOpencodeSettingsModels(),
   },
@@ -215,6 +233,7 @@ export const HOST_IMPORTERS: Record<MemoryHost, HostImporter> = {
       });
     },
     readerBlocked: () => null,
+    healthFolder: (snapshot) => snapshot.claudeFolder,
     worktreeHints: false,
     // Claude Code cannot lend a session model, so it has no list.
     settingsModels: null,

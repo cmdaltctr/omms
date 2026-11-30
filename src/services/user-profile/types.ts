@@ -8,7 +8,7 @@ export interface UserProfilePreference {
   centroid?: number[];
   anchor?: number[];
   weakHitCount?: number;
-  lastWeakHitAt?: number;
+  lastWeakHitAt?: number | null;
   driftBelowCount?: number;
   alpha?: number;
   beta?: number;
@@ -29,7 +29,7 @@ export interface UserProfilePattern {
   centroid?: number[];
   anchor?: number[];
   weakHitCount?: number;
-  lastWeakHitAt?: number;
+  lastWeakHitAt?: number | null;
   driftBelowCount?: number;
   alpha?: number;
   beta?: number;
@@ -50,7 +50,7 @@ export interface UserProfileWorkflow {
   centroid?: number[];
   anchor?: number[];
   weakHitCount?: number;
-  lastWeakHitAt?: number;
+  lastWeakHitAt?: number | null;
   driftBelowCount?: number;
   alpha?: number;
   beta?: number;

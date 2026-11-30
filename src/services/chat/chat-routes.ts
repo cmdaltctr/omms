@@ -11,6 +11,7 @@ import {
 import { askQuestion } from "./chat-service.js";
 import { chatStatus } from "./chat-status.js";
 import { ChatStoreError, type ChatMessage } from "./chat-types.js";
+import { JsonBodyError } from "../web-server/route-policy.js";
 
 export interface RouteResult {
   status: number;
@@ -75,6 +76,7 @@ export async function routeChat(
   try {
     return await dispatch(path, method, readBody, config);
   } catch (error) {
+    if (error instanceof JsonBodyError) throw error;
     if (error instanceof ChatStoreError) {
       return fail(STATUS_BY_CODE[error.code], error.code, error.message);
     }

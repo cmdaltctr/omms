@@ -1,4 +1,5 @@
 import { log } from "../logger.js";
+import { spaceGeneration } from "../spaces/store-handles.js";
 import { AI_CLEANUP_BATCH_SIZE } from "../request-timeouts.js";
 import type { ModelPort } from "../../core/profile-analysis.js";
 import { addIdsToProfile } from "./ai-cleanup.js";
@@ -15,6 +16,9 @@ import type { MemoryModelSettings } from "./memory-model-settings.js";
 import { deleteAutoCleanup, insertAutoCleanupRecord } from "../storage/profiles/auto-cleanups.js";
 import { applyToNewestProfile, type ProfileEditStore } from "./profile-edit-save.js";
 import type { UserProfileData } from "./types.js";
+import { isAutoProfileCleanupRunning, setAutoProfileCleanupRunning } from "./auto-cleanup-state.js";
+
+export { isAutoProfileCleanupRunning };
 
 /** A run that would remove or merge away more than this share of its items applies nothing. */
 export const AUTO_CLEANUP_MAX_CHANGE_SHARE = 0.25;
@@ -45,9 +49,6 @@ export interface AutoCleanupOptions {
   store?: ProfileEditStore;
 }
 
-// One run at a time in a process. The shared prompt count makes a second host rarely start one.
-let running = false;
-
 /**
  * Cleans up the whole profile in the background: duplicates are merged and useless items
  * are removed, in batches, and every change is saved into the newest profile with no
@@ -59,21 +60,23 @@ export async function startAutoProfileCleanup(
   userId: string,
   options: AutoCleanupOptions
 ): Promise<AutoCleanupOutcome> {
-  if (running) return { status: "already-running" };
-  running = true;
+  if (isAutoProfileCleanupRunning()) return { status: "already-running" };
+  setAutoProfileCleanupRunning(true);
   try {
     return await run(userId, options);
   } catch (error) {
     log("auto cleanup: failed", { reason: failureReason(error) }, "error");
     return { status: "failed" };
   } finally {
-    running = false;
+    setAutoProfileCleanupRunning(false);
   }
 }
 
 async function run(userId: string, options: AutoCleanupOptions): Promise<AutoCleanupOutcome> {
+  const gen = spaceGeneration();
   const store = options.store ?? (await import("./user-profile-manager.js")).userProfileManager;
   const profile = await store.getActiveProfile(userId);
+  if (spaceGeneration() !== gen) return { status: "conflict" };
   if (!profile) return { status: "no-profile" };
 
   const data = JSON.parse(profile.profileData) as UserProfileData;
@@ -88,6 +91,7 @@ async function run(userId: string, options: AutoCleanupOptions): Promise<AutoCle
     ((batch) => cleanupBatch(batch, options.settings, options.resolveModel?.() ?? null));
   // Throws when every batch fails; the batches that fail one by one are logged by the runner.
   const result = await runInBatches(batches, { callBatch });
+  if (spaceGeneration() !== gen) return { status: "conflict" };
   if (!result) return { status: "failed" };
 
   const accepted = {
@@ -120,6 +124,9 @@ async function run(userId: string, options: AutoCleanupOptions): Promise<AutoCle
       summary: "Automatic AI cleanup",
       store,
       beforeSave: async (edit, saved) => {
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during automatic profile cleanup");
+        }
         const id = await insertAutoCleanupRecord(saved.id, {
           promptsAnalyzed: saved.totalPromptsAnalyzed,
           merged: countKind(edit.restore, "merge"),

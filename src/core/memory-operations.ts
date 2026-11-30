@@ -409,7 +409,10 @@ export async function executeMemoryOperation(
           args.memoryId,
           linkedSettingsFrom(context.config.CONFIG)
         );
-        return { success: result.success, message: "Memory removed" };
+        if (!result.success) {
+          return { success: false, error: result.error ?? "Failed to remove memory" };
+        }
+        return { success: true, message: "Memory removed" };
       }
 
       case "list-shards":

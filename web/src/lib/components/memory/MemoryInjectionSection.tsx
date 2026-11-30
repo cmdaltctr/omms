@@ -12,6 +12,7 @@ import { Textarea } from "$lib/components/ui/textarea";
 import { useSettingsText } from "$lib/i18n/settings";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -62,7 +63,7 @@ export function MemoryInjectionSection() {
       if (untouched) setDraft(next);
     };
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) apply(value);
       })

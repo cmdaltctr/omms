@@ -373,7 +373,7 @@ function writeAtomic(outPath: string, serialised: string): void {
   mkdirSync(dirname(target), { recursive: true });
   const tmpPath = `${target}.tmp-${process.pid}-${Date.now()}`;
   try {
-    writeFileSync(tmpPath, serialised, "utf-8");
+    writeFileSync(tmpPath, serialised, { encoding: "utf-8", mode: 0o600 });
     renameSync(tmpPath, target);
   } catch (error) {
     if (existsSync(tmpPath)) {

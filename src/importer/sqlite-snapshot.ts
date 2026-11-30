@@ -1,0 +1,15 @@
+export {
+  SINGLE_ATTEMPT_BYTES,
+  SNAPSHOT_IDLE_MS,
+  SqliteSnapshotError,
+  SqliteSnapshotRegistry,
+  acquirePrivateSqliteSnapshot,
+  checkSnapshotSpace,
+  createSqliteSnapshot,
+  removeSnapshotDir,
+  snapshotSpaceNeeded,
+  sweepOrphanSnapshots,
+  type CreateSnapshotOptions,
+  type SnapshotErrorCode,
+  type SnapshotLease,
+} from "../utils/sqlite-snapshot.js";

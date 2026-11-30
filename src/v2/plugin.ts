@@ -1,6 +1,9 @@
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin/promise/plugin";
-import { setOpencodeHost } from "../adapters/opencode/opencode-host.js";
+import {
+  rememberOpencodeSessionModel,
+  setOpencodeHost,
+} from "../adapters/opencode/opencode-host.js";
 import { CONFIG } from "../config.js";
 import { recordOpencodePromptModel } from "../adapters/opencode/prompt-model.js";
 import { performUserProfileLearning } from "../adapters/opencode/profile-learning.js";
@@ -47,7 +50,9 @@ function startCacheCleanup(): void {
   })().catch(() => {});
 }
 
+let activeSetups = 0;
 let serviceUpdateStarted = false;
+let stopServiceSelfUpdate: (() => void) | undefined;
 
 /**
  * Check npm for a newer OMMS from the background service too, so OpenCode
@@ -70,18 +75,22 @@ function startServiceSelfUpdate(): void {
       import("../services/package-version.js"),
       import("../services/logger.js"),
     ]);
+    if (!serviceUpdateStarted) return;
     const deps = opencodeSelfUpdateDeps({
       modulePath,
       currentVersion: packageVersion(),
       log: (message, data) => log(message, data),
     });
-    startOpencodeServiceSelfUpdate({ run: () => startHostSelfUpdate(deps) });
+    stopServiceSelfUpdate = startOpencodeServiceSelfUpdate({
+      run: () => startHostSelfUpdate(deps),
+    });
   })().catch(() => {});
 }
 
 const OmmsPluginV2: Plugin = {
   id: "omms",
   async setup(ctx) {
+    activeSetups += 1;
     const directory = ctx.location.directory;
     // Capture, profile learning, imports and Settings reach OpenCode through the context.
     setOpencodeHost(ctx);
@@ -108,7 +117,16 @@ const OmmsPluginV2: Plugin = {
         ),
         recordPromptModel: recordOpencodePromptModel,
         onEvent: (event) => events.handle(event),
-        dispose: () => runtime.dispose(),
+        dispose: async () => {
+          activeSetups = Math.max(0, activeSetups - 1);
+          if (activeSetups === 0) {
+            stopServiceSelfUpdate?.();
+            stopServiceSelfUpdate = undefined;
+          }
+          setOpencodeHost(undefined);
+          rememberOpencodeSessionModel(undefined);
+          await runtime.dispose();
+        },
       },
       createV2MemoryBridge(directory)
     );

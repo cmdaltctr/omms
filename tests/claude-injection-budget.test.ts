@@ -74,9 +74,16 @@ const { writeFileSync: wf } = await import("node:fs");
 const config = await import(${JSON.stringify(moduleUrl("src/config.js"))});
 const projectDir = ${JSON.stringify(projectDir)};
 config.initConfig(projectDir);
+const { registerHookRuntime } = await import(${JSON.stringify(moduleUrl("src/services/hooks/hook-runtime.js"))});
+registerHookRuntime({
+  getConfig: () => config.CONFIG,
+  refreshConfigIfChanged: config.refreshConfigIfChanged,
+  configModule: config,
+  selectExternalModels: async () => (await import(${JSON.stringify(moduleUrl("src/importer/model-selection.js"))})).selectImportModel({}),
+});
 const { memoryClient } = await import(${JSON.stringify(moduleUrl("src/services/client.js"))});
 const { getTags } = await import(${JSON.stringify(moduleUrl("src/services/tags.js"))});
-const api = await import(${JSON.stringify(moduleUrl("src/importer/claude-hook-api.js"))});
+const api = await import(${JSON.stringify(moduleUrl("src/services/hooks/claude-hook-api.js"))});
 const { truncateContext, CLAUDE_CONTEXT_LIMIT } = await import(${JSON.stringify(
       moduleUrl("src/adapters/claude-code/hook-client.js")
     )});

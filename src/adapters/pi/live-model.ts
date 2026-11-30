@@ -108,7 +108,7 @@ export function createPiLiveModels(ctx: PiModelContext, notify?: Notify): PiLive
     }
     const external: ModelPort = {
       provider: "external",
-      modelId: "",
+      modelId: CONFIG.memoryModel || "",
       complete: async (system, prompt) => (await externalModels()).profile.complete(system, prompt),
     };
     if (primary === "external") return external;
@@ -118,7 +118,7 @@ export function createPiLiveModels(ctx: PiModelContext, notify?: Notify): PiLive
       ? adaptPiProfileModel(primary)
       : {
           provider: "external",
-          modelId: "",
+          modelId: CONFIG.memoryModel || "",
           complete: async () => {
             throw new Error(`omms: ${describeMissing()}`);
           },

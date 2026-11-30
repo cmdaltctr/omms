@@ -7,6 +7,7 @@ import { redactTraceText, type CaptureDiagnosticsConfig } from "../capture-diagn
 import { log } from "../logger.js";
 import { isFullyPrivate } from "../privacy.js";
 import { tursoConnectionManager } from "../turso/connection-manager.js";
+import { resettable } from "../spaces/store-handles.js";
 
 /**
  * The config fields this module reads. Callers pass `CONFIG`, so tests that
@@ -48,9 +49,11 @@ export function isCaptureRetryEnabled(config: CaptureRetryConfig): boolean {
   return captureRetryRetentionHours(config) > 0;
 }
 
-const prepared = new Set<string>();
-// Keyed by path: a store change mid-preparation must prepare the new store too.
 const preparing = new Map<string, Promise<void>>();
+const prepared = resettable("capture-retry-queue-prepared", new Set<string>(), (set) => {
+  set.clear();
+  preparing.clear();
+});
 
 async function database(config: CaptureRetryConfig) {
   const path = join(config.storagePath, "user-prompts.db");

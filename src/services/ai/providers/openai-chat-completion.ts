@@ -344,14 +344,14 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
               provider: this.getProviderName(),
               model: this.config.model,
               status: data.status,
-              msg: data.msg,
+              msg: redactApiKey(String(data.msg ?? ""), this.config.apiKey),
             },
             "error"
           );
           return {
             stopReason,
             success: false,
-            error: `API error: ${data.status} - ${data.msg}`,
+            error: `API error: ${data.status} - ${redactApiKey(String(data.msg ?? ""), this.config.apiKey)}`,
             iterations,
           };
         }
@@ -530,7 +530,7 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
         return {
           stopReason,
           success: false,
-          error: String(error),
+          error: redactApiKey(String(error), this.config.apiKey),
           transportError: isTransportError(error),
           iterations,
         };

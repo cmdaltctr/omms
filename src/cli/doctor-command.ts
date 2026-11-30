@@ -1,3 +1,4 @@
+import { parseArgs } from "node:util";
 import type { DoctorRow } from "../core/host-setup.js";
 import type { HealthRow } from "../importer/settings-health.js";
 import { probe } from "../services/web-ensure.js";
@@ -21,7 +22,6 @@ Options:
   --skip-model-test  Do not send the short test prompt to the configured models
   --help, -h         Show this help`;
 
-const OPTIONS = ["--json", "--skip-model-test"];
 const PROBE_TIMEOUT_MS = 2_000;
 const HEALTH_TIMEOUT_MS = 60_000;
 
@@ -82,17 +82,28 @@ function table(rows: DoctorRow[]): string {
 }
 
 export async function runDoctorCommand(argv: string[], deps: DoctorCommandDeps): Promise<number> {
-  if (argv.includes("--help") || argv.includes("-h")) {
+  let values: { json: boolean; "skip-model-test": boolean; help: boolean };
+  try {
+    values = parseArgs({
+      args: argv,
+      options: {
+        json: { type: "boolean", default: false },
+        "skip-model-test": { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    }).values;
+  } catch (error) {
+    deps.err(`${error instanceof Error ? error.message : String(error)}\n\n${doctorUsage}`);
+    return 1;
+  }
+  if (values.help) {
     deps.out(doctorUsage);
     return 0;
   }
-  const unknown = argv.filter((arg) => !OPTIONS.includes(arg));
-  if (unknown.length > 0) {
-    deps.err(`Unknown option: ${unknown.join(" ")}\n\n${doctorUsage}`);
-    return 1;
-  }
-  const json = argv.includes("--json");
-  const testModels = !argv.includes("--skip-model-test");
+  const json = values.json;
+  const testModels = !values["skip-model-test"];
   const hosts = detectHosts(deps);
   const { host, port, basicAuth } = deps.web();
   const baseUrl = webServerUrl(host, port);

@@ -2,6 +2,7 @@ import {
   decrementShardCount,
   ensureMemoryStoreReady,
   listEveryMemoryShard,
+  withMemoryScopeWriteLock,
 } from "./storage/memory/shards.js";
 import {
   dedupCandidateRows,
@@ -77,9 +78,16 @@ export class DeduplicationService {
 
             for (const dup of toDelete) {
               try {
-                await deleteMemoryRow(shard, String(dup.id));
-                await decrementShardCount(shard.id);
-                exactDeleted++;
+                const removed = await withMemoryScopeWriteLock(
+                  shard.scope,
+                  shard.scopeHash,
+                  async () => {
+                    const deleted = await deleteMemoryRow(shard, String(dup.id));
+                    if (deleted) await decrementShardCount(shard.id);
+                    return deleted;
+                  }
+                );
+                if (removed) exactDeleted++;
               } catch (error) {
                 log(
                   "Deduplication: delete error",

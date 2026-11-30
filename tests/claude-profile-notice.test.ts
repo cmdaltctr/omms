@@ -21,8 +21,8 @@ mock.module("../src/services/user-prompt/profile-catch-up-lease.js", () => ({
   },
 }));
 // The retrieval itself is not under test: it adds nothing.
-const realContext = await import("../src/importer/claude-hook-context.js");
-mock.module("../src/importer/claude-hook-context.js", () => ({
+const realContext = await import("../src/services/hooks/claude-hook-context.js");
+mock.module("../src/services/hooks/claude-hook-context.js", () => ({
   ...realContext,
   promptContext: async () => "",
   subagentContext: async () => "",
@@ -50,11 +50,20 @@ mock.module("../src/services/user-profile/user-profile-manager.js", () => ({
   },
 }));
 
-const { CONFIG } = await import("../src/config.js");
+const configModule = await import("../src/config.js");
+const { CONFIG } = configModule;
+const { registerHookRuntime } = await import("../src/services/hooks/hook-runtime.js");
+registerHookRuntime({
+  getConfig: () => configModule.CONFIG,
+  refreshConfigIfChanged: configModule.refreshConfigIfChanged,
+  configModule,
+  selectExternalModels: async () =>
+    (await import("../src/importer/model-selection.js")).selectImportModel({}),
+});
 const { profileBackoff } = await import("../src/core/profile-backoff.js");
-const { learnClaudeProfile } = await import("../src/importer/claude-profile-learning.js");
+const { learnClaudeProfile } = await import("../src/services/hooks/claude-profile-learning.js");
 const { handleClaudeRetrieve, handleClaudeNoticesShown } =
-  await import("../src/importer/claude-hook-api.js");
+  await import("../src/services/hooks/claude-hook-api.js");
 
 const PROFILE_KEY = "claude-code-profile-updated";
 const profileKey = (keys?: string[]) => keys?.find((key) => key.startsWith(PROFILE_KEY));

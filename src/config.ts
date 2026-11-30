@@ -36,6 +36,7 @@ import { backfillSpaceLabelsFromDisk } from "./services/spaces/space-label.js";
 import { resetStoreHandles } from "./services/spaces/store-handles.js";
 import * as memorisation from "./core/memorisation-settings.js";
 import * as profileLearning from "./core/profile-learning/settings.js";
+import { filterProjectConfigOverrides } from "./utils/project-config-policy.js";
 import { CONFIG_FILES, DATA_DIR, LEGACY_CONFIG_FILES, OMMS_CONFIG_DIR } from "./config-paths.js";
 import * as problems from "./services/config-problems.js";
 import type { ConfigProblem } from "./services/config-problems.js";
@@ -366,8 +367,6 @@ function ensureConfigExists(): void {
 
   try {
     writeFileSync(configPath, CONFIG_TEMPLATE, "utf-8");
-    console.log(`\n✓ Created config template: ${configPath}`);
-    console.log("  Edit this file to customise omms settings.\n");
   } catch {
     // ignore if the template cannot be written
   }
@@ -803,20 +802,12 @@ export function initConfig(directory: string, options: { strict?: boolean } = {}
   const projectConfig = loadConfigFromPaths(projectPaths, options.strict, found);
   assertProjectRemoteProviderConfigIsSafe(projectConfig);
   const projectOverrides = { ...projectConfig };
-  delete projectOverrides.autoDeleteOldMemories;
-  delete projectOverrides.autoCleanupRetentionDays;
-  delete projectOverrides.userProfileAutoCleanupEnabled;
-  delete projectOverrides.userProfileAutoCleanupInterval;
   // A checked-in project file must not start recording conversations; it may
   // only turn tracing off for its project.
   if (projectOverrides.captureTrace === true) {
     log("Project config cannot turn on captureTrace; the value was ignored", { directory });
-    delete projectOverrides.captureTrace;
   }
-  delete projectOverrides.captureTraceRetentionDays;
-  // The queue holds conversation text, so only the global file sets how long.
-  delete projectOverrides.captureRetryRetentionHours;
-  for (const key of memorisation.MEMORISATION_KEYS) delete projectOverrides[key];
+  if (projectOverrides.captureTrace !== false) delete projectOverrides.captureTrace;
   profileLearning.removeProfileLearningProjectOverrides(projectOverrides, (message) =>
     log(message, { directory })
   );
@@ -826,28 +817,14 @@ export function initConfig(directory: string, options: { strict?: boolean } = {}
     log("Project config cannot turn on skillLearning; the value was ignored", { directory });
   }
   delete projectOverrides.skillLearning;
-  delete projectOverrides.skillLearningRedact;
-  delete projectOverrides.skillFolders;
   Object.assign(projectOverrides, skillRule.override);
   visibleRecall.applyProjectVisibleRecall(projectConfig, projectOverrides, directory, log);
   injectionOptions.applyProjectInjectionOptions(projectConfig, projectOverrides, directory, log);
-  delete projectOverrides.autoBackfill;
-  delete projectOverrides.opencodeBackfillModel;
-  delete projectOverrides.piBackfillModel;
-  delete projectOverrides.importPathMaps;
-  delete projectOverrides.importIgnoredDirectories;
-  // The reranker decides where memory text is sent, so only the global file
-  // may set it; a checked-in project file must not redirect a user's
-  // memories to its own server.
-  delete projectOverrides.rerankerEnabled;
-  delete projectOverrides.rerankerApiUrl;
-  delete projectOverrides.rerankerModel;
-  delete projectOverrides.rerankerApiKey;
-  delete projectOverrides.rerankerTimeoutMs;
-  // A checked-in project file must not point the web app at another folder.
-  delete projectOverrides.claudeConfigDir;
-  delete projectOverrides.webServerAutoStart;
-  delete projectOverrides.webServerEnabled;
+  // Global-only keys (webServer*, reranker*, memorisation*, backfill, folder paths,
+  // retention/deletion, and unknown keys) are stripped via explicit allowlist.
+  filterProjectConfigOverrides(projectOverrides as Record<string, unknown>, (key) =>
+    log("Project config cannot set global-only setting; the value was ignored", { key, directory })
+  );
   // The routing choice and the reasoning level are global, like the endpoint and the key.
   keepGlobalExtraParams(globalConfig, projectOverrides, (message) => log(message, { directory }));
   const merged: OmmsConfig = { ...globalConfig, ...projectOverrides };

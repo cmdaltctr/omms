@@ -4,6 +4,7 @@ import * as live from "../storage/active-space-access.js";
 import { assertSafeScopeHash } from "../memory-scope.js";
 import { resettable, tursoConnectionManager } from "./connection-manager.js";
 import type { TursoConnectionManager } from "./connection-manager.js";
+import { spaceGeneration } from "../spaces/store-handles.js";
 import { log } from "../logger.js";
 import { assertNoTursoMigrationInProgress } from "./operation-lock.js";
 import { withCrossProcessWriteLock } from "./cross-process-write-lock.js";
@@ -77,21 +78,22 @@ export class TursoShardManager {
   }
 
   private async ensureInitialized(): Promise<TursoDb> {
-    if (this.metadataDb && this.initPromise) {
-      await this.initPromise;
-      return this.metadataDb;
-    }
-
     if (this.initPromise) {
       await this.initPromise;
       if (this.metadataDb) return this.metadataDb;
     }
 
+    const gen = spaceGeneration();
     this.initPromise = (async () => {
       try {
-        this.metadataPath = join(this.getRoot(), METADATA_DB_NAME);
-        this.metadataDb = await this.connections.getConnection(this.metadataPath);
-        await this.initMetadataDb(this.metadataDb);
+        const path = join(this.getRoot(), METADATA_DB_NAME);
+        const db = await this.connections.getConnection(path);
+        await this.initMetadataDb(db);
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during shard initialization");
+        }
+        this.metadataPath = path;
+        this.metadataDb = db;
       } catch (error) {
         this.initPromise = null;
         this.metadataDb = null;
@@ -604,11 +606,7 @@ export class TursoShardManager {
     const storedPath = join(`${scope}s`, basename(newDbPath)).replace(/\\/g, "/");
 
     await metadataDb.run(
-      `
-      UPDATE shards
-      SET scope_hash = ?, db_path = ?, vector_count = ?, is_active = ?
-      WHERE id = ?
-    `,
+      "UPDATE shards SET scope_hash = ?, db_path = ?, vector_count = ?, is_active = ? WHERE id = ?",
       [newScopeHash, storedPath, vectorCount, isActive ? 1 : 0, shardId]
     );
 

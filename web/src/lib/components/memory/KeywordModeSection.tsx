@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -46,7 +47,7 @@ export function KeywordModeSection() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) {
           latest.current = value;

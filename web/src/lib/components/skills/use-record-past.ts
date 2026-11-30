@@ -29,17 +29,26 @@ export function useRecordPast(onEnd: () => void) {
   useEffect(() => {
     if (!running) return;
     watching.current = true;
+    let cancelled = false;
     const timer = setInterval(() => {
       void settingsRequest<{ job: ImportJob | null }>("/api/settings/imports/current")
         .then((value) => {
-          if (!mounted.current || !value.job || value.job.id !== jobId) return;
+          if (cancelled || !mounted.current) return;
+          if (!value.job || value.job.id !== jobId) {
+            watching.current = false;
+            setJob(null);
+            return;
+          }
           setJob(value.job);
         })
         .catch((cause: Error) => {
-          if (mounted.current) setError(cause.message);
+          if (!cancelled && mounted.current) setError(cause.message);
         });
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [running, jobId]);
 
   useEffect(() => {

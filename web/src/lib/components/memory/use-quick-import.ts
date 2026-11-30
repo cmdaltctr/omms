@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { WebHost } from "$lib/host-label";
-import { settingsRequest } from "$lib/settings-api";
+import { onSettingsSnapshot, settingsRequest } from "$lib/settings-api";
 import { hasHistory, type ModelTest } from "./import-checks";
 import { applyDraftChange, groupRequest, listRequestFields, membership } from "./import-draft";
 import {
@@ -100,6 +100,14 @@ export function useQuickImport(input: {
   const [notice, setNotice] = useState("");
   // Bumped after a test call, so the page reads the new result.
   const [, setTested] = useState(0);
+  useEffect(
+    () =>
+      onSettingsSnapshot(() => {
+        pageModelTests.clear();
+        setTested((count) => count + 1);
+      }),
+    []
+  );
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   // Set at once on a click, so a second click in the same render starts nothing.
   const active = useRef(false);

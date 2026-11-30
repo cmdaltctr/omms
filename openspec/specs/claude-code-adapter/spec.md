@@ -50,7 +50,7 @@ The Claude Code integration SHALL be a Claude Code plugin made of hook definitio
 
 ### Requirement: Hooks never block Claude Code
 
-The `claude-hook` command SHALL exit with code 0 on every failure, including a missing or unreadable hook input, an unreachable web app, an HTTP error, and a timeout. It SHALL stop reading standard input after a fixed time limit. `UserPromptSubmit` and `SessionStart` SHALL finish within their hook timeouts and SHALL return no context when the web app does not answer in time. `Stop` SHALL run asynchronously so capture never delays the next prompt. The command SHALL NOT write prompts or replies to its standard error or to the OMMS log.
+Every `claude-hook` command SHALL exit with code 0 and print exactly one JSON object to stdout, even on fresh installs before a config template exists, or when stdin hangs, the web app is unreachable, or a request times out. All template notices, logs, and warnings SHALL go to stderr.
 
 #### Scenario: The web app is down and cannot start
 
@@ -59,10 +59,15 @@ The `claude-hook` command SHALL exit with code 0 on every failure, including a m
 - **AND** the prompt SHALL reach Claude without added context
 - **AND** the OMMS log SHALL record one metadata line with the event name and the failure code
 
+#### Scenario: Fresh install with no config file
+
+- **WHEN** `claude-hook` runs in a home directory with no `omms.jsonc`
+- **THEN** stdout SHALL hold only one valid JSON object and template creation notices SHALL go to stderr
+
 #### Scenario: Standard input never closes
 
-- **WHEN** the hook process receives no end of input
-- **THEN** it SHALL stop waiting after the input time limit and exit with code 0
+- **WHEN** the hook receives no EOF on stdin
+- **THEN** it SHALL stop waiting after its time limit and exit with code 0
 
 ### Requirement: A hook starts the web app on demand
 
@@ -376,7 +381,7 @@ At session start and every 6 hours, the plugin SHALL compare the version of the 
 
 ### Requirement: The Claude plugin updates itself when npm has a newer release
 
-After the session-start hook has run, OMMS SHALL read the plugin version from `.claude-plugin/plugin.json` under `CLAUDE_PLUGIN_ROOT` and the npm `latest` version of `om-memory-system`. When npm has a newer release that is not a prerelease, OMMS SHALL start `claude plugin marketplace update omms` and then `claude plugin update omms@omms` in a detached process, and SHALL NOT wait for it. OMMS SHALL NOT start a second update for the same release within 30 minutes. When `OMMS_DISABLE_UPDATE_CHECK` is `1`, or `CLAUDE_PLUGIN_ROOT` is not set, OMMS SHALL NOT contact npm. A failure SHALL NOT change the hook's output or exit code. A started or failed start SHALL write one `Claude plugin self-update` log record with a code and the two versions.
+At `SessionStart`, Claude plugin self-update SHALL resolve `claude` (including `~/.local/bin`), check npm `latest` within a bounded timeout matching the hook budget, and share the non-throwing atomic marker flow that writes cooldown markers only after detached spawn succeeds.
 
 #### Scenario: A release is approved before the session starts
 
@@ -398,6 +403,11 @@ After the session-start hook has run, OMMS SHALL read the plugin version from `.
 
 - **WHEN** `OMMS_DISABLE_UPDATE_CHECK` is `1`
 - **THEN** OMMS SHALL NOT contact npm and SHALL NOT start an update
+
+#### Scenario: Claude CLI installed in ~/.local/bin
+
+- **WHEN** `claude` resides in `~/.local/bin` and a newer OMMS release exists
+- **THEN** self-update SHALL locate `claude`, start the detached update within the hook budget, and exit 0
 
 ### Requirement: The plugin offers a memory tool to Claude
 

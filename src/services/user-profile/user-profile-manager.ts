@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { hasEnoughWorkflowSteps } from "../../core/extraction.js";
-import { resettable } from "../spaces/store-handles.js";
+import { resettable, spaceGeneration } from "../spaces/store-handles.js";
 import { getProfileSettings, getStoragePath } from "../storage/active-space-access.js";
 import type { EmbeddingService } from "../embedding.js";
 import { log } from "../logger.js";
@@ -90,12 +90,20 @@ export class UserProfileManager {
 
   private async initialize(): Promise<void> {
     if (this.initPromise) return this.initPromise;
+    const gen = this.root ? undefined : spaceGeneration();
     this.initPromise = (async () => {
       try {
-        this.dbPath = join(this.root ?? (getStoragePath() || ""), USER_PROFILES_DB_NAME);
-        this.coldBufferPath = join(this.root ?? (getStoragePath() || ""), "cold-buffer.json");
-        this.db = await openProfileDb(this.dbPath, this.connections);
-        await store.createProfileTables(this.db);
+        const storage = this.root ?? (getStoragePath() || "");
+        const dbPath = join(storage, USER_PROFILES_DB_NAME);
+        const coldBufferPath = join(storage, "cold-buffer.json");
+        const db = await openProfileDb(dbPath, this.connections);
+        await store.createProfileTables(db);
+        if (gen !== undefined && spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during profile store initialization");
+        }
+        this.dbPath = dbPath;
+        this.coldBufferPath = coldBufferPath;
+        this.db = db;
       } catch (error) {
         this.initPromise = null;
         this.db = null;

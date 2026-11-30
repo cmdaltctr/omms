@@ -92,7 +92,8 @@ async function rerankerWebScenario(
     const server = new WebServer({ enabled: true, host: "127.0.0.1", port: 4747, directory: ${JSON.stringify(project)} });
     const send = (path, method = "GET", body, headers = {}) => server.handleRequest(
       new Request("http://127.0.0.1:4747" + path, { method,
-        headers: { "x-omms-token": token, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+        headers: { "x-omms-token": token, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) }),
+      "127.0.0.1"
     );
     const output = await (async () => { ${body} })();
     console.log("RESULT:" + JSON.stringify(output));

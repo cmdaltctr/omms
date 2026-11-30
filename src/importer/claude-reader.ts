@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import type { Dirent } from "node:fs";
+import { existsSync, readFileSync, type Dirent } from "node:fs";
 import { basename, join } from "node:path";
 import { CONFIG } from "../config.js";
 import { claudeProjectsRoot } from "../services/claude-folder.js";
@@ -10,10 +9,15 @@ import {
   parseClaudeTranscript,
   parseClaudeTranscriptLine,
   type ClaudeConversationWindow,
-} from "./claude-conversation.js";
+} from "../core/claude-conversation.js";
 import type { UnrecognizedFile } from "./discovery.js";
 import { importDirectory } from "./import-project.js";
-import { scanLines } from "./jsonl-head.js";
+import {
+  isRealDirectory,
+  isRegularNonSymlinkFile,
+  readDirectoryEntries,
+} from "./jsonl-reader-fs.js";
+import { scanLines } from "../utils/jsonl-head.js";
 import {
   countImportableUnits,
   projectFilterTag,
@@ -78,32 +82,21 @@ export interface LoadedClaudeSession {
 
 type Candidate = { file: string; key: string } | UnrecognizedFile;
 
-/** A missing folder is an empty history. Any other read error is reported, not hidden. */
-function readEntries(dir: string, unreadable: Candidate[]): Dirent[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT") unreadable.push({ file: dir, reason: `unreadable: ${code ?? "error"}` });
-    return [];
-  }
-}
-
 function jsonlCandidate(dir: string, entry: Dirent, keyPrefix: string): Candidate | null {
   if (!entry.name.endsWith(".jsonl")) return null;
   const file = join(dir, entry.name);
-  if (!entry.isFile()) return { file, reason: "not a regular file" };
+  if (!isRegularNonSymlinkFile(file)) return { file, reason: "not a regular file" };
   return { file, key: keyPrefix + entry.name };
 }
 
 /** `.jsonl` files in the root and in its direct sub-folders, sorted by key. */
 function listCandidates(root: string): Candidate[] {
   const candidates: Candidate[] = [];
-  for (const entry of readEntries(root, candidates)) {
-    if (entry.isDirectory()) {
-      const dir = join(root, entry.name);
-      for (const child of readEntries(dir, candidates)) {
-        const candidate = jsonlCandidate(dir, child, `${entry.name}/`);
+  for (const entry of readDirectoryEntries(root, candidates)) {
+    const entryPath = join(root, entry.name);
+    if (entry.isDirectory() && isRealDirectory(entryPath)) {
+      for (const child of readDirectoryEntries(entryPath, candidates)) {
+        const candidate = jsonlCandidate(entryPath, child, `${entry.name}/`);
         if (candidate) candidates.push(candidate);
       }
       continue;
@@ -114,7 +107,7 @@ function listCandidates(root: string): Candidate[] {
   return candidates.sort((a, b) => a.file.localeCompare(b.file));
 }
 
-/** Read one file's first user entry, or say why the file is not a usable session. */
+/** Read one file's first user entry, scanning past leading metadata when needed. */
 export function readClaudeSessionHead(
   file: string,
   key: string
@@ -139,20 +132,12 @@ export function readClaudeSessionHead(
         };
         return true;
       },
-      CLAUDE_HEADER_READ_LIMIT
+      Number.MAX_SAFE_INTEGER
     );
   } catch (error) {
     return { file, reason: `unreadable: ${(error as NodeJS.ErrnoException).code ?? "error"}` };
   }
   return head ?? { file, reason: "no user entry" };
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
 }
 
 export function discoverClaudeSessions(
@@ -163,7 +148,9 @@ export function discoverClaudeSessions(
   const unrecognized: UnrecognizedFile[] = [];
   if (!existsSync(root)) return { sessions, unrecognized };
 
-  const candidates = isFile(root) ? [{ file: root, key: basename(root) }] : listCandidates(root);
+  const candidates = isRegularNonSymlinkFile(root)
+    ? [{ file: root, key: basename(root) }]
+    : listCandidates(root);
   for (const candidate of candidates) {
     if ("reason" in candidate) {
       unrecognized.push(candidate);

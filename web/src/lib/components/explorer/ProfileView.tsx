@@ -39,6 +39,7 @@ type Props = {
   profile: UserProfile | null;
   loading?: boolean;
   onRefresh?: () => void;
+  onReload?: () => void;
   onCleanup?: () => void;
   onCategoryCleanup?: () => void;
   /** True while the category cleanup dialog is open, so the banner hides. */
@@ -65,10 +66,145 @@ function confidencePct(item: ProfileItem) {
   return Math.round((item.confidence || 0) * 100);
 }
 
+function indexOfItem(list: ProfileItem[], item: ProfileItem) {
+  return list.indexOf(item);
+}
+
+function ProfilePager({
+  page,
+  pageKey,
+  onPageChange,
+}: {
+  page: { total: number; totalPages: number; page: number; start: number };
+  pageKey: "pref" | "pat" | "wf";
+  onPageChange: (key: "pref" | "pat" | "wf", nextPage: number) => void;
+}) {
+  if (page.total <= PAGE_SIZE) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-2">
+      <span className="text-xs text-muted-foreground me-2">
+        {page.start + 1}-{Math.min(page.start + PAGE_SIZE, page.total)} / {page.total}
+      </span>
+      {Array.from({ length: page.totalPages }, (_, i) => i + 1).map((p) => (
+        <Button
+          key={p}
+          size="xs"
+          variant={p === page.page ? "default" : "outline"}
+          onClick={() => onPageChange(pageKey, p)}
+        >
+          {p}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function ProfileItemCard({
+  item,
+  type,
+  fullList,
+  onOpenItem,
+  onOpenEvidence,
+}: {
+  item: ProfileItem;
+  type: ProfileField;
+  fullList: ProfileItem[];
+  onOpenItem: (type: ProfileField, index: number, action: "edit" | "delete") => void;
+  onOpenEvidence: (payload: { item: ProfileItem; section: ProfileField; focusKey: string }) => void;
+}) {
+  const { t } = useI18n();
+  const idx = indexOfItem(fullList, item);
+  const pct = confidencePct(item);
+  return (
+    <div className="min-w-0 rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="flex flex-wrap items-start gap-2">
+        {type !== "workflows" || item.category ? (
+          <Badge
+            variant="outline"
+            className="bg-transparent border-current [color:oklch(0.42_0.13_var(--category-hue))] dark:[color:oklch(0.8_0.13_var(--category-hue))]"
+            style={{
+              ["--category-hue" as string]: String(keywordHue(item.category || "General")),
+            }}
+          >
+            {item.category || "General"}
+          </Badge>
+        ) : null}
+        <div className="flex items-center gap-0.5 ms-auto">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title={t("btn-edit") || "Edit"}
+            onClick={() => onOpenItem(type, idx, "edit")}
+          >
+            <Pencil className="size-3" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title={t("btn-delete") || "Delete"}
+            onClick={() => onOpenItem(type, idx, "delete")}
+          >
+            <Trash2 className="size-3" />
+          </Button>
+        </div>
+        <div
+          className={cn(
+            "shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-medium tabular-nums",
+            CONFIDENCE_CLASSES[confidenceLevel(pct)]
+          )}
+          title={`${t("label-confidence")}: ${pct}%`}
+        >
+          {pct}%
+        </div>
+      </div>
+      <div className="space-y-3 rounded-lg border border-border bg-muted p-3">
+        <p className="text-sm break-words">{item.description || ""}</p>
+        {item.steps?.length ? (
+          <ol className="flex flex-col items-start gap-1.5">
+            {item.steps.map((step, i) => (
+              <li
+                key={i}
+                className="flex min-w-0 max-w-full items-start gap-2 rounded-2xl border border-blue-600/40 bg-blue-500/15 py-1 ps-1 pe-3 text-xs leading-5 text-blue-700 dark:text-blue-400"
+              >
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-blue-500/30 text-[11px] font-medium tabular-nums dark:bg-blue-400/30">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 break-words">{step}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
+      {item.evidence || item.frequency ? (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span
+            className="inline-flex items-center gap-1"
+            title={t("label-evidence-tooltip", { count: item.frequency || 1 })}
+          >
+            <Target className="size-3" />
+            {item.frequency || 1}
+          </span>
+          {evidenceItems(item).length > 0 ? (
+            <>
+              <span>·</span>
+              <ProfileEvidenceButton
+                item={item}
+                focusKey={`${type}-${idx}`}
+                onOpen={() => onOpenEvidence({ item, section: type, focusKey: `${type}-${idx}` })}
+              />
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProfileView({
   profile,
   loading = false,
   onRefresh,
+  onReload,
   onCleanup,
   onCategoryCleanup,
   categoryCleanupOpen = false,
@@ -133,131 +269,8 @@ export function ProfileView({
     setItemDialogOpen(true);
   }
 
-  function indexOfItem(list: ProfileItem[], item: ProfileItem) {
-    return list.indexOf(item);
-  }
-
-  function Pager({
-    page,
-    pageKey,
-  }: {
-    page: { total: number; totalPages: number; page: number; start: number };
-    pageKey: "pref" | "pat" | "wf";
-  }) {
-    if (page.total <= PAGE_SIZE) return null;
-    return (
-      <div className="flex flex-wrap items-center gap-1.5 pt-2">
-        <span className="text-xs text-muted-foreground me-2">
-          {page.start + 1}-{Math.min(page.start + PAGE_SIZE, page.total)} / {page.total}
-        </span>
-        {Array.from({ length: page.totalPages }, (_, i) => i + 1).map((p) => (
-          <Button
-            key={p}
-            size="xs"
-            variant={p === page.page ? "default" : "outline"}
-            onClick={() => setProfilePages((prev) => ({ ...prev, [pageKey]: p }))}
-          >
-            {p}
-          </Button>
-        ))}
-      </div>
-    );
-  }
-
-  function ItemCard({
-    item,
-    type,
-    fullList,
-  }: {
-    item: ProfileItem;
-    type: ProfileField;
-    fullList: ProfileItem[];
-  }) {
-    const idx = indexOfItem(fullList, item);
-    const pct = confidencePct(item);
-    return (
-      <div className="min-w-0 rounded-xl border border-border bg-card p-4 space-y-3">
-        <div className="flex flex-wrap items-start gap-2">
-          {type !== "workflows" || item.category ? (
-            <Badge
-              variant="outline"
-              className="bg-transparent border-current [color:oklch(0.42_0.13_var(--category-hue))] dark:[color:oklch(0.8_0.13_var(--category-hue))]"
-              style={{
-                ["--category-hue" as string]: String(keywordHue(item.category || "General")),
-              }}
-            >
-              {item.category || "General"}
-            </Badge>
-          ) : null}
-          <div className="flex items-center gap-0.5 ms-auto">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title={t("btn-edit") || "Edit"}
-              onClick={() => openItem(type, idx, "edit")}
-            >
-              <Pencil className="size-3" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title={t("btn-delete") || "Delete"}
-              onClick={() => openItem(type, idx, "delete")}
-            >
-              <Trash2 className="size-3" />
-            </Button>
-          </div>
-          <div
-            className={cn(
-              "shrink-0 rounded-md border px-1.5 py-0.5 text-xs font-medium tabular-nums",
-              CONFIDENCE_CLASSES[confidenceLevel(pct)]
-            )}
-            title={`${t("label-confidence")}: ${pct}%`}
-          >
-            {pct}%
-          </div>
-        </div>
-        <div className="space-y-3 rounded-lg border border-border bg-muted p-3">
-          <p className="text-sm break-words">{item.description || ""}</p>
-          {item.steps?.length ? (
-            <ol className="flex flex-col items-start gap-1.5">
-              {item.steps.map((step, i) => (
-                <li
-                  key={i}
-                  className="flex min-w-0 max-w-full items-start gap-2 rounded-2xl border border-blue-600/40 bg-blue-500/15 py-1 ps-1 pe-3 text-xs leading-5 text-blue-700 dark:text-blue-400"
-                >
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-blue-500/30 text-[11px] font-medium tabular-nums dark:bg-blue-400/30">
-                    {i + 1}
-                  </span>
-                  <span className="min-w-0 break-words">{step}</span>
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </div>
-        {item.evidence || item.frequency ? (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span
-              className="inline-flex items-center gap-1"
-              title={t("label-evidence-tooltip", { count: item.frequency || 1 })}
-            >
-              <Target className="size-3" />
-              {item.frequency || 1}
-            </span>
-            {evidenceItems(item).length > 0 ? (
-              <>
-                <span>·</span>
-                <ProfileEvidenceButton
-                  item={item}
-                  focusKey={`${type}-${idx}`}
-                  onOpen={() => setEvidence({ item, section: type, focusKey: `${type}-${idx}` })}
-                />
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    );
+  function onPageChange(key: "pref" | "pat" | "wf", nextPage: number) {
+    setProfilePages((prev) => ({ ...prev, [key]: nextPage }));
   }
 
   if (loading && !profile) {
@@ -317,14 +330,14 @@ export function ProfileView({
                 </Button>
                 <InfoPopover label={t("label-more-info")}>{t("help-category-cleanup")}</InfoPopover>
               </span>
-              <AutoCleanupUndo version={profile.version} onUndone={onRefresh} />
+              <AutoCleanupUndo version={profile.version} onUndone={onReload ?? onRefresh} />
               <Button variant="secondary" size="sm" onClick={() => onRefresh?.()}>
                 <RefreshCw className="size-3.5" />
                 {t("btn-refresh")}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setChangelogOpen(true)}>
                 <RotateCcwClock className="size-3.5" />
-                History
+                {t("profile-history")}
               </Button>
             </div>
           </div>
@@ -349,15 +362,17 @@ export function ProfileView({
               <>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {prefPage.items.map((item) => (
-                    <ItemCard
+                    <ProfileItemCard
                       key={indexOfItem(preferences, item)}
                       item={item}
                       type="preferences"
                       fullList={preferences}
+                      onOpenItem={openItem}
+                      onOpenEvidence={setEvidence}
                     />
                   ))}
                 </div>
-                <Pager page={prefPage} pageKey="pref" />
+                <ProfilePager page={prefPage} pageKey="pref" onPageChange={onPageChange} />
               </>
             )}
           </section>
@@ -374,15 +389,17 @@ export function ProfileView({
               <>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {patPage.items.map((item) => (
-                    <ItemCard
+                    <ProfileItemCard
                       key={indexOfItem(patterns, item)}
                       item={item}
                       type="patterns"
                       fullList={patterns}
+                      onOpenItem={openItem}
+                      onOpenEvidence={setEvidence}
                     />
                   ))}
                 </div>
-                <Pager page={patPage} pageKey="pat" />
+                <ProfilePager page={patPage} pageKey="pat" onPageChange={onPageChange} />
               </>
             )}
           </section>
@@ -399,15 +416,17 @@ export function ProfileView({
               <>
                 <div className="grid items-start gap-3 lg:grid-cols-2">
                   {wfPage.items.map((entry) => (
-                    <ItemCard
+                    <ProfileItemCard
                       key={entry.index}
                       item={entry.item}
                       type="workflows"
                       fullList={workflowsRaw}
+                      onOpenItem={openItem}
+                      onOpenEvidence={setEvidence}
                     />
                   ))}
                 </div>
-                <Pager page={wfPage} pageKey="wf" />
+                <ProfilePager page={wfPage} pageKey="wf" onPageChange={onPageChange} />
               </>
             )}
           </section>
@@ -428,7 +447,7 @@ export function ProfileView({
         action={itemAction}
         item={itemData}
         version={profile?.version}
-        onSaved={onRefresh}
+        onSaved={onReload ?? onRefresh}
       />
 
       <ProfileEvidenceDialog

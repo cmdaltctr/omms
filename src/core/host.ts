@@ -29,6 +29,12 @@ export interface CaptureConversation {
   sourceTimestamp?: number;
 }
 
+export interface ImportWindow extends CaptureConversation {
+  userEntryId: string;
+  userPrompt: string;
+  userTimestamp?: number;
+}
+
 export interface CapturePromptContext {
   id?: string;
   providerId?: string | null;
@@ -56,7 +62,7 @@ export const CAPTURE_FAILURE_REASONS = [
 export type CaptureFailureReason = (typeof CAPTURE_FAILURE_REASONS)[number];
 
 /** Why capture ended a turn as skipped before the capture model ran. */
-export type CaptureSkipReason = "memorisation-turn";
+export type CaptureSkipReason = "memorisation-turn" | "private-content";
 
 export type CaptureExtractionPath = "host-model" | "external-api";
 

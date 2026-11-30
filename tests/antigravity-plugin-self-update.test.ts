@@ -137,10 +137,23 @@ it("starts nothing and writes no marker when agy is not on PATH", async () => {
   expect(f.logs[0]?.data.code).toBe("no-agy");
 });
 
-it("reports a failed start without throwing", async () => {
+it("reports a failed start without throwing and writes no marker", async () => {
   const f = fake({ spawnThrows: true });
   expect(await startPluginSelfUpdate(f.deps)).toBe("spawn-failed");
+  expect(f.marker()).toBeNull();
   expect(f.logs[0]?.data.code).toBe("spawn-failed");
+});
+
+it("never throws when writing the marker fails after spawn succeeds", async () => {
+  const f = fake({});
+  const deps: PluginSelfUpdateDeps = {
+    ...f.deps,
+    writeMarker: () => {
+      throw new Error("EROFS");
+    },
+  };
+  expect(await startPluginSelfUpdate(deps)).toBe("started");
+  expect(f.spawned).toHaveLength(1);
 });
 
 it("prefers PLUGIN_ROOT, then a working folder that holds the manifest", () => {

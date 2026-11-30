@@ -72,7 +72,7 @@ const {
 } = await import(${JSON.stringify(url("../src/core/retrieval.js"))});
 const { CONFIG } = await import(${JSON.stringify(url("../src/config.js"))});
 const { buildFirstPromptSections } = await import(${JSON.stringify(url("../src/core/opening-context.js"))});
-const { ROWS_OFF_MARKER, openingMarker, insertMarker } = await import(${JSON.stringify(url("../src/importer/claude-hook-context.js"))});
+const { ROWS_OFF_MARKER, openingMarker, insertMarker } = await import(${JSON.stringify(url("../src/services/hooks/claude-hook-context.js"))});
 const { truncateContext } = await import(${JSON.stringify(url("../src/adapters/claude-code/hook-client.js"))});
 
 const prompt = wrapRetrievalSection(await buildRetrievalSection("how did we add the adapter", "/work", "ses-1", false, undefined, CONFIG));
