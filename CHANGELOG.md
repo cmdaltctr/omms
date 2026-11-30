@@ -2,6 +2,19 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.8.0](https://github.com/cmdaltctr/omms/compare/v7.7.0...v7.8.0) (2026-11-30)
+
+
+### Features
+
+* add true smart resolve and paged directory map lists ([ebd7745](https://github.com/cmdaltctr/omms/commit/ebd77459967a215a4b615e3b75e0125e75484f3e))
+* add true smart resolve and paged directory map lists ([91359ef](https://github.com/cmdaltctr/omms/commit/91359efba5574c7c6a9fd361378bb8ca010e346e))
+
+
+### Bug Fixes
+
+* address CodeRabbit review findings on smart resolve and directory paging ([7aa1ba0](https://github.com/cmdaltctr/omms/commit/7aa1ba0a55fc06587e5cfaff4747c308fc439a90))
+
 ## [7.7.0](https://github.com/cmdaltctr/omms/compare/v7.6.0...v7.7.0) (2026-11-30)
 
 
