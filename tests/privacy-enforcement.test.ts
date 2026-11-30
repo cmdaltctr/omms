@@ -22,6 +22,10 @@ mock.module("../src/services/embedding.js", () => ({
   loadLocalTransformersBackend: async () => null,
 }));
 
+mock.module("../src/services/capture-attempt-store.js", () => ({
+  saveCaptureAttempt: async () => {},
+}));
+
 const { CONFIG } = await import("../src/config.js");
 const { resetStoreHandles } = await import("../src/services/spaces/store-handles.js");
 const { buildMarkdownContext } = await import("../src/core/capture-context.js");

@@ -12,6 +12,7 @@ import { getLogDirPath } from "./log-path.js";
 import { log } from "./logger.js";
 import { restrictToCurrentUser } from "./private-path.js";
 import { stripPrivateContent } from "./privacy.js";
+import { spaceGeneration } from "./spaces/store-handles.js";
 
 /**
  * The config fields this module reads. Callers pass `CONFIG`; tests pass a
@@ -257,8 +258,12 @@ export function emitCaptureAttempt(
   } catch {
     // The log is best effort here, as everywhere else.
   }
+  const gen = spaceGeneration();
   void import("./capture-attempt-store.js")
-    .then(({ saveCaptureAttempt }) => saveCaptureAttempt(record, now.getTime()))
+    .then(({ saveCaptureAttempt }) => {
+      if (spaceGeneration() !== gen) return;
+      return saveCaptureAttempt(record, now.getTime());
+    })
     .catch((error: unknown) =>
       log("Capture attempt store failed", { code: errorCode(error) }, "error")
     );

@@ -5,6 +5,10 @@ import { join } from "node:path";
 import * as configModule from "../src/config.js";
 import { CONFIG, initConfig, refreshConfigIfChanged } from "../src/config.js";
 import { saveCaptureAttempt, hasCaptureAttempts } from "../src/services/capture-attempt-store.js";
+import {
+  buildCaptureAttemptRecord,
+  emitCaptureAttempt,
+} from "../src/services/capture-diagnostics.js";
 import { chatStore } from "../src/services/chat/chat-runtime.js";
 import { memoryClient } from "../src/services/client.js";
 import { EmbeddingService } from "../src/services/embedding.js";
@@ -266,5 +270,25 @@ describe("space switch isolation and generation guards", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it("drops stale un-awaited emitCaptureAttempt writes when the active space switches", async () => {
+    const spaceA = makeTempDir("omms-attempt-a-");
+    const spaceB = makeTempDir("omms-attempt-b-");
+    CONFIG.storagePath = spaceA;
+    await resetStoreHandles();
+
+    const record = buildCaptureAttemptRecord(
+      { host: "pi", sourceType: "live-capture", sessionId: "race-attempt" },
+      {},
+      "skipped",
+      1
+    );
+    emitCaptureAttempt(record, {}, {});
+    CONFIG.storagePath = spaceB;
+    await resetStoreHandles();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(await hasCaptureAttempts("pi")).toBe(false);
   });
 });
