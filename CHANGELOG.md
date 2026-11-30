@@ -2,6 +2,20 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.7.0](https://github.com/cmdaltctr/omms/compare/v7.6.0...v7.7.0) (2026-11-30)
+
+
+### Features
+
+* harden security, fix cross-host bugs, and add three-surface Antigravity import ([28a4c0b](https://github.com/cmdaltctr/omms/commit/28a4c0bd532174bff362fe983494ba23c68068a5))
+* harden security, fix cross-host bugs, and add three-surface Antigravity import ([5c505f4](https://github.com/cmdaltctr/omms/commit/5c505f4077b510c04321fa404db96e78b529fd55))
+
+
+### Bug Fixes
+
+* drop stale capture attempt writes across memory space switches ([e7725a8](https://github.com/cmdaltctr/omms/commit/e7725a8c9f278a856658ca9ca3c33573ec3297c5))
+* resolve Windows CI failures in shell-free shims, killTree, and test isolation ([577074d](https://github.com/cmdaltctr/omms/commit/577074d8503dd7f2331e86e0e3b5210f1f09aa63))
+
 ## [7.6.0](https://github.com/cmdaltctr/omms/compare/v7.5.0...v7.6.0) (2026-11-29)
 
 
