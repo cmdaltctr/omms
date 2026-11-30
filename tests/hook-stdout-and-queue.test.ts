@@ -1,18 +1,28 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, mock } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
-import { runAntigravityHookCommand } from "../src/adapters/antigravity/hook-command.js";
-import { runClaudeHookCommand } from "../src/adapters/claude-code/hook-command.js";
-import * as configModule from "../src/config.js";
+import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
+
+mock.module("../src/services/tags.js", () => ({
+  getTags: () => ({
+    project: { tag: "omms_project_test", displayName: "test" },
+    user: { tag: "omms_user_test", displayName: "test" },
+  }),
+}));
+mock.module("../src/services/capture-attempt-store.js", () => ({
+  saveCaptureAttempt: async () => {},
+}));
+
+const { runAntigravityHookCommand } = await import("../src/adapters/antigravity/hook-command.js");
+const { runClaudeHookCommand } = await import("../src/adapters/claude-code/hook-command.js");
+const configModule = await import("../src/config.js");
 const { CONFIG } = configModule;
-import {
-  createHookCaptureQueue,
-  MAX_PENDING_CAPTURES,
-} from "../src/services/hooks/hook-capture-queue.js";
-import { registerHookRuntime } from "../src/services/hooks/hook-runtime.js";
+const { createHookCaptureQueue, MAX_PENDING_CAPTURES } =
+  await import("../src/services/hooks/hook-capture-queue.js");
+const { registerHookRuntime } = await import("../src/services/hooks/hook-runtime.js");
 
 registerHookRuntime({
   getConfig: () => configModule.CONFIG,
@@ -21,10 +31,9 @@ registerHookRuntime({
   selectExternalModels: async () =>
     (await import("../src/importer/model-selection.js")).selectImportModel({}),
 });
-import { memoryClient } from "../src/services/client.js";
-import { userPromptManager } from "../src/services/user-prompt/user-prompt-manager.js";
-import { resetStoreHandles } from "../src/services/spaces/store-handles.js";
-import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
+const { memoryClient } = await import("../src/services/client.js");
+const { userPromptManager } = await import("../src/services/user-prompt/user-prompt-manager.js");
+const { resetStoreHandles } = await import("../src/services/spaces/store-handles.js");
 
 const tempDirs: string[] = [];
 
@@ -106,6 +115,7 @@ describe("Task 4.1 hook stdout cleanliness and capture queue hardening", () => {
     const origMark = userPromptManager.markAsCaptured.bind(userPromptManager);
     const origLink = userPromptManager.linkMemoryToPrompt.bind(userPromptManager);
     const origAdd = memoryClient.addMemory.bind(memoryClient);
+    const origList = memoryClient.listMemories.bind(memoryClient);
     userPromptManager.savePrompt = async (_s, _m, directory) => {
       seenPromptDirs.push(directory ?? "");
       return "prompt-id-1";
@@ -113,7 +123,14 @@ describe("Task 4.1 hook stdout cleanliness and capture queue hardening", () => {
     userPromptManager.markAsCaptured = async () => {};
     userPromptManager.linkMemoryToPrompt = async () => {};
     memoryClient.addMemory = async () => ({ success: true as const, id: "mem-stub" });
+    memoryClient.listMemories = async () => ({
+      success: true as const,
+      memories: [],
+      total: 0,
+    });
 
+    let markFirstEntered!: () => void;
+    const firstEntered = new Promise<void>((r) => (markFirstEntered = r));
     let releaseFirst!: () => void;
     const firstGate = new Promise<void>((r) => (releaseFirst = r));
     const processedSessions: string[] = [];
@@ -161,6 +178,7 @@ describe("Task 4.1 hook stdout cleanliness and capture queue hardening", () => {
           summarize: async (req: { userPrompt: string }) => {
             if (!blockedFirst) {
               blockedFirst = true;
+              markFirstEntered();
               await firstGate;
             }
             processedSessions.push(req.userPrompt);
@@ -170,9 +188,9 @@ describe("Task 4.1 hook stdout cleanliness and capture queue hardening", () => {
         profileModel: () => ({ complete: async () => "{}" }),
       };
 
-      // Start blocking first item.
+      // Start blocking first item and wait deterministically until summarize holds the gate.
       queue.handleCapture({ sessionId: "first", cwd: dir, transcriptPath: transcript }, deps);
-      await new Promise((r) => setTimeout(r, 15));
+      await firstEntered;
 
       // Queue duplicate turns for the same session -> coalesced into one entry.
       queue.handleCapture({ sessionId: "dup", cwd: dir, transcriptPath: transcript }, deps);
@@ -198,6 +216,7 @@ describe("Task 4.1 hook stdout cleanliness and capture queue hardening", () => {
       userPromptManager.markAsCaptured = origMark;
       userPromptManager.linkMemoryToPrompt = origLink;
       memoryClient.addMemory = origAdd;
+      memoryClient.listMemories = origList;
     }
   });
 });
