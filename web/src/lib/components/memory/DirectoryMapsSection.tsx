@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useDirectoryMapConfirm } from "@/hooks/useDirectoryMapConfirm";
 import {
+  beginSettingsRead,
+  createLatestGate,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   publishSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
   SettingsRequestError,
 } from "$lib/settings-api";
-import { mapsToSave, type MapDecision, type PathMap } from "$lib/external-api-settings";
+import { mapsToSave, type MapDecision } from "$lib/external-api-settings";
 import { useSettingsText } from "$lib/i18n/settings";
 import type { WebHost } from "$lib/host-label";
 import { HOSTS } from "$shared/hosts";
@@ -16,9 +19,12 @@ import {
   groupSavedMaps,
   ignorableRows,
   ignoreAllList,
+  recoveryNotice,
   reviewDirectoryMaps,
   type DirectoryMapReview,
-  type SuggestedDirectory,
+  type DirectoryMapsSnapshot as Snapshot,
+  type DirectoryMapsView as View,
+  type SuggestedDirectory as Suggested,
 } from "$lib/directory-maps";
 import { DirectoryMapIgnoredList } from "./DirectoryMapIgnoredList";
 import { DirectoryMapHost } from "../settings/DirectoryMapHost";
@@ -26,21 +32,6 @@ import { DirectoryMapReviewDialog } from "../settings/DirectoryMapReviewDialog";
 import { IgnoreAllDialog } from "../settings/IgnoreAllDialog";
 import { Button } from "$lib/components/ui/button";
 import { ReadOnlyNote } from "../settings/ReadOnlyNote";
-
-type Snapshot = {
-  readOnly?: boolean;
-  revision: string;
-  settings?: { importPathMaps?: { globalValue?: PathMap[] } };
-};
-type Suggested = SuggestedDirectory;
-type View = {
-  saved: PathMap[];
-  ignored?: string[];
-  pi: Suggested[];
-  opencode: Suggested[];
-  "claude-code"?: Suggested[];
-  antigravity?: Suggested[];
-};
 
 const ALL_HOSTS = HOSTS;
 const LOADING = "The list is still loading. Try again in a moment.";
@@ -74,21 +65,31 @@ export function DirectoryMapsSection({
   const [reviewError, setReviewError] = useState("");
   const [refreshNeeded, setRefreshNeeded] = useState<"saved" | "conflict">();
   const saving = useRef(false);
+  const mounted = useRef(true);
+  const loadGate = useRef(createLatestGate());
   // A save elsewhere publishes a newer revision; refresh before building on it.
   const viewRevision = useRef<string | undefined>(undefined);
-  const load = () =>
-    settingsRequest<View>("/api/settings/import-maps")
+  const load = () => {
+    const isLatest = loadGate.current.begin();
+    return settingsRequest<View>("/api/settings/import-maps")
       .then((value) => {
+        if (!mounted.current || !isLatest()) return;
         setView(value);
         setRemoved(new Set());
         setDecisions({});
       })
-      .catch((error: Error) => setMessage(error.message));
+      .catch((error: Error) => {
+        if (mounted.current && isLatest()) setMessage(error.message);
+      });
+  };
   useEffect(() => {
+    const currentLoadGate = loadGate.current;
+    mounted.current = true;
     let active = true;
-    void settingsRequest<Snapshot>("/api/settings")
+    const read = beginSettingsRead();
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
-        if (!active) return;
+        if (!active || !read.isCurrent()) return;
         viewRevision.current = value.revision;
         setSnapshot(value);
       })
@@ -111,6 +112,8 @@ export function DirectoryMapsSection({
     });
     return () => {
       active = false;
+      mounted.current = false;
+      currentLoadGate.begin();
       unsubscribe();
     };
   }, []);
@@ -127,18 +130,13 @@ export function DirectoryMapsSection({
     }));
   }
   const savedMaps = () => snapshot?.settings?.importPathMaps?.globalValue ?? view?.saved ?? [];
-  // The server supplies resolved paths, also used by rows and Restore.
   const ignoredList = () => view?.ignored ?? [];
 
-  /** The page check before a dialog opens. A refused save must say so; a pending refresh and a
-   * running save already show their own message. */
   function ready(): boolean {
     if (snapshot && view && !saving.current && !refreshNeeded) return true;
     if (!saving.current && !refreshNeeded) setMessage(LOADING);
     return false;
   }
-  /** Save removals, Ignore, and Restore: one save, then a fresh list. The answer is the
-   * failure message, or undefined once saved, so the confirm dialog can show the reason. */
   async function saveNow(
     edits: Record<string, unknown>,
     done: string,
@@ -156,9 +154,9 @@ export function DirectoryMapsSection({
       const conflict = error instanceof SettingsRequestError && error.status === 409;
       try {
         if (!conflict) {
-          // The server's reason follows the card's own words, when it gave one.
           const reason = error instanceof Error ? error.message : "";
-          const text = reason ? `${failed} ${reason}` : failed;
+          const translated = s(failed);
+          const text = reason ? `${translated} ${reason}` : translated;
           setMessage(text);
           await reloadSettingsSnapshot<Snapshot>();
           return text;
@@ -254,26 +252,19 @@ export function DirectoryMapsSection({
     saving.current = true;
     setBusy(true);
     const wasSaved = refreshNeeded === "saved";
+    let ok: boolean;
     try {
       await refreshReview();
-      if (wasSaved) setMessage("Saved. Maps apply to the next import or backfill run.");
-      else if (pending)
-        setReviewError("Settings changed elsewhere. Review these maps and confirm again.");
-      else setMessage("Settings refreshed. No maps were saved.");
+      ok = true;
     } catch {
-      if (wasSaved)
-        setMessage(
-          "Maps were saved, but the list could not be refreshed. Refresh the list without saving again."
-        );
-      else if (pending)
-        setReviewError(
-          "Settings changed elsewhere and could not be refreshed. Refresh the list before confirming again."
-        );
-      else setMessage("Settings could not be refreshed. Try Refresh list again.");
+      ok = false;
     } finally {
       saving.current = false;
       setBusy(false);
     }
+    const notice = recoveryNotice(wasSaved, Boolean(pending), ok);
+    if (notice.target === "review") setReviewError(notice.text);
+    else setMessage(notice.text);
   }
   async function confirm(ticked: Set<string>) {
     if (!snapshot || !view || !pending || saving.current || refreshNeeded) return;

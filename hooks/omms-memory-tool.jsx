@@ -158,8 +158,8 @@ export function memoryArgs(input, sessionId) {
       // The shared operation still refuses move, export and import.
       args.length = 0;
       args.push("space");
-      const action = text(input.action);
-      if (action) args.push(action);
+      const action = text(input.action) || "list";
+      args.push(action);
       const name = text(input.name);
       if (name) args.push(name);
       flag("to", to);

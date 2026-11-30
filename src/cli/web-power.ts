@@ -74,15 +74,17 @@ export interface PowerDeps {
   log: (message: string, data: Record<string, unknown>, level?: LogLevel) => void | Promise<void>;
 }
 
-let tokenHeader: Promise<Record<string, string>> | null = null;
-/** The web app runs on this machine, so the local token file is enough. Read once. */
-function localTokenHeader(): Promise<Record<string, string>> {
-  tokenHeader ??= import("../services/auth-token.js").then(
-    ({ AUTH_HEADER, getOrCreateAuthToken }) => ({
-      [AUTH_HEADER]: getOrCreateAuthToken(),
-    })
-  );
-  return tokenHeader;
+/** Send the local machine token plus Basic Auth when password protection is enabled. */
+async function localAuthHeaders(): Promise<Record<string, string>> {
+  const [{ AUTH_HEADER, getOrCreateAuthToken }, { basicAuthHeaders }, config] = await Promise.all([
+    import("../services/auth-token.js"),
+    import("../services/web-auth.js"),
+    import("../config.js"),
+  ]);
+  return {
+    ...basicAuthHeaders(config.CONFIG),
+    [AUTH_HEADER]: getOrCreateAuthToken(),
+  };
 }
 
 function productionDeps(options: WebAutostartOptions): PowerDeps {
@@ -109,7 +111,7 @@ function productionDeps(options: WebAutostartOptions): PowerDeps {
       }
       try {
         const response = await fetch(`${baseUrl}/api/web/status`, {
-          headers: await localTokenHeader(),
+          headers: await localAuthHeaders(),
           signal: AbortSignal.timeout(1_000),
         });
         const body = (await response.json()) as { version?: unknown };
@@ -123,7 +125,7 @@ function productionDeps(options: WebAutostartOptions): PowerDeps {
       try {
         const response = await fetch(`${baseUrl}/api/web/step-aside`, {
           method: "POST",
-          headers: { ...(await localTokenHeader()), "content-type": "application/json" },
+          headers: { ...(await localAuthHeaders()), "content-type": "application/json" },
           body: JSON.stringify({ version }),
           signal: AbortSignal.timeout(1_000),
         });

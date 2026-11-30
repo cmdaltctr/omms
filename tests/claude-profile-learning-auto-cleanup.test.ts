@@ -63,8 +63,17 @@ mock.module("../src/services/user-profile/auto-cleanup.js", () => ({
   },
 }));
 
-const { CONFIG } = await import("../src/config.js");
-const { learnClaudeProfile } = await import("../src/importer/claude-profile-learning.js");
+const configModule = await import("../src/config.js");
+const { CONFIG } = configModule;
+const { registerHookRuntime } = await import("../src/services/hooks/hook-runtime.js");
+registerHookRuntime({
+  getConfig: () => configModule.CONFIG,
+  refreshConfigIfChanged: configModule.refreshConfigIfChanged,
+  configModule,
+  selectExternalModels: async () =>
+    (await import("../src/importer/model-selection.js")).selectImportModel({}),
+});
+const { learnClaudeProfile } = await import("../src/services/hooks/claude-profile-learning.js");
 const { profileBackoff } = await import("../src/core/profile-backoff.js");
 
 const reply = JSON.stringify({ preferences: [], patterns: [], workflows: [] });

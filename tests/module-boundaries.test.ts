@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { HOSTS } from "../src/shared/hosts.js";
 import {
   HOST_SDK_SPECIFIER,
   crossings,
@@ -53,7 +54,7 @@ describe("module boundaries", () => {
 
   it("keeps each host adapter out of every other host adapter", () => {
     const hosts = hostAreas();
-    expect([...hosts.keys()]).toEqual(expect.arrayContaining(["claude-code", "opencode", "pi"]));
+    expect([...hosts.keys()]).toEqual(expect.arrayContaining([...HOSTS]));
     const offenders: string[] = [];
     for (const [host, areas] of hosts) {
       for (const [other, otherAreas] of hosts) {

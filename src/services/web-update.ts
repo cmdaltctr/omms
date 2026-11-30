@@ -99,6 +99,7 @@ export class WebUpdate {
   private checking: Promise<void> | null = null;
   private autoRetryAt = -Infinity;
   private autoAttempt = false;
+  private pollTimer: { unref?: () => void } | undefined;
 
   constructor(private readonly deps: WebUpdateDeps) {}
 
@@ -107,7 +108,18 @@ export class WebUpdate {
     if (this.started || !this.deps.enabled) return;
     this.started = true;
     void this.check();
-    this.deps.setInterval(() => void this.check(), UPDATE_CHECK_INTERVAL_MS).unref?.();
+    this.pollTimer = this.deps.setInterval(() => void this.check(), UPDATE_CHECK_INTERVAL_MS);
+    this.pollTimer.unref?.();
+  }
+
+  /** Stop polling for updates. */
+  stop(): void {
+    if (this.pollTimer !== undefined) {
+      clearInterval(this.pollTimer as ReturnType<typeof setInterval>);
+      this.deps.clearTimeout(this.pollTimer);
+      this.pollTimer = undefined;
+    }
+    this.started = false;
   }
 
   /** Read npm `latest`. A failed read keeps the last result. Calls during a read share it. */

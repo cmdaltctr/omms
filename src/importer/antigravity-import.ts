@@ -1,5 +1,5 @@
 import { openAntigravityHistorySource, type AntigravityHistoryDeps } from "./antigravity-reader.js";
-import { defaultAntigravityRoot } from "./antigravity-paths.js";
+import { defaultAntigravityRoot } from "../utils/antigravity-paths.js";
 import {
   importHistorySource,
   type ImportFilters,

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { settingsRequest } from "$lib/settings-api";
+import { useEffect, useRef, useState } from "react";
+import { createLatestGate, settingsRequest } from "$lib/settings-api";
 import { useSettingsConfirm } from "@/hooks/useSettingsConfirm";
 import { useSettingsText } from "$lib/i18n/settings";
 import { AutoCleanupSettings } from "./AutoCleanupSettings";
@@ -77,19 +77,29 @@ export function ProfileCatchUpSection({ onReanalyse }: { onReanalyse?: () => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { ask, dialog } = useSettingsConfirm();
+  const mounted = useRef(true);
+  const loadGate = useRef(createLatestGate());
 
   async function load() {
+    const isLatest = loadGate.current.begin();
     const value = await settingsRequest<{ preview: CatchUpPreview; job: CatchUpJob }>(
       "/api/settings/profile/catch-up"
     );
+    if (!mounted.current || !isLatest()) return;
     setPreview(value.preview);
     setJob(value.job);
   }
   useEffect(() => {
-    void load().catch((cause: Error) => setError(cause.message));
+    const currentLoadGate = loadGate.current;
+    mounted.current = true;
+    void load().catch((cause: Error) => mounted.current && setError(cause.message));
     void settingsRequest<{ isLocal?: boolean }>("/api/web/status")
-      .then((status) => setLocal(Boolean(status.isLocal)))
+      .then((status) => mounted.current && setLocal(Boolean(status.isLocal)))
       .catch(() => {});
+    return () => {
+      mounted.current = false;
+      currentLoadGate.begin();
+    };
   }, []);
   useEffect(() => {
     if (job.state !== "running") return;

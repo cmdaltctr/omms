@@ -12,15 +12,13 @@ const exemptPrefixes = ["web/src/lib/i18n/"];
 // A file here may shrink but not grow. Delete its entry when it reaches the
 // ceiling or is removed; the stale-entry check below fails until you do.
 const overCeilingBaseline: Record<string, number> = {
-  "src/config.ts": 927,
+  "src/config.ts": 903,
   "src/services/turso/legacy-migrator.ts": 657,
-  "src/services/turso/shard-manager.ts": 624,
-  "src/importer/importer.ts": 609,
-  "web/src/lib/components/explorer/AppSidebar.tsx": 571,
+  "src/services/turso/shard-manager.ts": 621,
+  "web/src/lib/components/explorer/AppSidebar.tsx": 560,
   "src/services/storage/maintenance/tag-prefix-migration.ts": 559,
-  "src/services/ai/providers/openai-chat-completion.ts": 548,
+  "src/services/ai/providers/openai-chat-completion.ts": 547,
   "src/services/storage/maintenance/shard-path-migration-service.ts": 508,
-  "web/src/hooks/useMemoriesExplorer.ts": 504,
 };
 
 function sourceFiles(dir: string): string[] {
@@ -66,5 +64,15 @@ describe("file size ceiling", () => {
       (path) => (lineCounts.get(path) ?? 0) <= CEILING
     );
     expect(stale).toEqual([]);
+  });
+
+  it("tightens baseline entries whenever a file shrinks", () => {
+    const shrunk = Object.entries(overCeilingBaseline)
+      .filter(([path, allowed]) => {
+        const lines = lineCounts.get(path) ?? 0;
+        return lines > CEILING && lines < allowed;
+      })
+      .map(([path, allowed]) => `${path}: shrank to ${lineCounts.get(path)} from ${allowed}`);
+    expect(shrunk).toEqual([]);
   });
 });

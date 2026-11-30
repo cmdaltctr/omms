@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { compactField, Select } from "$lib/components/ui/select";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -61,7 +62,7 @@ export function CaptureLanguageSection() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) setSnapshot(value);
       })

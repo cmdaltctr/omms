@@ -229,7 +229,7 @@ beforeEach(() => {
         }));
       return { body: { success: true, data: { count: matches.length, matches } } };
     }
-    if (method === "DELETE" && path.startsWith("/api/memories/")) {
+    if (method === "DELETE" && path.startsWith("/api/memorisations/")) {
       if (deleteFails) return { status: 500, body: { success: false, error: "disk" } };
       const id = decodeURIComponent(path.split("/")[3]!);
       rows = rows.filter((row) => row.id !== id);
@@ -477,7 +477,7 @@ it("asks before deleting, and deletes only after the confirmation", async () => 
   buttonOf(open, "Delete").props.onClick();
   tree = await settle(page, own);
   expect(changes()).toEqual([
-    { method: "DELETE", path: "/api/memories/ms-aaaaaa", body: undefined },
+    { method: "DELETE", path: "/api/memorisations/ms-aaaaaa", body: undefined },
   ]);
   expect(titles(tree)).not.toContain("release");
   expect(allText(tree)).toContain("Deleted ms-aaaaaa.");

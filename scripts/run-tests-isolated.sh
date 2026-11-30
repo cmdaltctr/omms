@@ -34,6 +34,8 @@ export USERPROFILE="$OMMS_TEST_HOME"
 # Keep Bun's own install cache and git identity, which tests need from the real home.
 export BUN_INSTALL_CACHE_DIR="${BUN_INSTALL_CACHE_DIR:-$real_home/.bun/install/cache}"
 if [[ -f "$real_home/.gitconfig" ]]; then cp "$real_home/.gitconfig" "$OMMS_TEST_HOME/.gitconfig"; fi
+# Isolate tests from host agent environment variables when launched inside a live session.
+unset ANTIGRAVITY_CONVERSATION_ID CLAUDE_PLUGIN_ROOT PLUGIN_ROOT
 
 # Tests never run a real global npm. A web app that a test started once ran
 # `npm install -g` with the npm beside its Node.js and half-wrote the developer's

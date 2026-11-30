@@ -9,6 +9,7 @@ import { routeSettings, type SettingsRouteContext } from "./settings-routes.js";
 import type { SkillRouteContext } from "./skill-routes.js";
 import { routeSpaceTransfers } from "./space-transfer-routes.js";
 import { routeSpaces } from "./space-routes.js";
+import { DEFAULT_JSON_BODY_CAP_BYTES, readCappedJsonObject } from "./web-server/route-policy.js";
 
 /** A route result; `response` overrides the JSON envelope (the export download). */
 export type RouteModuleResult = RouteResult & { response?: Response };
@@ -27,17 +28,20 @@ export async function routeModules(
     /** The live config module from the route host; this file never imports it. */
     configModule: typeof import("../config.js");
     remoteAddress?: string;
+    hasActiveImportJob?: () => Promise<boolean> | boolean;
     settings?: Omit<SettingsRouteContext, "cwd" | "configModule">;
   }
 ): Promise<RouteModuleResult | undefined> {
   const { configModule } = ctx;
   const config = configModule.CONFIG;
   let body: Promise<any> | undefined;
-  const readBody = () => (body ??= req.json().catch(() => ({})));
+  const readBody = () =>
+    (body ??= readCappedJsonObject(req, DEFAULT_JSON_BODY_CAP_BYTES, { allowEmptyObject: true }));
 
   if (ctx.settings) {
-    const settings = await routeSettings(path, method, url, readBody, {
+    const settings = await routeSettings(path, method, url, req, readBody, {
       cwd: ctx.cwd,
+      remoteAddress: ctx.remoteAddress,
       configModule,
       ...ctx.settings,
     });
@@ -66,6 +70,7 @@ export async function routeModules(
 
   const spaces = await routeSpaces(path, method, readBody, ctx.cwd, configModule, {
     remoteAddress: ctx.remoteAddress,
+    hasActiveImportJob: ctx.hasActiveImportJob,
   });
   if (spaces !== undefined) return spaces;
 

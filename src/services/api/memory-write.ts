@@ -1,5 +1,6 @@
 import { embeddingService } from "../embedding.js";
 import { extractScopeFromContainerTag } from "../memory-scope.js";
+import { isFullyPrivate, stripPrivateContent } from "../privacy.js";
 import { log } from "../logger.js";
 import type { MemoryType } from "../../types/index.js";
 import { userPromptManager } from "../user-prompt/user-prompt-manager.js";
@@ -49,12 +50,16 @@ export async function handleAddMemory(data: {
     if (!data.content || !data.containerTag) {
       return { success: false, error: "content and containerTag are required" };
     }
+    if (isFullyPrivate(data.content)) {
+      return { success: false, error: "Memory content is entirely private" };
+    }
     if (data.type === "memorisation") return { success: false, error: MEMORISATION_TYPE_REFUSAL };
+    const cleanContent = stripPrivateContent(data.content);
     await ensureMemoryStoreReady();
     await embeddingService.warmup();
     const tags = (data.tags || []).map((t) => t.trim().toLowerCase());
     const embeddingInput =
-      tags.length > 0 ? `${data.content}\nTags: ${tags.join(", ")}` : data.content;
+      tags.length > 0 ? `${cleanContent}\nTags: ${tags.join(", ")}` : cleanContent;
 
     const vector = await embeddingService.embedWithTimeout(embeddingInput, { task: "document" });
     let tagsVector: Float32Array | undefined = undefined;
@@ -75,7 +80,7 @@ export async function handleAddMemory(data: {
 
       const record = {
         id,
-        content: data.content,
+        content: cleanContent,
         vector,
         tagsVector,
         containerTag: data.containerTag,
@@ -107,10 +112,19 @@ export async function handleDeleteMemory(
 ): Promise<ApiResponse<{ deletedPrompt: boolean }>> {
   try {
     if (!id) return { success: false, error: "id is required" };
+    if ((await memorisationIdsAmong([id])).length > 0) {
+      return { success: false, error: MEMORISATION_EDIT_REFUSAL };
+    }
     const shards = await getAllMemoryShards();
     for (const shard of shards) {
       const memory = await getMemoryRow(shard, id);
       if (memory) {
+        const removed = await withMemoryScopeWriteLock(shard.scope, shard.scopeHash, async () => {
+          const deleted = await deleteMemoryRow(shard, id);
+          if (deleted) await decrementShardCount(shard.id);
+          return deleted;
+        });
+        if (!removed) continue;
         let deletedPrompt = false;
         if (cascade) {
           // Older memories store the prompt row ID in metadata.promptId. Newer
@@ -120,7 +134,6 @@ export async function handleDeleteMemory(
           const linkedCount = await userPromptManager.deletePromptsLinkedToMemory(id);
           deletedPrompt = !!linkedPromptId || linkedCount > 0;
         }
-        if (await deleteMemoryRow(shard, id)) await decrementShardCount(shard.id);
         return { success: true, data: { deletedPrompt } };
       }
     }
@@ -136,7 +149,10 @@ export async function handleBulkDelete(
   cascade: boolean = false
 ): Promise<ApiResponse<{ deleted: number }>> {
   try {
-    if (!ids || ids.length === 0) return { success: false, error: "ids array is required" };
+    if (!Array.isArray(ids) || ids.length === 0)
+      return { success: false, error: "ids array is required" };
+    if (ids.length > 500)
+      return { success: false, error: "At most 500 ids may be deleted at once" };
     if ((await memorisationIdsAmong(ids)).length > 0) {
       return { success: false, error: MEMORISATION_EDIT_REFUSAL };
     }
@@ -172,7 +188,7 @@ async function updatedRecord(
   data: MemoryUpdate,
   embed: (input: string) => Promise<Float32Array>
 ): Promise<MemoryRecord> {
-  const content = data.content || String(row.content);
+  const content = stripPrivateContent(data.content || String(row.content));
   const storedTags = row.tags ? String(row.tags) : "";
   const tags = data.tags || (storedTags ? storedTags.split(",").map((t: string) => t.trim()) : []);
   const text = (value: unknown) => (value ? String(value) : undefined);
@@ -202,6 +218,9 @@ export async function handleUpdateMemory(
 ): Promise<ApiResponse<void>> {
   try {
     if (!id) return { success: false, error: "id is required" };
+    if (data.content !== undefined && isFullyPrivate(data.content)) {
+      return { success: false, error: "Memory content is entirely private" };
+    }
     const refusal = await webUpdateRefusal(id, data);
     if (refusal) return { success: false, error: refusal };
     await embeddingService.warmup();

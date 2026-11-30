@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { installedVersions } from "./host-copies.js";
 import { availableUpdate, latestNpmVersion } from "./update-check.js";
@@ -9,8 +9,8 @@ import { compareVersions } from "./version-compare.js";
 // itself. At session start OMMS compares the running copy with npm `latest`
 // and, when it is older, runs the host's own update command in a detached
 // process. That process writes the result into a marker file, which the
-// running plugin reads to tell the user to restart. Claude Code has its own
-// module (`src/adapters/claude-code/plugin-self-update.ts`).
+// running plugin reads to tell the user to restart. Hook-based hosts use the
+// shared plugin self-update runner in `./plugin-self-update-base.ts`.
 
 /** A second session does not start another update for the same release within this time. */
 export const HOST_SELF_UPDATE_RETRY_MS = 30 * 60 * 1000;
@@ -80,7 +80,8 @@ export interface HostSelfUpdateResult {
  */
 const UPDATE_SCRIPT = `
 const { spawnSync } = require("node:child_process");
-const { writeFileSync } = require("node:fs");
+const { mkdirSync, renameSync, unlinkSync, writeFileSync } = require("node:fs");
+const { dirname } = require("node:path");
 const [markerPath, markerJson, command, ...args] = process.argv.slice(1);
 const env = { ...process.env };
 delete env.BUN_BE_BUN;
@@ -95,9 +96,31 @@ try {
   });
   ok = run.status === 0;
 } catch {}
-const marker = JSON.parse(markerJson);
-writeFileSync(markerPath, JSON.stringify({ ...marker, outcome: ok ? "installed" : "failed", finishedAt: Date.now() }));
+try {
+  const marker = JSON.parse(markerJson);
+  mkdirSync(dirname(markerPath), { recursive: true });
+  const tmpPath = markerPath + "." + process.pid + ".tmp";
+  writeFileSync(tmpPath, JSON.stringify({ ...marker, outcome: ok ? "installed" : "failed", finishedAt: Date.now() }));
+  renameSync(tmpPath, markerPath);
+} catch {}
 `;
+
+/** Write a marker JSON file atomically via a same-directory temp file and rename. */
+export function writeMarkerFile(path: string, value: unknown): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmpPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tmpPath, JSON.stringify(value));
+    renameSync(tmpPath, path);
+  } catch (error) {
+    try {
+      unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup failure
+    }
+    throw error;
+  }
+}
 
 /** Arguments for the script runner (`node` or Bun) that runs the host command detached. */
 export function hostUpdateRunnerArgs(
@@ -148,8 +171,12 @@ async function decide(deps: HostSelfUpdateDeps): Promise<HostSelfUpdateResult> {
   }
   const started: HostUpdateMarker = { version: update, startedAt: now };
   try {
-    // Write first, so a session that starts during the update does not start another.
+    // Write first for OpenCode/Pi cooldown, without letting a marker write error fail the hook.
     deps.writeMarker(started);
+  } catch {
+    // ignore marker persistence failure
+  }
+  try {
     deps.spawnDetached(
       process.execPath,
       hostUpdateRunnerArgs(deps.markerPath, started, deps.command, deps.args)
@@ -335,10 +362,7 @@ export function hostSelfUpdateDeps(options: {
     now: Date.now,
     readMarker: () => readMarkerFile(options.markerPath),
     installedVersions: () => installedVersions(modulePath),
-    writeMarker: (value) => {
-      mkdirSync(dirname(options.markerPath), { recursive: true });
-      writeFileSync(options.markerPath, JSON.stringify(value));
-    },
+    writeMarker: (value) => writeMarkerFile(options.markerPath, value),
     spawnDetached: (command, args) => {
       const child = spawn(command, args, {
         detached: true,

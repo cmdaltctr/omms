@@ -30,6 +30,8 @@ function resultLine(item) {
   return parts.join(" ");
 }
 
+const MAX_CLAIMED_REPLIES = 200;
+
 export const registerRecall = (on) => {
   // Recalled since the last reply started. The next reply to draw claims them.
   let pending = [];
@@ -57,6 +59,10 @@ export const registerRecall = (on) => {
     if (!e.props.isFirstOfReply) return inner;
 
     if (!claimed.has(e.requestId)) {
+      if (claimed.size >= MAX_CLAIMED_REPLIES) {
+        const oldest = claimed.keys().next().value;
+        if (oldest !== undefined) claimed.delete(oldest);
+      }
       claimed.set(e.requestId, pending);
       $.ui.log(`omms: reply ${e.requestId} claimed ${pending.length} recalls`, { to: "debug" });
       pending = [];
@@ -75,7 +81,7 @@ export const registerRecall = (on) => {
           const id = `${e.requestId}-${index}`;
           const isOpen = Boolean(openRows[id]);
           return (
-            <Box flexDirection="column">
+            <Box key={id} flexDirection="column">
               <Button
                 key={`omms-recall-${id}`}
                 onPress={() => update($, open, (now) => ({ ...now, [id]: !now[id] }))}
@@ -100,7 +106,7 @@ export const registerRecall = (on) => {
                   </Text>
                   <Text dimColor>{"    "}results:</Text>
                   {call.items.map((item, n) => (
-                    <Text dimColor>
+                    <Text key={`${id}-item-${n}`} dimColor>
                       {"      "}
                       {n + 1}. {resultLine(item)}
                     </Text>

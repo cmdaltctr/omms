@@ -13,7 +13,7 @@ describe("plugin shutdown", () => {
     const events = readFileSync(new URL("../src/v2/session-events.ts", import.meta.url), "utf-8");
 
     expect(startup).toContain("onCleanup()");
-    expect(events).toContain("clearTimeout(idleTimeout)");
-    expect(events).toContain("idleTimeout = null");
+    expect(events).toContain("clearTimeout(timer)");
+    expect(events).toContain("idleTimeouts.clear()");
   });
 });

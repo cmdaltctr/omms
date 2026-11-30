@@ -46,19 +46,19 @@ describe("memory tool space mode", () => {
   });
 
   it("creates a space, switches to it, and the process follows at once", async () => {
-    const created = (await space("create", "Aizat")) as { space: { id: string } };
+    const created = (await space("create", "Work")) as { space: { id: string } };
     expect(created).toMatchObject({ success: true });
-    expect(await space("use", "Aizat")).toMatchObject({
+    expect(await space("use", "Work")).toMatchObject({
       success: true,
-      activeSpace: { name: "Aizat" },
+      activeSpace: { name: "Work" },
     });
     expect(CONFIG.storagePath).toBe(join(omms, "spaces", created.space.id));
-    expect(getActiveSpace().name).toBe("Aizat");
+    expect(getActiveSpace().name).toBe("Work");
     expect(await space("status")).toMatchObject({ activeSpace: { id: created.space.id } });
   });
 
   it("refuses delete and says only the web app can delete a space", async () => {
-    const result = (await space("delete", "Aizat")) as { success: boolean; error: string };
+    const result = (await space("delete", "Work")) as { success: boolean; error: string };
     expect(result.success).toBe(false);
     expect(result.error).toBe("Only the web app can delete a space.");
   });
@@ -70,7 +70,7 @@ describe("memory tool space mode", () => {
 
   it("refuses rename, backup and restore like delete", async () => {
     for (const action of ["rename", "backup", "restore"]) {
-      const result = (await space(action, "Aizat")) as { success: boolean; error: string };
+      const result = (await space(action, "Work")) as { success: boolean; error: string };
       expect(result.success).toBe(false);
       expect(result.error).toBe(`Only the web app can ${action} a space.`);
     }
@@ -190,7 +190,7 @@ describe("memory tool space transfer actions", () => {
       message?: string;
     };
     expect(linked.success).toBe(true);
-    expect(linked.message).toBe('Space "Aizat" now links "Target".');
+    expect(linked.message).toBe('Space "Work" now links "Target".');
     await spaceCall({ spaceAction: "unlink", spaceName: "Target" });
     const refused = (await spaceCall({
       spaceAction: "link",

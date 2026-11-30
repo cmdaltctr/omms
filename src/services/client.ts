@@ -1,4 +1,5 @@
 import { embeddingService } from "./embedding.js";
+import { isFullyPrivate, stripPrivateContent } from "./privacy.js";
 import {
   decrementShardCount,
   ensureMemoryStoreReady,
@@ -33,6 +34,7 @@ import {
   type MemorySearchOptions,
 } from "./client-read-settings.js";
 import { activeOwner } from "./storage/active-space-access.js";
+import { resettable, spaceGeneration } from "./spaces/store-handles.js";
 import { log } from "./logger.js";
 import type { MemoryType } from "../types/index.js";
 import type { MemoryRecord, SearchResult } from "./storage/memory/types.js";
@@ -52,12 +54,17 @@ export class LocalMemoryClient {
     if (this.isInitialized) return;
     if (this.initPromise) return this.initPromise;
 
+    const gen = spaceGeneration();
     this.initPromise = (async () => {
       try {
         await ensureMemoryStoreReady();
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during client initialization");
+        }
         this.isInitialized = true;
       } catch (error) {
         this.initPromise = null;
+        this.isInitialized = false;
         log("Turso initialization failed", { error: String(error) }, "error");
         throw error;
       }
@@ -233,10 +240,14 @@ export class LocalMemoryClient {
     }
   ) {
     try {
+      if (isFullyPrivate(content)) {
+        return { success: false as const, error: "Memory content is entirely private" };
+      }
+      const cleanContent = stripPrivateContent(content);
       await this.initialize();
 
       const tags = metadata?.tags || [];
-      const vector = await embeddingService.embedWithTimeout(content, { task: "document" });
+      const vector = await embeddingService.embedWithTimeout(cleanContent, { task: "document" });
       let tagsVector: Float32Array | undefined = undefined;
 
       if (tags.length > 0) {
@@ -269,7 +280,7 @@ export class LocalMemoryClient {
 
         const record: MemoryRecord = {
           id,
-          content,
+          content: cleanContent,
           vector,
           tagsVector,
           containerTag,
@@ -312,9 +323,12 @@ export class LocalMemoryClient {
       // User shards first, then project shards: the first shard that holds the ID wins.
       for (const shard of await listEveryMemoryShard("user")) {
         if (await getMemoryRow(shard, memoryId)) {
-          await deleteMemoryRow(shard, memoryId);
-          await decrementShardCount(shard.id);
-          return { success: true };
+          const removed = await withMemoryScopeWriteLock(shard.scope, shard.scopeHash, async () => {
+            const deleted = await deleteMemoryRow(shard, memoryId);
+            if (deleted) await decrementShardCount(shard.id);
+            return deleted;
+          });
+          if (removed) return { success: true };
         }
       }
 
@@ -480,4 +494,4 @@ export class LocalMemoryClient {
   }
 }
 
-export const memoryClient = new LocalMemoryClient();
+export const memoryClient = resettable("memory-client", new LocalMemoryClient());

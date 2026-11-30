@@ -25,12 +25,13 @@ import {
   handleRefreshProfile,
 } from "../api-handlers.js";
 import type { RouteHost } from "./route-host.js";
+import { clampInt, readCappedJsonObject } from "./route-policy.js";
 import { jsonResponse } from "./static-files.js";
 
 /** Claude Code hook requests; they reach this point only with a valid API token. */
 async function claudeHookResponse(web: RouteHost, req: Request, path: string): Promise<Response> {
   const api = await web.importer.claudeHook();
-  const body: unknown = await req.json().catch(() => null);
+  const body: unknown = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
   try {
     if (path === "/api/claude/capture") {
       return jsonResponse(api.handleClaudeCapture(body), 202);
@@ -62,7 +63,7 @@ async function antigravityHookResponse(
     if (path === "/api/antigravity/notices/dismiss") {
       return jsonResponse(api.dismissAntigravityNotice());
     }
-    const body: unknown = await req.json().catch(() => null);
+    const body: unknown = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
     if (path === "/api/antigravity/capture") {
       return jsonResponse(api.handleAntigravityCapture(body), 202);
     }
@@ -101,8 +102,8 @@ export async function routeMemoryApi(
 
   if (path === "/api/memories" && method === "GET") {
     const tag = url.searchParams.get("tag") || undefined;
-    const page = parseInt(url.searchParams.get("page") || "1");
-    const pageSize = parseInt(url.searchParams.get("pageSize") || "20");
+    const page = clampInt(url.searchParams.get("page"), 1, 1, 100_000);
+    const pageSize = clampInt(url.searchParams.get("pageSize"), 20, 1, 200);
     const includePrompts = url.searchParams.get("includePrompts") !== "false";
     const keyword = url.searchParams.get("keyword") || undefined;
     const result = await handleListMemories(tag, page, pageSize, includePrompts, keyword);
@@ -110,7 +111,7 @@ export async function routeMemoryApi(
   }
 
   if (path === "/api/memories" && method === "POST") {
-    const body = (await req.json()) as any;
+    const body = (await readCappedJsonObject(req)) as Parameters<typeof handleAddMemory>[0];
     const result = await handleAddMemory(body);
     return jsonResponse(result);
   }
@@ -127,23 +128,23 @@ export async function routeMemoryApi(
   }
 
   if (memoryId && method === "PUT") {
-    const body = (await req.json()) as any;
+    const body = await readCappedJsonObject(req);
     const result = await handleUpdateMemory(memoryId, body);
     return jsonResponse(result);
   }
 
   if (path === "/api/memories/bulk-delete" && method === "POST") {
-    const body = (await req.json()) as any;
+    const body = await readCappedJsonObject(req);
     const cascade = body.cascade !== false;
-    const result = await handleBulkDelete(body.ids || [], cascade);
+    const result = await handleBulkDelete((body.ids as string[]) || [], cascade);
     return jsonResponse(result);
   }
 
   if (path === "/api/search" && method === "GET") {
     const query = url.searchParams.get("q");
     const tag = url.searchParams.get("tag") || undefined;
-    const page = parseInt(url.searchParams.get("page") || "1");
-    const pageSize = parseInt(url.searchParams.get("pageSize") || "20");
+    const page = clampInt(url.searchParams.get("page"), 1, 1, 100_000);
+    const pageSize = clampInt(url.searchParams.get("pageSize"), 20, 1, 200);
 
     if (!query) {
       return jsonResponse({ success: false, error: "query parameter required" });
@@ -208,8 +209,8 @@ export async function routeMemoryApi(
   }
 
   if (path === "/api/migration/tags/run-batch" && method === "POST") {
-    const body = (await req.json()) as any;
-    const batchSize = body?.batchSize || 5;
+    const body = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
+    const batchSize = typeof body.batchSize === "number" ? clampInt(body.batchSize, 5, 1, 100) : 5;
     const result = await handleRunTagMigrationBatch(await web.loadConfig(), batchSize);
     return jsonResponse(result);
   }
@@ -220,7 +221,7 @@ export async function routeMemoryApi(
   }
 
   if (path === "/api/migration/run" && method === "POST") {
-    const body = (await req.json()) as any;
+    const body = await readCappedJsonObject(req);
     const strategy = body.strategy || "fresh-start";
     if (strategy !== "fresh-start" && strategy !== "re-embed") {
       return jsonResponse({ success: false, error: "Invalid strategy" });
@@ -240,9 +241,9 @@ export async function routeMemoryApi(
   }
 
   if (path === "/api/prompts/bulk-delete" && method === "POST") {
-    const body = (await req.json()) as any;
+    const body = await readCappedJsonObject(req);
     const cascade = body.cascade !== false;
-    const result = await handleBulkDeletePrompts(body.ids || [], cascade);
+    const result = await handleBulkDeletePrompts((body.ids as string[]) || [], cascade);
     return jsonResponse(result);
   }
 
@@ -254,7 +255,7 @@ export async function routeMemoryApi(
 
   if (path === "/api/user-profile/changelog" && method === "GET") {
     const profileId = url.searchParams.get("profileId");
-    const limit = parseInt(url.searchParams.get("limit") || "5");
+    const limit = clampInt(url.searchParams.get("limit"), 5, 1, 500);
     if (!profileId) {
       return jsonResponse({ success: false, error: "profileId parameter required" });
     }
@@ -272,8 +273,8 @@ export async function routeMemoryApi(
   }
 
   if (path === "/api/user-profile/refresh" && method === "POST") {
-    const body = (await req.json().catch(() => ({}))) as any;
-    const userId = body.userId || undefined;
+    const body = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
+    const userId = typeof body.userId === "string" && body.userId ? body.userId : undefined;
     const result = await handleRefreshProfile(await web.loadConfig(), userId);
     return jsonResponse(result);
   }

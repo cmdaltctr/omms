@@ -164,6 +164,12 @@ describe("calls", () => {
     expect(memoryArgs(runs[1]!)).toEqual(["memory", "space"]);
   });
 
+  test("space defaults action to list when transfer or owner flags omit it", async ($, on) => {
+    const { runs } = await start($, on);
+    await $.tool.call({ tool: FULL as any, mode: "space", in: "Work" });
+    expect(memoryArgs(runs[0]!)).toEqual(["space", "list", "--in", "Work"]);
+  });
+
   test("space has no delete: the command refuses it", async ($, on) => {
     const { runs } = await start($, on, () =>
       ok('{"success":false,"error":"Only the web app can delete a space."}')

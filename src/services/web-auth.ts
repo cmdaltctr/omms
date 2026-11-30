@@ -29,6 +29,18 @@ export interface AuthCheckResult {
   response?: Response;
 }
 
+/** Build an HTTP Basic Auth header object when a browser password is configured. */
+export function basicAuthHeaders(config: {
+  webServerAuthPassword?: string;
+  webServerAuthUsername?: string;
+}): Record<string, string> {
+  const header = new WebAuth({
+    password: config.webServerAuthPassword,
+    username: config.webServerAuthUsername,
+  }).authorizationHeader();
+  return header ? { Authorization: header } : {};
+}
+
 export class WebAuth {
   private readonly enabled: boolean;
   private readonly username: string;

@@ -6,7 +6,9 @@ import type { useUserProfile } from "./useUserProfile";
 type Explorer = Pick<
   ReturnType<typeof useMemoriesExplorer>,
   "loadTags" | "loadStats" | "checkMigrationStatus" | "onTagFilterChange"
->;
+> & {
+  resetForSpaceSwitch?: () => void;
+};
 type Profile = Pick<ReturnType<typeof useUserProfile>, "userProfile" | "loadUserProfile">;
 
 /**
@@ -28,8 +30,9 @@ export function useSpaceReload(explorer: Explorer, profile: Profile): number {
     void explorer.loadTags();
     void explorer.loadStats();
     void explorer.checkMigrationStatus();
-    // Drops the tag, search and page of the old space, then loads the first page again.
-    explorer.onTagFilterChange("");
+    // Drops the tag, keyword, search, selection and page of the old space, then loads page 1.
+    if (explorer.resetForSpaceSwitch) explorer.resetForSpaceSwitch();
+    else explorer.onTagFilterChange("");
     if (profile.userProfile) void profile.loadUserProfile();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to the space id only
   }, [id]);

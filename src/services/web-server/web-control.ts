@@ -6,6 +6,7 @@ import { isLoopbackAddress } from "../web-api-auth.js";
 import type { UpdateStatus, WebUpdate } from "../web-update.js";
 import { spaceStatus, type SpaceConfig } from "../space-routes.js";
 import { PortOwnership } from "./port-ownership.js";
+import { readCappedJsonObject } from "./route-policy.js";
 import { jsonResponse } from "./static-files.js";
 
 /*
@@ -32,7 +33,8 @@ delete process.env.OMMS_WEB_INSTANCE;
 
 export abstract class WebControl extends PortOwnership {
   private onPowerActionCallback: ((action: PowerAction) => unknown) | null = null;
-  private webUpdate: Pick<WebUpdate, "status" | "requestInstall"> | null = null;
+  private webUpdate: (Pick<WebUpdate, "status" | "requestInstall"> & { stop?: () => void }) | null =
+    null;
   powerActionRunning = false; // public: the automatic update stays quiet while one runs
   protected stepAsideTimer: NodeJS.Timeout | null = null;
   protected holdOffTimer: NodeJS.Timeout | null = null;
@@ -45,8 +47,12 @@ export abstract class WebControl extends PortOwnership {
   }
 
   /** Standalone web apps register this to report and install npm releases. */
-  setWebUpdate(update: Pick<WebUpdate, "status" | "requestInstall">): void {
+  setWebUpdate(update: Pick<WebUpdate, "status" | "requestInstall"> & { stop?: () => void }): void {
     this.webUpdate = update;
+  }
+
+  protected stopWebUpdate(): void {
+    this.webUpdate?.stop?.();
   }
 
   /** Only a local caller may stop the web app; the token alone is not enough. */
@@ -197,7 +203,7 @@ export abstract class WebControl extends PortOwnership {
     }
 
     if (path === "/api/web/step-aside" && method === "POST") {
-      const body = await req.json().catch(() => null);
+      const body = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
       return this.handleStepAside(remoteAddress, body);
     }
     return null;

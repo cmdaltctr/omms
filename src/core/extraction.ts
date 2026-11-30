@@ -46,6 +46,18 @@ export const captureSummaryToolSchema = {
   required: ["summary", "type", "tags"],
 };
 
+/** Tool definition passed to OpenAI-compatible external capture providers. */
+export function buildCaptureTool(description = "Save a technical memory") {
+  return {
+    type: "function" as const,
+    function: {
+      name: "save_memory",
+      description,
+      parameters: captureSummaryToolSchema,
+    },
+  };
+}
+
 /**
  * Reply-format instruction for paths that get plain text back (the Pi model
  * bridge). Structured-output and tool-call paths enforce the shape themselves,

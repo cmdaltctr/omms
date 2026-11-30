@@ -306,6 +306,7 @@ export const translations = {
     "text-generated-above": "Generated memory above",
     "text-from-below": "From prompt below",
     "btn-refresh": "Refresh",
+    "profile-history": "History",
     "btn-ai-cleanup": "AI Cleanup",
     "btn-category-cleanup": "Clean up categories",
     "label-category-count-title": "Number of categories",
@@ -701,6 +702,7 @@ export const translations = {
     "text-generated-above": "由上方记忆生成",
     "text-from-below": "来自下方提示词",
     "btn-refresh": "刷新",
+    "profile-history": "历史",
     "btn-ai-cleanup": "AI 清理",
     "btn-category-cleanup": "整理分类",
     "label-category-count-title": "分类数量",
@@ -1140,6 +1142,7 @@ export const translations = {
     "text-from-below": "من الموجه أدناه",
 
     "btn-refresh": "تحديث",
+    "profile-history": "السجل",
     "btn-ai-cleanup": "تنظيف بالذكاء الاصطناعي",
     "btn-category-cleanup": "تنظيف الفئات",
     "label-category-count-title": "عدد الفئات",

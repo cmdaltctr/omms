@@ -1,5 +1,6 @@
 import { buildCaptureAttemptRecord, emitCaptureAttempt } from "../services/capture-diagnostics.js";
 import { memoryClient } from "../services/client.js";
+import { isFullyPrivate, stripPrivateContent } from "../services/privacy.js";
 import { getTags } from "../services/tags.js";
 import { buildMarkdownContext, getAutoCaptureMarkdownBudget } from "./capture-context.js";
 import { turnSavedMemorisation } from "./memorise-turn.js";
@@ -117,12 +118,21 @@ async function runCapture(
     diagnostics.skipReason = "memorisation-turn";
     return { status: "skipped", reason: "memorisation-turn" };
   }
+  if (isFullyPrivate(workUnit.userPrompt)) {
+    diagnostics.skipReason = "private-content";
+    return { status: "skipped", reason: "private-content" };
+  }
+  const cleanUserPrompt = stripPrivateContent(workUnit.userPrompt);
+  const cleanTextResponses = workUnit.textResponses.map(stripPrivateContent);
+  const cleanToolCalls = workUnit.toolCalls.map((tool) =>
+    tool.input ? { ...tool, input: stripPrivateContent(tool.input) } : tool
+  );
   const tags = getTags(workUnit.projectDirectory);
   const latestMemory = await getLatestProjectMemory(tags.project.tag);
   const context = buildMarkdownContext(
-    workUnit.userPrompt,
-    workUnit.textResponses,
-    workUnit.toolCalls,
+    cleanUserPrompt,
+    cleanTextResponses,
+    cleanToolCalls,
     latestMemory,
     markdownBudget
   );
@@ -133,7 +143,7 @@ async function runCapture(
       context,
       sessionId: workUnit.hostSessionId,
       projectDirectory: workUnit.projectDirectory,
-      userPrompt: workUnit.userPrompt,
+      userPrompt: cleanUserPrompt,
       prompt: workUnit.prompt,
       diagnostics,
     });
@@ -147,10 +157,15 @@ async function runCapture(
     return { status: "skipped", type: summaryResult?.type };
   }
 
+  if (isFullyPrivate(summaryResult.summary)) {
+    diagnostics.skipReason = "private-content";
+    return { status: "skipped", reason: "private-content" };
+  }
+  const cleanSummary = stripPrivateContent(summaryResult.summary);
   const summaryWithTags =
     summaryResult.tags.length > 0
-      ? `${summaryResult.summary}\n\nTags: ${summaryResult.tags.join(", ")}`
-      : summaryResult.summary;
+      ? `${cleanSummary}\n\nTags: ${summaryResult.tags.join(", ")}`
+      : cleanSummary;
 
   const source = workUnit.sourceType === "history-import" ? "import" : "auto-capture";
   // Anything that goes wrong from here on is a storage failure, thrown or reported.

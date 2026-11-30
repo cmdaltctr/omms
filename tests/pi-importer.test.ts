@@ -823,7 +823,13 @@ const jobs = new SettingsImportJobs({
 await jobs.start({
   host: "pi",
   source: source.sourceToken,
-  selection: { mode: "all", excludedKeys: [], revision: list.revision, listedAt: list.listedAt },
+  selection: {
+    mode: "all",
+    excludedKeys: [],
+    revision: list.revision,
+    listedAt: list.listedAt,
+    includeHandled: true,
+  },
   options: { scope: "all-projects", skipProfile: true },
   modelChoice: "external",
 }, projectA);

@@ -93,7 +93,15 @@ export type SessionEventDeps = {
 
 /** Start capture, skill-turn recording, profile learning and the retry drain from session events. */
 export function createOpencodeSessionEvents(deps: SessionEventDeps) {
-  let idleTimeout: ReturnType<typeof setTimeout> | null = null;
+  const idleTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const clearSessionTimer = (sessionID: string) => {
+    const existing = idleTimeouts.get(sessionID);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      idleTimeouts.delete(sessionID);
+    }
+  };
 
   const onCreated = async (event: SessionEvent) => {
     if (!isConfigured() || !CONFIG.autoCaptureEnabled) return;
@@ -116,8 +124,8 @@ export function createOpencodeSessionEvents(deps: SessionEventDeps) {
       return;
     }
 
-    if (idleTimeout) clearTimeout(idleTimeout);
-    idleTimeout = setTimeout(async () => {
+    clearSessionTimer(sessionID);
+    const timer = setTimeout(async () => {
       try {
         // Skill learning records turns even when memory capture is off (ADR-036).
         if (CONFIG.autoCaptureEnabled || CONFIG.skillLearning) {
@@ -132,20 +140,27 @@ export function createOpencodeSessionEvents(deps: SessionEventDeps) {
       } catch (error) {
         log("Idle processing error", { error: String(error) }, "error");
       } finally {
-        idleTimeout = null;
+        if (idleTimeouts.get(sessionID) === timer) {
+          idleTimeouts.delete(sessionID);
+        }
       }
     }, IDLE_CAPTURE_DELAY_MS);
+    idleTimeouts.set(sessionID, timer);
   };
 
   return {
     async handle(event: SessionEvent): Promise<void> {
       if (event.type === "session.created") await onCreated(event);
       else if (event.type === "session.idle") await onIdle(event);
+      else if (event.type === "session.deleted") {
+        const deletedId = event.properties?.sessionID ?? event.properties?.info?.id;
+        if (typeof deletedId === "string" && deletedId) clearSessionTimer(deletedId);
+      }
     },
     /** Drop pending idle work; the plugin is unloading. */
     dispose(): void {
-      if (idleTimeout) clearTimeout(idleTimeout);
-      idleTimeout = null;
+      for (const timer of idleTimeouts.values()) clearTimeout(timer);
+      idleTimeouts.clear();
     },
   };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -72,7 +73,7 @@ export function useMemorisationSettings() {
       setUnit(isSizeUnit(savedUnit) ? savedUnit : "characters");
     };
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) fill(value);
       })

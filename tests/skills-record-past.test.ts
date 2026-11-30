@@ -166,7 +166,8 @@ scenario = {
       `scenario = { run: await command(["record-past", "--yes"]), store: await counts() };`
     );
     expect(out.run.code).toBe(1);
-    expect(out.run.text).toContain("skillLearning");
+    expect(out.run.errors).toContain("skillLearning");
+    expect(out.run.text).toBe("");
     expect(out.store).toBeNull();
   });
 });
@@ -196,7 +197,8 @@ scenario = { before, preview, afterPreview, deleted, after: await counts() };
   it("names an unknown mode", () => {
     const out = runScenario({}, `scenario = await command(["frobnicate"]);`);
     expect(out.code).toBe(1);
-    expect(out.text).toContain("Unknown skills mode: frobnicate");
+    expect(out.errors).toContain("Unknown skills mode: frobnicate");
+    expect(out.text).toBe("");
   });
 });
 

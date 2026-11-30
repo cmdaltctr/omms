@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { resettable, tursoConnectionManager } from "../turso/connection-manager.js";
+import { spaceGeneration } from "../spaces/store-handles.js";
 import { getStoragePath } from "./active-space-access.js";
 import type { InValue } from "@libsql/client";
 import type { TursoDb } from "../turso/turso-db.js";
@@ -46,11 +47,20 @@ export class UserPromptManager {
       return this.initPromise;
     }
 
+    const gen = spaceGeneration();
     this.initPromise = (async () => {
       try {
-        this.dbPath = join(getStoragePath(), USER_PROMPTS_DB_NAME);
-        this.db = await tursoConnectionManager.getConnection(this.dbPath);
+        const path = join(getStoragePath(), USER_PROMPTS_DB_NAME);
+        const db = await tursoConnectionManager.getConnection(path);
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during prompt store initialization");
+        }
+        this.dbPath = path;
+        this.db = db;
         await this.initDatabase();
+        if (spaceGeneration() !== gen) {
+          throw new Error("Memory space changed during prompt store initialization");
+        }
       } catch (error) {
         this.initPromise = null;
         this.db = null;

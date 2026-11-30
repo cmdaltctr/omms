@@ -3,22 +3,24 @@ import type { CONFIG } from "../../config.js";
 import type { UserProfileData } from "./types.js";
 import { sortProfileItems } from "../../utils/profile.js";
 import { log } from "../logger.js";
+import type { MergeableItem } from "./profile-host.js";
 import { selectProfileItems } from "./profile-relevance.js";
 
-function dedupByCategory(items: any[], topN: number): any[] {
+function dedupByCategory<T extends MergeableItem>(items: T[], topN: number): T[] {
   if (items.length <= topN) return items;
   const seen = new Set<string>();
-  const result: any[] = [];
+  const result: T[] = [];
   for (const item of items) {
-    if (seen.has(item.category)) continue;
-    seen.add(item.category);
+    const key = item.category ?? "";
+    if (seen.has(key)) continue;
+    seen.add(key);
     result.push(item);
     if (result.length >= topN) break;
   }
   return result;
 }
 
-function scoreByRecency(items: any[]): any[] {
+function scoreByRecency<T extends MergeableItem>(items: T[]): T[] {
   const now = Date.now();
   return [...items].sort((a, b) => {
     const ageA = (now - (a.lastSeen || 0)) / (24 * 60 * 60 * 1000);
@@ -77,16 +79,12 @@ export async function getUserProfileContext(
 
   const sortedPrefs =
     profileData.preferences.length > 0
-      ? (sortProfileItems(profileData.preferences as any[], "confidence") as any[])
+      ? sortProfileItems(profileData.preferences, "confidence")
       : [];
   const sortedPats =
-    profileData.patterns.length > 0
-      ? (sortProfileItems(profileData.patterns as any[], "frequency") as any[])
-      : [];
+    profileData.patterns.length > 0 ? sortProfileItems(profileData.patterns, "frequency") : [];
   const sortedWfs =
-    profileData.workflows.length > 0
-      ? (sortProfileItems(profileData.workflows as any[], "frequency") as any[])
-      : [];
+    profileData.workflows.length > 0 ? sortProfileItems(profileData.workflows, "frequency") : [];
 
   // The prompt must be about as close to an item as it is to a memory.
   const minCloseness = config.similarityThreshold;
@@ -120,14 +118,14 @@ export async function getUserProfileContext(
 
   if (topPrefs.length > 0) {
     parts.push("User Preferences:");
-    topPrefs.forEach((pref: any) => {
+    topPrefs.forEach((pref) => {
       parts.push(`- [${escapeContextText(pref.category)}] ${escapeContextText(pref.description)}`);
     });
   }
 
   if (topPats.length > 0) {
     parts.push("\nUser Patterns:");
-    topPats.forEach((pattern: any) => {
+    topPats.forEach((pattern) => {
       parts.push(
         `- [${escapeContextText(pattern.category)}] ${escapeContextText(pattern.description)}`
       );
@@ -136,7 +134,7 @@ export async function getUserProfileContext(
 
   if (topWfs.length > 0) {
     parts.push("\nUser Workflows:");
-    topWfs.forEach((workflow: any) => {
+    topWfs.forEach((workflow) => {
       const steps = workflow.steps?.length
         ? ` (${workflow.frequency || 1}x: ${workflow.steps.join(" → ")})`
         : ` (${workflow.frequency || 1}x)`;
@@ -144,9 +142,9 @@ export async function getUserProfileContext(
     });
   }
 
-  if ((profileData as any).learning_paths?.length > 0) {
+  if (profileData.learning_paths && profileData.learning_paths.length > 0) {
     parts.push("\nLearning Paths:");
-    (profileData as any).learning_paths.slice(0, 3).forEach((path: any) => {
+    profileData.learning_paths.slice(0, 3).forEach((path) => {
       parts.push(`- ${escapeContextText(path.topic)}: ${escapeContextText(path.description)}`);
     });
   }

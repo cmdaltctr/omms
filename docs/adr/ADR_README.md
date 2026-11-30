@@ -59,3 +59,4 @@ Local decision records for OMMS maintainers.
 | [053](./053-ai-cleanup-remembers-checked-memories.md)                       | AI Cleanup remembers checked memories in a side table                           | 2026-11-20 | Proposed           |
 | [054](./054-memorisations-are-markdown-notes-of-a-chosen-length.md)         | Memorisations are Markdown notes of a chosen length                             | 2026-11-27 | Accepted           |
 | [055](./055-antigravity-host-through-plugin-hooks-and-web-app.md)           | Antigravity host through plugin hooks and the web app                           | 2026-11-29 | Accepted           |
+| [056](./056-three-surface-antigravity-import-and-read-only-readers.md)      | Three-surface Antigravity import and strictly read-only session readers         | 2026-11-30 | Accepted           |

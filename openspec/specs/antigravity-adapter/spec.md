@@ -28,7 +28,7 @@ The manifest SHALL sit in `.antigravity-plugin/plugin.json` and the hooks file S
 
 ### Requirement: The Antigravity plugin updates itself
 
-At `SessionStart`, the hook client SHALL compare the installed plugin version with npm `latest`. When the plugin is older, it SHALL start `agy plugin install https://github.com/cmdaltctr/omms/tree/stable` in the background and SHALL NOT wait for it. It SHALL start at most one update for the same release within 30 minutes. `OMMS_DISABLE_UPDATE_CHECK=1` SHALL turn the check off. A failed check SHALL NOT change the hook answer.
+At `SessionStart`, the hook client SHALL resolve `agy` (including `~/.local/bin`), check npm `latest`, and run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable` detached when newer. Cooldown markers SHALL write atomically only after spawn succeeds, inside a non-throwing `try/catch`, within the hook timeout budget.
 
 #### Scenario: A newer release on npm
 
@@ -46,9 +46,24 @@ At `SessionStart`, the hook client SHALL compare the installed plugin version wi
 - **WHEN** `OMMS_DISABLE_UPDATE_CHECK` is `1`
 - **THEN** the hook SHALL make no npm request and start no update
 
+#### Scenario: Spawn failure does not lock out retries
+
+- **WHEN** spawning `agy` throws an error
+- **THEN** `startPluginSelfUpdate` SHALL not throw and SHALL not write a 30-minute cooldown marker
+
+#### Scenario: Slow npm check on SessionStart
+
+- **WHEN** the update check exceeds the remaining `SessionStart` budget
+- **THEN** `SessionStart` SHALL still return `{}` within its timeout
+
 ### Requirement: Antigravity hooks never block the agent
 
-Every `antigravity-hook` command SHALL exit with code 0 and print one JSON object to stdout, also when the web app is down, the config is invalid, or the request fails. Logs and warnings SHALL go to stderr. `PreInvocation` SHALL answer within its 10 s timeout. When the hook cannot get memories it SHALL print `{}`.
+Every `antigravity-hook` command SHALL exit with code 0 and print exactly one JSON object to stdout, even on first run before a config template exists, or when the web app is down or times out. All logs, template notices, and warnings SHALL go to stderr. `PreInvocation` SHALL answer within its 10 s timeout.
+
+#### Scenario: First run with no config file
+
+- **WHEN** `antigravity-hook` runs in a home directory with no `omms.jsonc`
+- **THEN** stdout SHALL contain only one valid JSON object and template creation notices SHALL go to stderr
 
 #### Scenario: Web app cannot start
 
@@ -206,9 +221,32 @@ The `omms-memory` skill SHALL tell an Antigravity agent to run `om-memory-system
 
 ### Requirement: The Antigravity adapter respects layer boundaries
 
-The Antigravity adapter SHALL NOT import another host's adapter, and no other host and no shared layer SHALL import it. Only two entry points MAY import it: the terminal command, through a dynamic import, and the host setup list `src/cli/host-setups.ts`, which imports each host's `setup.ts`. The hook client SHALL load no store and no embedding model. Shared code SHALL NOT compare or list the host name `antigravity`.
+`src/adapters/antigravity/` SHALL NOT import other host adapters, host SDKs, or heavy runtime modules statically, and shared code SHALL NOT import `src/adapters/antigravity/` or leak it into OpenCode or Pi bundles. Automated boundary and bundle tests derived from `HOSTS` SHALL enforce this.
 
 #### Scenario: Boundary tests
 
 - **WHEN** `tests/module-boundaries.test.ts` and `tests/host-branch-boundary.test.ts` run
 - **THEN** they SHALL pass with the new adapter folder and no new exception
+
+#### Scenario: Boundary and bundle tests cover Antigravity
+
+- **WHEN** `tests/module-boundaries.test.ts` and `tests/plugin-bundle-boundary.test.ts` run
+- **THEN** they SHALL fail if `src/core/`, `src/services/`, or `src/importer/` imports `src/adapters/antigravity/` or if Antigravity leaks into plugin bundles
+
+### Requirement: Antigravity live retrieval reads transcripts asynchronously with a size cap
+
+When `PreInvocation` inspects an unseen conversation transcript on disk, the server SHALL read the tail asynchronously within a 1 MB size cap rather than blocking the event loop with synchronous whole-file reads.
+
+#### Scenario: Large transcript on live PreInvocation
+
+- **WHEN** `PreInvocation` runs for an unseen conversation whose `transcript_full.jsonl` exceeds 1 MB
+- **THEN** the server SHALL read at most the bounded tail asynchronously and return within budget
+
+### Requirement: Hook capture queue coalesces per conversation and uses the session folder
+
+The live hook capture queue SHALL bound queue depth, coalesce repeated `Stop` requests for the same `(host, sessionId)`, and pass the resolved canonical session directory (not raw `request.cwd`) to `recordPrompt`, `learnProfile`, and per-project config lookup without mutating shared `CONFIG` for concurrent retrieves.
+
+#### Scenario: Burst of Stop hooks for one session
+
+- **WHEN** five `Stop` hooks arrive for the same conversation while the LLM call is in flight
+- **THEN** the queue SHALL coalesce pending work for that session instead of stacking duplicate full-transcript parses

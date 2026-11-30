@@ -61,9 +61,44 @@ function isHostKeyedCollection(node: ts.Node): boolean {
   return keys.filter((key) => key !== undefined && isHostId(key)).length >= 2;
 }
 
+function propertyKeyName(name: ts.PropertyName): string | null {
+  if (
+    ts.isIdentifier(name) ||
+    ts.isStringLiteral(name) ||
+    ts.isNoSubstitutionTemplateLiteral(name)
+  ) {
+    return name.text;
+  }
+  return null;
+}
+
+/** Object literal or type literal with two or more properties keyed by host ids. */
+function isHostKeyedLiteral(node: ts.Node): boolean {
+  if (ts.isObjectLiteralExpression(node)) {
+    const keys = node.properties
+      .map((prop) =>
+        ts.isPropertyAssignment(prop) ||
+        ts.isShorthandPropertyAssignment(prop) ||
+        ts.isMethodDeclaration(prop)
+          ? propertyKeyName(prop.name)
+          : null
+      )
+      .filter((key): key is string => key !== null && HOST_IDS.has(key));
+    return keys.length >= 2;
+  }
+  if (ts.isTypeLiteralNode(node)) {
+    const keys = node.members
+      .map((member) => (ts.isPropertySignature(member) ? propertyKeyName(member.name) : null))
+      .filter((key): key is string => key !== null && HOST_IDS.has(key));
+    return keys.length >= 2;
+  }
+  return false;
+}
+
 /**
  * Returns the 1-based lines of `source` that compare a host id, switch on one,
- * or list two or more (in an array, a union type, a regex, a `Set` or `Map` keys).
+ * or list two or more (in an array, a union type, a regex, a `Set`, `Map` keys,
+ * an object literal, or a type literal).
  * The syntax tree skips comments and text that only mentions a host.
  */
 function hostBranchLines(source: string, fileName = "inline.ts"): number[] {
@@ -79,7 +114,8 @@ function hostBranchLines(source: string, fileName = "inline.ts"): number[] {
       (ts.isUnionTypeNode(node) && node.types.filter(isHostType).length >= 2) ||
       (node.kind === ts.SyntaxKind.RegularExpressionLiteral &&
         regexHostCount((node as ts.RegularExpressionLiteral).text) >= 2) ||
-      isHostKeyedCollection(node);
+      isHostKeyedCollection(node) ||
+      isHostKeyedLiteral(node);
     if (found) lines.add(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
     ts.forEachChild(node, visit);
   };
@@ -97,7 +133,7 @@ describe("host branch boundary", () => {
     expect(hostBranchLines('if (host === "antigravity") run();')).toEqual([1]);
   });
 
-  it("finds a host union type, a host regex and a host-keyed Set or Map", () => {
+  it("finds a host union type, a host regex and a host-keyed Set, Map, object or type literal", () => {
     expect(hostBranchLines('function f(host: "pi" | "opencode" | "claude-code") {}')).toEqual([1]);
     expect(hostBranchLines("const ok = /^(pi|opencode|claude-code)$/.test(host);")).toEqual([1]);
     expect(hostBranchLines("const ok = /\\bpi\\b|\\bopencode\\b/.test(host);")).toEqual([1]);
@@ -105,6 +141,8 @@ describe("host branch boundary", () => {
     expect(hostBranchLines('const m = new Map([\n  ["pi", 1],\n  ["opencode", 2],\n]);')).toEqual([
       1,
     ]);
+    expect(hostBranchLines('const labels = { pi: "Pi", "claude-code": "Claude" };')).toEqual([1]);
+    expect(hostBranchLines("type S = { opencode?: string; antigravity?: string };")).toEqual([1]);
   });
 
   it("ignores a union, regex, Set or Map with at most one host id", () => {

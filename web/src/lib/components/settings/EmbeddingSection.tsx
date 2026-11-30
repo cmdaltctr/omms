@@ -7,6 +7,7 @@ import { Label } from "$lib/components/ui/label";
 import { Select } from "$lib/components/ui/select";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -144,7 +145,7 @@ export function EmbeddingSection() {
     let active = true;
     const read = beginSettingsRead();
     void loadCurrent().catch((error: Error) => active && setMessage(error.message));
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => active && read.isCurrent() && setSnapshot(value))
       .catch(() => {});
     void settingsRequest<{ isLocal?: boolean }>("/api/web/status")

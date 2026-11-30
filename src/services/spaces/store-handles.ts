@@ -10,6 +10,15 @@
 type ResetResult = void | Promise<unknown>;
 
 const resets = new Map<string, () => ResetResult>();
+let generation = 0;
+
+/**
+ * Monotonic generation counter incremented synchronously at the start of every
+ * `resetStoreHandles()` call so in-flight async initialisers can detect a switch.
+ */
+export function spaceGeneration(): number {
+  return generation;
+}
 
 /**
  * Registers `target` for a reset on a storage change and returns it, so the call can wrap
@@ -35,6 +44,7 @@ export function registeredStoreResets(): string[] {
  * to the old folder is closed. A new connection waits for the close (see TursoConnectionManager).
  */
 export function resetStoreHandles(): Promise<void> {
+  generation += 1;
   const pending: Promise<unknown>[] = [];
   for (const reset of resets.values()) {
     try {

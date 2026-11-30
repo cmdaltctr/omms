@@ -9,6 +9,7 @@ import type { ConfirmResult } from "$lib/components/settings/SettingsConfirmDial
 import { SettingRow } from "./SettingRow";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -51,7 +52,7 @@ export function ModelsSection() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) setSnapshot(value);
       })

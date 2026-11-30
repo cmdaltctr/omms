@@ -41,9 +41,9 @@ export async function matchWeak<T extends MergeableItem>(
     const existingItem = existing[top1Idx]!;
 
     if (top1SameCat) {
-      const existingDriftBelow = ((existingItem as any).driftBelowCount as number) || 0;
-      const centroid = (existingItem as any).centroid as number[];
-      const anchor = (existingItem as any).anchor as number[];
+      const existingDriftBelow = existingItem.driftBelowCount || 0;
+      const centroid = existingItem.centroid ?? [];
+      const anchor = existingItem.anchor;
       const newEmbArr = Array.from(newEmb);
       const updatedCentroid = l2Normalize(
         centroid.map(
@@ -64,11 +64,9 @@ export async function matchWeak<T extends MergeableItem>(
       if (driftBelowCount >= 2) {
         const driftCentroid = Array.from(newEmb);
         const driftAnchor = driftCentroid;
-        const frozenItem = { ...existingItem };
-        (frozenItem as any).centroid = centroid;
-        (frozenItem as any).driftBelowCount = driftBelowCount;
-        existing[top1Idx] = frozenItem as T;
-        existing.push(initItem(newItem, itemType, driftCentroid, driftAnchor, config) as T);
+        const frozenItem: T = { ...existingItem, centroid, driftBelowCount };
+        existing[top1Idx] = frozenItem;
+        existing.push(initItem(newItem, itemType, driftCentroid, driftAnchor, config));
         added++;
         log("profile drift fuse: forced merge path, frozen existing", {
           type: itemType,
@@ -81,25 +79,27 @@ export async function matchWeak<T extends MergeableItem>(
         return { matched, added };
       }
 
-      const combined = { ...existingItem };
-      (combined as any).alpha = ((existingItem as any).alpha || 1) + top1Score * 1.0;
-      (combined as any).frequency = ((existingItem as any).frequency || 1) + 1;
-      (combined as any).evidence = [
-        ...new Set([
-          (newItem as any).description || newItem.description,
-          ...ensureArray((newItem as any).evidence),
-          ...ensureArray((existingItem as any as any).evidence),
-        ]),
-      ].slice(0, 10);
-      (combined as any).weakAlpha = 1;
-      (combined as any).weakBeta = 1;
-      (combined as any).weakHitCount = 0;
-      (combined as any).lastWeakHitAt = null;
-      (combined as any).lastMatchTime = Date.now();
-      (combined as any).centroid = updatedCentroid;
-      (combined as any).anchor = anchor;
-      (combined as any).driftBelowCount = driftBelowCount;
-      syncConfidence(combined as any, config);
+      const combined: T = {
+        ...existingItem,
+        alpha: (existingItem.alpha || 1) + top1Score * 1.0,
+        frequency: (existingItem.frequency || 1) + 1,
+        evidence: [
+          ...new Set([
+            newItem.description,
+            ...ensureArray(newItem.evidence),
+            ...ensureArray(existingItem.evidence),
+          ]),
+        ].slice(0, 10),
+        weakAlpha: 1,
+        weakBeta: 1,
+        weakHitCount: 0,
+        lastWeakHitAt: null,
+        lastMatchTime: Date.now(),
+        centroid: updatedCentroid,
+        anchor,
+        driftBelowCount,
+      };
+      syncConfidence(combined, config);
 
       existing[top1Idx] = combined;
       matched++;
@@ -117,24 +117,24 @@ export async function matchWeak<T extends MergeableItem>(
         idx: top1Idx,
         cat: existingItem.category,
         score: Math.round(top1Score * 100) / 100,
-        confidence: `${Math.round(((existingItem as any).confidence || 0) * 100) / 100}→${Math.round((combined as any).confidence * 100) / 100}`,
-        frequency: `${(existingItem as any).frequency || 1}→${(combined as any).frequency || "?"}`,
+        confidence: `${Math.round((existingItem.confidence || 0) * 100) / 100}→${Math.round((combined.confidence ?? 0) * 100) / 100}`,
+        frequency: `${existingItem.frequency || 1}→${combined.frequency || "?"}`,
         ...driftInfo,
       });
 
-      const newFreq = (combined as any).frequency || 1;
+      const newFreq = combined.frequency || 1;
       if (
         isMilestone(newFreq) &&
-        (combined as any).evidence?.length >= minEvidenceForEvolve(itemType)
+        (combined.evidence?.length ?? 0) >= minEvidenceForEvolve(itemType)
       ) {
-        await host.evolveAndUpdate(combined as any, itemType, profileId);
+        await host.evolveAndUpdate(combined, itemType, profileId);
       }
 
       return { matched, added };
     }
 
-    const weakAlpha = ((existingItem as any).weakAlpha || 1) + top1Score;
-    const weakBeta = ((existingItem as any).weakBeta || 1) + (1 - top1Score);
+    const weakAlpha = (existingItem.weakAlpha || 1) + top1Score;
+    const weakBeta = (existingItem.weakBeta || 1) + (1 - top1Score);
     const effectiveAlpha = weakAlpha;
     const effectiveBeta = weakBeta;
     const upgraded =
@@ -142,9 +142,9 @@ export async function matchWeak<T extends MergeableItem>(
         ? effectiveAlpha / (effectiveAlpha + effectiveBeta) >= 0.45
         : sampleBeta(effectiveAlpha, effectiveBeta) >= 0.5;
     if (upgraded) {
-      const oldFreq = (existingItem as any).frequency || 1;
-      const centroid = (existingItem as any).centroid as number[];
-      const anchor = (existingItem as any).anchor as number[];
+      const oldFreq = existingItem.frequency || 1;
+      const centroid = existingItem.centroid ?? [];
+      const anchor = existingItem.anchor;
       const newEmbArr = Array.from(newEmb);
       const updatedCentroid = l2Normalize(
         centroid.map(
@@ -152,14 +152,14 @@ export async function matchWeak<T extends MergeableItem>(
         )
       );
 
-      const combined = mergeConfirmedMatch(existingItem, newItem, itemType, false, config) as T;
-      (combined as any).centroid = updatedCentroid;
-      (combined as any).anchor = anchor;
-      (combined as any).alpha += 0.5;
-      (combined as any).weakAlpha = 1;
-      (combined as any).weakBeta = 1;
-      (combined as any).driftBelowCount = (existingItem as any).driftBelowCount || 0;
-      syncConfidence(combined as any, config);
+      const combined = mergeConfirmedMatch(existingItem, newItem, itemType, false, config);
+      combined.centroid = updatedCentroid;
+      combined.anchor = anchor;
+      combined.alpha = (combined.alpha ?? 1) + 0.5;
+      combined.weakAlpha = 1;
+      combined.weakBeta = 1;
+      combined.driftBelowCount = existingItem.driftBelowCount || 0;
+      syncConfidence(combined, config);
 
       existing[top1Idx] = combined;
       matched++;
@@ -171,29 +171,29 @@ export async function matchWeak<T extends MergeableItem>(
         weakAlpha: Math.round(weakAlpha * 100) / 100,
         weakBeta: Math.round(weakBeta * 100) / 100,
         forced: effectiveAlpha + effectiveBeta > 7,
-        frequency: `${oldFreq}→${(combined as any).frequency || "?"}`,
+        frequency: `${oldFreq}→${combined.frequency || "?"}`,
         incomingDesc: (newItem.description || "").substring(0, 40),
       });
 
-      const newFreq = (combined as any).frequency || 1;
+      const newFreq = combined.frequency || 1;
       if (
         isMilestone(newFreq) &&
-        (combined as any).evidence?.length >= minEvidenceForEvolve(itemType)
+        (combined.evidence?.length ?? 0) >= minEvidenceForEvolve(itemType)
       ) {
-        await host.evolveAndUpdate(combined as any, itemType, profileId);
+        await host.evolveAndUpdate(combined, itemType, profileId);
       }
 
       return { matched, added };
     }
     if (effectiveAlpha + effectiveBeta <= 7) {
-      (existingItem as any).weakAlpha = effectiveAlpha;
-      (existingItem as any).weakBeta = effectiveBeta;
+      existingItem.weakAlpha = effectiveAlpha;
+      existingItem.weakBeta = effectiveBeta;
     } else {
-      (existingItem as any).weakAlpha = 1;
-      (existingItem as any).weakBeta = 1;
+      existingItem.weakAlpha = 1;
+      existingItem.weakBeta = 1;
     }
-    (existingItem as any).lastSeen = Date.now();
-    (existingItem as any).lastWeakHitAt = Date.now();
+    existingItem.lastSeen = Date.now();
+    existingItem.lastWeakHitAt = Date.now();
     log("profile weak hit (thompson)", {
       type: itemType,
       idx: top1Idx,

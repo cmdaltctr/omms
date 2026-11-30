@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { beginSettingsRead, onSettingsSnapshot, settingsRequest } from "$lib/settings-api";
+import { beginSettingsRead, loadSettingsSnapshot, onSettingsSnapshot } from "$lib/settings-api";
 
 /**
  * The settings snapshot for a card: one read when the card mounts, then every snapshot that a
@@ -11,7 +11,7 @@ export function useSettingsSnapshot<T>() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<T>("/api/settings")
+    void loadSettingsSnapshot<T>()
       .then((value) => {
         if (active && read.isCurrent()) setSnapshot(value);
       })

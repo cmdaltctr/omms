@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { redactSecrets } from "../utils/redact-secrets.js";
 import { log } from "./logger.js";
 import { packageVersion } from "./package-version.js";
 import { assertWebServerNetworkAuth } from "./web-api-auth.js";
@@ -21,18 +22,43 @@ export { nextFallbackPort } from "./web-server/port-ownership.js";
  * The importer modules. This is the one services file that may load the
  * importer, so the route modules reach it through the route host.
  */
+/** The config module, loaded when a route needs it, as each route did before. */
+const loadConfig = () => import("../config.js");
+
+let hookRuntimeReady: Promise<void> | null = null;
+function ensureHookRuntime(): Promise<void> {
+  if (!hookRuntimeReady) {
+    hookRuntimeReady = Promise.all([loadConfig(), import("./hooks/hook-runtime.js")]).then(
+      ([configModule, { registerHookRuntime }]) => {
+        registerHookRuntime({
+          getConfig: () => configModule.CONFIG,
+          refreshConfigIfChanged: configModule.refreshConfigIfChanged,
+          configModule,
+          selectExternalModels: () =>
+            importer.modelSelection().then((module) => module.selectImportModel({})),
+        });
+      }
+    );
+  }
+  return hookRuntimeReady;
+}
+
 const importer = {
   api: () => import("../importer/web-import-api.js"),
   jobs: () => import("../importer/web-import-jobs.js"),
   health: () => import("../importer/settings-health.js"),
   models: () => import("../importer/settings-models.js"),
-  claudeHook: () => import("../importer/claude-hook-api.js"),
-  antigravityHook: () => import("../importer/antigravity-hook-api.js"),
+  modelSelection: () => import("../importer/model-selection.js"),
+  claudeHook: async () => {
+    await ensureHookRuntime();
+    return import("./hooks/claude-hook-api.js");
+  },
+  antigravityHook: async () => {
+    await ensureHookRuntime();
+    return import("./hooks/antigravity-hook-api.js");
+  },
 };
 export type ImporterModules = typeof importer;
-
-/** The config module, loaded when a route needs it, as each route did before. */
-const loadConfig = () => import("../config.js");
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -85,15 +111,22 @@ export class WebServer extends WebControl {
     if (!this.config.enabled) {
       return;
     }
+    const logStartupWarning = (step: string) => (error: unknown) => {
+      log(
+        `Web server startup step failed: ${step}`,
+        { error: redactSecrets(String(error)) },
+        "warn"
+      );
+    };
     // Remove OpenCode snapshot copies left by processes that quit mid-import.
     void importer
       .api()
       .then(({ sweepOrphanSnapshots }) => sweepOrphanSnapshots())
-      .catch(() => {});
+      .catch(logStartupWarning("sweep-orphan-snapshots"));
     // Restore records of the automatic cleanup expire after 30 days, even if nothing reads them.
     void import("./storage/profiles/auto-cleanups.js")
       .then(({ pruneAutoCleanupRecords }) => pruneAutoCleanupRecords())
-      .catch(() => {});
+      .catch(logStartupWarning("prune-auto-cleanups"));
 
     const tokens = await import("./api-tokens.js");
     try {
@@ -117,36 +150,52 @@ export class WebServer extends WebControl {
     );
 
     try {
+      const cfg = await loadConfig().catch(() => null);
       this.server = await serveFetch({
         port: this.config.port,
         hostname: this.config.host,
         fetch: this.handleRequest.bind(this),
+        redactError: (text) => redactSecrets(text, cfg?.CONFIG),
       });
       this.isOwner = true;
-      // A restart copy is named in the start lock until it owns the port.
+      // A restart is named in the start lock until it owns the port.
       void import("./web-ensure.js")
         .then(({ removeStartLockFor }) => removeStartLockFor(process.pid))
-        .catch(() => {});
+        .catch((error) =>
+          log("Failed to release web start lock", { error: redactSecrets(String(error)) }, "warn")
+        );
       // This process serves the Claude Code hooks, so it also retries their failed captures.
       void importer
         .claudeHook()
         .then(({ startClaudeCodeWorker }) => startClaudeCodeWorker())
-        .catch(() => {});
+        .catch((error) =>
+          log("Failed to start Claude Code worker", { error: redactSecrets(String(error)) }, "warn")
+        );
       // The same for the Antigravity hooks.
       void importer
         .antigravityHook()
         .then(({ startAntigravityWorker }) => startAntigravityWorker())
-        .catch(() => {});
+        .catch((error) =>
+          log("Failed to start Antigravity worker", { error: redactSecrets(String(error)) }, "warn")
+        );
       void Promise.all([import("./web-jobs.js"), loadConfig()])
         .then(([jobs, config]) => jobs.startWebJobs(() => config.CONFIG))
-        .catch(() => {});
+        .catch((error) =>
+          log(
+            "Failed to start web background jobs",
+            { error: redactSecrets(String(error)) },
+            "warn"
+          )
+        );
       // Daily housekeeping, and deletion only when autoDeleteOldMemories is on (ADR-051).
       void Promise.all([import("./cleanup-service.js"), loadConfig()])
         .then(
           ([m, config]) =>
             (this.stopMaintenance = m.startDailyMaintenanceTimer(() => config.CONFIG))
         )
-        .catch(() => {});
+        .catch((error) =>
+          log("Failed to start maintenance timer", { error: redactSecrets(String(error)) }, "warn")
+        );
     } catch (error) {
       const errorMsg = String(error);
 
@@ -172,6 +221,9 @@ export class WebServer extends WebControl {
     for (const timer of [this.stepAsideTimer, this.holdOffTimer]) if (timer) clearTimeout(timer);
     this.stepAsideTimer = null;
     this.holdOffTimer = null;
+    this.stopWebUpdate();
+    this.stopMaintenance?.();
+    this.stopMaintenance = undefined;
     // A restart whose copy failed calls start() again on this server.
     this.startPromise = null;
 
@@ -182,9 +234,18 @@ export class WebServer extends WebControl {
     this.server.stop();
     this.server = null;
     this.isOwner = false;
-    this.stopMaintenance?.();
-    this.stopMaintenance = undefined;
-    const { opencodeSnapshots, stopStandaloneOpencodeReads } = await importer.api();
+    const [
+      { stopWebJobs },
+      { registerCaptureRetryDrain },
+      { opencodeSnapshots, stopStandaloneOpencodeReads },
+    ] = await Promise.all([
+      import("./web-jobs.js"),
+      import("./capture-retry-drain.js"),
+      importer.api(),
+    ]);
+    await stopWebJobs();
+    registerCaptureRetryDrain("claude-code", null);
+    registerCaptureRetryDrain("antigravity", null);
     await opencodeSnapshots.closeAll();
     await stopStandaloneOpencodeReads();
   }

@@ -276,7 +276,11 @@ async function openSource(dbPath: string, options: OpencodeOpenOptions): Promise
 /** True when an in-place read may have raced a writer that started meanwhile. */
 function changedSinceOpen(dbPath: string, source: OpenedSource): boolean {
   if (source.stamp === undefined) return false;
-  return existsSync(`${dbPath}-wal`) || fileStamp(dbPath) !== source.stamp;
+  try {
+    return existsSync(`${dbPath}-wal`) || fileStamp(dbPath) !== source.stamp;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -370,6 +374,12 @@ export async function openOpencodeHistory(
   return {
     ...summary,
     loadUnits: (sessionId) => {
+      if (changedSinceOpen(dbPath, opened)) {
+        throw new OpencodeSnapshotError(
+          "changing",
+          "The OpenCode database changed while reading sessions. Retry the import."
+        );
+      }
       const from = origin.get(sessionId);
       if (from === "v2") return buildV2Windows(opened.db, sessionId, filters);
       return from === "v1" ? buildWindows(opened.db, sessionId, filters) : [];

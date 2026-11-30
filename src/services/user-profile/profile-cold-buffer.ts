@@ -1,8 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { log } from "../logger.js";
 
+import type { MergeableItem } from "./profile-host.js";
+
 /** Items seen before the embedding model warmed up, held until it is ready. */
-export type ColdBuffer = { preferences: any[]; patterns: any[]; workflows: any[] };
+export type ColdBuffer = {
+  preferences: MergeableItem[];
+  patterns: MergeableItem[];
+  workflows: MergeableItem[];
+};
 export type ColdBuffers = Map<string, ColdBuffer>;
 
 export const COLD_BUFFER_DEFAULT_KEY = "__unattributed__";

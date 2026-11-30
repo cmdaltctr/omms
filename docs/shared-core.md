@@ -55,9 +55,13 @@ Rules:
   `src/importer/*`. The one exception is `src/services/web-server.ts`. It
   reaches the importer only through dynamic imports of
   `src/importer/web-import-api.ts`, `src/importer/settings-health.ts`,
-  `src/importer/web-import-jobs.ts`, `src/importer/settings-models.ts`,
-  `src/importer/claude-hook-api.ts`, and `src/importer/antigravity-hook-api.ts`.
+  `src/importer/web-import-jobs.ts`, and `src/importer/settings-models.ts`
+  (plus `registerHookRuntime` from `src/services/hooks/hook-runtime.ts`).
   `tests/pi-adapter-boundary.test.ts` enforces this.
+- Live HTTP hook handlers live in `src/services/hooks/` (`claude-hook-api.ts`,
+  `antigravity-hook-api.ts`, `antigravity-hook-retrieve.ts`,
+  `hook-capture-queue.ts`, `hook-request.ts`, `hook-turn-units.ts`, and
+  `hook-runtime.ts`) rather than `src/importer/`.
 - The OpenCode entry points (`src/v2/adapter.ts`, `src/v2/plugin.ts`,
   `src/v2/startup.ts`) must not import `importer/` or `@earendil-works`
   directly. They load importer code through `src/adapters/opencode/*`.
@@ -82,19 +86,23 @@ Rules:
   Antigravity hook client and command load no store, memory client or
   embedding model at start-up. `tests/module-boundaries.test.ts` checks this.
 - Load host SDKs and heavy modules with dynamic `import()`.
-  `tests/plugin-bundle-boundary.test.ts` checks the plugin bundle. It also
-  checks that the OpenCode and Pi bundles do not include
-  `adapters/claude-code`.
+  `tests/plugin-bundle-boundary.test.ts` checks the plugin bundle dynamically
+  across `HOSTS`.
 
-`src/importer/` is shared by all hosts and never imports an adapter.
+`src/importer/` is shared by all hosts and never imports an adapter. Session
+readers (OpenCode, Pi, Claude Code, and the three Antigravity surfaces) are
+strictly read-only and never write to host session files or databases (see
+[ADR-056](adr/056-three-surface-antigravity-import-and-read-only-readers.md)).
 `tests/pi-adapter-boundary.test.ts` checks this.
 
-- The readers for each host's history format live in the importer:
-  `opencode-reader.ts` for OpenCode's database, `pi-conversation.ts`
-  with `session-loader.ts` for Pi session files, and `claude-conversation.ts`
-  with `claude-reader.ts` for Claude Code transcripts, and
-  `antigravity-conversation.ts` with `antigravity-reader.ts` for Antigravity
-  transcripts.
+- The readers and parsers for each host's history format live in `src/importer/`,
+  `src/core/`, and `src/utils/`: `src/importer/opencode-reader.ts` for OpenCode's
+  database, `src/importer/pi-conversation.ts` with `session-loader.ts` (loaded
+  strictly read-only without persisting session repairs) for Pi session files,
+  `src/core/claude-conversation.ts` with `src/importer/claude-reader.ts` for
+  Claude Code transcripts, and `src/core/antigravity-conversation.ts` with
+  `src/importer/antigravity-reader.ts` (and `src/utils/antigravity-paths.ts` /
+  `src/utils/jsonl-head.ts`) for Antigravity surfaces.
 - The Pi adapter imports `pi-conversation.ts` for live capture. Adapters may
   depend on shared code; shared code never depends on an adapter.
 - `pi-sdk.ts` loads the Pi SDK with dynamic `import()`. When OMMS's own
@@ -224,34 +232,37 @@ The pass returns `{ outcome: "saved" | "skipped" | "failed", reason? }` and neve
 
 | Module                                                | Purpose                                                                                                                                |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/importer/claude-conversation.ts`                 | Pure transcript parsing and window building, for live capture and history import                                                       |
+| `src/core/claude-conversation.ts`                     | Pure transcript parsing and window building, for live capture and history import                                                       |
 | `src/importer/claude-reader.ts`                       | Transcript discovery under `~/.claude/projects` or `--root`, as a `LazyImportSource`                                                   |
 | `src/importer/claude-import.ts`                       | `importClaudeHistory`: the shared importer, ledger, and profile steps with host `claude-code`                                          |
-| `src/importer/claude-hook-api.ts`                     | Web app handlers for `POST /api/claude/retrieve` and `POST /api/claude/capture`, transcript path rule                                  |
-| `src/importer/hook-capture-queue.ts`                  | The one-worker capture queue and retry drain behind a host's hook capture route. The host passes its reader and path rule              |
-| `src/importer/hook-request.ts`                        | Request checks shared by the hook routes: `HookRequestError`, body, session and path helpers                                           |
+| `src/services/hooks/claude-hook-api.ts`               | Web app handlers for `POST /api/claude/retrieve` and `POST /api/claude/capture`, transcript path rule                                  |
+| `src/services/hooks/hook-capture-queue.ts`            | The one-worker capture queue and retry drain behind a host's hook capture route. The host passes its reader and path rule              |
+| `src/services/hooks/hook-request.ts`                  | Request checks shared by the hook routes: `HookRequestError`, body, session and path helpers                                           |
+| `src/services/hooks/hook-runtime.ts`                  | Runtime bridge (`registerHookRuntime`, `snapshotHookConfig`) wired by `web-server.ts` so hook routes avoid importing `config.ts`       |
 | `src/core/hook-client-base.ts`                        | Host-neutral hook client steps: stdin reader, web app start on demand, token headers, context cut, retrieval tag                       |
 | `src/services/storage/claude-capture-cursors.ts`      | The last captured user entry for each Claude Code session, in `user-prompts.db`                                                        |
-| `src/importer/hook-turn-units.ts`                     | Host-neutral work-unit builders for hook capture, used by the Claude Code and Antigravity routes                                       |
-| `src/importer/antigravity-hook-api.ts`                | Web app handlers for `/api/antigravity/*`, transcript path rule                                                                        |
-| `src/importer/antigravity-hook-retrieve.ts`           | Antigravity retrieval: once per user turn, opening section, setup line                                                                 |
+| `src/services/hooks/hook-turn-units.ts`               | Host-neutral work-unit builders for hook capture, used by the Claude Code and Antigravity routes                                       |
+| `src/services/hooks/antigravity-hook-api.ts`          | Web app handlers for `/api/antigravity/*`, transcript path rule                                                                        |
+| `src/services/hooks/antigravity-hook-retrieve.ts`     | Antigravity retrieval: once per user turn, opening section, setup line                                                                 |
 | `src/services/storage/antigravity-capture-cursors.ts` | The last captured user step of each Antigravity conversation, in `user-prompts.db`                                                     |
 | `src/services/storage/antigravity-workspaces.ts`      | The workspace a live Antigravity hook recorded for each conversation, in `import-ledger.db`                                            |
 | `src/cli/memory-command.ts`                           | `om-memory-system memory <mode>`: the shared `memory` operations from a terminal. Host from `HOST_INFO.commandEnv`, else `claude-code` |
 
 ### Shared modules added for Antigravity
 
-| Module                                           | Purpose                                                                                                                                                         |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/importer/antigravity-conversation.ts`       | Pure transcript parsing and window building, for live capture and history import. Reads `transcript_full.jsonl` and falls back to `transcript.jsonl`            |
-| `src/importer/antigravity-reader.ts`             | Conversation discovery under the app data folders of `~/.gemini` or `--root`, as a `LazyImportSource`. Project folder lookup: hook record, then `history.jsonl` |
-| `src/importer/antigravity-import.ts`             | `importAntigravityHistory`: the shared importer, ledger, and profile steps with host `antigravity`                                                              |
-| `src/importer/antigravity-paths.ts`              | The Gemini folder and the closed list of three app data folders                                                                                                 |
-| `src/importer/antigravity-transcript-path.ts`    | The one transcript path rule for the capture and retrieval routes                                                                                               |
-| `src/importer/antigravity-profile-learning.ts`   | One profile learning pass with the external API model, with no notice                                                                                           |
-| `src/importer/jsonl-head.ts`                     | Reads the first lines of a transcript file without loading the whole file                                                                                       |
-| `src/core/external-api-next-step.ts`             | The `setup` next step for a host whose capture needs the external API                                                                                           |
-| `src/adapters/antigravity/plugin-self-update.ts` | The background plugin reinstall at session start. See [Antigravity adapter: Updates](antigravity-adapter.md#updates)                                            |
+| Module                                               | Purpose                                                                                                                                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/antigravity-conversation.ts`               | Pure transcript parsing and window building, for live capture and history import. Reads `transcript_full.jsonl` and falls back to `transcript.jsonl`                    |
+| `src/importer/antigravity-reader.ts`                 | Conversation discovery across the `antigravity`, `antigravity-cli`, and `antigravity-ide` folders of `~/.gemini` or `--root`, read-only and deduplicated by ID          |
+| `src/importer/antigravity-import.ts`                 | `importAntigravityHistory`: the shared importer, ledger, and profile steps with host `antigravity`                                                                      |
+| `src/utils/antigravity-paths.ts`                     | The Gemini folder and the closed list of three app data folders                                                                                                         |
+| `src/services/hooks/antigravity-transcript-path.ts`  | The one transcript path rule for the capture and retrieval routes                                                                                                       |
+| `src/services/hooks/antigravity-profile-learning.ts` | One profile learning pass with the external API model, with no notice                                                                                                   |
+| `src/utils/jsonl-head.ts`                            | Reads the first lines of a transcript file without loading the whole file                                                                                               |
+| `src/core/external-api-next-step.ts`                 | The `setup` next step for a host whose capture needs the external API                                                                                                   |
+| `src/adapters/antigravity/plugin-self-update.ts`     | The background plugin reinstall at session start, sharing `src/services/plugin-self-update-base.ts`. See [Antigravity adapter: Updates](antigravity-adapter.md#updates) |
+
+Per-host ledger key matching (`handledLookup`) and snapshot-based health folder overrides (`healthFolder`) also live on `HOST_IMPORTERS`, and `resettable()` pairs with `spaceGeneration()` in `src/services/spaces/store-handles.ts` so async initialisers abort if a space switch occurs mid-load.
 
 `resolveClaudeCodeLiveModel` in `src/services/ai/live-model-choice.ts` is the
 Claude Code model rule: the external API only. Antigravity uses the same rule.
@@ -393,7 +404,7 @@ compiler then names files 2 and 3, because each holds a per-host table keyed by
 `MemoryHost`.
 
 1. `src/shared/hosts.ts`: the id in `HOSTS` and one `HOST_INFO` entry (label, article, command name, session model, session commands, backfill-model key, source option, `commandEnv`). Set `commandEnv` to the environment variable that the host sets for commands its agent runs, so the `memory` command stores the host. Use `null` when the host sets none.
-2. `src/importer/host-importers.ts`: one `HOST_IMPORTERS` entry (default source, source check, picker, session listing, import run, reader check, worktree hints, Settings model list or `null`).
+2. `src/importer/host-importers.ts`: one `HOST_IMPORTERS` entry (default source, source check, picker, session listing, import run, reader check, optional `handledLookup` and `healthFolder` overrides, worktree hints, Settings model list or `null`).
 3. `src/services/ai/live-model-choice.ts`: one `LIVE_MODELS` entry (the live-model status and whether it picks the external API). CLAUDE.md keeps the live-model rule in this file.
 4. `src/cli/index.ts`: the `import-<name>-history` line in the help text and in the "Expected ..." message. The compiler does not see this file. Its text lists OpenCode first, so building it from `HOSTS` would change the output. The command map itself comes from `HOSTS`.
 

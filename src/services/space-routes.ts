@@ -35,6 +35,7 @@ import {
 import { listBackups, restoreBackup } from "./spaces/restore.js";
 import { ommsHomeDir } from "./spaces/storage-resolution.js";
 import { isLoopbackAddress } from "./web-api-auth.js";
+import { JsonBodyError } from "./web-server/route-policy.js";
 
 /**
  * `/api/spaces` routes (design D10). The web app is the only surface that can delete, rename, back
@@ -79,6 +80,35 @@ export interface SpaceRouteOptions {
   remoteAddress?: string;
   /** Starts the platform file manager. Defaults to the real one; tests inject a recorder. */
   startOpener?: FolderOpener;
+  /** Returns whether a history import job is running or cancelling. */
+  hasActiveImportJob?: () => Promise<boolean> | boolean;
+}
+
+async function activeBackgroundJob(options: SpaceRouteOptions): Promise<string | null> {
+  if (await options.hasActiveImportJob?.()) return "a history import job";
+  const [
+    { embeddingRunState },
+    { migrationService },
+    { isTagMigrationRunning },
+    { hasActiveAiCleanupJob },
+    { hasActiveCategoryCleanupJob },
+    { isAutoProfileCleanupRunning },
+  ] = await Promise.all([
+    import("./embedding-change.js"),
+    import("./storage/maintenance/migration-service.js"),
+    import("./storage/maintenance/tag-migration.js"),
+    import("./user-profile/ai-cleanup-job.js"),
+    import("./user-profile/category-cleanup-job.js"),
+    import("./user-profile/auto-cleanup-state.js"),
+  ]);
+  if (embeddingRunState().state === "running" || migrationService.getStatus().isRunning) {
+    return "an embedding update";
+  }
+  if (isTagMigrationRunning()) return "tag migration";
+  if (hasActiveAiCleanupJob()) return "an AI profile cleanup job";
+  if (hasActiveCategoryCleanupJob()) return "a category cleanup preview";
+  if (isAutoProfileCleanupRunning()) return "automatic profile cleanup";
+  return null;
 }
 
 /** What the status call reports: the space this process uses now. */
@@ -165,6 +195,14 @@ function nameOf(body: Body): string {
   return typeof body.name === "string" ? body.name : "";
 }
 
+function decodeSpaceId(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new SpaceError("invalid-id", "Invalid space identifier encoding.");
+  }
+}
+
 export async function routeSpaces(
   path: string,
   method: string,
@@ -178,6 +216,7 @@ export async function routeSpaces(
   try {
     return await dispatch(path, method, readBody, cwd, config, files, options);
   } catch (error) {
+    if (error instanceof JsonBodyError) throw error;
     if (error instanceof SpaceError) {
       return fail(STATUS_BY_CODE[error.code] ?? 400, error.code, error.message);
     }
@@ -218,7 +257,7 @@ async function dispatch(
 
   const icon = /^\/api\/spaces\/([^/]+)\/appearance$/.exec(path);
   if (icon && (method === "PUT" || method === "DELETE")) {
-    const space = requireSpace(files, decodeURIComponent(icon[1]!));
+    const space = requireSpace(files, decodeSpaceId(icon[1]!));
     const appearance = appearanceOf(files);
     if (method === "DELETE") await appearance.reset(space.id);
     else {
@@ -235,12 +274,17 @@ async function dispatch(
       path
     );
   if (!match) return undefined;
-  const id = decodeURIComponent(match[1]!);
+  const id = decodeSpaceId(match[1]!);
   const action = match[2];
 
   if (action && method === "POST") {
-    if (action === "switch") await switchStoredSpace(files, id);
-    else if (action === "archive") await archiveStoredSpace(files, id);
+    if (action === "switch") {
+      const busy = await activeBackgroundJob(options);
+      if (busy) {
+        return fail(409, "busy", `Cannot switch spaces while ${busy} is running.`);
+      }
+      await switchStoredSpace(files, id);
+    } else if (action === "archive") await archiveStoredSpace(files, id);
     else if (action === "unarchive") await unarchiveStoredSpace(files, id);
     else if (action === "rename")
       await renameStoredSpace(files, id, nameOf(await readBody()), {

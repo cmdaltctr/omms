@@ -488,7 +488,7 @@ captured = await executeMemoryOperation({ mode: "search", query: "queue?" }, { d
     for (const relative of [
       "src/adapters/pi/session-context.ts",
       "src/v2/memory-bridge.ts",
-      "src/importer/claude-hook-context.ts",
+      "src/services/hooks/claude-hook-context.ts",
     ]) {
       const source = readFileSync(join(repoRoot, relative), "utf8");
       expect(source, relative).toContain("buildRetrievalSection");

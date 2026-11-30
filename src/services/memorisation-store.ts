@@ -8,6 +8,7 @@ import {
   decrementShardCount,
   listEveryMemoryShard,
   listMemoryShards,
+  withMemoryScopeWriteLock,
 } from "./storage/memory/shards.js";
 import { deleteMemoryRow, getMemoryRow, newestSnapshotRow } from "./storage/memory/rows.js";
 
@@ -156,9 +157,12 @@ export async function deleteMemorisation(
     const row = await getMemoryRow(shard, id);
     if (!row || (containerTag !== null && row.container_tag !== containerTag)) continue;
     if (row.type !== "memorisation") return "not-memorisation";
-    await deleteMemoryRow(shard, id);
-    await decrementShardCount(shard.id);
-    return "deleted";
+    const removed = await withMemoryScopeWriteLock(shard.scope, shard.scopeHash, async () => {
+      const deleted = await deleteMemoryRow(shard, id);
+      if (deleted) await decrementShardCount(shard.id);
+      return deleted;
+    });
+    if (removed) return "deleted";
   }
   const found = await readLinkedMemory(id, activeOwner(), linked, containerTag);
   return found?.row.type === "memorisation" ? "linked" : "not-found";

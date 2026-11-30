@@ -7,7 +7,7 @@ import {
   parseClaudeTranscript,
   parseClaudeTranscriptLine,
   type ClaudeTranscriptEntry,
-} from "../src/importer/claude-conversation.js";
+} from "../src/core/claude-conversation.js";
 
 const FIXTURE_ROOT = join(import.meta.dir, "fixtures", "claude-transcripts");
 const MAIN_FIXTURE = join(

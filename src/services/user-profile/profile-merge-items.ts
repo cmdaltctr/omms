@@ -1,6 +1,7 @@
 import { l2Normalize } from "../../utils/math.js";
 import type { ConfidenceConfig } from "./profile-confidence.js";
 import { ensureArray, lazyMigrateAlpha, syncConfidence } from "./profile-confidence.js";
+import type { MergeableItem } from "./profile-host.js";
 
 const THREE_WAY_CENTROID_W1 = 0.45;
 const THREE_WAY_CENTROID_W2 = 0.45;
@@ -11,13 +12,13 @@ const THREE_WAY_CENTROID_W3 = 0.1;
  * ONLY call for confirmed matches (exact, strong sameCat/crossCat, Thompson upgrade).
  * Do NOT call for forced merge or cross-validation — those handle fields directly.
  */
-export function mergeConfirmedMatch(
-  existing: any,
-  newItem: any,
+export function mergeConfirmedMatch<T extends MergeableItem>(
+  existing: T,
+  newItem: T,
   itemType: string,
   sameCat: boolean,
   config: ConfidenceConfig
-): any {
+): T {
   lazyMigrateAlpha(existing, config);
   const evidence = [
     ...new Set([
@@ -28,9 +29,9 @@ export function mergeConfirmedMatch(
   ].slice(0, 10);
 
   if (sameCat) {
-    const result = {
+    const result: T = {
       ...existing,
-      alpha: existing.alpha + 1,
+      alpha: (existing.alpha ?? 1) + 1,
       beta: existing.beta ?? 1,
       weakAlpha: 1,
       weakBeta: 1,
@@ -44,9 +45,9 @@ export function mergeConfirmedMatch(
     return result;
   }
 
-  const result = {
+  const result: T = {
     ...existing,
-    alpha: existing.alpha + 0.5,
+    alpha: (existing.alpha ?? 1) + 0.5,
     beta: existing.beta ?? 1,
     weakAlpha: 1,
     weakBeta: 1,
@@ -63,7 +64,7 @@ export function mergeConfirmedMatch(
  * A match keeps the fullest known step list: the new steps win only when they hold more
  * concrete (non-blank) steps. Blank entries never count, and a winning list drops them.
  */
-function longerSteps(existing: any, newItem: any): { steps?: string[] } {
+function longerSteps(existing: MergeableItem, newItem: MergeableItem): { steps?: string[] } {
   const concrete = (steps: unknown): string[] =>
     Array.isArray(steps)
       ? steps.filter((step): step is string => typeof step === "string" && step.trim().length > 0)
@@ -73,15 +74,15 @@ function longerSteps(existing: any, newItem: any): { steps?: string[] } {
   return incoming.length > known ? { steps: incoming } : {};
 }
 
-export function initItem(
-  newItem: any,
+export function initItem<T extends MergeableItem>(
+  newItem: T,
   itemType: string,
   centroid: number[] | undefined,
   anchor: number[] | undefined,
   config: ConfidenceConfig
-): any {
+): T {
   const hasEvidence = Array.isArray(newItem.evidence) && newItem.evidence.length > 0;
-  const item = {
+  const item: T = {
     ...newItem,
     alpha: hasEvidence ? 1 : 0.3,
     beta: hasEvidence ? 1 : 1.5,
@@ -109,15 +110,15 @@ export function initItem(
  * Called when top-1 and top-2 both strongly match the same new observation
  * within the same category, confirming they describe the same behavior.
  */
-export function combineThree(
-  item1: any,
-  item2: any,
-  newItem: any,
+export function combineThree<T extends MergeableItem>(
+  item1: T,
+  item2: T,
+  newItem: T,
   itemType: string,
   newEmb: number[],
   top1Score: number,
   config: ConfidenceConfig
-): any {
+): T {
   lazyMigrateAlpha(item1, config);
   lazyMigrateAlpha(item2, config);
   const freq = (item1.frequency || 1) + (item2.frequency || 1) + 1;
@@ -127,11 +128,13 @@ export function combineThree(
     ...ensureArray(item2.evidence),
   ];
   const evidence = [...new Set(evidenceSources)].slice(0, 10);
+  const baseCentroid = item1.centroid ?? [];
+  const otherCentroid = item2.centroid ?? [];
   const centroid = l2Normalize(
-    item1.centroid.map(
+    baseCentroid.map(
       (v: number, i: number) =>
         THREE_WAY_CENTROID_W1 * v +
-        THREE_WAY_CENTROID_W2 * (item2.centroid[i] ?? 0) +
+        THREE_WAY_CENTROID_W2 * (otherCentroid[i] ?? 0) +
         THREE_WAY_CENTROID_W3 * (newEmb[i] ?? 0)
     )
   );
@@ -144,7 +147,7 @@ export function combineThree(
         ? item1.steps
         : item2.steps
       : newItem.steps;
-  const result = {
+  const result: T = {
     ...item1,
     description,
     frequency: freq,

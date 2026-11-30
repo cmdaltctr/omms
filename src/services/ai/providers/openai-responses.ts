@@ -180,7 +180,7 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
         return {
           stopReason,
           success: false,
-          error: String(error),
+          error: redactApiKey(String(error), this.config.apiKey),
           transportError: isTransportError(error),
           iterations,
         };
@@ -210,9 +210,9 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
             log(
               "Failed to parse function call arguments",
               {
-                error: String(error),
+                error: redactApiKey(String(error), this.config.apiKey),
                 toolName: item.name,
-                arguments: item.arguments,
+                argumentsLength: item.arguments.length,
               },
               "error"
             );

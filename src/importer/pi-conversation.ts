@@ -74,7 +74,8 @@ function applyToolResult(entry: PiSessionEntry, callsById: Map<string, CaptureTo
 }
 
 function formatToolInput(args: unknown): string {
-  if (!args) return "";
+  if (args === undefined || args === null) return "";
+  if (typeof args !== "object" || Array.isArray(args)) return JSON.stringify(args);
   return Object.entries(args as Record<string, unknown>)
     .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
     .join(", ");

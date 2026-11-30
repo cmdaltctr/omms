@@ -58,6 +58,10 @@ export async function handleSearch(
 ): Promise<ApiResponse<PaginatedResponse<SearchResultItem>>> {
   try {
     if (!query) return { success: false, error: "query is required" };
+    const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1;
+    const safePageSize = Number.isFinite(pageSize)
+      ? Math.max(1, Math.min(200, Math.trunc(pageSize)))
+      : 20;
     await ensureMemoryStoreReady();
     await embeddingService.warmup();
     const queryVector = await embeddingService.embedWithTimeout(query, { task: "query" });
@@ -68,14 +72,14 @@ export async function handleSearch(
       const shards = await listMemoryShards(scope, hash);
       for (const shard of shards) {
         try {
-          const results = await searchMemoryShard(shard, queryVector, tag, pageSize * 2);
+          const results = await searchMemoryShard(shard, queryVector, tag, safePageSize * 2);
           memoryResults.push(...results);
         } catch (error) {
           log("Shard search error", { shardId: shard.id, error: String(error) }, "error");
         }
       }
       const projectPath = await getProjectPathFromTag(tag);
-      promptResults = await userPromptManager.searchPrompts(query, projectPath, pageSize * 2);
+      promptResults = await userPromptManager.searchPrompts(query, projectPath, safePageSize * 2);
     } else {
       const allShards = await getAllMemoryShards();
       const uniqueTags = new Set<string>();
@@ -95,14 +99,14 @@ export async function handleSearch(
         const shards = await listMemoryShards(scope, hash);
         for (const shard of shards) {
           try {
-            const results = await searchMemoryShard(shard, queryVector, containerTag, pageSize);
+            const results = await searchMemoryShard(shard, queryVector, containerTag, safePageSize);
             memoryResults.push(...results);
           } catch (error) {
             log("Shard search error", { shardId: shard.id, error: String(error) }, "error");
           }
         }
       }
-      promptResults = await userPromptManager.searchPrompts(query, undefined, pageSize * 2);
+      promptResults = await userPromptManager.searchPrompts(query, undefined, safePageSize * 2);
     }
 
     const formattedPrompts: FormattedPrompt[] = promptResults.map((p) => ({
@@ -142,9 +146,12 @@ export async function handleSearch(
     );
 
     const total = combinedResults.length;
-    const totalPages = Math.ceil(total / pageSize);
-    const offset = (page - 1) * pageSize;
-    const paginatedResults: SearchResultItem[] = combinedResults.slice(offset, offset + pageSize);
+    const totalPages = Math.ceil(total / safePageSize);
+    const offset = (safePage - 1) * safePageSize;
+    const paginatedResults: SearchResultItem[] = combinedResults.slice(
+      offset,
+      offset + safePageSize
+    );
 
     const missingPromptIds = new Set<string>();
     const missingMemoryIds = new Set<string>();

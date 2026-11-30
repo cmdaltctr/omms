@@ -1,3 +1,6 @@
+import { parseArgs } from "node:util";
+import { redactSecrets } from "../utils/redact-secrets.js";
+
 const usage = `Usage: om-memory-system profile-catch-up [options]
 
 Analyse every prompt that waits for profile learning, in batches of 50.
@@ -12,41 +15,43 @@ Options:
   --api-key-env <NAME>      Read the API key from this environment variable
   --help                    Show this help`;
 
-const VALUE_FLAGS = {
-  "--provider": "provider",
-  "--model": "model",
-  "--api-url": "apiUrl",
-  "--api-key-env": "apiKeyEnv",
-} as const;
-
 type Flags = { yes: boolean; dryRun: boolean; help: boolean; model: Record<string, string> };
 
 function parseFlags(argv: string[]): Flags {
-  const flags: Flags = { yes: false, dryRun: false, help: false, model: {} };
-  for (let index = 0; index < argv.length; index++) {
-    const [name, inline] = argv[index]!.split(/=(.*)/s, 2) as [string, string | undefined];
-    if (name === "--yes") flags.yes = true;
-    else if (name === "--dry-run") flags.dryRun = true;
-    else if (name === "--help" || name === "-h") flags.help = true;
-    else if (name in VALUE_FLAGS) {
-      const value = inline ?? argv[++index];
-      if (!value) throw new Error(`${name} needs a value`);
-      flags.model[VALUE_FLAGS[name as keyof typeof VALUE_FLAGS]] = value;
-    } else throw new Error(`Unknown option ${name}; use --help`);
-  }
-  return flags;
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      yes: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+      provider: { type: "string" },
+      model: { type: "string" },
+      "api-url": { type: "string" },
+      "api-key-env": { type: "string" },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+  const model: Record<string, string> = {};
+  if (values.provider) model.provider = values.provider;
+  if (values.model) model.model = values.model;
+  if (values["api-url"]) model.apiUrl = values["api-url"];
+  if (values["api-key-env"]) model.apiKeyEnv = values["api-key-env"];
+  return { yes: values.yes, dryRun: values["dry-run"], help: values.help, model };
 }
 
 /** `om-memory-system profile-catch-up`: the same run as the Settings page button. */
 export async function runProfileCatchUpCommand(
   argv: string[],
-  print: (line: string) => void = console.log
+  print: (line: string) => void = console.log,
+  printError?: (line: string) => void
 ): Promise<number> {
+  const errorOut = printError ?? (print === console.log ? console.error : print);
   let flags: Flags;
   try {
     flags = parseFlags(argv);
   } catch (error) {
-    print(error instanceof Error ? error.message : String(error));
+    errorOut(error instanceof Error ? error.message : String(error));
     return 1;
   }
   if (flags.help) {
@@ -103,17 +108,14 @@ export async function runProfileCatchUpCommand(
       return 0;
     }
     if (report.reason) {
-      print(`Stopped: ${report.reason}. Run the command again to continue.`);
+      errorOut(`Stopped: ${report.reason}. Run the command again to continue.`);
       return 1;
     }
     return 0;
   } catch (error) {
     const key = flags.model.apiKeyEnv ? process.env[flags.model.apiKeyEnv] : undefined;
-    let message = error instanceof Error ? error.message : String(error);
-    for (const secret of [key, CONFIG.memoryApiKey]) {
-      if (secret) message = message.replaceAll(secret, "[redacted]");
-    }
-    print(`Profile catch-up failed: ${message}`);
+    const raw = error instanceof Error ? error.message : String(error);
+    errorOut(`Profile catch-up failed: ${redactSecrets(raw, CONFIG, [key])}`);
     return 1;
   }
 }

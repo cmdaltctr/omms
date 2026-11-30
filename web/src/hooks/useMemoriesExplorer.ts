@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { useCallback, useRef, useState } from "react";
 import { fetchAPI } from "$lib/api";
 import { shouldOpenTagMigration } from "$lib/tag-migration-prompt";
 import { t } from "$lib/i18n";
+import { createLatestGate } from "$lib/settings-api";
+import { createMemoryActions } from "./useMemoryActions";
 import type { MemoryItem, TagInfo } from "$lib/types";
 
 type KeywordCount = { keyword: string; count: number };
@@ -38,6 +39,12 @@ export function useMemoriesExplorer() {
   const [addTags, setAddTags] = useState("");
   const [addContent, setAddContent] = useState("");
 
+  const tagsGate = useRef(createLatestGate());
+  const keywordsGate = useRef(createLatestGate());
+  const statsGate = useRef(createLatestGate());
+  const memoriesGate = useRef(createLatestGate());
+  const migrationGate = useRef(createLatestGate());
+
   const stateRef = useRef({
     currentPage,
     isSearching,
@@ -52,22 +59,25 @@ export function useMemoriesExplorer() {
   }, []);
 
   const loadTags = useCallback(async () => {
+    const isLatest = tagsGate.current.begin();
     const result = await fetchAPI<{ project: TagInfo[] }>("/api/tags");
-    if (result.success && result.data) {
+    if (isLatest() && result.success && result.data) {
       setTags(result.data.project || []);
     }
   }, []);
 
   // Labels with counts, scoped to the selected project.
   const loadKeywords = useCallback(async (tag: string) => {
+    const isLatest = keywordsGate.current.begin();
     const endpoint = tag ? `/api/keywords?tag=${encodeURIComponent(tag)}` : "/api/keywords";
     const result = await fetchAPI<{ keywords: KeywordCount[] }>(endpoint);
-    if (result.success && result.data) setKeywords(result.data.keywords || []);
+    if (isLatest() && result.success && result.data) setKeywords(result.data.keywords || []);
   }, []);
 
   const loadStats = useCallback(async () => {
+    const isLatest = statsGate.current.begin();
     const result = await fetchAPI<{ total: number }>("/api/stats");
-    if (result.success && result.data) {
+    if (isLatest() && result.success && result.data) {
       setStatsTotal(result.data.total);
     }
   }, []);
@@ -80,6 +90,7 @@ export function useMemoriesExplorer() {
       selectedTag?: string;
       selectedKeyword?: string;
     }) => {
+      const isLatest = memoriesGate.current.begin();
       const {
         currentPage: page,
         isSearching: searching,
@@ -110,6 +121,7 @@ export function useMemoriesExplorer() {
         total: number;
         page: number;
       }>(endpoint);
+      if (!isLatest()) return;
       setRefreshing(false);
       setLoadingMemories(false);
 
@@ -126,12 +138,14 @@ export function useMemoriesExplorer() {
   );
 
   const checkMigrationStatus = useCallback(async () => {
+    const isLatest = migrationGate.current.begin();
     const result = await fetchAPI<{
       needsMigration: boolean;
       configDimensions: number;
       configModel: string;
       shardMismatches: unknown[];
     }>("/api/migration/detect");
+    if (!isLatest()) return;
     if (result.success && result.data?.needsMigration) {
       const shardInfo =
         result.data.shardMismatches.length > 0
@@ -145,10 +159,14 @@ export function useMemoriesExplorer() {
         })
       );
       setMigrationNeeded(true);
+    } else if (result.success) {
+      setMigrationNeeded(false);
+      setMigrationMessage("");
     }
 
     const tagResult = await fetchAPI<{ count: number }>("/api/migration/tags/detect");
     const stats = await fetchAPI<{ total: number }>("/api/stats");
+    if (!isLatest()) return;
     if (
       tagResult.success &&
       tagResult.data &&
@@ -164,8 +182,7 @@ export function useMemoriesExplorer() {
       const response = await fetch("/api/health", { credentials: "same-origin" });
       if (!response.ok) return;
       const data = await response.json();
-      const authEnabled = data?.authEnabled === true;
-      if (authEnabled) {
+      if (data?.authEnabled === true) {
         setShowAuthWarning(false);
         return;
       }
@@ -191,14 +208,8 @@ export function useMemoriesExplorer() {
     setSearchQuery(query);
     setIsSearching(true);
     setCurrentPage(1);
-    // Text search does not filter by keyword, so drop the keyword badge too.
     setSelectedKeyword("");
-    void loadMemories({
-      page: 1,
-      isSearching: true,
-      searchQuery: query,
-      selectedKeyword: "",
-    });
+    void loadMemories({ page: 1, isSearching: true, searchQuery: query, selectedKeyword: "" });
   }
 
   function clearSearch() {
@@ -206,11 +217,7 @@ export function useMemoriesExplorer() {
     setSearchInput("");
     setIsSearching(false);
     setCurrentPage(1);
-    void loadMemories({
-      page: 1,
-      isSearching: false,
-      searchQuery: "",
-    });
+    void loadMemories({ page: 1, isSearching: false, searchQuery: "" });
   }
 
   function onTagFilterChange(value: string) {
@@ -219,12 +226,7 @@ export function useMemoriesExplorer() {
     setIsSearching(false);
     setSearchQuery("");
     setSearchInput("");
-    void loadMemories({
-      page: 1,
-      isSearching: false,
-      searchQuery: "",
-      selectedTag: value,
-    });
+    void loadMemories({ page: 1, isSearching: false, searchQuery: "", selectedTag: value });
   }
 
   function onKeywordFilterChange(value: string) {
@@ -233,11 +235,26 @@ export function useMemoriesExplorer() {
     setIsSearching(false);
     setSearchQuery("");
     setSearchInput("");
+    void loadMemories({ page: 1, isSearching: false, searchQuery: "", selectedKeyword: value });
+  }
+
+  function resetForSpaceSwitch() {
+    setSelectedTag("");
+    setSelectedKeyword("");
+    setSelectedIds(new Set());
+    setIsSearching(false);
+    setSearchQuery("");
+    setSearchInput("");
+    setCurrentPage(1);
+    setMigrationNeeded(false);
+    setMigrationMessage("");
+    setMigrationConfirmed(false);
     void loadMemories({
       page: 1,
       isSearching: false,
       searchQuery: "",
-      selectedKeyword: value,
+      selectedTag: "",
+      selectedKeyword: "",
     });
   }
 
@@ -258,39 +275,6 @@ export function useMemoriesExplorer() {
     setSelected(new Set());
   }
 
-  async function addMemory(e: FormEvent) {
-    e.preventDefault();
-    const content = addContent.trim();
-    if (!content || !addTag) {
-      toast.error(t("toast-add-error"));
-      return;
-    }
-    const tagsList = addTags
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean);
-    const result = await fetchAPI("/api/memories", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        content,
-        containerTag: addTag,
-        type: addType || undefined,
-        tags: tagsList,
-      }),
-    });
-    if (result.success) {
-      toast.success(t("toast-add-success"));
-      setAddContent("");
-      setAddTags("");
-      setAddType("");
-      await loadMemories();
-      await loadStats();
-    } else {
-      toast.error(result.error || t("toast-add-failed"));
-    }
-  }
-
   function openEdit(id: string) {
     const memory = memories.find((m) => m.id === id && m.type === "memory");
     if (!memory) return;
@@ -299,145 +283,24 @@ export function useMemoriesExplorer() {
     setEditOpen(true);
   }
 
-  async function saveEdit(content: string) {
-    const result = await fetchAPI(`/api/memories/${editId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content }),
-    });
-    if (result.success) {
-      toast.success(t("toast-update-success"));
-      setEditOpen(false);
-      await loadMemories();
-    } else {
-      toast.error(result.error || t("toast-update-failed"));
-    }
-  }
-
-  async function deleteMemory(id: string, isLinked: boolean) {
-    if (!confirm(isLinked ? t("confirm-delete-pair") : t("confirm-delete"))) return;
-    const result = await fetchAPI(`/api/memories/${id}?cascade=true`, {
-      method: "DELETE",
-    });
-    if (result.success) {
-      toast.success(t("toast-delete-success"));
-      const next = new Set(selectedIds);
-      next.delete(id);
-      setSelected(next);
-      await loadMemories();
-      await loadStats();
-    } else {
-      toast.error(result.error || t("toast-delete-failed"));
-    }
-  }
-
-  async function deletePrompt(id: string, isLinked: boolean) {
-    if (!confirm(isLinked ? t("confirm-delete-prompt") : t("confirm-delete"))) return;
-    const result = await fetchAPI(`/api/prompts/${id}?cascade=true`, {
-      method: "DELETE",
-    });
-    if (result.success) {
-      toast.success(t("toast-delete-success"));
-      const next = new Set(selectedIds);
-      next.delete(id);
-      setSelected(next);
-      await loadMemories();
-      await loadStats();
-    } else {
-      toast.error(result.error || t("toast-delete-failed"));
-    }
-  }
-
-  async function bulkDelete() {
-    if (selectedIds.size === 0) return;
-    if (!confirm(t("confirm-bulk-delete", { count: selectedIds.size }))) return;
-    const ids = Array.from(selectedIds);
-    const promptIds = ids.filter((id) => id.startsWith("prompt_"));
-    const memoryIds = ids.filter((id) => !id.startsWith("prompt_"));
-    if (promptIds.length > 0) {
-      await fetchAPI("/api/prompts/bulk-delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: promptIds, cascade: true }),
-      });
-    }
-    if (memoryIds.length > 0) {
-      await fetchAPI("/api/memories/bulk-delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: memoryIds, cascade: true }),
-      });
-    }
-    toast.success(t("toast-bulk-delete-success"));
-    setSelected(new Set());
-    await loadMemories();
-    await loadStats();
-  }
-
-  async function pinMemory(id: string) {
-    const result = await fetchAPI(`/api/memories/${id}/pin`, { method: "POST" });
-    if (result.success) {
-      toast.success(t("toast-update-success"));
-      await loadMemories();
-    } else toast.error(result.error || t("toast-update-failed"));
-  }
-
-  async function unpinMemory(id: string) {
-    const result = await fetchAPI(`/api/memories/${id}/unpin`, { method: "POST" });
-    if (result.success) {
-      toast.success(t("toast-update-success"));
-      await loadMemories();
-    } else toast.error(result.error || t("toast-update-failed"));
-  }
-
-  async function runCleanup() {
-    if (!confirm(t("confirm-cleanup"))) return;
-    toast.info(t("status-cleanup"));
-    const result = await fetchAPI("/api/cleanup", { method: "POST" });
-    if (result.success) {
-      toast.success(t("toast-cleanup-success"));
-      await loadMemories();
-      await loadStats();
-    } else toast.error(result.error || t("toast-cleanup-failed"));
-  }
-
-  async function runDeduplication() {
-    if (!confirm(t("confirm-dedup"))) return;
-    toast.info(t("status-dedup"));
-    const result = await fetchAPI("/api/deduplicate", { method: "POST" });
-    if (result.success) {
-      toast.success(t("toast-dedup-success"));
-      await loadMemories();
-      await loadStats();
-    } else toast.error(result.error || t("toast-dedup-failed"));
-  }
-
-  async function runMigration(strategy: "fresh-start" | "re-embed") {
-    if (!migrationConfirmed) {
-      toast.error(t("toast-migration-failed"));
-      return;
-    }
-    const strategyName =
-      strategy === "fresh-start" ? "Fresh Start (Delete All)" : "Re-embed (Preserve Data)";
-    if (
-      !confirm(`Run ${strategyName} migration?\n\nThis operation is IRREVERSIBLE.\n\nContinue?`)
-    ) {
-      return;
-    }
-    toast.info(t("status-migration-init"));
-    const result = await fetchAPI("/api/migration/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ strategy }),
-    });
-    if (result.success) {
-      toast.success(t("toast-migration-success"));
-      setMigrationNeeded(false);
-      setMigrationConfirmed(false);
-      await loadMemories();
-      await loadStats();
-    } else toast.error(result.error || t("toast-migration-failed"));
-  }
+  const actions = createMemoryActions({
+    addContent,
+    addTag,
+    addType,
+    addTags,
+    editId,
+    selectedIds,
+    migrationConfirmed,
+    setAddContent,
+    setAddTags,
+    setAddType,
+    setEditOpen,
+    setSelected,
+    setMigrationNeeded,
+    setMigrationConfirmed,
+    loadMemories,
+    loadStats,
+  });
 
   return {
     tags,
@@ -485,19 +348,11 @@ export function useMemoriesExplorer() {
     performSearch,
     clearSearch,
     onTagFilterChange,
+    resetForSpaceSwitch,
     onSelect,
     selectAllCurrentPage,
     deselectAll,
-    addMemory,
     openEdit,
-    saveEdit,
-    deleteMemory,
-    deletePrompt,
-    bulkDelete,
-    pinMemory,
-    unpinMemory,
-    runCleanup,
-    runDeduplication,
-    runMigration,
+    ...actions,
   };
 }

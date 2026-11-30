@@ -176,6 +176,14 @@ async function saveCheckedMarks(
   }
 }
 
+/** Whether any AI cleanup job is currently running. */
+export function hasActiveAiCleanupJob(): boolean {
+  for (const job of jobs.values()) {
+    if (job.status.state === "running") return true;
+  }
+  return false;
+}
+
 /** The user's job, or null when none was started or a finished one expired. */
 export function getAiCleanupJob(userId: string, now = Date.now()): AiCleanupJobView | null {
   const job = liveJob(userId, now);

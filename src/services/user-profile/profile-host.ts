@@ -15,7 +15,8 @@ export type ProfileConfig = Pick<
   | "memoryModel"
   | "memoryApiUrl"
   | "memoryApiKey"
->;
+> &
+  Partial<Pick<typeof CONFIG, "memoryProvider" | "memoryTemperature" | "memoryExtraParams">>;
 
 /**
  * What the merge, dedupe and evolve modules call back on the manager. Each call
@@ -39,7 +40,29 @@ export interface ProfileHost {
   evolveAndUpdate(item: any, itemType: string, profileId?: string): Promise<void>;
 }
 
-export type MergeableItem = { category?: string; description: string };
+export type MergeableItem = {
+  id?: string;
+  category?: string;
+  description: string;
+  confidence?: number;
+  frequency?: number;
+  evidence?: string[];
+  steps?: string[];
+  lastSeen?: number;
+  lastUpdated?: number;
+  lastMatchTime?: number;
+  firstSeen?: number;
+  centroid?: number[];
+  anchor?: number[];
+  weakHitCount?: number;
+  lastWeakHitAt?: number | null;
+  driftBelowCount?: number;
+  alpha?: number;
+  beta?: number;
+  weakAlpha?: number;
+  weakBeta?: number;
+  pendingValidation?: boolean;
+};
 
 /** Values fixed for one merge pass. */
 export interface MergeRun {

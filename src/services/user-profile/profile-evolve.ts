@@ -5,7 +5,7 @@ import { resolveHostProfileModel } from "./profile-model.js";
 import { ensureArray, minEvidenceForEvolve, normalizeDescription } from "./profile-confidence.js";
 import type { ModelCheckConfig } from "./profile-model-checks.js";
 import { callExternalAPI, callHostModel } from "./profile-model-checks.js";
-import type { ProfileHost } from "./profile-host.js";
+import type { MergeableItem, ProfileHost } from "./profile-host.js";
 
 const DIRECTION_VALIDATION_TOLERANCE = 0.03;
 
@@ -97,20 +97,20 @@ Generate a concise, abstract description of the user's general behavioral tenden
 
 export async function evolveAndUpdate(
   host: ProfileHost,
-  item: any,
+  item: MergeableItem,
   itemType: string,
   profileId?: string
 ): Promise<void> {
   // The rewrite describes a general tendency, which turns a workflow into a persona summary.
-  if (!profileId || itemType === "workflow") return;
+  if (!profileId || (itemType !== "preference" && itemType !== "pattern")) return;
   try {
-    const evolved = await host.evolveDescription(item, itemType as any, profileId);
+    const evolved = await host.evolveDescription(item, itemType, profileId);
     if (evolved && evolved !== item.description) {
       const embed = EmbeddingService.getInstance();
 
       if (embed.isWarmedUp) {
         const evidence = ensureArray(item.evidence)
-          .filter((e: any) => typeof e === "string" && e.length >= 10)
+          .filter((e): e is string => typeof e === "string" && e.length >= 10)
           .slice(0, 8);
 
         if (evidence.length >= 3) {
@@ -119,11 +119,11 @@ export async function evolveAndUpdate(
             evidence.map((e: string) => embed.embed(normalizeDescription(e), { task: "document" }))
           );
           const sumVec = evEmbs.reduce(
-            (acc: number[], e: any) => {
-              const arr = Array.from(e) as number[];
+            (acc: number[], e) => {
+              const arr = Array.from(e);
               return acc.map((v, i) => v + (arr[i] ?? 0));
             },
-            new Array((evEmbs[0] as any).length).fill(0) as number[]
+            new Array(evEmbs[0]?.length ?? 0).fill(0) as number[]
           );
           const evCentroid = l2Normalize(sumVec);
 
@@ -132,8 +132,8 @@ export async function evolveAndUpdate(
             task: "document",
           });
           const newEmb = await embed.embed(normalizeDescription(evolved), { task: "document" });
-          const cosOld = cosineSimilarityNumbers(Array.from(oldEmb) as number[], evCentroid);
-          const cosNew = cosineSimilarityNumbers(Array.from(newEmb) as number[], evCentroid);
+          const cosOld = cosineSimilarityNumbers(Array.from(oldEmb), evCentroid);
+          const cosNew = cosineSimilarityNumbers(Array.from(newEmb), evCentroid);
 
           if (cosNew < cosOld - DIRECTION_VALIDATION_TOLERANCE) {
             log("profile description evolution rejected: direction drift", {
@@ -148,10 +148,10 @@ export async function evolveAndUpdate(
 
           if (adopted) {
             const newCentroid = evCentroid;
-            const oldCentroid = (item as any).centroid as number[] | undefined;
-            (item as any).centroid = newCentroid;
-            (item as any).anchor = newCentroid;
-            (item as any).driftBelowCount = 0;
+            const oldCentroid = item.centroid;
+            item.centroid = newCentroid;
+            item.anchor = newCentroid;
+            item.driftBelowCount = 0;
 
             if (oldCentroid) {
               log("profile centroid rebuilt from evidence after evolve", {

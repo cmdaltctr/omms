@@ -5,18 +5,11 @@ import {
   parseHistoryImportArgs,
   tokenizeImportArgs,
 } from "../../importer/import-args.js";
-import {
-  formatHistoryImportReport,
-  summarizeHistoryImportReport,
-  runHistoryImport,
-} from "../../importer/run-import.js";
+import { executeSessionHistoryImport } from "../../importer/import-command-base.js";
 import { createOpencodeImportModels, type OpencodeModelRef } from "./opencode-import-models.js";
 export { createOpencodeImportModels } from "./opencode-import-models.js";
 export type { OpencodeModelRef } from "./opencode-import-models.js";
 import { loadOpencodeProvider } from "./opencode-provider-loader.js";
-import { beginManualImport } from "../../importer/manual-import-guard.js";
-import { memoryClient } from "../../services/client.js";
-import { log } from "../../services/logger.js";
 
 /**
  * OpenCode command surface for the historical-session importer:
@@ -65,7 +58,6 @@ export async function runOpencodeImportCommand(input: OpencodeImportCommandInput
   if (importCommandRunning) return `${name}: an import is already running`;
 
   importCommandRunning = true;
-  const endManualImport = beginManualImport("opencode");
   try {
     let ref: OpencodeModelRef | null = null;
     if (parsed.model || importNeedsModel(parsed)) {
@@ -77,38 +69,17 @@ export async function runOpencodeImportCommand(input: OpencodeImportCommandInput
       }
     }
     const models = ref && !parsed.dryRun ? await createOpencodeImportModels(ref) : {};
-    if (!parsed.dryRun) {
-      try {
-        await memoryClient.warmup();
-      } catch (error) {
-        log("OpenCode import: memory warmup failed", { error: String(error) }, "error");
-      }
-    }
-
-    let lastProgress = 0;
-    const report = await runHistoryImport("opencode", parsed, {
+    return await executeSessionHistoryImport({
+      host: "opencode",
+      hostLabel: "OpenCode",
+      commandName: name,
       cwd: input.directory,
+      parsed,
       models,
-      track: { surface: "slash" },
-      onProgress: (processed, total, promptPreview) => {
-        if (processed - lastProgress >= 25 || processed === total) {
-          lastProgress = processed;
-          input.notify?.(`OpenCode import: ${processed}/${total} units (${promptPreview})`);
-        }
-      },
+      modelLabel: ref ? `${ref.providerID}/${ref.modelID}` : undefined,
+      notify: input.notify,
     });
-    log("OpenCode history import report", summarizeHistoryImportReport(report));
-    return formatHistoryImportReport(
-      "opencode",
-      report,
-      ref ? `${ref.providerID}/${ref.modelID}` : undefined
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    log("OpenCode history import failed", { error: message }, "error");
-    return `${name} failed: ${message}`;
   } finally {
-    endManualImport();
     importCommandRunning = false;
   }
 }

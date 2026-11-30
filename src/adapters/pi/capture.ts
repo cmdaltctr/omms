@@ -186,7 +186,7 @@ export async function capturePiSettledWorkUnit(
     const message = error instanceof Error ? error.message : String(error);
     log(`Pi auto-capture error: ${message}`, { sessionID: input.sessionId }, "error");
     // The next prompt moves capture on to a newer turn, so keep this one for a later retry.
-    if (workUnit) await queueFailedCapture(workUnit, error, configModule.CONFIG);
+    if (workUnit) await queueFailedCapture(workUnit, error, { ...configModule.CONFIG });
 
     if (configModule.CONFIG.showErrorToasts && input.notify) {
       const shortReason = message.length > 100 ? message.substring(0, 100) + "..." : message;

@@ -18,8 +18,8 @@ const files = spaceFiles(omms);
 let port: number;
 let project: string;
 let server: WebServer;
-/** Random id of the Aizat space that the switch test creates. */
-let aizatId: string;
+/** Random id of the Work space that the switch test creates. */
+let workSpaceId: string;
 
 /**
  * A port nobody listens on now. A fixed port, or one derived from the process id,
@@ -70,17 +70,17 @@ describe("web server space support", () => {
   });
 
   it("shows a switch made outside the web app on the next status call", async () => {
-    const space = await createStoredSpace(files, "Aizat");
-    aizatId = space.id;
+    const space = await createStoredSpace(files, "Work");
+    workSpaceId = space.id;
     await switchStoredSpace(files, space.id);
     const { body } = await api("/api/web/status");
-    expect(body.activeSpace).toMatchObject({ id: aizatId, name: "Aizat" });
+    expect(body.activeSpace).toMatchObject({ id: workSpaceId, name: "Work" });
   });
 
   it("serves the spaces API behind the same token", async () => {
     const listed = await api("/api/spaces");
     expect(listed.status).toBe(200);
-    expect(listed.body.data.activeSpaceId).toBe(aizatId);
+    expect(listed.body.data.activeSpaceId).toBe(workSpaceId);
     const denied = await fetch(`http://127.0.0.1:${port}/api/spaces`);
     expect(denied.status).toBe(401);
   });

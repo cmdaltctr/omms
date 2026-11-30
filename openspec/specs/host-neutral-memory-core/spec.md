@@ -20,13 +20,18 @@ The shared operations SHALL cover, where applicable, memory persistence, retriev
 
 ### Requirement: Capture accepts a normalized host-neutral work unit
 
-Automatic capture SHALL accept a normalized work unit that contains visible user, assistant, tool, source-identity, project, session, and provenance data without host SDK objects.
+Automatic capture SHALL accept a normalized work unit containing visible user, assistant, tool, source-identity, project, session, and provenance data without host SDK objects. Both the shared capture pipeline and every memory add or update write path SHALL strip `<private>` content and skip fully private payloads.
 
 #### Scenario: A host includes hidden reasoning in its native transcript
 
 - **WHEN** the host adapter builds a capture work unit
 - **THEN** hidden thinking/reasoning SHALL be excluded before the work unit enters shared extraction
 - **AND** the shared pipeline SHALL operate only on the normalized visible content
+
+#### Scenario: Pi or API write contains private tags
+
+- **WHEN** Pi live capture, history import, or `POST /api/memories` submits `<private>secret</private>`
+- **THEN** `secret` SHALL be stripped before any external LLM call, embedding call, or SQLite write
 
 ### Requirement: Provider-specific extraction is behind a narrow port
 
@@ -101,7 +106,7 @@ New automatic memories SHALL support host/source provenance in backward-compatib
 
 ### Requirement: Shared-store multi-process safety is verified
 
-The implementation SHALL verify behavior when OpenCode and Pi access the same store from separate processes.
+The implementation SHALL verify safe concurrent access across processes. Cross-process write locks and operation locks SHALL steal stale locks using atomic hard-link tombstones so two processes never unlink a newly acquired live lock and enter the critical section together.
 
 #### Scenario: Two processes write the same project concurrently
 
@@ -114,6 +119,11 @@ The implementation SHALL verify behavior when OpenCode and Pi access the same st
 - **WHEN** two-process tests demonstrate a race that cannot be prevented by current libSQL transaction behavior
 - **THEN** the implementation SHALL add cross-process coordination around the affected operation
 - **AND** it SHALL use the narrowest mechanism that preserves existing data compatibility
+
+#### Scenario: Two processes race to clear a stale Turso lock
+
+- **WHEN** processes B and C both inspect a stale lock left by dead process A
+- **THEN** at most one process SHALL steal the lock and the other SHALL NOT unlink B's newly published lock
 
 ### Requirement: The repository remains non-monorepo by default
 
@@ -284,7 +294,7 @@ The system SHALL define the supported hosts in one list. The host type, the host
 
 ### Requirement: Shared code does not branch on host names
 
-Shared code outside the host adapters, the OpenCode entry (`src/v2/`, `src/plugin.ts`), the host registry and the live-model rule SHALL NOT compare a value with a host id or list host ids. A test SHALL read the syntax tree of every `src/` file and fail on a host-id comparison, a host-id `case` clause, or two or more host ids in one array, union type, regex, `Set` or `Map` keys. The ids include the command name `claude`.
+Shared code outside adapters, OpenCode entry, host registries, and `live-model-choice.ts` SHALL NOT compare, list, or switch on host names, including object literals keyed by host IDs. The AST boundary test SHALL check object-literal host keys as well as comparisons and collections.
 
 #### Scenario: A host branch is added to the importer
 
@@ -300,6 +310,11 @@ Shared code outside the host adapters, the OpenCode entry (`src/v2/`, `src/plugi
 
 - **WHEN** a shared file has the word `opencode` in a comment or inside a longer message
 - **THEN** the host-branch test SHALL pass
+
+#### Scenario: Host-keyed lookup map in shared importer
+
+- **WHEN** a file in `src/importer/` other than `host-importers.ts` defines `{ opencode: ... }` keyed by host IDs
+- **THEN** `tests/host-branch-boundary.test.ts` SHALL fail and name the file
 
 ### Requirement: Host adapters do not import each other
 
@@ -344,7 +359,7 @@ Files in `src/shared/` SHALL import only other files in `src/shared/` and packag
 
 ### Requirement: Known modularity debts can only shrink
 
-Each ratchet test SHALL hold a baseline of files with a count per file. A file not in the baseline SHALL have a count of zero. A listed file SHALL NOT exceed its count. A listed file whose count reaches zero SHALL fail the test until its entry is removed. A listed file whose count drops below its entry SHALL fail the test with the new count to write. Each test SHALL fail if its scan finds fewer files than a set minimum.
+Both modularity ratchets and `tests/file-size-ceiling.test.ts` SHALL fail if any listed file exceeds its baseline OR drops below its baseline without lowering the baseline entry. Every test in the ratchet and boundary suites SHALL cover all registered `HOSTS` dynamically.
 
 #### Scenario: A file stops importing the storage engine
 
@@ -360,6 +375,11 @@ Each ratchet test SHALL hold a baseline of files with a count per file. A file n
 
 - **WHEN** a ratchet's scan finds fewer files than its minimum
 - **THEN** the ratchet SHALL fail, so an empty scan cannot pass
+
+#### Scenario: Over-ceiling file shrinks
+
+- **WHEN** a file listed in `tests/file-size-ceiling.test.ts` drops below its recorded line baseline
+- **THEN** the ceiling test SHALL fail until the baseline is lowered
 
 ### Requirement: Core and services CONFIG imports can only shrink
 
@@ -412,3 +432,39 @@ When the web app replaces a memory's content, type or tags, it SHALL delete and 
 
 - **WHEN** the memory is deleted after the edit reads it and before the edit takes the lock
 - **THEN** the edit SHALL return "Memory not found" and SHALL NOT insert a row
+
+### Requirement: Memory deletion guards memorisations and reports failure reasons
+
+`DELETE /api/memories/:id` SHALL refuse memorisations and acquire `withMemoryScopeWriteLock` (deleting linked prompts only after memory deletion succeeds), shared delete helpers SHALL hold the scope write lock when decrementing `vector_count`, and the `memory` tool's `forget` mode SHALL return `result.error` when deletion fails.
+
+#### Scenario: Direct delete targets a memorisation or read-only linked memory
+
+- **WHEN** `DELETE /api/memories/<ms-id>` is called or `memory` `forget` targets a linked space memory
+- **THEN** the delete SHALL be refused with the real refusal reason and shard counts SHALL stay exact
+
+### Requirement: Windows launchers avoid shell command injection
+
+`bin/omms-launch.mjs` and `src/cli/host-setups.ts` SHALL invoke child commands without `shell: true` on Windows (or invoke `node` with the script directly) so untrusted tool arguments cannot inject `cmd.exe` commands or split on spaces.
+
+#### Scenario: Argument with spaces and shell metacharacters on Windows
+
+- **WHEN** a hook invokes `omms-launch.mjs` with `--content "a & calc.exe"`
+- **THEN** `& calc.exe` SHALL NOT execute as a shell command
+
+### Requirement: Model providers never log raw replies or leak keys in URLs
+
+No model provider SHALL log raw `function_call` arguments on parse failure, Gemini requests SHALL send the API key via `x-goog-api-key` instead of URL query parameters, and all provider, profile-check, web 500, and CLI error handlers SHALL redact every configured API key.
+
+#### Scenario: Unparseable function call in OpenAI Responses provider
+
+- **WHEN** `openai-responses` fails to `JSON.parse(item.arguments)`
+- **THEN** the error log SHALL record metadata and length only, with zero raw argument text
+
+### Requirement: Live hook services live outside the history importer
+
+Live HTTP hook handlers, transcript path guards, and the capture queue SHALL reside under `src/services/hooks/` rather than `src/importer/`, with shared host-neutral helpers replacing duplicated Claude Code and Antigravity code, and `src/services/user-profile/` SHALL eliminate `as any` casts on `MergeableItem`.
+
+#### Scenario: Importer layer separation
+
+- **WHEN** inspecting `src/importer/` after the refactor
+- **THEN** live hook API handlers and `hook-capture-queue.ts` SHALL live under `src/services/hooks/` with no cross-host imports from `claude-*` inside `antigravity-*`

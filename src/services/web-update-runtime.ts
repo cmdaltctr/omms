@@ -53,6 +53,8 @@ export function globalInstallProblem(): string | null {
 }
 
 /** The real npm process, shared by the update button and `web update`. */
+const KILL_GRACE_MS = 2_000;
+
 export function nodeInstallDeps(): InstallDeps {
   return {
     execPath: process.execPath,
@@ -66,10 +68,19 @@ export function nodeInstallDeps(): InstallDeps {
         windowsHide: true,
       }) as InstallChild,
     // Resolves once npm has stopped. `taskkill /T` also stops npm under the cmd.exe
-    // wrapper that `shell: true` starts; the child's own exit confirms it.
+    // wrapper that `shell: true` starts; falls back to SIGKILL if SIGTERM is ignored.
     killTree: (child) =>
       new Promise<void>((resolve) => {
-        child.on("exit", () => resolve());
+        let settled = false;
+        let killTimer: ReturnType<typeof setTimeout> | undefined;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (killTimer !== undefined) clearTimeout(killTimer);
+          resolve();
+        };
+        child.on("exit", finish);
+        child.on("error", finish);
         if (process.platform === "win32" && child.pid) {
           spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
             stdio: "ignore",
@@ -77,6 +88,14 @@ export function nodeInstallDeps(): InstallDeps {
           }).on("error", () => child.kill("SIGKILL"));
         } else {
           child.kill("SIGTERM");
+          killTimer = setTimeout(() => {
+            try {
+              child.kill("SIGKILL");
+            } catch {
+              // Child may already be gone.
+            }
+          }, KILL_GRACE_MS);
+          killTimer.unref?.();
         }
       }),
     setTimeout: (callback, ms) => setTimeout(callback, ms),

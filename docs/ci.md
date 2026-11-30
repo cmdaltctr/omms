@@ -43,13 +43,13 @@ bun install --frozen-lockfile
 
 ## Local commands
 
-| Command                 | What it does                                                                                                                |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `bun run check`         | Format check, lint, typecheck. Fast and deterministic.                                                                      |
-| `bun run ci:local`      | `bun run check`, then build, the Antigravity plugin check (it skips when `agy` is not installed), then the full test suite. |
-| `bun run build`         | Clean build of `dist/` and the web UI.                                                                                      |
-| `bun run check:package` | Published-package shape: entry points and web UI present (`verify:package`), `publint`, and `attw`. Needs a build.          |
-| `bun run test`          | Every test file through the isolated runner, without check or build.                                                        |
+| Command                 | What it does                                                                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run check`         | Format check, lint, and typecheck (`tsc --noEmit` on root and `web/`). Fast and deterministic.                                                                          |
+| `bun run ci:local`      | `bun run check`, then build, the Antigravity plugin check (structural JSON fallback without `agy`), the full suite, and Claude module tests when `claude` is installed. |
+| `bun run build`         | Clean build of `dist/` and the web UI.                                                                                                                                  |
+| `bun run check:package` | Published-package shape: entry points and web UI present (`verify:package`), `publint`, and `attw`. Needs a build.                                                      |
+| `bun run test`          | Every test file through the isolated runner, without check or build.                                                                                                    |
 
 `ci:local` (`scripts/local-ci.sh`) runs tests through `scripts/run-tests-isolated.sh`:
 
@@ -99,7 +99,7 @@ before a push to a pull request and before a merge.
   file, build first: `bun run build && bash scripts/run-tests-isolated.sh tests/<file>.test.ts`.
 - The Claude Code module files have their own tests, `hooks/*.test.ts`.
   Run them with `bash scripts/test-claude-mod.sh`, which needs the `claude` command.
-  `ci:local` and the GitHub workflows do not run it. See [TDR-025](tdr/025-claude-plugin-test-runs-whole-folder.md).
+  `ci:local` runs them automatically when `claude` is on `PATH` and skips them otherwise; GitHub workflows do not install `claude`. See [TDR-025](tdr/025-claude-plugin-test-runs-whole-folder.md).
 
 ### Timing tests and child processes
 
@@ -135,7 +135,7 @@ release delay checks this path. See [TDR-029](tdr/029-wait-for-backfill-test-chi
 Runs on every pull request and on every push to `main`. Four jobs:
 
 - `changes` on `ubuntu-latest`: lists the files the pull request changes.
-- `check` on `ubuntu-latest`: format, lint, typecheck, then build and
+- `check` on `ubuntu-latest`: format, lint, typecheck (root and `web/`), `node scripts/validate-antigravity-plugin.mjs` (structural JSON fallback without `agy`), then build and
   `bun run check:package` (entry points and web UI present, `publint`,
   `attw`). Always runs, because Prettier also checks Markdown.
 - `test` on `ubuntu-latest`: build, then the full suite through

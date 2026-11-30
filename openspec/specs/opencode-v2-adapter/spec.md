@@ -339,7 +339,7 @@ OMMS OpenCode code SHALL read sessions, messages and models and SHALL request ge
 
 ### Requirement: OpenCode capture runs from the v2 event stream
 
-The plugin SHALL start automatic capture, skill-turn recording and profile learning from session events that it reads through the v2 event subscription. It SHALL wait 10 seconds after a session goes idle before it starts this work, as it did before this change. It SHALL skip sessions that OMMS created for its own model calls.
+The plugin SHALL run automatic capture, skill-turn recording, and profile learning from v2 session events after a 10-second idle delay, skipping OMMS internal sessions. Idle timers SHALL be tracked in a per-session map keyed by `sessionID` so a second idle session never cancels or clears another session's pending capture.
 
 #### Scenario: A session goes idle
 
@@ -349,9 +349,8 @@ The plugin SHALL start automatic capture, skill-turn recording and profile learn
 
 #### Scenario: Skill learning only
 
-- **WHEN** a session goes idle, capture is off and `skillLearning` is on
-- **THEN** the turn SHALL be recorded for skill learning
-- **AND** no memory capture or profile learning SHALL run
+- **WHEN** a session goes idle, capture is off, and `skillLearning` is on
+- **THEN** the turn SHALL record for skill learning with no memory capture or profile learning
 
 #### Scenario: A session is created
 
@@ -362,6 +361,11 @@ The plugin SHALL start automatic capture, skill-turn recording and profile learn
 
 - **WHEN** an idle or created event names a session that OMMS created for its own model calls
 - **THEN** no capture, retry drain or profile learning SHALL start for it
+
+#### Scenario: Two OpenCode sessions go idle within 10 seconds
+
+- **WHEN** session A goes idle and session B goes idle 3 seconds later in the same directory
+- **THEN** both session A and session B SHALL complete their idle capture after their respective 10-second delays
 
 ### Requirement: OpenCode records the session model through the v2 context hook
 
@@ -382,3 +386,12 @@ When live capture follows the session model (`opencodeModel` is `"inherit"`), th
 - **WHEN** `opencodeModel` is `"inherit"` and profile learning or another call has no prompt model, after a model request ran
 - **THEN** the call SHALL use the latest model request's provider and model
 - **AND** it SHALL do so when OpenCode's `model.json` does not exist
+
+### Requirement: OpenCode v2 cleans up timers and handles on dispose
+
+On `dispose()`, the OpenCode V2 plugin SHALL clear all per-session idle timers, stop the 6-hour service self-update interval, clear toast retry timers, reset the global `opencodeHost` singleton, release keymap layer handles cleanly on re-render, bound `tui-recall` maps, and avoid static imports of lazy `opencode-provider.ts`.
+
+#### Scenario: Plugin unloads with pending timers
+
+- **WHEN** `dispose()` runs while idle timers, toast retries, and the service update interval are active
+- **THEN** all timers and intervals SHALL be cleared and `opencodeHost` SHALL be reset

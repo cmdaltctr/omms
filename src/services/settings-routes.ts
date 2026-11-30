@@ -8,6 +8,7 @@
  */
 import type { RouteResult } from "./chat/chat-routes.js";
 import type { MemoryProviderRuntimeConfig } from "./ai/provider-config.js";
+import { isLocalMachineRequest, redactSecrets } from "./web-server/route-policy.js";
 const PREVIEW_PATH = "/api/settings/auto-cleanup/preview";
 const KEY_PATH = "/api/settings/external-api/key";
 const EXTERNAL_TEST_PATH = "/api/settings/external-api/test";
@@ -19,6 +20,8 @@ type ExternalApiTestResult =
 
 export interface SettingsRouteContext {
   cwd: string;
+  /** Peer IP address for enforcing local-machine access on key/test operations. */
+  remoteAddress?: string;
   /** The web app listens on a network address without Basic Auth: pasted keys are refused. */
   networkWithoutAuth: boolean;
   /** The importer's External API test; web-server.ts passes it, because services may not import the importer. */
@@ -28,24 +31,38 @@ export interface SettingsRouteContext {
 }
 
 const fail = (status: number, error: string): RouteResult => ({ status, body: { error } });
-const PASTE_REFUSED = "Saving a key requires Basic Auth on network hosts";
 const KEY_SETTINGS = ["memoryApiKey", "rerankerApiKey"];
 const URL_PATTERN = /^https?:\/\/\S+$/;
 
-const redact = (message: string, secret: string) =>
-  secret ? message.replaceAll(secret, "[redacted]") : message;
+function sameOrigin(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
 
 /** Returns undefined for paths it does not own. */
 export async function routeSettings(
   path: string,
   method: string,
   url: URL,
+  req: Request,
   readBody: () => Promise<any>,
   ctx: SettingsRouteContext
 ): Promise<RouteResult | undefined> {
   if (path === PREVIEW_PATH && method === "GET") return cleanupPreview(url);
-  if (path === KEY_PATH && method === "POST") return saveKey(await readBody(), ctx);
+  if (path === KEY_PATH && method === "POST") {
+    if (!isLocalMachineRequest(req, ctx.remoteAddress)) {
+      return fail(403, "Only this machine can manage API keys");
+    }
+    return saveKey(await readBody(), ctx);
+  }
   if (path === EXTERNAL_TEST_PATH && method === "POST") {
+    if (!isLocalMachineRequest(req, ctx.remoteAddress)) {
+      return fail(403, "Only this machine can test the external API");
+    }
     return testExternal(await readBody(), ctx);
   }
   return undefined;
@@ -87,7 +104,9 @@ async function saveKey(body: Record<string, unknown> | null, ctx: SettingsRouteC
     await import("./memory-key-source.js");
   try {
     const request = parseMemoryKeySource(body);
-    if (request.source === "paste" && ctx.networkWithoutAuth) return fail(403, PASTE_REFUSED);
+    if (request.source === "paste" && ctx.networkWithoutAuth) {
+      return fail(403, "Saving a key requires Basic Auth on network hosts");
+    }
     if (typeof body?.revision !== "string") return fail(400, "Revision required");
     const stored = await storeMemoryKeySource(request);
     const { writeGlobalConfigKeys } = await import("../config-writer.js");
@@ -105,7 +124,7 @@ async function saveKey(body: Record<string, unknown> | null, ctx: SettingsRouteC
         ? error.status
         : ((error as { status?: number }).status ?? 400);
     const message = error instanceof Error ? error.message : "Key source not saved";
-    return fail(status, redact(message, secret));
+    return fail(status, redactSecrets(message, ctx.configModule.CONFIG, [secret]));
   }
 }
 
@@ -151,6 +170,10 @@ async function testExternal(body: Record<string, unknown> | null, ctx: SettingsR
       return fail(400, "Invalid memoryApiUrl setting: accepted an http:// or https:// URL");
     }
     given.memoryApiUrl = value || undefined;
+    // Never transmit the saved API key to a different caller-supplied URL origin.
+    if (!key && !sameOrigin(given.memoryApiUrl, CONFIG.memoryApiUrl)) {
+      given.memoryApiKey = undefined;
+    }
   }
   if ("model" in form) {
     if (form.model !== null && typeof form.model !== "string") {
@@ -168,6 +191,8 @@ async function testExternal(body: Record<string, unknown> | null, ctx: SettingsR
   const result = await ctx.testExternalApi(given);
   return {
     status: 200,
-    body: result.ok ? result : { ...result, error: redact(result.error, pasted) },
+    body: result.ok
+      ? result
+      : { ...result, error: redactSecrets(result.error, CONFIG, [pasted, given.memoryApiKey]) },
   };
 }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RouteResult } from "./chat/chat-routes.js";
@@ -6,6 +6,7 @@ import { log } from "./logger.js";
 import { packageVersion } from "./package-version.js";
 import { getUserTagInfo } from "./tags.js";
 import { STATUS_BY_CODE } from "./space-routes.js";
+import { JsonBodyError, readCappedJsonBody } from "./web-server/route-policy.js";
 import { exportSpace } from "./spaces/export-space.js";
 import {
   IMPORT_MAX_FILE_BYTES,
@@ -129,34 +130,35 @@ function importingUser(cwd: string) {
 }
 
 async function readJson(req: Request): Promise<Body> {
-  return (await req.json().catch(() => ({}))) as Body;
+  try {
+    const parsed = await readCappedJsonBody(req, undefined, { allowEmptyObject: true });
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Body) : {};
+  } catch (error) {
+    if (error instanceof JsonBodyError)
+      throw new RouteError(error.status, error.code, error.message);
+    throw error;
+  }
 }
 
 /**
- * Reads one import body under the spec's 100 MB cap. The only body limit the
- * web server has lives here, scoped to the import routes.
+ * Reads one import body under the spec's 100 MB cap, streaming so chunked
+ * requests without Content-Length cannot bypass the cap.
  */
 async function readCappedJson(req: Request): Promise<Body> {
-  const declared = Number(req.headers.get("content-length"));
-  if (declared > IMPORT_BODY_CAP) {
-    throw new RouteError(
-      413,
-      "file-too-large",
-      `The upload is larger than the import limit of ${IMPORT_MAX_FILE_BYTES} bytes.`
-    );
-  }
-  const text = await req.text();
-  if (Buffer.byteLength(text, "utf-8") > IMPORT_BODY_CAP) {
-    throw new RouteError(
-      413,
-      "file-too-large",
-      `The upload is larger than the import limit of ${IMPORT_MAX_FILE_BYTES} bytes.`
-    );
-  }
   try {
-    return JSON.parse(text) as Body;
-  } catch {
-    throw new RouteError(400, "invalid-file", "The request body is not valid JSON.");
+    const parsed = await readCappedJsonBody(req, IMPORT_BODY_CAP, {
+      tooLargeMessage: `The upload is larger than the import limit of ${IMPORT_MAX_FILE_BYTES} bytes.`,
+    });
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new RouteError(400, "invalid-file", "The request body is not valid JSON.");
+    }
+    return parsed as Body;
+  } catch (error) {
+    if (error instanceof JsonBodyError) {
+      if (error.status === 413) throw new RouteError(413, "file-too-large", error.message);
+      throw new RouteError(400, "invalid-file", "The request body is not valid JSON.");
+    }
+    throw error;
   }
 }
 
@@ -220,9 +222,10 @@ async function handleExport(
   if (!space) return fail(404, "unknown", `No space named "${id}".`);
   const body = await readJson(req);
   const { storagePath, skillStoragePath } = config.CONFIG;
-  // One name for the file, the header and the clean-up, so all three agree.
+  // One private temp folder per export prevents /tmp collisions and multi-user reads.
   const fileName = exportFileName(space.id);
-  const outPath = join(tmpdir(), fileName);
+  const tempDir = mkdtempSync(join(tmpdir(), "omms-space-export-"));
+  const outPath = join(tempDir, fileName);
   const since = dateMs(body, "since");
   const until = dateMs(body, "until");
   try {
@@ -261,7 +264,7 @@ async function handleExport(
     const message = error instanceof Error ? error.message : "The export failed.";
     return fail(500, "export-failed", message);
   } finally {
-    if (existsSync(outPath)) unlinkSync(outPath);
+    rmSync(tempDir, { recursive: true, force: true });
   }
 }
 
@@ -419,14 +422,22 @@ async function dispatch(
     }
   }
 
+  const safeParam = (raw: string): string => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      throw new RouteError(400, "invalid", "Invalid space identifier encoding.");
+    }
+  };
+
   const exported = /^\/api\/spaces\/([^/]+)\/export$/.exec(path);
-  if (exported) return handleExport(config, decodeURIComponent(exported[1]!), req);
+  if (exported) return handleExport(config, safeParam(exported[1]!), req);
 
   if (path === "/api/spaces/import/check") return handleImportCheck(config, req, cwd);
   if (path === "/api/spaces/import") return handleImport(config, req, cwd, deps);
 
   const links = /^\/api\/spaces\/([^/]+)\/links$/.exec(path);
-  if (links) return handleLinks(decodeURIComponent(links[1]!), req);
+  if (links) return handleLinks(safeParam(links[1]!), req);
 
   return undefined;
 }

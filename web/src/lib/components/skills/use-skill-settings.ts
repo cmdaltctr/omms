@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -20,9 +22,10 @@ export function useSkillSettings() {
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    settingsRequest<SettingsSnapshot>("/api/settings")
+    const read = beginSettingsRead();
+    loadSettingsSnapshot<SettingsSnapshot>()
       .then((value) => {
-        if (mounted.current) setSnapshot(value);
+        if (mounted.current && read.isCurrent()) setSnapshot(value);
       })
       .catch((error: Error) => {
         if (mounted.current) setLoadError(error.message);

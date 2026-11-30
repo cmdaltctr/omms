@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -256,12 +256,56 @@ function ownVersion(ownRoot) {
   }
 }
 
+function pathFolders(env, platform) {
+  const key = Object.keys(env).find((k) => k.toLowerCase() === "path") ?? "PATH";
+  return (env[key] ?? "")
+    .split(platform === "win32" ? ";" : ":")
+    .map((entry) => entry.trim().replace(/^"(.*)"$/, "$1"))
+    .filter(Boolean);
+}
+
+/**
+ * Resolve how to invoke `npx` without a shell on Windows. Invokes Node directly
+ * on `npx-cli.js` (or `npx.exe` if present), avoiding `cmd.exe` metacharacter parsing.
+ */
+export function resolveNpxCommand({
+  execPath = process.execPath,
+  platform = process.platform,
+  env = process.env,
+  exists = existsSync,
+} = {}) {
+  if (platform !== "win32") {
+    return { command: "npx", argsPrefix: [] };
+  }
+  const candidates = [];
+  if (execPath) {
+    candidates.push(
+      win32.join(win32.dirname(execPath), "node_modules", "npm", "bin", "npx-cli.js")
+    );
+  }
+  for (const dir of pathFolders(env, platform)) {
+    candidates.push(win32.join(dir, "node_modules", "npm", "bin", "npx-cli.js"));
+    candidates.push(win32.join(dir, "npx.exe"));
+  }
+  for (const candidate of candidates) {
+    if (!exists(candidate)) continue;
+    if (candidate.toLowerCase().endsWith(".js")) {
+      return { command: execPath, argsPrefix: [candidate] };
+    }
+    return { command: candidate, argsPrefix: [] };
+  }
+  return null;
+}
+
 /** Choose a copy and run it. Resolves to the exit code. */
 export async function runLauncher(argv, options = {}) {
   const dir = options.dir ?? join(homedir(), ".omms");
   const execPath = options.execPath ?? process.execPath;
   const ownRoot = options.ownRoot ?? dirname(dirname(fileURLToPath(import.meta.url)));
   const run = options.spawn ?? spawnInherit;
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  const exists = options.exists ?? existsSync;
   const { atLeastOwnVersion, args } = parseLauncherArgs(argv);
   const loginItem = args[0] === "web" && args.includes("--login-item");
   const startsFile = join(dir, "web-starts.json");
@@ -286,16 +330,21 @@ export async function runLauncher(argv, options = {}) {
     return code;
   }
   if (choice.kind === "npx") {
-    // npm installs npx as a .cmd wrapper on Windows, which only a shell can run.
-    const windows = process.platform === "win32";
+    const npx = resolveNpxCommand({ execPath, platform, env, exists });
+    if (!npx) {
+      process.stderr.write(
+        "omms-launch: could not locate npx-cli.js or npx.exe for shell-free execution.\n"
+      );
+      return 1;
+    }
     // Run from the temp folder. npx prefers a project in the current folder, so a project
     // named om-memory-system (such as this repository) would win over the npm package.
     // The hook input carries the real folder, so nothing else needs the current folder.
     return run(
-      windows ? "npx.cmd" : "npx",
-      ["--yes", `om-memory-system@${choice.version}`, ...args],
+      npx.command,
+      [...npx.argsPrefix, "--yes", `om-memory-system@${choice.version}`, ...args],
       {
-        shell: windows,
+        shell: false,
         cwd: tmpdir(),
       }
     );

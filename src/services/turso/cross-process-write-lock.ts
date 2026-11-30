@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isProcessAlive, reclaimStaleLock } from "../../utils/stale-lock.js";
 import { getStoragePath } from "../storage/active-space-access.js";
 
 /**
@@ -28,15 +29,6 @@ interface LockState {
   timestamp: string;
 }
 
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function readLiveLock(path: string): LockState | null {
   if (!existsSync(path)) return null;
   try {
@@ -45,13 +37,9 @@ function readLiveLock(path: string): LockState | null {
       return state;
     }
   } catch {
-    // Corrupt lock files are stale; remove below.
+    // Corrupt lock files are reclaimed below once the unreadable grace expires.
   }
-  try {
-    unlinkSync(path);
-  } catch {
-    // Already removed by a racing acquirer — retry the acquisition.
-  }
+  reclaimStaleLock(path);
   return null;
 }
 
@@ -96,12 +84,13 @@ export async function withCrossProcessWriteLock<T>(
   const deadline = Date.now() + LOCK_TIMEOUT_MS;
 
   const candidate = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  const payload = JSON.stringify(state);
   let acquired = false;
 
   try {
     // Exclusive open exposes an empty file before its PID is written. Publish
     // the complete payload with a hard link, which cannot replace a live lock.
-    writeFileSync(candidate, JSON.stringify(state), { flag: "wx" });
+    writeFileSync(candidate, payload, { flag: "wx" });
     for (;;) {
       try {
         await publishLock(candidate, path);
@@ -126,7 +115,7 @@ export async function withCrossProcessWriteLock<T>(
   } finally {
     if (acquired) {
       try {
-        unlinkSync(path);
+        reclaimStaleLock(path, (_p, text) => text === payload);
       } catch {
         // Best effort: a stale file is cleaned up by the next acquirer.
       }

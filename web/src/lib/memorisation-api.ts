@@ -4,7 +4,7 @@ import type { BulkDeleteResult, Memorisation } from "./memorisation-model";
 /** `a,b` for the `tags` parameter. Each label is encoded, so a space is `%20` and the comma stays. */
 const tagList = (tags: readonly string[]) => tags.map(encodeURIComponent).join(",");
 
-/** Calls for the Memorisation page. Delete is the ordinary memory delete: a memorisation is a memory row. */
+/** Calls for the Memorisation page. Single and bulk deletes go through `/api/memorisations`. */
 export const memorisationApi = {
   /** With labels, only the records that carry all of them. */
   list: (tags: readonly string[] = []) =>
@@ -22,7 +22,7 @@ export const memorisationApi = {
       }`
     ),
   remove: (id: string) =>
-    fetchAPI<{ deletedPrompt: boolean }>(`/api/memories/${encodeURIComponent(id)}`, {
+    fetchAPI<{ deletedPrompt: boolean }>(`/api/memorisations/${encodeURIComponent(id)}`, {
       method: "DELETE",
     }),
   /** One request for 1 to 500 IDs. The reply says which were deleted and which were skipped. */

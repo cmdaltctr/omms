@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { resettable } from "../spaces/store-handles.js";
 import { tursoConnectionManager } from "../turso/connection-manager.js";
 
 /**
@@ -13,7 +14,13 @@ export interface ClaudeCaptureCursorConfig {
 /** A session with no capture for this long loses its cursor. */
 const CURSOR_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-const prepared = new Map<string, Promise<void>>();
+const prepared = resettable(
+  "claude-capture-cursors-prepared",
+  new Map<string, Promise<void>>(),
+  (map) => {
+    map.clear();
+  }
+);
 
 async function database(config: ClaudeCaptureCursorConfig) {
   const path = join(config.storagePath, "user-prompts.db");

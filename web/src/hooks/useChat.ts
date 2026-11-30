@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { fetchAPI } from "$lib/api";
+import { createLatestGate } from "$lib/settings-api";
 import {
   chatApi,
   type ChatDetail,
@@ -24,18 +25,34 @@ export function useChat() {
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [scope, setScope] = useState<ChatScope>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const listGate = useRef(createLatestGate());
+  const openGate = useRef(createLatestGate());
 
   const refreshList = useCallback(async () => {
+    const isLatest = listGate.current.begin();
     const result = await chatApi.list();
-    if (result.success && result.data) setList(result.data);
+    if (mounted.current && isLatest() && result.success && result.data) setList(result.data);
   }, []);
 
   useEffect(() => {
-    void chatApi.status().then((r) => r.success && r.data && setStatus(r.data));
+    mounted.current = true;
+    const initGate = createLatestGate();
+    const isLatestInit = initGate.begin();
+    void chatApi
+      .status()
+      .then((r) => mounted.current && isLatestInit() && r.success && r.data && setStatus(r.data));
     void fetchAPI<{ project: TagInfo[] }>("/api/tags").then(
-      (r) => r.success && r.data && setProjects(r.data.project)
+      (r) => mounted.current && isLatestInit() && r.success && r.data && setProjects(r.data.project)
     );
     void refreshList();
+    const currentOpenGate = openGate.current;
+    const currentListGate = listGate.current;
+    return () => {
+      mounted.current = false;
+      currentOpenGate.begin();
+      currentListGate.begin();
+    };
   }, [refreshList]);
 
   const scopeExists = useCallback(
@@ -45,7 +62,9 @@ export function useChat() {
 
   const open = useCallback(
     async (id: string) => {
+      const isLatest = openGate.current.begin();
       const result = await chatApi.get(id);
+      if (!mounted.current || !isLatest()) return;
       if (!result.success || !result.data) return void toast.error(result.error ?? "");
       setActiveId(id);
       setDetail(result.data);
@@ -57,9 +76,12 @@ export function useChat() {
 
   const newChat = useCallback(
     async (folderId: string | null = null) => {
+      const isLatest = openGate.current.begin();
       const result = await chatApi.create(folderId, null);
+      if (!mounted.current || !isLatest()) return;
       if (!result.success || !result.data) return void toast.error(result.error ?? "");
       await refreshList();
+      if (!mounted.current || !isLatest()) return;
       setActiveId(result.data.id);
       setDetail({ conversation: result.data, messages: [] });
       setScope(null);
@@ -70,9 +92,11 @@ export function useChat() {
   const ask = useCallback(
     async (question: string, retry = false) => {
       if (scope === undefined) return;
+      const isLatest = openGate.current.begin();
       let id = activeId;
       if (!id) {
         const created = await chatApi.create(null, scope);
+        if (!mounted.current || !isLatest()) return;
         if (!created.success || !created.data) return void toast.error(created.error ?? "");
         id = created.data.id;
         setActiveId(id);
@@ -80,7 +104,9 @@ export function useChat() {
       }
       setPending(question);
       const result = await chatApi.ask(id, question, scope, retry);
+      if (!mounted.current) return;
       setPending(null);
+      if (!isLatest()) return;
       if (!result.success || !result.data) return void toast.error(result.error ?? "");
       await open(id);
       await refreshList();

@@ -72,7 +72,7 @@ A new space SHALL get a random id: `space-` plus 10 lowercase letters and digits
 
 ### Requirement: One active space applies to every host
 
-All hosts and the web server SHALL use the active space named in the registry, unless a config file sets `storagePath`. When the active space changes, each process SHALL close its open store connections and SHALL use the new space from its next turn or request. Work that started before the switch MAY finish in the old space.
+All hosts and the web server SHALL use the active space from the registry unless `storagePath` is configured. On space switch, every process SHALL close open handles, reset all stateful caches, and either refuse or cleanly cancel conflicting active background jobs before switching.
 
 #### Scenario: The user switches in the web app during a Pi session
 
@@ -90,6 +90,11 @@ All hosts and the web server SHALL use the active space named in the registry, u
 
 - **WHEN** the registry names an active space whose folder no longer exists
 - **THEN** OMMS SHALL use the Default space and SHALL report the problem in the log and in the web app status
+
+#### Scenario: Switching spaces while a background job or query ran in Space A
+
+- **WHEN** Space A has initialised `memoryClient`, `ChatStore`, or `category-cleanup-job`, and the user switches to Space B
+- **THEN** Space B SHALL run `ensureTursoReady()`, close Space A's `chats.db` handle, and not see Space A's cleanup preview
 
 ### Requirement: Memory context names the active space
 
@@ -146,7 +151,7 @@ A backup SHALL copy every file of a space's folder into `~/.omms/backups/space-<
 
 ### Requirement: The user can restore a backup as a new space
 
-Restore SHALL check every file against the backup manifest and SHALL then copy the files into a new space folder with a new registry entry. Restore SHALL NOT overwrite an existing space. Restore SHALL NOT change which space is active.
+Restore SHALL validate every manifest `entry.path` as a strictly relative, non-symlink path resolving inside the backup and destination folders before copying files into a new space folder, and SHALL refuse any path traversal entry without creating or modifying files.
 
 #### Scenario: Restore a backup
 
@@ -158,6 +163,11 @@ Restore SHALL check every file against the backup manifest and SHALL then copy t
 
 - **WHEN** a file in the backup does not match the manifest
 - **THEN** OMMS SHALL refuse the restore, SHALL create no space and SHALL name the damaged file
+
+#### Scenario: Malicious traversal entry in backup manifest
+
+- **WHEN** a backup `manifest.json` contains `../space-other/metadata.db`
+- **THEN** `restoreBackup()` SHALL refuse immediately and leave all existing spaces untouched
 
 ### Requirement: The CLI and the memory tool manage spaces
 
@@ -259,3 +269,21 @@ The CLI and the `memory` tool SHALL name each space by its display name. When th
 
 - **WHEN** an agent calls the `memory` tool with mode `space`, action `use` and name `tech`
 - **THEN** OMMS SHALL switch to the space named `Tech`
+
+### Requirement: Space switches guard in-flight async work and reset all store caches
+
+`memoryClient`, `ChatStore` cache, `category-cleanup-job`, `embedding-change`, and all storage `prepared` caches SHALL register with `resettable()`, and async initialisation (`ready.ts`, `shard-manager.ts`, `user-prompts.ts`, `ai-sessions.ts`, `user-profile-manager.ts`), `auto-cleanup.ts`, and `tag-migration.ts` SHALL verify the space generation before mutating handles or progress state.
+
+#### Scenario: In-flight initialisation finishes after a space switch
+
+- **WHEN** Space A's async `initialize()` or `tag-migration` LLM call resolves after `resetStoreHandles()` switched to Space B
+- **THEN** the stale completion SHALL abort without installing Space A's handle or corrupting Space B's progress
+
+### Requirement: Space exports use private temporary files
+
+HTTP space export downloads SHALL write any temporary export file inside a `0o700` per-request temporary directory with file mode `0o600` (or stream directly) so concurrent exports cannot collide and other local users cannot read exported memories.
+
+#### Scenario: Concurrent space exports
+
+- **WHEN** two export requests for the same space run in the same millisecond
+- **THEN** both SHALL succeed with isolated private permissions and neither SHALL delete the other's file

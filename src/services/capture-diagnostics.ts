@@ -22,6 +22,7 @@ export interface CaptureDiagnosticsConfig {
   captureTraceRetentionDays?: number;
   memoryApiKey?: string;
   embeddingApiKey?: string;
+  rerankerApiKey?: string;
   webServerApiToken?: string;
   webServerAuthPassword?: string;
 }
@@ -110,6 +111,7 @@ function configuredSecrets(config: CaptureDiagnosticsConfig): string[] {
   return [
     config.memoryApiKey,
     config.embeddingApiKey,
+    config.rerankerApiKey,
     config.webServerApiToken,
     config.webServerAuthPassword,
   ].filter(

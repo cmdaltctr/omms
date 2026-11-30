@@ -5,7 +5,7 @@ import { Card } from "$lib/components/ui/card";
 import { hostLabel, type WebHost } from "$lib/host-label";
 import { useI18n } from "$lib/i18n";
 import { ROUTES } from "$lib/routes";
-import { settingsRequest } from "$lib/settings-api";
+import { loadSettingsSnapshot } from "$lib/settings-api";
 import { missingSettingsText } from "$shared/setting-words";
 
 /** The `effective` block of `/api/settings`, as far as the panel reads it. */
@@ -61,7 +61,7 @@ function useWelcomeHosts(): WelcomeHost[] | undefined {
   const [hosts, setHosts] = useState<WelcomeHost[]>();
   useEffect(() => {
     let active = true;
-    settingsRequest<{ effective: Effective }>("/api/settings")
+    loadSettingsSnapshot<{ effective: Effective }>()
       .then((snapshot) => {
         if (active) setHosts(welcomeHosts(snapshot.effective));
       })

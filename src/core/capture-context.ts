@@ -1,4 +1,5 @@
 import type { CaptureToolCall } from "./host.js";
+import { stripPrivateContent } from "../services/privacy.js";
 import { truncateToMaxBytes, utf8ByteLength } from "../utils/context-limit.js";
 
 const DEFAULT_AUTO_CAPTURE_MAX_CONTEXT_BYTES = 131072;
@@ -86,20 +87,27 @@ export function buildMarkdownContext(
   latestMemory: string | null,
   configuredBytes: number | undefined
 ): string {
+  const cleanUserPrompt = stripPrivateContent(userPrompt);
+  const cleanTextResponses = textResponses.map(stripPrivateContent);
+  const cleanToolCalls = toolCalls.map((tool) =>
+    tool.input ? { ...tool, input: stripPrivateContent(tool.input) } : tool
+  );
+  const cleanLatestMemory = latestMemory ? stripPrivateContent(latestMemory) : null;
+
   const maxContextBytes = configuredBytes ?? DEFAULT_AUTO_CAPTURE_MAX_CONTEXT_BYTES;
   const memorySections: string[] = [];
-  if (latestMemory) {
+  if (cleanLatestMemory) {
     memorySections.push("## Previous Memory Context");
     memorySections.push("---");
-    memorySections.push(latestMemory);
+    memorySections.push(cleanLatestMemory);
     memorySections.push("---\n");
   }
 
   const toolsSections: string[] = [];
-  if (toolCalls.length > 0) {
+  if (cleanToolCalls.length > 0) {
     toolsSections.push("## Tools Used");
     toolsSections.push("---");
-    for (const tool of toolCalls) {
+    for (const tool of cleanToolCalls) {
       toolsSections.push(tool.input ? `- ${tool.name}(${tool.input})` : `- ${tool.name}`);
     }
     toolsSections.push("---\n");
@@ -107,7 +115,7 @@ export function buildMarkdownContext(
 
   const userWrapper = ["## User Request", "---", "", "---\n"];
   const aiWrapper =
-    textResponses.length > 0 ? ["## AI Response", "---", "", "---\n"] : ([] as string[]);
+    cleanTextResponses.length > 0 ? ["## AI Response", "---", "", "---\n"] : ([] as string[]);
 
   const skeletonWithoutBodies = joinSections([
     ...memorySections,
@@ -118,15 +126,15 @@ export function buildMarkdownContext(
   const skeletonBytes = utf8ByteLength(skeletonWithoutBodies);
 
   let userBudget = Math.max(0, maxContextBytes - skeletonBytes);
-  if (textResponses.length > 0 && userBudget > 1024) {
+  if (cleanTextResponses.length > 0 && userBudget > 1024) {
     const preferredAiFloor = Math.min(4096, Math.floor(maxContextBytes * 0.25));
     userBudget = Math.max(256, userBudget - preferredAiFloor);
   }
 
   const boundedUser =
-    utf8ByteLength(userPrompt) <= userBudget
-      ? userPrompt
-      : truncateToMaxBytes(userPrompt, userBudget, CONTEXT_TRUNCATION_MARKER);
+    utf8ByteLength(cleanUserPrompt) <= userBudget
+      ? cleanUserPrompt
+      : truncateToMaxBytes(cleanUserPrompt, userBudget, CONTEXT_TRUNCATION_MARKER);
 
   const prefix = joinSections([
     ...memorySections,
@@ -137,7 +145,7 @@ export function buildMarkdownContext(
     ...toolsSections,
   ]);
 
-  if (textResponses.length === 0) {
+  if (cleanTextResponses.length === 0) {
     if (utf8ByteLength(prefix) <= maxContextBytes) return prefix;
     return truncateToMaxBytes(prefix, maxContextBytes, CONTEXT_TRUNCATION_MARKER);
   }
@@ -158,7 +166,7 @@ export function buildMarkdownContext(
       utf8ByteLength(toolsBlock) -
       aiWrapperBytes
   );
-  const boundedAi = fitTextResponses(textResponses, aiBudget);
+  const boundedAi = fitTextResponses(cleanTextResponses, aiBudget);
 
   const result = joinSections([
     ...memorySections,

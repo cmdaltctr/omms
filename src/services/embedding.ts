@@ -165,6 +165,7 @@ export class EmbeddingService {
   public initError: string | null = null;
   private cache: Map<string, Float32Array> = new Map();
   private signature: string | null = null;
+  private settingsGeneration = 0;
 
   /** `settings` is read on every call, so a config reload reaches the next embed. */
   constructor(private readonly settings: () => EmbedderSettings = liveEmbedderSettings) {}
@@ -174,6 +175,7 @@ export class EmbeddingService {
     const signature = embeddingSettingsSignature(this.settings());
     if (this.signature === signature) return;
     if (this.signature !== null) {
+      this.settingsGeneration += 1;
       this.pipe = null;
       this.initPromise = null;
       this.isWarmedUp = false;
@@ -201,6 +203,7 @@ export class EmbeddingService {
 
   private async initializeModel(progressCallback?: (progress: any) => void): Promise<void> {
     const settings = this.settings();
+    const gen = this.settingsGeneration;
     try {
       const server = embeddingServerRequest(settings);
       if (server) {
@@ -224,6 +227,9 @@ export class EmbeddingService {
           );
         }
 
+        if (this.settingsGeneration !== gen) {
+          throw new Error("Embedding settings changed during warmup");
+        }
         this.isWarmedUp = true;
         this.initError = null;
         return;
@@ -231,16 +237,22 @@ export class EmbeddingService {
 
       // Local model path
       const { pipeline } = await ensureTransformersLoaded();
-      this.pipe = await pipeline("feature-extraction", settings.embeddingModel, {
+      const loadedPipe = await pipeline("feature-extraction", settings.embeddingModel, {
         progress_callback: progressCallback,
       });
+      if (this.settingsGeneration !== gen) {
+        throw new Error("Embedding settings changed during warmup");
+      }
+      this.pipe = loadedPipe;
       this.isWarmedUp = true;
       this.initError = null;
       log("Embedding model warmed up", { model: settings.embeddingModel });
     } catch (error) {
       const rewritten = formatOnnxruntimeInitError(error);
-      this.initPromise = null;
-      this.initError = rewritten.message;
+      if (this.settingsGeneration === gen) {
+        this.initPromise = null;
+        this.initError = rewritten.message;
+      }
       log("Failed to initialize embedding model", { error: rewritten.message }, "error");
       throw rewritten;
     }

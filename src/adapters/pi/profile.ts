@@ -9,7 +9,14 @@ import {
   runProfileLearningPass,
   type ProfileLearningPassResult,
 } from "../../core/profile-learning/pass.js";
-import type { PiModelHandle } from "./provider.js";
+import { resolvePiLiveModel } from "../../services/ai/live-model-choice.js";
+import { registerHostProfileModel } from "../../services/user-profile/profile-model.js";
+import {
+  resolveImportModel,
+  resolveModelFromContext,
+  type PiModelContext,
+  type PiModelHandle,
+} from "./provider.js";
 
 export type { ExistingProfileInput, ProfileAnalysisResult } from "../../core/profile-analysis.js";
 
@@ -74,6 +81,26 @@ export interface PiProfileLearningInput {
   }) => Promise<void> | void;
 }
 
+/** Route shared profile calls in this process to Pi's host or session model when chosen. */
+export function registerPiProfileModel(getCtx: () => PiModelContext | null): void {
+  registerHostProfileModel(async () => {
+    const choice = resolvePiLiveModel(CONFIG);
+    if (choice.kind === "manual" || choice.kind === "unready") return null;
+    const ctx = getCtx();
+    if (!ctx) return null;
+    const handle =
+      choice.kind === "pi"
+        ? resolveModelFromContext(ctx, `${choice.provider}/${choice.model}`)
+        : resolveImportModel(ctx);
+    return handle ? adaptPiProfileModel(handle) : null;
+  });
+}
+
+/** Clear Pi's registered host profile model on session shutdown. */
+export function unregisterPiProfileModel(): void {
+  registerHostProfileModel(null);
+}
+
 /**
  * Pi's trigger for the shared live learning pass (change unify-profile-learning, design D1).
  * The pass reads Pi's recorded prompts from the prompt store, learns, saves and sends the
@@ -84,15 +111,16 @@ export async function learnPiProfile(
   input: PiProfileLearningInput
 ): Promise<ProfileLearningPassResult> {
   refreshConfigIfChanged(input.directory);
+  const configSnapshot = { ...CONFIG };
   const result = await runProfileLearningPass({
     host: "pi",
     directory: input.directory,
-    config: CONFIG,
+    config: configSnapshot,
     model: input.model,
     notify: input.notify,
     cleanupModel: input.cleanupModel ?? input.model,
   });
-  if (result.outcome === "failed" && CONFIG.showErrorToasts && input.notify) {
+  if (result.outcome === "failed" && configSnapshot.showErrorToasts && input.notify) {
     await Promise.resolve(
       input.notify({
         title: "Profile Learning Failed",

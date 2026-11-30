@@ -71,24 +71,24 @@ export async function matchStrong<T extends MergeableItem>(
       cat: item1.category,
       score1: Math.round(top1Score * 100) / 100,
       score2: Math.round(top2Score * 100) / 100,
-      freq1: (item1 as any).frequency,
-      freq2: (item2 as any).frequency,
-      combinedFreq: (threeWayResult as any).frequency,
+      freq1: item1.frequency,
+      freq2: item2.frequency,
+      combinedFreq: threeWayResult.frequency,
     });
     if (
-      isMilestone((threeWayResult as any).frequency || 1) &&
-      (threeWayResult as any).evidence?.length >= minEvidenceForEvolve(itemType)
+      isMilestone(threeWayResult.frequency || 1) &&
+      (threeWayResult.evidence?.length ?? 0) >= minEvidenceForEvolve(itemType)
     ) {
-      await host.evolveAndUpdate(threeWayResult as any, itemType, profileId);
+      await host.evolveAndUpdate(threeWayResult, itemType, profileId);
     }
     return { matched, added };
   }
 
   if (top1Idx >= 0 && top1Band === "strong") {
     const existingItem = existing[top1Idx]!;
-    const oldFreq = (existingItem as any).frequency || 1;
-    const centroid = (existingItem as any).centroid as number[];
-    const anchor = (existingItem as any).anchor as number[];
+    const oldFreq = existingItem.frequency || 1;
+    const centroid = existingItem.centroid ?? [];
+    const anchor = existingItem.anchor;
 
     const newEmbArr = Array.from(newEmb);
     const updatedCentroid = l2Normalize(
@@ -97,7 +97,7 @@ export async function matchStrong<T extends MergeableItem>(
       )
     );
 
-    let driftBelowCount = ((existingItem as any).driftBelowCount as number) || 0;
+    let driftBelowCount = existingItem.driftBelowCount || 0;
     if (anchor && anchor.length === updatedCentroid.length) {
       const driftScore = cosineSimilarityNumbers(updatedCentroid, anchor);
       if (driftScore < driftThreshold) {
@@ -110,11 +110,9 @@ export async function matchStrong<T extends MergeableItem>(
     if (driftBelowCount >= 2) {
       const driftCentroid = Array.from(newEmb);
       const driftAnchor = driftCentroid;
-      const frozenItem = { ...existingItem };
-      (frozenItem as any).centroid = centroid;
-      (frozenItem as any).driftBelowCount = driftBelowCount;
-      existing[top1Idx] = frozenItem as T;
-      existing.push(initItem(newItem, itemType, driftCentroid, driftAnchor, config) as T);
+      const frozenItem: T = { ...existingItem, centroid, driftBelowCount };
+      existing[top1Idx] = frozenItem;
+      existing.push(initItem(newItem, itemType, driftCentroid, driftAnchor, config));
       added++;
       log("profile drift fuse: frozen existing, new item created", {
         type: itemType,
@@ -127,19 +125,19 @@ export async function matchStrong<T extends MergeableItem>(
       return { matched, added };
     }
 
-    const combined = mergeConfirmedMatch(existingItem, newItem, itemType, top1SameCat, config) as T;
-    (combined as any).centroid = updatedCentroid;
-    (combined as any).anchor = anchor;
-    (combined as any).driftBelowCount = driftBelowCount;
-    (combined as any).weakHitCount = 0;
-    (combined as any).lastWeakHitAt = null;
+    const combined = mergeConfirmedMatch(existingItem, newItem, itemType, top1SameCat, config);
+    combined.centroid = updatedCentroid;
+    combined.anchor = anchor;
+    combined.driftBelowCount = driftBelowCount;
+    combined.weakHitCount = 0;
+    combined.lastWeakHitAt = null;
 
     if (
       top1Score > 0.9 &&
       top1SameCat &&
-      newItem.description.length < (existingItem as any).description?.length
+      newItem.description.length < (existingItem.description?.length ?? 0)
     ) {
-      (combined as any).description = newItem.description;
+      combined.description = newItem.description;
     }
 
     existing[top1Idx] = combined;
@@ -155,31 +153,28 @@ export async function matchStrong<T extends MergeableItem>(
           categoryKey(other.category ?? "") !== categoryKey(existingItem.category ?? "")
         )
           continue;
-        const otherCentroid = (other as any).centroid as number[] | undefined;
+        const otherCentroid = other.centroid;
         if (!otherCentroid) continue;
         const crossScore = cosineSimilarityNumbers(Array.from(newEmb), otherCentroid);
         if (crossScore >= sameCatStrong) {
           mergeIndices.push(j);
-          lazyMigrateAlpha(combined as any, config);
-          lazyMigrateAlpha(other as any, config);
-          (combined as any).alpha += (other as any).alpha || 1;
-          (combined as any).beta = ((combined as any).beta || 1) + ((other as any).beta || 1);
-          const oldFreq = (combined as any).frequency || 1;
-          (combined as any).frequency += (other as any).frequency || 1;
-          (combined as any).evidence = [
-            ...new Set([
-              ...ensureArray((combined as any).evidence),
-              ...ensureArray((other as any).evidence),
-            ]),
+          lazyMigrateAlpha(combined, config);
+          lazyMigrateAlpha(other, config);
+          combined.alpha = (combined.alpha ?? 1) + (other.alpha || 1);
+          combined.beta = (combined.beta || 1) + (other.beta || 1);
+          const oldFreq = combined.frequency || 1;
+          combined.frequency = (combined.frequency ?? 1) + (other.frequency || 1);
+          combined.evidence = [
+            ...new Set([...ensureArray(combined.evidence), ...ensureArray(other.evidence)]),
           ].slice(0, 10);
-          const combinedCentroid = (combined as any).centroid as number[];
-          const w1 = oldFreq / (oldFreq + ((other as any).frequency || 1));
-          const w2 = ((other as any).frequency || 1) / (oldFreq + ((other as any).frequency || 1));
+          const combinedCentroid = combined.centroid ?? [];
+          const w1 = oldFreq / (oldFreq + (other.frequency || 1));
+          const w2 = (other.frequency || 1) / (oldFreq + (other.frequency || 1));
           const mergedCentroid = l2Normalize(
             combinedCentroid.map((v, i) => w1 * v + w2 * (otherCentroid[i] ?? 0))
           );
-          (combined as any).centroid = mergedCentroid;
-          syncConfidence(combined as any, config);
+          combined.centroid = mergedCentroid;
+          syncConfidence(combined, config);
           matched++;
           log("profile matched: cross-validation merge", {
             type: itemType,
@@ -187,8 +182,8 @@ export async function matchStrong<T extends MergeableItem>(
             mergedIdx: j,
             cat: other.category,
             crossScore: Math.round(crossScore * 100) / 100,
-            mergedAlpha: Math.round((combined as any).alpha),
-            combinedFreq: (combined as any).frequency,
+            mergedAlpha: Math.round(combined.alpha ?? 0),
+            combinedFreq: combined.frequency,
           });
         }
       }
@@ -211,16 +206,16 @@ export async function matchStrong<T extends MergeableItem>(
       cat: existingItem.category,
       score: Math.round(top1Score * 100) / 100,
       sameCat: top1SameCat,
-      frequency: `${oldFreq}→${(combined as any).frequency || "?"}`,
+      frequency: `${oldFreq}→${combined.frequency || "?"}`,
       ...driftInfo,
     });
 
-    const newFreq = (combined as any).frequency || 1;
+    const newFreq = combined.frequency || 1;
     if (
       isMilestone(newFreq) &&
-      (combined as any).evidence?.length >= minEvidenceForEvolve(itemType)
+      (combined.evidence?.length ?? 0) >= minEvidenceForEvolve(itemType)
     ) {
-      await host.evolveAndUpdate(combined as any, itemType, profileId);
+      await host.evolveAndUpdate(combined, itemType, profileId);
     }
 
     return { matched, added };

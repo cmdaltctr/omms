@@ -13,3 +13,8 @@ export async function startWebJobs(getConfig: () => WebSkillReviewConfig): Promi
   const { startWebSkillReview } = await import("./skill-learning/web-review.js");
   startWebSkillReview(getConfig);
 }
+
+export async function stopWebJobs(): Promise<void> {
+  const { stopWebSkillReview } = await import("./skill-learning/web-review.js");
+  stopWebSkillReview();
+}

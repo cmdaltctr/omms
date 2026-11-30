@@ -9,6 +9,7 @@ import { caption, tableWrap, td, th, thead, tr } from "./table-styles";
 import { groupOutcomesByHost, groupReasons, percentOf } from "$lib/diagnostics-groups";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   settingsRequest,
   createLatestGate,
@@ -96,7 +97,7 @@ export function DiagnosticsSection() {
         const [attempts, files, settings] = await Promise.all([
           settingsRequest<Diagnostics>(diagnosticsPath(range, chosen)),
           settingsRequest<{ traces: Trace[] }>("/api/settings/traces"),
-          settingsRequest<Snapshot>("/api/settings"),
+          loadSettingsSnapshot<Snapshot>(),
         ]);
         if (!isLatest()) return;
         setData(attempts);

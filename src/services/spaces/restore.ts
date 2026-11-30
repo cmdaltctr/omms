@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { safeManifestEntryPath } from "../legacy-migration.js";
 import {
   SPACE_BACKUP_PREFIX,
   readBackupManifest,
@@ -72,8 +73,10 @@ export async function restoreBackup(
   const folder = join(files.spacesRoot, space.id);
   try {
     for (const rel of manifest.files.map((file) => file.path)) {
-      mkdirSync(dirname(join(folder, rel)), { recursive: true });
-      copyFileSync(join(backupPath, rel), join(folder, rel));
+      const srcPath = safeManifestEntryPath(backupPath, rel);
+      const dstPath = safeManifestEntryPath(folder, rel);
+      mkdirSync(dirname(dstPath), { recursive: true });
+      copyFileSync(srcPath, dstPath);
     }
     verifyBackup(folder, manifest);
   } catch (error) {

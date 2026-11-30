@@ -307,3 +307,25 @@ export async function ensureHookServer(
   result.spawned = answer === "started";
   return answer;
 }
+
+/** Resolves when `work` finishes or `ms` pass, whichever is first; never keeps the event loop alive. */
+export async function settleWithin(work: Promise<void>, ms: number): Promise<void> {
+  if (ms <= 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+  await Promise.race([work, limit]);
+  if (timer !== undefined) clearTimeout(timer);
+}
+
+/** Initialise global config from home and return hook server settings. */
+export async function loadHookServerSettings(
+  homeDir: string,
+  loadConfig: () => Promise<{ initConfig: (dir: string) => void; CONFIG: HookServerConfig }>
+): Promise<HookServerSettings> {
+  const config = await loadConfig();
+  config.initConfig(homeDir);
+  return hookServerSettings(config.CONFIG);
+}

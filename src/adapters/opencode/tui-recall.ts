@@ -256,6 +256,7 @@ export function startTuiRecall(deps: TuiRecallDeps): () => void {
   // component is disposed. The row slot unmounts on screen changes, so the layer lives in the
   // "app" slot instead, which stays mounted for the whole TUI.
   const registerCommand = () => {
+    if (stopped || layerHandle !== undefined) return;
     layerHandle = guard(() =>
       deps.keymap.layer(() => ({
         mode: "global",
@@ -373,10 +374,14 @@ export function startTuiRecall(deps: TuiRecallDeps): () => void {
   return () => {
     stopped = true;
     for (const state of sessions.values()) clearTimeout(state.timer);
+    sessions.clear();
+    local.clear();
+    lastViewed = undefined;
     release(offData);
     release(offPush);
     release(removeSlot);
     release(removeCommandSlot);
     release(layerHandle);
+    layerHandle = undefined;
   };
 }

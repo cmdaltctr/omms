@@ -1,10 +1,15 @@
+import { CONFIG } from "../config.js";
 import {
   importHistorySource,
   type ImportFilters,
   type ImporterDeps,
   type ImportReport,
 } from "./importer.js";
-import { openClaudeHistorySource, type ClaudeHistoryDeps } from "./claude-reader.js";
+import {
+  defaultClaudeProjectsRoot,
+  openClaudeHistorySource,
+  type ClaudeHistoryDeps,
+} from "./claude-reader.js";
 import { importSkillTurnsOn, skillTurnsOnly } from "./import-turn-outputs.js";
 
 export interface ClaudeImportReport extends ImportReport {
@@ -29,9 +34,10 @@ export async function importClaudeHistory(
   deps: ClaudeImportDeps,
   filters: ImportFilters
 ): Promise<ClaudeImportReport> {
+  const root = filters.root ?? defaultClaudeProjectsRoot(CONFIG.claudeConfigDir);
   const source = await openClaudeHistorySource(
     {
-      ...(filters.root !== undefined ? { root: filters.root } : {}),
+      root,
       ...(filters.since !== undefined ? { since: filters.since } : {}),
       ...(filters.until !== undefined ? { until: filters.until } : {}),
       ...(filters.cutoff !== undefined ? { cutoff: filters.cutoff } : {}),
@@ -48,7 +54,7 @@ export async function importClaudeHistory(
 
   const report: ClaudeImportReport = {
     dryRun: Boolean(filters.dryRun),
-    root: filters.root ?? "",
+    root,
     sessionsDiscovered: source.sessionsDiscovered,
     sessionsLoaded: source.sessionsLoaded,
     sessionsFilteredOut: source.sessionsFilteredOut,

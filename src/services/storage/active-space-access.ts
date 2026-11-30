@@ -117,5 +117,8 @@ export function getProfileSettings(): ProfileSettings {
     memoryModel: config.memoryModel,
     memoryApiUrl: config.memoryApiUrl,
     memoryApiKey: config.memoryApiKey,
+    memoryProvider: config.memoryProvider,
+    memoryTemperature: config.memoryTemperature,
+    memoryExtraParams: config.memoryExtraParams,
   };
 }

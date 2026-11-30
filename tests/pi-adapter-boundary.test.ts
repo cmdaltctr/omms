@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { HOSTS } from "../src/shared/hosts.js";
 import { HOST_SDK_SPECIFIER as hostSdkSpecifier } from "./source-imports.js";
 
 const piAdapterDir = join(import.meta.dir, "../src/adapters/pi");
@@ -47,8 +48,9 @@ describe("Pi adapter boundary", () => {
       }) as string[];
       for (const entry of entries.filter((name) => name.endsWith(".ts"))) {
         const source = readFileSync(join(import.meta.dir, "..", dir, entry), "utf8");
-        expect(source).not.toContain("adapters/pi");
-        expect(source).not.toContain("adapters/opencode");
+        for (const host of HOSTS) {
+          expect(source).not.toContain(`adapters/${host}`);
+        }
       }
     }
   });
@@ -131,8 +133,7 @@ describe("Pi adapter boundary", () => {
             'import("../importer/settings-health.js")',
             'import("../importer/web-import-api.js")',
             'import("../importer/settings-models.js")',
-            'import("../importer/claude-hook-api.js")',
-            'import("../importer/antigravity-hook-api.js")',
+            'import("../importer/model-selection.js")',
           ];
           for (const webImport of webImports) {
             expect(source).toContain(webImport);

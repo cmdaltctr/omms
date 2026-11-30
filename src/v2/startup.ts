@@ -19,8 +19,11 @@ import {
 } from "../adapters/opencode/toast.js";
 import { webStartNotice } from "../services/web-start-notice.js";
 import { currentConfigProblems } from "../services/config-problems.js";
-
-const GLOBAL_PLUGIN_WARMUP_KEY = Symbol.for("omms.plugin.warmedup");
+import {
+  reconcileAutostartIfConfigured,
+  scheduleRuntimeRegistration,
+  warmupMemoryClientOnce,
+} from "../services/host-startup.js";
 
 function logAutoCaptureProviderStatus(): void {
   if (!CONFIG.autoCaptureEnabled || CONFIG.autoCaptureProviderStatus.ready) return;
@@ -162,41 +165,13 @@ export async function startOpencodeRuntime(ctx: Context, onCleanup: () => void =
   // Runs even with tracing off, so turning it off does not leave old traces behind.
   pruneTraces(CONFIG);
   // Record this copy first: the login item and the other hosts run the newest recorded copy.
-  void import("../services/runtime-handoff.js")
-    .then(({ registerOwnCopy }) => registerOwnCopy())
-    .catch((error: unknown) =>
-      log(
-        "OpenCode runtime record failed",
-        { code: error instanceof Error ? error.name : "unknown" },
-        "error"
-      )
-    );
-  if (CONFIG.webServerAutoStart !== undefined && process.env.OMMS_DISABLE_WEB_AUTOSTART !== "1") {
-    void import("../services/web-autostart.js")
-      .then(({ reconcileWebAutostart }) => reconcileWebAutostart(CONFIG))
-      .catch((error: unknown) =>
-        log(
-          "OpenCode login item reconciliation failed",
-          { code: error instanceof Error ? error.name : "unknown" },
-          "error"
-        )
-      );
-  }
+  scheduleRuntimeRegistration("OpenCode");
+  reconcileAutostartIfConfigured("OpenCode", CONFIG);
   logAutoCaptureProviderStatus();
   const tags = getTags(directory);
   const autoCaptureHost = createOpenCodeAutoCaptureHost(ctx, notify);
 
-  if (!(globalThis as any)[GLOBAL_PLUGIN_WARMUP_KEY] && isConfigured()) {
-    // Fire-and-forget: DB ready + embedding model must not block plugin init.
-    void (async () => {
-      try {
-        await memoryClient.warmup();
-        (globalThis as any)[GLOBAL_PLUGIN_WARMUP_KEY] = true;
-      } catch (error) {
-        log("Plugin memory warmup failed", { error: String(error) }, "error");
-      }
-    })();
-  }
+  warmupMemoryClientOnce(isConfigured(), "Plugin memory warmup failed");
 
   // Shared profile dedup, conflict, description, and cleanup calls use OpenCode's host model.
   registerOpencodeProfileModel();
@@ -217,6 +192,12 @@ export async function startOpencodeRuntime(ctx: Context, onCleanup: () => void =
     if (cleanedUp) return;
     cleanedUp = true;
     onCleanup();
+    const [{ registerHostProfileModel }, { registerCaptureRetryDrain }] = await Promise.all([
+      import("../services/user-profile/profile-model.js"),
+      import("../services/capture-retry-drain.js"),
+    ]);
+    registerHostProfileModel(null);
+    registerCaptureRetryDrain("opencode", null);
     if (memoryClient) await memoryClient.close();
   };
   const shutdownHandler = async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   beginSettingsRead,
+  loadSettingsSnapshot,
   onSettingsSnapshot,
   reloadSettingsSnapshot,
   settingsRequest,
@@ -199,7 +200,7 @@ export function KeysAccessSection() {
   useEffect(() => {
     let active = true;
     const read = beginSettingsRead();
-    void settingsRequest<Snapshot>("/api/settings")
+    void loadSettingsSnapshot<Snapshot>()
       .then((value) => {
         if (active && read.isCurrent()) setSnapshot(value);
       })
@@ -281,6 +282,7 @@ export function KeysAccessSection() {
         try {
           await settingsRequest(`/api/settings/tokens/${token.id}`, { method: "DELETE" });
           await loadTokens();
+          await reloadSettingsSnapshot<Snapshot>();
           return { success: true };
         } catch (error) {
           return { success: false, error: (error as Error).message };

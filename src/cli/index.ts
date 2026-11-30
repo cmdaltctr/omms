@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { redactSecrets } from "../utils/redact-secrets.js";
 import {
   historyImportUsage,
   importNeedsModel,
@@ -73,14 +74,46 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0;
   }
   if (argv[0] === "claude-hook") {
-    const { runClaudeHookCommand } = await import("../adapters/claude-code/hook-command.js");
-    await runClaudeHookCommand(argv.slice(1));
+    const origStdoutWrite = process.stdout.write.bind(process.stdout);
+    const origConsoleLog = console.log;
+    console.log = console.error;
+    (process.stdout as { write: typeof process.stdout.write }).write = ((...args: unknown[]) =>
+      (process.stderr.write as (...a: unknown[]) => boolean)(
+        ...args
+      )) as typeof process.stdout.write;
+    try {
+      const { runClaudeHookCommand } = await import("../adapters/claude-code/hook-command.js");
+      await runClaudeHookCommand(argv.slice(1), {
+        writeStdout: (text: string) => {
+          origStdoutWrite(text);
+        },
+      });
+    } finally {
+      console.log = origConsoleLog;
+      (process.stdout as { write: typeof process.stdout.write }).write = origStdoutWrite;
+    }
     // An idle fetch connection could keep the hook alive past its Claude Code timeout.
     process.exit(0);
   }
   if (argv[0] === "antigravity-hook") {
-    const { runAntigravityHookCommand } = await import("../adapters/antigravity/hook-command.js");
-    await runAntigravityHookCommand(argv.slice(1));
+    const origStdoutWrite = process.stdout.write.bind(process.stdout);
+    const origConsoleLog = console.log;
+    console.log = console.error;
+    (process.stdout as { write: typeof process.stdout.write }).write = ((...args: unknown[]) =>
+      (process.stderr.write as (...a: unknown[]) => boolean)(
+        ...args
+      )) as typeof process.stdout.write;
+    try {
+      const { runAntigravityHookCommand } = await import("../adapters/antigravity/hook-command.js");
+      await runAntigravityHookCommand(argv.slice(1), {
+        writeStdout: (text: string) => {
+          origStdoutWrite(text);
+        },
+      });
+    } finally {
+      console.log = origConsoleLog;
+      (process.stdout as { write: typeof process.stdout.write }).write = origStdoutWrite;
+    }
     // An idle fetch connection could keep the hook alive past its Antigravity timeout.
     process.exit(0);
   }
@@ -126,9 +159,9 @@ export async function runCli(argv: string[]): Promise<number> {
       const { runWebCommand } = await import("./web-command.js");
       return await runWebCommand(argv.slice(1));
     } catch (error) {
-      console.error(
-        `OMMS web command failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      const { CONFIG } = await import("../config.js").catch(() => ({ CONFIG: undefined }));
+      const raw = error instanceof Error ? error.message : String(error);
+      console.error(`OMMS web command failed: ${redactSecrets(raw, CONFIG)}`);
       return 1;
     }
   }
@@ -184,13 +217,10 @@ export async function runCli(argv: string[]): Promise<number> {
     console.log(formatHistoryImportReport(host, report, model));
     return historyImportFailed(report) ? 1 : 0;
   } catch (error) {
-    const { CONFIG } = await import("../config.js");
-    const secrets = [apiKeyEnv ? process.env[apiKeyEnv] : undefined, CONFIG.memoryApiKey].filter(
-      (value): value is string => Boolean(value)
-    );
-    let message = error instanceof Error ? error.message : String(error);
-    for (const secret of secrets) message = message.replaceAll(secret, "[redacted]");
-    console.error(`Import failed: ${message}`);
+    const { CONFIG } = await import("../config.js").catch(() => ({ CONFIG: undefined }));
+    const raw = error instanceof Error ? error.message : String(error);
+    const extra = apiKeyEnv ? process.env[apiKeyEnv] : undefined;
+    console.error(`Import failed: ${redactSecrets(raw, CONFIG, [extra])}`);
     return 1;
   }
 }
@@ -207,7 +237,14 @@ function isDirectRun(): boolean {
 }
 
 if (isDirectRun()) {
-  runCli(process.argv.slice(2)).then((exitCode) => {
-    process.exitCode = exitCode;
-  });
+  runCli(process.argv.slice(2))
+    .then((exitCode) => {
+      process.exitCode = exitCode;
+    })
+    .catch(async (error: unknown) => {
+      const { CONFIG } = await import("../config.js").catch(() => ({ CONFIG: undefined }));
+      const raw = error instanceof Error ? error.message : String(error);
+      console.error(`OMMS failed: ${redactSecrets(raw, CONFIG)}`);
+      process.exitCode = 1;
+    });
 }

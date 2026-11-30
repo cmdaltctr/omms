@@ -11,6 +11,7 @@ import {
 import { ommsStatusLabel } from "../../services/status-glyphs.js";
 import { opencodeSelfUpdateDeps } from "./self-update.js";
 import { availableUpdate, latestNpmVersion } from "../../services/update-check.js";
+import { webServerUrl } from "../../services/web-api-auth.js";
 
 const UPDATE_COMMAND = "opencode plugin update om-memory-system";
 // The background service keeps the old copy loaded until it restarts too.
@@ -168,7 +169,6 @@ export async function startInstalledTuiStatus(
       import("../../services/logger.js"),
       import("./first-run.js"),
     ]);
-  const host = CONFIG.webServerHost === "0.0.0.0" ? "127.0.0.1" : CONFIG.webServerHost;
   const currentVersion = packageVersion();
   const modulePath = fileURLToPath(import.meta.url);
   const update = opencodeSelfUpdateDeps({
@@ -181,7 +181,7 @@ export async function startInstalledTuiStatus(
     currentVersion,
     selfUpdate: () => startHostSelfUpdate(update),
     readUpdateStatus: (version) => hostUpdateStatus(update, version),
-    healthUrl: `http://${host.includes(":") ? `[${host}]` : host}:${CONFIG.webServerPort}/api/health`,
+    healthUrl: `${webServerUrl(CONFIG.webServerHost, CONFIG.webServerPort)}/api/health`,
     fetch: globalThis.fetch.bind(globalThis),
     checkUpdates: process.env.OMMS_DISABLE_UPDATE_CHECK !== "1",
     firstRunNotice: () => claimOpencodeFirstRunNotice(CONFIG),

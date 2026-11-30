@@ -17,9 +17,17 @@ export function isLoopbackAddress(address: string | undefined): boolean {
   return value === "::1" || /^127(?:\.\d{1,3}){3}$/.test(value);
 }
 
-/** A URL needs brackets around an IPv6 literal such as ::1. */
+/** Map wildcard bind addresses to loopback and bracket IPv6 literals for client URLs. */
 export function webServerUrl(host: string, port: number): string {
-  const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+  const trimmed = host.trim();
+  const normalized =
+    trimmed === "0.0.0.0"
+      ? "127.0.0.1"
+      : trimmed === "::" || trimmed === "[::]"
+        ? "[::1]"
+        : trimmed;
+  const urlHost =
+    normalized.includes(":") && !normalized.startsWith("[") ? `[${normalized}]` : normalized;
   return `http://${urlHost}:${port}`;
 }
 

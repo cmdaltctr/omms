@@ -1,8 +1,50 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { redactSecrets } from "../../utils/redact-secrets.js";
 import { log } from "../logger.js";
 import { NODE_HTTP_IDLE_TIMEOUT_MS } from "../request-timeouts.js";
-import { webServerUrl } from "../web-api-auth.js";
+import { isLoopbackHost, webServerUrl } from "../web-api-auth.js";
+
+const ALLOWED_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function parseHostHeader(hostHeader: string | null | undefined): string | null {
+  if (!hostHeader) return null;
+  const trimmed = hostHeader.trim();
+  if (!trimmed || /[\s,@/\\]/.test(trimmed)) return null;
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]");
+    if (end <= 1) return null;
+    const rest = trimmed.slice(end + 1);
+    if (rest && !/^:\d+$/.test(rest)) return null;
+    return trimmed.slice(0, end + 1).toLowerCase();
+  }
+  const colon = trimmed.indexOf(":");
+  if (colon !== -1) {
+    if (trimmed.indexOf(":", colon + 1) !== -1) return null;
+    if (!/^\d+$/.test(trimmed.slice(colon + 1))) return null;
+    return trimmed.slice(0, colon).toLowerCase();
+  }
+  return trimmed.toLowerCase();
+}
+
+/** Reject DNS-rebinding Host headers before routing requests. */
+export function isAllowedHostHeader(
+  hostHeader: string | null | undefined,
+  boundHost: string
+): boolean {
+  const host = parseHostHeader(hostHeader);
+  if (!host) return false;
+  if (isLoopbackHost(boundHost)) return ALLOWED_LOOPBACK_HOSTS.has(host);
+  if (boundHost === "0.0.0.0" || boundHost === "::") return true;
+  return host === boundHost.trim().toLowerCase() || ALLOWED_LOOPBACK_HOSTS.has(host);
+}
+
+function forbiddenHostResponse(): Response {
+  return new Response(JSON.stringify({ success: false, error: "Forbidden Host header" }), {
+    status: 403,
+    headers: { "Content-Type": "application/json" },
+  });
+}
 
 /**
  * Runtime-portable HTTP server handle.
@@ -55,6 +97,7 @@ export function serveFetch(opts: {
   port: number;
   hostname: string;
   fetch: (req: Request, remoteAddress?: string) => Promise<Response>;
+  redactError?: (text: string) => string;
 }): Promise<PortableServerHandle> {
   if (isBun) {
     type BunServer = { requestIP(req: Request): { address: string } | null };
@@ -63,7 +106,12 @@ export function serveFetch(opts: {
     ).Bun.serve({
       port: opts.port,
       hostname: opts.hostname,
-      fetch: (req: Request, server: BunServer) => opts.fetch(req, server.requestIP(req)?.address),
+      fetch: (req: Request, server: BunServer) => {
+        if (!isAllowedHostHeader(req.headers.get("host"), opts.hostname)) {
+          return Promise.resolve(forbiddenHostResponse());
+        }
+        return opts.fetch(req, server.requestIP(req)?.address);
+      },
     });
     return Promise.resolve({ stop: () => bunHandle.stop() });
   }
@@ -85,6 +133,12 @@ export function serveFetch(opts: {
     attachNodeDisconnectHandlers(req, res, cleanup);
 
     try {
+      if (!isAllowedHostHeader(req.headers.host, opts.hostname)) {
+        res.statusCode = 403;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ success: false, error: "Forbidden Host header" }));
+        return;
+      }
       // An IPv6 host such as ::1 needs brackets in the URL; the socket bind keeps the raw host.
       const url = `${webServerUrl(opts.hostname, opts.port)}${req.url ?? "/"}`;
       const method = req.method ?? "GET";
@@ -107,6 +161,13 @@ export function serveFetch(opts: {
         const src = Readable.fromWeb(
           webRes.body as unknown as Parameters<typeof Readable.fromWeb>[0]
         );
+        src.on("error", () => {
+          cleanup();
+        });
+        res.on("error", () => {
+          if (!src.destroyed) src.destroy();
+          cleanup();
+        });
         res.on("close", () => {
           if (!src.destroyed) src.destroy();
         });
@@ -120,8 +181,13 @@ export function serveFetch(opts: {
         res.setHeader("Content-Type", "text/plain");
       }
       if (!res.writableEnded) {
-        res.end(`Internal Server Error: ${error instanceof Error ? error.message : String(error)}`);
+        res.end("Internal Server Error");
       }
+      log(
+        "Node HTTP handler error",
+        { error: error instanceof Error ? error.name : "error" },
+        "error"
+      );
     }
   });
 
@@ -140,7 +206,12 @@ export function serveFetch(opts: {
     const onListening = () => {
       server.off("error", onError);
       // Keep a listener, so a later server error is logged instead of crashing the process.
-      server.on("error", (error) => log("Web server error", { error: String(error) }, "error"));
+      server.on("error", (error) => {
+        const message = opts.redactError
+          ? opts.redactError(String(error))
+          : redactSecrets(String(error));
+        log("Web server error", { error: message }, "error");
+      });
       resolve({
         stop: () => {
           server.closeAllConnections();

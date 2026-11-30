@@ -188,12 +188,17 @@ export async function matchImportSessions(
  */
 export async function handledKeys(
   rows: ImportSessionRow[],
-  outputs: ImportOutputs
+  outputs: ImportOutputs,
+  host?: ImportHost
 ): Promise<Set<string>> {
   const ids = rows.flatMap((row) => (row.sessionId ? [row.sessionId] : []));
   if (ids.length === 0) return new Set();
   const { ImportLedger } = await import("../services/storage/import-ledger.js");
-  const handled = await new ImportLedger().handledSessionIds(ids, outputs);
+  const handled = await new ImportLedger().handledSessionIds(
+    ids,
+    outputs,
+    host ? { host } : undefined
+  );
   return new Set(
     rows.filter((row) => row.sessionId && handled.has(row.sessionId)).map((r) => r.key)
   );
@@ -322,7 +327,7 @@ export async function listImportSessions(
     // The list keeps at most 200 directories; the badge needs every missing session.
     matched.missing.length
   ).catch(() => {});
-  const handled = await handledKeys(matched.matching, options.outputs ?? ALL_OUTPUTS);
+  const handled = await handledKeys(matched.matching, options.outputs ?? ALL_OUTPUTS, options.host);
   const listed = [
     ...matched.matching.map((row) => ({ ...row, selectable: true, handled: handled.has(row.key) })),
     ...(options.scope === "all-projects"
@@ -437,7 +442,7 @@ export async function resolveImportSelection(
     const keep = selection.includeHandled === true || options.force === true;
     const handled = keep
       ? new Set<string>()
-      : await handledKeys(matched.matching, options.outputs ?? ALL_OUTPUTS);
+      : await handledKeys(matched.matching, options.outputs ?? ALL_OUTPUTS, options.host);
     keys = matched.matching
       .map((row) => row.key)
       .filter((key) => !excluded.has(key) && !handled.has(key));

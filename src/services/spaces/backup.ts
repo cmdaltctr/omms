@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  safeManifestEntryPath,
   sha256File,
   timestampSlug,
   verifyManifest,
@@ -77,6 +78,12 @@ export function readBackupManifest(backupRoot: string): SpaceBackupManifest {
     !Array.isArray(manifest.files)
   ) {
     throw new Error("The folder is not a space backup.");
+  }
+  for (const entry of manifest.files) {
+    if (!entry || typeof entry !== "object") {
+      throw new Error("The backup manifest contains an invalid file entry.");
+    }
+    safeManifestEntryPath(backupRoot, (entry as BackupManifestEntry).path);
   }
   return manifest as SpaceBackupManifest;
 }

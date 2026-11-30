@@ -1,17 +1,26 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import type { Dirent } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
 import { extractScopeFromContainerTag } from "../services/memory-scope.js";
+import { readAntigravitySummaries } from "../services/storage/antigravity-summaries-reader.js";
 import { lookupAntigravityWorkspaces } from "../services/storage/antigravity-workspaces.js";
 import { getTags } from "../services/tags.js";
 import {
+  buildAntigravityFtsWindows,
+  listBrainArtefactFiles,
+  loadAntigravityArtefactWindows,
+  mergeDuplicateAntigravityCandidate,
+  type AntigravityCandidateRecord,
+  type AntigravitySourceTier,
+} from "./antigravity-artefacts.js";
+import {
+  ANTIGRAVITY_FULL_TRANSCRIPT,
   antigravityTranscriptFile,
   extractAntigravityWindows,
   parseAntigravityTranscriptLine,
   readAntigravityTranscript,
   type AntigravityConversationWindow,
-} from "./antigravity-conversation.js";
-import { ANTIGRAVITY_APP_FOLDERS, defaultAntigravityRoot } from "./antigravity-paths.js";
+} from "../core/antigravity-conversation.js";
+import { ANTIGRAVITY_APP_FOLDERS, defaultAntigravityRoot } from "../utils/antigravity-paths.js";
 import type { UnrecognizedFile } from "./discovery.js";
 import { importDirectory } from "./import-project.js";
 import {
@@ -21,86 +30,61 @@ import {
   type ImportPathMap,
   type ImportProjectReport,
   type ImportSourceSession,
+  type ImportWindow,
   type LazyImportSource,
 } from "./importer.js";
-import { scanLines } from "./jsonl-head.js";
+import { isRealDirectory, readDirectoryEntries } from "./jsonl-reader-fs.js";
+import { scanLines } from "../utils/jsonl-head.js";
 
-/**
- * Discovery and loading of Antigravity conversations for the history import.
- * Read-only: OMMS never writes to an Antigravity folder.
- *
- * The root (default `~/.gemini`) holds one app data folder per surface
- * (`antigravity`, `antigravity-cli`, `antigravity-ide`). Each keeps one
- * `brain/<conversationId>/` folder per conversation, with the transcript in
- * `.system_generated/logs/`. The transcript does not name the project folder,
- * so it comes from a live hook record, then from the surface's `history.jsonl`.
- */
+export type { AntigravitySourceTier };
 
 const HEAD_READ_LIMIT = 1024 * 1024;
 const LOGS = join(".system_generated", "logs");
 
 export interface DiscoveredAntigravityConversation {
   file: string;
-  /** `<app data folder>/brain/<conversationId>`, with `/` separators. */
   key: string;
   sessionId: string;
-  /** The project folder from a hook record or `history.jsonl`, or null when unknown. */
   cwd: string | null;
-  /** First user step's time in epoch ms, when present. */
   timestamp: number | null;
+  tier?: AntigravitySourceTier;
 }
 
 export interface AntigravityDiscoveryResult {
   sessions: DiscoveredAntigravityConversation[];
   unrecognized: UnrecognizedFile[];
-  /** Brain folders with neither transcript file. */
   noTranscript: number;
 }
 
 export interface LoadedAntigravityConversation {
   sessionId: string;
   sourceFile: string;
-  windows: AntigravityConversationWindow[];
+  windows: Array<AntigravityConversationWindow | ImportWindow>;
   unreadableLines: number;
   unknownTypes: number;
 }
 
-/** A missing folder is empty. Any other read error is reported, not hidden. */
-function readEntries(dir: string, unrecognized: UnrecognizedFile[]): Dirent[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT")
-      unrecognized.push({ file: dir, reason: `unreadable: ${code ?? "error"}` });
-    return [];
-  }
-}
-
-/**
- * The workspace of each conversation that a `history.jsonl` line names. A later
- * line wins. Lines without a `conversationId` cannot name a conversation.
- */
 export function readAntigravityHistoryWorkspaces(appDir: string): Map<string, string> {
   const workspaces = new Map<string, string>();
-  let text: string;
+  const historyPath = join(appDir, "history.jsonl");
   try {
-    text = readFileSync(join(appDir, "history.jsonl"), "utf8");
+    const stat = lstatSync(historyPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) return workspaces;
+    const text = readFileSync(historyPath, "utf8");
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const value = JSON.parse(line) as { conversationId?: unknown; workspace?: unknown };
+        if (typeof value.conversationId === "string" && typeof value.workspace === "string") {
+          if (value.conversationId && value.workspace)
+            workspaces.set(value.conversationId, value.workspace);
+        }
+      } catch {
+        // Ignore broken line.
+      }
+    }
   } catch {
     return workspaces;
-  }
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const value = JSON.parse(line) as { conversationId?: unknown; workspace?: unknown };
-      if (typeof value.conversationId === "string" && typeof value.workspace === "string") {
-        if (value.conversationId && value.workspace) {
-          workspaces.set(value.conversationId, value.workspace);
-        }
-      }
-    } catch {
-      // A broken line names no conversation.
-    }
   }
   return workspaces;
 }
@@ -126,59 +110,161 @@ export interface AntigravityDiscoveryOptions {
   maxSessions?: number;
 }
 
-/** List the conversations under a Gemini folder, oldest first, with their project folders. */
-export async function discoverAntigravityConversations(
-  options: AntigravityDiscoveryOptions = {}
-): Promise<AntigravityDiscoveryResult> {
+async function discoverCandidates(options: AntigravityDiscoveryOptions = {}): Promise<{
+  candidates: AntigravityCandidateRecord[];
+  hooked: Map<string, string>;
+  unrecognized: UnrecognizedFile[];
+  noTranscript: number;
+}> {
   const root = options.root ?? defaultAntigravityRoot();
-  const result: AntigravityDiscoveryResult = { sessions: [], unrecognized: [], noTranscript: 0 };
-  if (!existsSync(root)) return result;
-  const found: Array<Omit<DiscoveredAntigravityConversation, "cwd"> & { history: string | null }> =
-    [];
-  const apps = readEntries(root, result.unrecognized)
-    .filter((entry) => entry.isDirectory() && ANTIGRAVITY_APP_FOLDERS.includes(entry.name))
-    .map((entry) => entry.name)
+  const unrecognized: UnrecognizedFile[] = [];
+  let noTranscript = 0;
+  if (!existsSync(root)) return { candidates: [], hooked: new Map(), unrecognized, noTranscript };
+
+  const deduped = new Map<string, AntigravityCandidateRecord>();
+  const add = (candidate: AntigravityCandidateRecord) => {
+    const existing = deduped.get(candidate.sessionId);
+    deduped.set(
+      candidate.sessionId,
+      existing ? mergeDuplicateAntigravityCandidate(existing, candidate) : candidate
+    );
+  };
+
+  const apps = readDirectoryEntries(root, unrecognized)
+    .filter((e) => ANTIGRAVITY_APP_FOLDERS.includes(e.name) && isRealDirectory(join(root, e.name)))
+    .map((e) => e.name)
     .sort();
+
   for (const app of apps) {
     const appDir = join(root, app);
     const history = readAntigravityHistoryWorkspaces(appDir);
+    const summaries = await readAntigravitySummaries(appDir);
+    const seenIds = new Set<string>();
     const brain = join(appDir, "brain");
-    for (const entry of readEntries(brain, result.unrecognized)) {
-      if (!entry.isDirectory()) continue;
-      const file = antigravityTranscriptFile(join(brain, entry.name, LOGS));
-      if (!file) {
-        result.noTranscript++;
-        result.unrecognized.push({ file: join(brain, entry.name), reason: "no transcript" });
+
+    for (const entry of readDirectoryEntries(brain, unrecognized)) {
+      const convDir = join(brain, entry.name);
+      if (!isRealDirectory(convDir)) continue;
+      const convId = entry.name;
+      seenIds.add(convId);
+      const summary = summaries.get(convId) ?? null;
+      const summaryWorkspace = summary?.workspaces[0] ?? null;
+      const file = antigravityTranscriptFile(join(convDir, LOGS));
+
+      if (file) {
+        try {
+          const timestamp = firstUserTimestamp(file) ?? summary?.lastModifiedTime ?? null;
+          const size = statSync(file).size;
+          const isFull = basename(file) === ANTIGRAVITY_FULL_TRANSCRIPT;
+          add({
+            file,
+            key: `${app}/brain/${convId}`,
+            sessionId: convId,
+            timestamp,
+            tierRank: 1,
+            tier: "transcript",
+            richnessScore: (isFull ? 1_000_000_000 : 0) + size,
+            history: history.get(convId) ?? null,
+            summaryWorkspace,
+            summary,
+          });
+        } catch (error) {
+          unrecognized.push({
+            file,
+            reason: `unreadable: ${(error as NodeJS.ErrnoException).code ?? "error"}`,
+          });
+        }
         continue;
       }
-      let timestamp: number | null;
-      try {
-        timestamp = firstUserTimestamp(file);
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? "error";
-        result.unrecognized.push({ file, reason: `unreadable: ${code}` });
+
+      const artefacts = listBrainArtefactFiles(convDir);
+      if (artefacts.length > 0) {
+        const earliestTs = artefacts.reduce<number | null>(
+          (min, item) =>
+            item.timestamp === null
+              ? min
+              : min === null
+                ? item.timestamp
+                : Math.min(min, item.timestamp),
+          null
+        );
+        add({
+          file: convDir,
+          key: `${app}/brain/${convId}`,
+          sessionId: convId,
+          timestamp: earliestTs ?? summary?.lastModifiedTime ?? null,
+          tierRank: 2,
+          tier: "artefacts",
+          richnessScore: artefacts.length,
+          history: history.get(convId) ?? null,
+          summaryWorkspace,
+          summary,
+        });
         continue;
       }
-      found.push({
-        file,
-        key: `${app}/brain/${entry.name}`,
-        sessionId: entry.name,
-        timestamp,
-        history: history.get(entry.name) ?? null,
+
+      if (summary && summary.ftsChunks.length > 0) {
+        add({
+          file: join(appDir, "conversation_summaries.db"),
+          key: `${app}/summaries/${convId}`,
+          sessionId: convId,
+          timestamp: summary.lastModifiedTime,
+          tierRank: 3,
+          tier: "fts",
+          richnessScore: summary.ftsChunks.length,
+          history: history.get(convId) ?? null,
+          summaryWorkspace,
+          summary,
+        });
+        continue;
+      }
+
+      noTranscript++;
+      unrecognized.push({ file: convDir, reason: "no transcript" });
+    }
+
+    for (const [convId, summary] of summaries) {
+      if (seenIds.has(convId) || summary.ftsChunks.length === 0) continue;
+      add({
+        file: join(appDir, "conversation_summaries.db"),
+        key: `${app}/summaries/${convId}`,
+        sessionId: convId,
+        timestamp: summary.lastModifiedTime,
+        tierRank: 3,
+        tier: "fts",
+        richnessScore: summary.ftsChunks.length,
+        history: history.get(convId) ?? null,
+        summaryWorkspace: summary.workspaces[0] ?? null,
+        summary,
       });
     }
   }
-  const hooked = await lookupAntigravityWorkspaces(found.map((item) => item.sessionId));
-  result.sessions = found
-    .map(({ history, ...item }) => ({ ...item, cwd: hooked.get(item.sessionId) ?? history }))
-    .sort((a, b) => (a.timestamp ?? Infinity) - (b.timestamp ?? Infinity));
-  if (options.maxSessions !== undefined && options.maxSessions >= 0) {
-    result.sessions = result.sessions.slice(0, options.maxSessions);
-  }
-  return result;
+
+  const candidates = [...deduped.values()].sort(
+    (a, b) => (a.timestamp ?? Infinity) - (b.timestamp ?? Infinity)
+  );
+  const hooked = await lookupAntigravityWorkspaces(candidates.map((item) => item.sessionId));
+  return { candidates, hooked, unrecognized, noTranscript };
 }
 
-/** Parse one conversation into capture windows. Throws when the file cannot be read. */
+export async function discoverAntigravityConversations(
+  options: AntigravityDiscoveryOptions = {}
+): Promise<AntigravityDiscoveryResult> {
+  const { candidates, hooked, unrecognized, noTranscript } = await discoverCandidates(options);
+  let sessions: DiscoveredAntigravityConversation[] = candidates.map((item) => ({
+    file: item.file,
+    key: item.key,
+    sessionId: item.sessionId,
+    cwd: hooked.get(item.sessionId) ?? item.history ?? item.summaryWorkspace ?? null,
+    timestamp: item.timestamp,
+    ...(item.tier && item.tier !== "transcript" ? { tier: item.tier } : {}),
+  }));
+  if (options.maxSessions !== undefined && options.maxSessions >= 0) {
+    sessions = sessions.slice(0, options.maxSessions);
+  }
+  return { sessions, unrecognized, noTranscript };
+}
+
 export function loadAntigravityConversation(
   file: string,
   conversationId: string
@@ -198,14 +284,11 @@ export interface AntigravityHistoryOptions {
   since?: number;
   until?: number;
   cutoff?: number;
-  /** One conversation, by id or transcript path. */
   session?: string;
   selectionKeys?: string[];
   maxSessions?: number;
   pathMaps?: ImportPathMap[];
-  /** Keep only conversations of this project directory (current-project scope). */
   project?: string;
-  /** A skills-only run keeps a conversation whose folder is gone, under its recorded path. */
   keepMissingFolders?: boolean;
   signal?: AbortSignal;
 }
@@ -231,31 +314,59 @@ export interface AntigravityHistorySource extends LazyImportSource {
 }
 
 const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function loadCandidateSession(
+  candidate: AntigravityCandidateRecord,
+  loadTranscript: (file: string, conversationId: string) => LoadedAntigravityConversation
+): LoadedAntigravityConversation {
+  if (candidate.tier === "transcript") return loadTranscript(candidate.file, candidate.sessionId);
+  if (candidate.tier === "artefacts") {
+    return {
+      sessionId: candidate.sessionId,
+      sourceFile: candidate.file,
+      windows: loadAntigravityArtefactWindows(
+        candidate.file,
+        candidate.sessionId,
+        candidate.summary?.title
+      ),
+      unreadableLines: 0,
+      unknownTypes: 0,
+    };
+  }
+  const summary = candidate.summary!;
+  return {
+    sessionId: candidate.sessionId,
+    sourceFile: candidate.file,
+    windows: buildAntigravityFtsWindows(
+      summary.ftsChunks,
+      candidate.sessionId,
+      summary.title,
+      summary.lastModifiedTime
+    ),
+    unreadableLines: 0,
+    unknownTypes: 0,
+  };
 }
 
-/**
- * Discover conversations and return them as a `LazyImportSource`, the same
- * shape as the Claude Code reader: a counting pass for the totals, then
- * `open()` loads each conversation again, one at a time.
- */
 export async function openAntigravityHistorySource(
   options: AntigravityHistoryOptions = {},
   deps: AntigravityHistoryDeps = {}
 ): Promise<AntigravityHistorySource> {
   const loadSession = deps.loadSession ?? loadAntigravityConversation;
-  const discovery = await discoverAntigravityConversations({
-    ...(options.root !== undefined ? { root: options.root } : {}),
-    ...(options.maxSessions !== undefined ? { maxSessions: options.maxSessions } : {}),
-  });
+  const discovery = await discoverCandidates(
+    options.root !== undefined ? { root: options.root } : {}
+  );
+  const candidates =
+    options.maxSessions !== undefined && options.maxSessions >= 0
+      ? discovery.candidates.slice(0, options.maxSessions)
+      : discovery.candidates;
   const selectedKeys = options.selectionKeys ? new Set(options.selectionKeys) : null;
   const projectTag = options.project ? projectFilterTag(options.project) : null;
   const source: AntigravityHistorySource = {
     total: 0,
     open: () => sessions(),
-    sessionsDiscovered: discovery.sessions.length,
+    sessionsDiscovered: candidates.length,
     sessionsLoaded: 0,
     sessionsFilteredOut: 0,
     unrecognized: discovery.unrecognized,
@@ -270,8 +381,10 @@ export async function openAntigravityHistorySource(
     noTranscript: discovery.noTranscript,
   };
 
-  const selected: Array<{ file: string; sessionId: string; directory: string }> = [];
-  for (const found of discovery.sessions) {
+  const selected: Array<{ candidate: AntigravityCandidateRecord; directory: string }> = [];
+  for (const found of candidates) {
+    const cwd =
+      discovery.hooked.get(found.sessionId) ?? found.history ?? found.summaryWorkspace ?? null;
     const wanted =
       (!selectedKeys || selectedKeys.has(found.key)) &&
       (!options.session || options.session === found.sessionId || options.session === found.file);
@@ -280,30 +393,32 @@ export async function openAntigravityHistorySource(
       continue;
     }
     const directory = importDirectory(
-      found.cwd,
+      cwd,
       options.pathMaps ?? [],
       options.keepMissingFolders === true
     );
     if (!directory) {
-      source.unresolvableSessions.push({ file: found.file, cwd: found.cwd });
+      source.unresolvableSessions.push({ file: found.file, cwd });
       continue;
     }
     if (projectTag && projectFilterTag(directory) !== projectTag) {
       source.sessionsFilteredOut++;
       continue;
     }
-    selected.push({ file: found.file, sessionId: found.sessionId, directory });
+    selected.push({ candidate: found, directory });
   }
 
   const build = (session: LoadedAntigravityConversation, directory: string) => {
     const windows = selectImportWindows(session.windows, options);
-    const built: ImportSourceSession = {
-      sessionId: session.sessionId,
-      directory,
-      sourceFile: session.sourceFile,
-      units: windows.kept,
+    return {
+      built: {
+        sessionId: session.sessionId,
+        directory,
+        sourceFile: session.sourceFile,
+        units: windows.kept,
+      } satisfies ImportSourceSession,
+      windows,
     };
-    return { built, windows };
   };
 
   const projects = new Map<string, ImportProjectReport>();
@@ -312,9 +427,9 @@ export async function openAntigravityHistorySource(
     if (options.signal?.aborted) break;
     let session: LoadedAntigravityConversation;
     try {
-      session = loadSession(item.file, item.sessionId);
+      session = loadCandidateSession(item.candidate, loadSession);
     } catch (error) {
-      source.loadErrors.push({ file: item.file, error: errorMessage(error) });
+      source.loadErrors.push({ file: item.candidate.file, error: errorMessage(error) });
       continue;
     }
     const { built, windows } = build(session, item.directory);
@@ -326,7 +441,6 @@ export async function openAntigravityHistorySource(
       sessions: 0,
       units: 0,
     };
-    // Each conversation id appears once, so a plain count is the session count.
     project.sessions++;
     project.units += windows.kept.length;
     projects.set(tag, project);
@@ -348,10 +462,9 @@ export async function openAntigravityHistorySource(
       await yieldToEventLoop();
       let session: LoadedAntigravityConversation;
       try {
-        session = loadSession(item.file, item.sessionId);
+        session = loadCandidateSession(item.candidate, loadSession);
       } catch (error) {
-        // The file changed or vanished after the counting pass.
-        source.loadErrors.push({ file: item.file, error: errorMessage(error) });
+        source.loadErrors.push({ file: item.candidate.file, error: errorMessage(error) });
         continue;
       }
       yield build(session, item.directory).built;

@@ -91,17 +91,22 @@ export async function runWebCommand(
     let context: HandoverContext | undefined;
     let outcome: Handover = { kind: "none" };
     if (action === "install") {
-      const [{ getOrCreateAuthToken, AUTH_HEADER }, { packageVersion }] = await Promise.all([
-        import("../services/auth-token.js"),
-        import("../services/package-version.js"),
-      ]);
+      const [{ getOrCreateAuthToken, AUTH_HEADER }, { basicAuthHeaders }, { packageVersion }] =
+        await Promise.all([
+          import("../services/auth-token.js"),
+          import("../services/web-auth.js"),
+          import("../services/package-version.js"),
+        ]);
       context = {
         fetchFn: handover.fetch ?? fetch,
         sleep: handover.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
         url,
         port: config.CONFIG.webServerPort,
-        // The web app runs on this machine, so the local token file is enough.
-        headers: { [AUTH_HEADER]: getOrCreateAuthToken() },
+        // The web app runs on this machine, so the local token file is enough (plus Basic Auth if enabled).
+        headers: {
+          ...basicAuthHeaders(config.CONFIG),
+          [AUTH_HEADER]: getOrCreateAuthToken(),
+        },
         version: handover.version ?? packageVersion(),
       };
       outcome = await negotiateOwner(context);

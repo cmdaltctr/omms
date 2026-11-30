@@ -70,7 +70,7 @@ The confirmed repair preserved 822 preferences, 838 patterns and 136 workflows. 
 | After repair                 | 727 / 822                        | 766 / 838                        |
 | After forced OpenCode import | Paused; full measurement pending | Paused; full measurement pending |
 
-Backup: `/Users/aizat/.omms/backups/user-profiles-before-normalise-apply-20261009-200320.db`. Evidence is recorded in `openspec/changes/normalise-profile-categories/live-category-preview.md`.
+Backup: `~/.omms/backups/user-profiles-before-normalise-apply-20261009-200320.db`. Evidence is recorded in `openspec/changes/normalise-profile-categories/live-category-preview.md`.
 
 ## References
 

@@ -11,7 +11,10 @@ import { ensureTursoReady } from "../../turso/ready.js";
 import { formatTagsForEmbedding } from "../../turso/vector-utils.js";
 import { UNTAGGED_NORMAL_PREDICATE } from "../../memory-kind.js";
 import { log } from "../../logger.js";
-import { resettable } from "../../spaces/store-handles.js";
+import {
+  resettable,
+  spaceGeneration as currentSpaceGeneration,
+} from "../../spaces/store-handles.js";
 import { providerErrorKind, type ProviderErrorKind } from "../../ai/provider-error-kind.js";
 import type { buildMemoryProviderConfig } from "../../ai/provider-config.js";
 import type { AIProviderType } from "../../ai/session/session-types.js";
@@ -68,6 +71,12 @@ let migrationQueue: Array<{ id: string; dbPath: string }> = [];
 let spaceGeneration = 0;
 /** The batch now running. Batches run one at a time, so two never take the same memories. */
 let batchInFlight: Promise<unknown> = Promise.resolve();
+let activeTagMigration = false;
+
+/** Whether a tag migration batch is currently running. */
+export function isTagMigrationRunning(): boolean {
+  return activeTagMigration;
+}
 
 // The queue holds paths in the active space, so a space switch drops the run.
 // The next batch then builds a new queue for the new space.
@@ -95,6 +104,8 @@ export async function handleDetectTagMigration(): Promise<
     return { success: true, data: { needsMigration: untaggedCount > 0, count: untaggedCount } };
   } catch (error) {
     return { success: false, error: String(error) };
+  } finally {
+    activeTagMigration = false;
   }
 }
 
@@ -130,8 +141,13 @@ async function runOneBatch(
   batchSize: number
 ): Promise<ApiResponse<TagMigrationBatch>> {
   const generation = spaceGeneration;
+  const globalGeneration = currentSpaceGeneration();
+  activeTagMigration = true;
   try {
     await ensureTursoReady();
+    if (generation !== spaceGeneration || globalGeneration !== currentSpaceGeneration()) {
+      return { success: false, error: "The memory space changed during tagging" };
+    }
     const { AIProviderFactory } = await import("../../ai/ai-provider-factory.js");
     const { buildMemoryProviderConfig } = await import("../../ai/provider-config.js");
     const providerConfig = buildMemoryProviderConfig(config, {
@@ -163,7 +179,7 @@ async function runOneBatch(
     );
     let stopped = false;
     for (const item of batch) {
-      if (generation !== spaceGeneration) {
+      if (generation !== spaceGeneration || globalGeneration !== currentSpaceGeneration()) {
         return { success: false, error: "The memory space changed during tagging" };
       }
       try {
@@ -199,6 +215,9 @@ async function runOneBatch(
         const tagsVector = await embeddingService.embedWithTimeout(formatTagsForEmbedding(tags), {
           task: "document",
         });
+        if (generation !== spaceGeneration || globalGeneration !== currentSpaceGeneration()) {
+          return { success: false, error: "The memory space changed during tagging" };
+        }
         // One statement, so a memory never ends up tagged with stale vectors.
         await tursoVectorSearch.updateVector(db, m.id, vector, tagsVector, tags.join(","));
         migrationProgress.tagged++;
@@ -239,5 +258,7 @@ async function runOneBatch(
     };
   } catch (error) {
     return { success: false, error: String(error) };
+  } finally {
+    activeTagMigration = false;
   }
 }

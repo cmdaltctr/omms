@@ -160,8 +160,7 @@ export class GoogleGeminiProvider extends BaseAIProvider {
 
       try {
         const baseUrl = this.config.apiUrl || "https://generativelanguage.googleapis.com/v1beta";
-        const keyQuery = this.config.apiKey ? `?key=${this.config.apiKey}` : "";
-        const url = `${baseUrl}/models/${this.config.model}:generateContent${keyQuery}`;
+        const url = `${baseUrl}/models/${this.config.model}:generateContent`;
 
         const requestBody: any = {
           contents,
@@ -180,7 +179,10 @@ export class GoogleGeminiProvider extends BaseAIProvider {
 
         const response = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(this.config.apiKey ? { "x-goog-api-key": this.config.apiKey } : {}),
+          },
           body: JSON.stringify(requestBody),
           signal: controller.signal,
         });
@@ -297,7 +299,7 @@ export class GoogleGeminiProvider extends BaseAIProvider {
         return {
           stopReason,
           success: false,
-          error: String(error),
+          error: redactApiKey(String(error), this.config.apiKey),
           transportError: isTransportError(error),
           iterations,
         };

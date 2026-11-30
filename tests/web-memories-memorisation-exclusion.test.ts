@@ -130,11 +130,22 @@ describe("web Memories page refuses to change memorisations", () => {
     expect(ids(rows)).toEqual(["mem_normal01", "ms-snap01"]);
   });
 
-  it("still deletes a memorisation through the single delete the Memorisation page uses", async () => {
+  it("refuses to delete a memorisation through handleDeleteMemory and deletes it via DELETE /api/memorisations/:id", async () => {
     const { db } = await setup();
     const { handleDeleteMemory } = await import("../src/services/api-handlers.js");
-    const result = await handleDeleteMemory("ms-snap01");
-    expect(result.success).toBe(true);
+    const refused = await handleDeleteMemory("ms-snap01");
+    expect(refused.success).toBe(false);
+    expect(refused.error).toContain("Memorisation page");
+    expect(ids(await db.all("SELECT id FROM memories"))).toEqual(["mem_normal01", "ms-snap01"]);
+
+    const { routeMemorisations } = await import("../src/services/memorisation-routes.js");
+    const url = new URL("http://localhost/api/memorisations/ms-snap01");
+    const deleted = await routeMemorisations(url.pathname, "DELETE", url, {
+      linked: { linkedSpaces: [] },
+      rerank: false,
+      search: (await import("../src/config.js")).CONFIG,
+    });
+    expect(deleted?.status).toBe(200);
     const rows = await db.all("SELECT id FROM memories");
     expect(ids(rows)).toEqual(["mem_normal01"]);
   });
