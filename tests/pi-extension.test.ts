@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+// Each test spawns a fresh Bun process; slower CI runners (such as macos-26-intel) need headroom.
+setDefaultTimeout(30_000);
 
 const tempDirs: string[] = [];
 
@@ -330,11 +333,13 @@ console.log("RESULT:" + JSON.stringify({ sessionSearches, widgetCalls, registere
 `;
 
   writeFileSync(scriptPath, script);
-  const proc = Bun.spawnSync(["bun", "run", scriptPath], { cwd: dir, timeout: 3_000 });
+  const proc = Bun.spawnSync(["bun", "run", scriptPath], { cwd: dir, timeout: 15_000 });
   const stdout = proc.stdout.toString();
   const match = stdout.match(/RESULT:(.*)$/m);
   if (!match) {
-    throw new Error(`scenario produced no result: ${stdout}\n${proc.stderr.toString()}`);
+    throw new Error(
+      `scenario produced no result (exit=${proc.exitCode}, signal=${proc.signalCode}): ${stdout}\n${proc.stderr.toString()}`
+    );
   }
   return JSON.parse(match[1]);
 }
