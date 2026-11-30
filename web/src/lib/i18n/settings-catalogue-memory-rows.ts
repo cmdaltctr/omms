@@ -16,10 +16,10 @@ export const settingsCatalogueMemoryRowText = {
   "Ignored folders": ["忽略的文件夹", "المجلدات المتجاهلة"],
   "Folders that an import skips.": ["导入时跳过的文件夹。", "المجلدات التي يتخطاها الاستيراد."],
   "AI folder matching fallback": ["AI 文件夹匹配回退", "مساعدة الذكاء الاصطناعي لمطابقة المجلدات"],
-  "Asks your external model to match missing folders that local rules cannot place, using folder paths only.":
+  "Asks your external model to match missing folders that local rules cannot place, using folder paths and, where known, Git remotes of existing projects.":
     [
-      "当本地规则无法匹配缺失文件夹时，仅发送文件夹路径让外部模型协助匹配。",
-      "يطلب من النموذج الخارجي مطابقة المجلدات المفقودة التي تعذّر على القواعد المحلية مطابقتها، باستخدام مسارات المجلدات فقط.",
+      "当本地规则无法匹配缺失文件夹时，仅发送文件夹路径及已知现有项目的 Git 远程地址，让外部模型协助匹配。",
+      "يطلب من النموذج الخارجي مطابقة المجلدات المفقودة التي تعذّر على القواعد المحلية مطابقتها، باستخدام مسارات المجلدات وعناوين Git البعيدة للمشاريع القائمة عند توافرها.",
     ],
   "Tidy the profile automatically": ["自动整理画像", "ترتيب الملف الشخصي تلقائياً"],
   "Removes profile items that are old and have little support.": [

@@ -15,6 +15,22 @@ export const AI_UNCONFIGURED_NOTICE =
 export const AI_FAILED_NOTICE =
   "AI fallback could not run. Local rules and manual choices are ready below.";
 
+/** Reload the settings snapshot and directory maps view together. */
+export function fetchDirectoryMapsRefresh<S, V>(): Promise<[S, V]> {
+  return Promise.all([
+    settingsRequest<S>("/api/settings"),
+    settingsRequest<V>("/api/settings/import-maps"),
+  ]);
+}
+
+/** Patch global settings with revision protection. */
+export function patchDirectoryMapsSettings(edits: Record<string, unknown>, revision: string) {
+  return settingsRequest("/api/settings", {
+    method: "PATCH",
+    body: JSON.stringify({ edits, revision }),
+  });
+}
+
 /** Local review plus unmatched mappable paths eligible for AI fallback. */
 export function localSmartResolve(
   rows: readonly SuggestedDirectory[],

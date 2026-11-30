@@ -133,7 +133,7 @@ export function DirectoryMapHost({
                 )}
               </p>
             </div>
-            <PagedList view={view} totalLabel={`${view.total} ${s("Directories")}`}>
+            <PagedList view={view} totalLabel={`${mappable.length} ${s("Directories")}`}>
               <div className="space-y-2">
                 {pageItems.map((row) => {
                   if (row.directory === NO_DIRECTORY) {

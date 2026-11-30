@@ -60,6 +60,45 @@ describe("AI-assisted Smart resolve fallback", () => {
     expect(outcome).toEqual({ suggestions: {}, skipped: "unconfigured" });
   });
 
+  it("accepts OrcaRouter defaults when an API key is set and strips URL credentials from remotes", async () => {
+    let seenPrompt = "";
+    const ready = await suggestMapTargetsWithAi(
+      ["/code/old-repo"],
+      [{ path: "/code/new-repo", remote: "https://alice:secret-pat@github.com/org/new-repo.git" }],
+      makeConfig({
+        memoryProvider: "orcarouter",
+        memoryModel: "",
+        memoryApiUrl: "",
+        memoryApiKey: "orca-real-key",
+      }),
+      {
+        runTool: async (_system, user) => {
+          seenPrompt = user;
+          return { success: true, data: { results: [] } };
+        },
+      }
+    );
+    expect(ready.skipped).toBeUndefined();
+    expect(seenPrompt).toContain("https://github.com/org/new-repo.git");
+    expect(seenPrompt).not.toContain("secret-pat");
+    expect(seenPrompt).not.toContain("alice:");
+
+    const missingKey = await suggestMapTargetsWithAi(
+      ["/code/old-repo"],
+      [],
+      makeConfig({
+        memoryProvider: "orcarouter",
+        memoryModel: "",
+        memoryApiUrl: "",
+        memoryApiKey: "",
+      }),
+      {
+        runTool: async () => ({ success: true, data: { results: [] } }),
+      }
+    );
+    expect(missingKey).toEqual({ suggestions: {}, skipped: "unconfigured" });
+  });
+
   it("sends only missing paths and known project paths and git remotes", async () => {
     const base = mkdtempSync(join(tmpdir(), "omms-ai-resolve-"));
     dirs.push(base);

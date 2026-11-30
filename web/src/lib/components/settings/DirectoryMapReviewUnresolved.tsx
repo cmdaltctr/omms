@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactElement } from "react";
 import {
   groupUnresolvedFamilies,
   type SuggestedDirectory,
@@ -9,6 +9,19 @@ import { useSettingsText } from "$lib/i18n/settings";
 import { Button } from "$lib/components/ui/button";
 import { Input } from "$lib/components/ui/input";
 import { Select } from "$lib/components/ui/select";
+import { Tooltip } from "$lib/components/ui/tooltip";
+
+function BusyTip({ busy, children }: { busy: boolean; children: ReactElement }) {
+  const s = useSettingsText();
+  if (!busy) return children;
+  return (
+    <Tooltip content={s("Wait for the current save to finish.")}>
+      <span tabIndex={0} className="inline-flex">
+        {children}
+      </span>
+    </Tooltip>
+  );
+}
 
 type Props = {
   rows: readonly SuggestedDirectory[];
@@ -75,16 +88,19 @@ function RowControls({
             ))}
           </Select>
         )}
-        <Button
-          type="button"
-          variant={ignored ? "secondary" : "outline"}
-          size="sm"
-          aria-pressed={ignored}
-          disabled={busy}
-          onClick={onToggleIgnore}
-        >
-          {ignored ? s("Marked to ignore") : s("Ignore")}
-        </Button>
+        <BusyTip busy={busy}>
+          <Button
+            type="button"
+            variant={ignored ? "secondary" : "outline"}
+            size="sm"
+            aria-label={`${ignored ? s("Marked to ignore") : s("Ignore")} ${label}`}
+            aria-pressed={ignored}
+            disabled={busy}
+            onClick={onToggleIgnore}
+          >
+            {ignored ? s("Marked to ignore") : s("Ignore")}
+          </Button>
+        </BusyTip>
       </div>
       <Input
         aria-label={`${label} ${s("Target directory")}`}
@@ -127,15 +143,17 @@ export function DirectoryMapReviewUnresolved({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-subsection-title font-semibold">{s("No target")}</h3>
         {unassignedDirs.length > 0 && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => onIgnoreRemaining(unassignedDirs)}
-          >
-            {s("Ignore remaining")} ({unassignedDirs.length})
-          </Button>
+          <BusyTip busy={busy}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => onIgnoreRemaining(unassignedDirs)}
+            >
+              {s("Ignore remaining")} ({unassignedDirs.length})
+            </Button>
+          </BusyTip>
         )}
       </div>
       <ul className="space-y-3">

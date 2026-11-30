@@ -105,6 +105,7 @@ function walk(value: ReactNode): Node[] {
       "DirectoryMapReviewDialog",
       "DirectoryMapReviewUnresolved",
       "RowControls",
+      "BusyTip",
       "PagedList",
     ].includes(name)
   ) {
@@ -663,14 +664,15 @@ it("resolves unmatched rows interactively in Smart resolve via known project and
   );
   expect(familySelect).toBeDefined();
   (familySelect!.props.onChange as (event: unknown) => void)({ target: { value: "/code/omrs" } });
-  // Override one family member to ignore, then ignore the remaining unassigned standalone row.
+  // Override one family member (/code/rag-mcp-feat-a) to ignore inside the dialog, then ignore the remaining standalone row.
   const ignoreMember = tree().find(
     (node) =>
-      text(node.props.children) === "Ignore" &&
-      typeof node.props.onClick === "function" &&
-      node.props["aria-pressed"] === false
+      node.props["aria-label"] === "Ignore /code/rag-mcp-feat-a" &&
+      node.props["aria-pressed"] === false &&
+      typeof node.props.onClick === "function"
   );
   expect(ignoreMember).toBeDefined();
+  click(ignoreMember!);
   const ignoreRestBtn = tree().find(
     (node) =>
       text(node.props.children).startsWith("Ignore remaining") &&
@@ -687,11 +689,28 @@ it("resolves unmatched rows interactively in Smart resolve via known project and
     edits: {
       importPathMaps: [
         { from: "/saved", to: "/keep" },
-        { from: "/code/rag-mcp-feat-a", to: "/code/omrs" },
         { from: "/code/rag-mcp-deps-major", to: "/code/omrs" },
       ],
-      importIgnoredDirectories: ["/code/orphan-misc"],
+      importIgnoredDirectories: ["/code/rag-mcp-feat-a", "/code/orphan-misc"],
     },
+  });
+});
+
+it("confirms AI fallback toggle via the shared confirm dialog and sends nothing on Cancel", async () => {
+  await mount();
+  (host("pi").props.onToggleAiFallback as (enabled: boolean) => void)(true);
+  expect(patches()).toHaveLength(0);
+  expect(confirmDialog()).toBeDefined();
+  // Cancel sends nothing.
+  (confirmDialog().props.onClose as () => void)();
+  expect(patches()).toHaveLength(0);
+  // Confirm saves smartResolveAiFallback.
+  (host("pi").props.onToggleAiFallback as (enabled: boolean) => void)(true);
+  await agree();
+  expect(patches()).toHaveLength(1);
+  expect(patches()[0].body).toEqual({
+    revision: "rev-1",
+    edits: { smartResolveAiFallback: true },
   });
 });
 

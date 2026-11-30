@@ -1023,6 +1023,11 @@ const text = {
     "未匹配文件夹启用 AI 回退",
     "استخدام الذكاء الاصطناعي للمجلدات غير المطابقة",
   ],
+  "Change AI folder matching fallback?": [
+    "更改 AI 文件夹匹配回退？",
+    "تغيير مساعدة الذكاء الاصطناعي لمطابقة المجلدات؟",
+  ],
+  "Wait for the current save to finish.": ["请等待当前保存完成。", "انتظر حتى يكتمل الحفظ الحالي."],
   "When enabled, Smart resolve asks your external memory model about folders that local rules cannot match, sending folder paths and git remotes only.":
     [
       "启用后，智能解析会向外部记忆模型询问本地规则无法匹配的文件夹，仅发送文件夹路径和 Git 远程地址。",

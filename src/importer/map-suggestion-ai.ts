@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import type { ToolCallResult } from "../services/ai/providers/base-provider.js";
-import { isLocalApiUrl } from "../services/ai/local-api-url.js";
+import { buildMemoryProviderConfig } from "../services/ai/provider-config.js";
 import { callTool, type ChatRuntimeConfig } from "../services/chat/chat-runtime.js";
 import { log } from "../services/logger.js";
 import { isDirectory, projectRoot, type KnownProjectMeta } from "./map-suggestion-rules.js";
@@ -66,10 +66,12 @@ const SYSTEM_PROMPT = [
 ].join("\n");
 
 function isModelReady(config: AiSmartResolveConfig): boolean {
-  const model = config.memoryModel?.trim();
-  const url = config.memoryApiUrl?.trim();
-  if (!model || !url) return false;
-  return Boolean(config.memoryApiKey?.trim()) || isLocalApiUrl(url);
+  try {
+    buildMemoryProviderConfig(config, { keylessForLocalUrl: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function cleanReason(value: unknown): string | undefined {
@@ -79,6 +81,11 @@ function cleanReason(value: unknown): string | undefined {
   return trimmed.length > MAX_REASON_CHARS ? `${trimmed.slice(0, MAX_REASON_CHARS - 1)}…` : trimmed;
 }
 
+/** Strip embedded `user:pass@` credentials from remote URLs before sending to a model. */
+function withoutUrlCredentials(remote: string): string {
+  return remote.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, "$1");
+}
+
 /** Build the metadata-only user prompt: paths and git remotes only, never conversation content. */
 export function buildAiResolvePrompt(
   unresolved: readonly string[],
@@ -86,7 +93,9 @@ export function buildAiResolvePrompt(
 ): string {
   const projects = knownProjects
     .slice(0, MAX_KNOWN_IN_PROMPT)
-    .map((item) => (item.remote ? `${item.path} (remote: ${item.remote})` : item.path));
+    .map((item) =>
+      item.remote ? `${item.path} (remote: ${withoutUrlCredentials(item.remote)})` : item.path
+    );
   return [
     "Missing directories:",
     ...unresolved.map((dir) => `- ${dir}`),

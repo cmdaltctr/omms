@@ -26,7 +26,12 @@ import {
   type SuggestedDirectory as Suggested,
   type UnresolvedAction,
 } from "$lib/directory-maps";
-import { localSmartResolve, resolveWithAiFallback } from "$lib/directory-maps-api";
+import {
+  fetchDirectoryMapsRefresh,
+  localSmartResolve,
+  patchDirectoryMapsSettings,
+  resolveWithAiFallback,
+} from "$lib/directory-maps-api";
 import { DirectoryMapIgnoredList } from "./DirectoryMapIgnoredList";
 import { DirectoryMapAiFallbackToggle, DirectoryMapSavedList } from "./DirectoryMapSavedList";
 import { DirectoryMapHost } from "../settings/DirectoryMapHost";
@@ -130,12 +135,15 @@ export function DirectoryMapsSection({
 
   function toggleAiFallback(enabled: boolean) {
     if (!ready() || readOnly) return;
-    void saveNow(
-      { smartResolveAiFallback: enabled },
-      enabled
-        ? "AI fallback enabled for unmatched folders in Smart resolve."
-        : "AI fallback disabled for Smart resolve.",
-      "AI fallback setting could not be saved. Try again."
+    const done = enabled
+      ? "AI fallback enabled for unmatched folders in Smart resolve."
+      : "AI fallback disabled for Smart resolve.";
+    confirms.askAiFallback(aiFallback, enabled, () =>
+      saveNow(
+        { smartResolveAiFallback: enabled },
+        done,
+        "AI fallback setting could not be saved. Try again."
+      )
     );
   }
 
@@ -177,10 +185,7 @@ export function DirectoryMapsSection({
     saving.current = true;
     setBusy(true);
     try {
-      await settingsRequest("/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ edits, revision: snapshot.revision }),
-      });
+      await patchDirectoryMapsSettings(edits, snapshot.revision);
     } catch (error) {
       const conflict = error instanceof SettingsRequestError && error.status === 409;
       try {
@@ -269,10 +274,7 @@ export function DirectoryMapsSection({
     );
   }
   async function refreshReview() {
-    const [nextSnapshot, nextView] = await Promise.all([
-      settingsRequest<Snapshot>("/api/settings"),
-      settingsRequest<View>("/api/settings/import-maps"),
-    ]);
+    const [nextSnapshot, nextView] = await fetchDirectoryMapsRefresh<Snapshot, View>();
     viewRevision.current = nextSnapshot.revision;
     publishSettingsSnapshot(nextSnapshot);
     setView(nextView);
@@ -314,10 +316,7 @@ export function DirectoryMapsSection({
     setBusy(true);
     setReviewError("");
     try {
-      await settingsRequest("/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ edits, revision: snapshot.revision }),
-      });
+      await patchDirectoryMapsSettings(edits, snapshot.revision);
     } catch (error) {
       const conflict = error instanceof SettingsRequestError && error.status === 409;
       setReviewError(
