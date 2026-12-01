@@ -1,15 +1,115 @@
 import { join } from "node:path";
+import { applyEdits, modify } from "jsonc-parser";
 import { externalApiNextStep } from "../../core/external-api-next-step.js";
-import type { HostSetup, HostSetupDeps, RegistrationProblem } from "../../core/host-setup.js";
+import type {
+  HostSetup,
+  HostSetupDeps,
+  RegistrationProblem,
+  SetupFileCheck,
+} from "../../core/host-setup.js";
+import {
+  detectJsoncFormatting,
+  parseJsoncObject,
+  writeAtomicPreservingSymlink,
+} from "../../services/jsonc-file.js";
+import { launcherPath } from "../../services/runtime-record.js";
 
 // How `setup` and `doctor` see Antigravity. Registration comes from Antigravity's own
-// `agy plugin list --json`; `setup` installs through `agy plugin install` and never
-// writes an Antigravity file itself.
+// `agy plugin list --json`; `setup` installs through `agy plugin install`. The one file
+// OMMS may edit is an existing `~/.gemini/antigravity-cli/settings.json` to add an
+// unset `statusLine` entry. OMMS never overwrites a custom `statusLine` and never
+// creates or repairs `settings.json`.
 
 const LIST_ARGS = ["plugin", "list", "--json"];
 const INSTALL_ARGS = ["plugin", "install", "https://github.com/cmdaltctr/omms/tree/stable"];
 const LIST_TEXT = `agy ${LIST_ARGS.join(" ")}`;
 const INSTALL_TEXT = `agy ${INSTALL_ARGS.join(" ")}`;
+const STATUSLINE_SUBCOMMAND = "antigravity-statusline";
+
+/** Shell command `agy` runs for the OMMS status line, using the fixed OMMS launcher. */
+export function antigravityStatusLineCommand(home: string): string {
+  return `node "${launcherPath(join(home, ".omms"))}" ${STATUSLINE_SUBCOMMAND}`;
+}
+
+export type AntigravitySettingsMerge =
+  { state: "present" } | { state: "custom" } | { state: "broken" } | { state: "add"; text: string };
+
+/**
+ * Adds `statusLine` with `stack_with_default: true` to `settings.json` when unset,
+ * keeping every other key, comment and the formatting. Leaves existing OMMS or custom
+ * `statusLine` blocks unchanged.
+ */
+export function mergeAntigravitySettings(text: string, command: string): AntigravitySettingsMerge {
+  const root = parseJsoncObject(text);
+  if (!root) return { state: "broken" };
+  const statusLine = root.statusLine;
+  if (statusLine === undefined) {
+    const formattingOptions = detectJsoncFormatting(text);
+    const edits = modify(
+      text,
+      ["statusLine"],
+      { type: "command", command, stack_with_default: true },
+      { formattingOptions }
+    );
+    return { state: "add", text: applyEdits(text, edits) };
+  }
+  if (!statusLine || typeof statusLine !== "object" || Array.isArray(statusLine)) {
+    return { state: "broken" };
+  }
+  const existing = (statusLine as { command?: unknown }).command;
+  if (typeof existing === "string" && /\bantigravity-statusline\b/.test(existing)) {
+    return { state: "present" };
+  }
+  return { state: "custom" };
+}
+
+function settingsJsonCheck(deps: HostSetupDeps): SetupFileCheck {
+  const path = join(deps.home, ".gemini", "antigravity-cli", "settings.json");
+  const command = antigravityStatusLineCommand(deps.home);
+  const text = deps.readFile(path);
+  const merge: AntigravitySettingsMerge | { state: "missing" } =
+    text === null ? { state: "missing" } : mergeAntigravitySettings(text, command);
+  const words = {
+    present: { reason: "", fix: "" },
+    add: {
+      reason: `${path} has no OMMS status line entry.`,
+      fix: `Run: npx om-memory-system@latest setup, or add a "statusLine" block running: ${command}`,
+    },
+    custom: {
+      reason: `${path} already has a custom statusLine command. OMMS left it unchanged.`,
+      fix: `To include OMMS in your status line script, run: ${command}`,
+    },
+    missing: {
+      reason: `${path} does not exist yet, so the Antigravity CLI status line is not set up.`,
+      fix: "Start Antigravity CLI (agy) once, then run: npx om-memory-system@latest setup.",
+    },
+    broken: {
+      reason: `${path} cannot be read as JSON, or its "statusLine" value is not an object. OMMS left it unchanged.`,
+      fix: `Fix the file by hand, then add a "statusLine" block running: ${command}`,
+    },
+  }[merge.state];
+  return {
+    check: "Antigravity status line",
+    path,
+    state: merge.state,
+    ...(merge.state === "add" ? { planLine: `Will add the OMMS status line to ${path}` } : {}),
+    ...words,
+    apply() {
+      if (merge.state !== "add") {
+        throw new Error(`settings.json is ${merge.state}; nothing written`);
+      }
+      // Re-read before writing so changes made since detection are preserved.
+      const now = deps.readFile(path);
+      const fresh =
+        now === null ? { state: "missing" as const } : mergeAntigravitySettings(now, command);
+      if (fresh.state === "present") return;
+      if (fresh.state !== "add") {
+        throw new Error(`settings.json is ${fresh.state}; nothing written`);
+      }
+      writeAtomicPreservingSymlink(path, fresh.text);
+    },
+  };
+}
 
 type PluginState =
   | { kind: "installed" }
@@ -78,4 +178,5 @@ export const antigravitySetup: HostSetup = {
     { label: "Install the OMMS plugin in Antigravity", command: "agy", args: INSTALL_ARGS },
   ],
   nextStep: (facts) => externalApiNextStep(facts, "Start a new Antigravity conversation."),
+  fileChecks: (deps) => [settingsJsonCheck(deps)],
 };

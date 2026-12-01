@@ -4,29 +4,30 @@ The npm package ships one terminal command, `om-memory-system`. Use it to import
 
 ## Command reference
 
-| Command                                                 | What it does                                                                                                           |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `npx om-memory-system@latest setup [flags]`             | Install OMMS into every host found on this computer. See [setup](#setup).                                              |
-| `npx om-memory-system@latest doctor [flags]`            | Check Node, each host and the web app, with a fix for each problem. See [doctor](#doctor).                             |
-| `om-memory-system import-opencode-history [flags]`      | Import OpenCode history with the external API.                                                                         |
-| `om-memory-system import-pi-history [flags]`            | Import Pi history with the external API.                                                                               |
-| `om-memory-system import-claude-history [flags]`        | Import Claude Code history with the external API.                                                                      |
-| `om-memory-system import-antigravity-history [flags]`   | Import Antigravity history with the external API.                                                                      |
-| `om-memory-system web`                                  | Start the web app in the foreground.                                                                                   |
-| `om-memory-system web install`                          | Set `webServerAutoStart` to `true` and install the login item.                                                         |
-| `om-memory-system web uninstall`                        | Set `webServerAutoStart` to `false` and remove the login item.                                                         |
-| `om-memory-system web status`                           | Print the setting, the login item state, the URL, and whether the web app is up.                                       |
-| `om-memory-system web update`                           | Update the global install to npm `latest`, then replace the web app with a fresh one.                                  |
-| `om-memory-system --version`, `-v`                      | Print the installed version and exit with code `0`.                                                                    |
-| `om-memory-system --help`, `-h`, or no arguments        | Print the command list.                                                                                                |
-| `om-memory-system <import command> --help`              | Print the flags for that import command.                                                                               |
-| `om-memory-system memory <mode> [options]`              | Run one memory operation and print JSON. See [The memory command](#the-memory-command).                                |
-| `om-memory-system space <action> [name]`                | List, create, switch or archive memory spaces, transfer, export, import and link. See [Memory spaces](#memory-spaces). |
-| `om-memory-system claude-hook <event>`                  | Run a Claude Code hook. The Claude Code plugin calls it. See [Claude Code hook command](#claude-code-hook-command).    |
-| `om-memory-system antigravity-hook <event>`             | Run an Antigravity hook. The Antigravity plugin calls it. See [Antigravity hook command](#antigravity-hook-command).   |
-| `om-memory-system profile-catch-up [flags]`             | Analyse every prompt that waits for profile learning. See [Profile catch-up](#profile-catch-up).                       |
-| `om-memory-system profile-normalise-categories [flags]` | Preview or confirm category renames. See [Normalise profile categories](#normalise-profile-categories).                |
-| `om-memory-system skills <mode> [flags]`                | List skills, review proposals, record or delete turns. See [Skill turns](#skill-turns).                                |
+| Command                                                 | What it does                                                                                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `npx om-memory-system@latest setup [flags]`             | Install OMMS into every host found on this computer. See [setup](#setup).                                                     |
+| `npx om-memory-system@latest doctor [flags]`            | Check Node, each host and the web app, with a fix for each problem. See [doctor](#doctor).                                    |
+| `om-memory-system import-opencode-history [flags]`      | Import OpenCode history with the external API.                                                                                |
+| `om-memory-system import-pi-history [flags]`            | Import Pi history with the external API.                                                                                      |
+| `om-memory-system import-claude-history [flags]`        | Import Claude Code history with the external API.                                                                             |
+| `om-memory-system import-antigravity-history [flags]`   | Import Antigravity history with the external API.                                                                             |
+| `om-memory-system web`                                  | Start the web app in the foreground.                                                                                          |
+| `om-memory-system web install`                          | Set `webServerAutoStart` to `true` and install the login item.                                                                |
+| `om-memory-system web uninstall`                        | Set `webServerAutoStart` to `false` and remove the login item.                                                                |
+| `om-memory-system web status`                           | Print the setting, the login item state, the URL, and whether the web app is up.                                              |
+| `om-memory-system web update`                           | Update the global install to npm `latest`, then replace the web app with a fresh one.                                         |
+| `om-memory-system --version`, `-v`                      | Print the installed version and exit with code `0`.                                                                           |
+| `om-memory-system --help`, `-h`, or no arguments        | Print the command list.                                                                                                       |
+| `om-memory-system <import command> --help`              | Print the flags for that import command.                                                                                      |
+| `om-memory-system memory <mode> [options]`              | Run one memory operation and print JSON. See [The memory command](#the-memory-command).                                       |
+| `om-memory-system space <action> [name]`                | List, create, switch or archive memory spaces, transfer, export, import and link. See [Memory spaces](#memory-spaces).        |
+| `om-memory-system claude-hook <event>`                  | Run a Claude Code hook. The Claude Code plugin calls it. See [Claude Code hook command](#claude-code-hook-command).           |
+| `om-memory-system antigravity-hook <event>`             | Run an Antigravity hook. The Antigravity plugin calls it. See [Antigravity hook command](#antigravity-hook-command).          |
+| `om-memory-system antigravity-statusline`               | Print one status line for the Antigravity CLI panel. See [Antigravity status-line command](#antigravity-status-line-command). |
+| `om-memory-system profile-catch-up [flags]`             | Analyse every prompt that waits for profile learning. See [Profile catch-up](#profile-catch-up).                              |
+| `om-memory-system profile-normalise-categories [flags]` | Preview or confirm category renames. See [Normalise profile categories](#normalise-profile-categories).                       |
+| `om-memory-system skills <mode> [flags]`                | List skills, review proposals, record or delete turns. See [Skill turns](#skill-turns).                                       |
 
 Slash commands inside a session:
 
@@ -243,10 +244,10 @@ OpenCode history import (dry-run)
 
 While `skillLearning` is on, the report also has a `skill turns` line. A dry run shows `skill turns: 2422 pending, 0 already recorded`. A real run shows `skill turns: 2422 recorded, 0 already present`.
 
-| Exit code | Meaning                                                                                                   |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| `0`       | Finished, help shown, or version shown. `claude-hook` and `antigravity-hook` always exit with `0`.        |
-| `1`       | Bad options, missing model settings, a failed work unit, a failed profile batch, or a failed web command. |
+| Exit code | Meaning                                                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Finished, help shown, or version shown. `claude-hook`, `antigravity-hook`, and `antigravity-statusline` always exit with `0`. |
+| `1`       | Bad options, missing model settings, a failed work unit, a failed profile batch, or a failed web command.                     |
 
 Error messages never contain the API key. The key from `--api-key-env` and the saved `memoryApiKey` are replaced with `[redacted]`.
 
@@ -640,6 +641,23 @@ echo '{}' | om-memory-system antigravity-hook stop
 
 See [Antigravity adapter](antigravity-adapter.md) for the hooks, time limits,
 and log codes.
+
+## Antigravity status-line command
+
+`om-memory-system antigravity-statusline` prints one ANSI-coloured OMMS status line for the Antigravity CLI `statusLine` setting.
+
+- It checks the local OMMS web app `/api/health` endpoint within 1 second and never starts the web app.
+- It prints `omms: ✔`, `omms: ✔ capture off`, or `omms: ✘ web app off`, plus ` · <version> available` from a cached npm check in `~/.omms/antigravity-statusline-update.json`.
+- Set `NO_COLOR=1` for plain text with no ANSI codes, or `OMMS_DISABLE_UPDATE_CHECK=1` to skip the npm check.
+- It ignores standard input, sends any logs or template notices to standard error, and always exits with code `0`.
+
+To test it from a shell:
+
+```bash
+om-memory-system antigravity-statusline
+```
+
+See [Antigravity adapter: Status line](antigravity-adapter.md#status-line) for `settings.json` wiring and the snippet for custom status-line scripts.
 
 ## Safety
 

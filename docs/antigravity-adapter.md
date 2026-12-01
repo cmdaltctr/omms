@@ -100,6 +100,40 @@ Antigravity hooks can add text only to the model's context, or show it as an err
 
 Antigravity has no `memory` tool for OMMS. The `omms-memory` skill tells the agent to run `om-memory-system memory` with the `run_command` tool from the workspace folder. Each command prints one JSON document. Memories it saves carry host `antigravity`: `agy` sets `ANTIGRAVITY_CONVERSATION_ID` for the commands its agent runs. A turn in which the agent saved a memorisation this way is not captured again as an ordinary memory.
 
+## Status line
+
+Antigravity plugins have no UI hook, so the OMMS indicator uses the `agy` CLI `statusLine` setting in `~/.gemini/antigravity-cli/settings.json`.
+
+When `~/.gemini/antigravity-cli/settings.json` exists and has no `statusLine` key, `npx om-memory-system@latest setup` adds a `statusLine` block with `"stack_with_default": true`, so OMMS draws one row directly below the built-in `agy` status bar:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "node \"<home>/.omms/bin/omms-launch.mjs\" antigravity-statusline",
+    "stack_with_default": true
+  }
+}
+```
+
+The command probes `/api/health` within 1 second (it never starts the web app), reads a disk-cached npm update check (`~/.omms/antigravity-statusline-update.json`), and always exits with code `0`:
+
+| Label                 | Colour | Meaning                                                                       |
+| --------------------- | ------ | ----------------------------------------------------------------------------- |
+| `omms: ✔`             | Green  | The OMMS web app answers and capture is ready (or turned off on purpose).     |
+| `omms: ✔ capture off` | Yellow | The web app runs, but Antigravity capture needs the external API.             |
+| `omms: ✘ web app off` | Red    | No OMMS web app answers on the configured port, or `webServerEnabled` is off. |
+
+When npm has a newer stable release, it appends a dim ` · <version> available` suffix. Set `NO_COLOR=1` for plain text, or `OMMS_DISABLE_UPDATE_CHECK=1` to skip the npm check.
+
+If you already have your own custom `statusLine` script, `setup` leaves `settings.json` unchanged. Include OMMS in your script by appending the command output:
+
+```bash
+node "$HOME/.omms/bin/omms-launch.mjs" antigravity-statusline
+```
+
+Or run `om-memory-system antigravity-statusline` when OMMS is installed globally on `PATH`. If `~/.gemini/antigravity-cli/settings.json` does not exist yet, start `agy` once and run `setup` again.
+
 ## Troubleshooting
 
 The hook writes one `Antigravity hook` line to `~/.omms/omms.log` for each run, with the event, a code and sizes. It never holds prompt or reply text. The codes are the same as for the [Claude Code hook](claude-code-adapter.md#troubleshooting).
@@ -134,7 +168,7 @@ The hook commands pass `--at-least-own-version`, so they run the newest OMMS cop
 
 ## Limitations
 
-- No status line and no recall rows. Antigravity has no UI extension point for them.
+- No recall rows inside the conversation panel. Antigravity has no plugin UI extension point for them (the footer indicator uses the `agy` CLI `statusLine` setting).
 - No subagent memory. Antigravity has no hook when a subagent starts.
 - No compaction restore. OMMS adds nothing when Antigravity compacts a conversation, so `compaction.enabled` has no effect on Antigravity.
 - No native `memory` tool. The agent uses the skill and the command.

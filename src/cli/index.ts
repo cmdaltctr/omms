@@ -36,6 +36,7 @@ Commands:
   profile-cleanup-categories    Group category names by meaning; preview, apply or undo (run with --help)
   claude-hook <event>       Run a Claude Code hook (used by the Claude Code plugin)
   antigravity-hook <event>  Run an Antigravity hook (used by the Antigravity plugin)
+  antigravity-statusline    Print the Antigravity CLI status line (used by agy statusLine)
 
 Options:
   --version, -v             Print the installed version
@@ -115,6 +116,29 @@ export async function runCli(argv: string[]): Promise<number> {
       (process.stdout as { write: typeof process.stdout.write }).write = origStdoutWrite;
     }
     // An idle fetch connection could keep the hook alive past its Antigravity timeout.
+    process.exit(0);
+  }
+  if (argv[0] === "antigravity-statusline") {
+    const origStdoutWrite = process.stdout.write.bind(process.stdout);
+    const origConsoleLog = console.log;
+    console.log = console.error;
+    (process.stdout as { write: typeof process.stdout.write }).write = ((...args: unknown[]) =>
+      (process.stderr.write as (...a: unknown[]) => boolean)(
+        ...args
+      )) as typeof process.stdout.write;
+    try {
+      const { runAntigravityStatuslineCommand } =
+        await import("../adapters/antigravity/statusline.js");
+      await runAntigravityStatuslineCommand({
+        writeStdout: (text: string) => {
+          origStdoutWrite(text);
+        },
+      });
+    } finally {
+      console.log = origConsoleLog;
+      (process.stdout as { write: typeof process.stdout.write }).write = origStdoutWrite;
+    }
+    // An idle fetch connection could keep the status line alive past its Antigravity timeout.
     process.exit(0);
   }
   if (argv[0] === "setup") {

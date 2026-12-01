@@ -64,8 +64,9 @@ function planLines(hosts: DetectedHost[], config: SetupConfig): string[] {
       lines.push(`  Warning: ${name} ${minVersion} or later is needed for every OMMS feature.`);
     }
     for (const file of host.files) {
-      if (file.state === "add") lines.push(`  Will add "om-memory-system" to ${file.path}`);
-      else if (file.state !== "present") lines.push(`  Note: ${file.reason}`, `  ${file.fix}`);
+      if (file.state === "add") {
+        lines.push(`  ${file.planLine ?? `Will add "om-memory-system" to ${file.path}`}`);
+      } else if (file.state !== "present") lines.push(`  Note: ${file.reason}`, `  ${file.fix}`);
     }
   }
   // Each host's notice differs only in the parts it leaves out; show each line once.
@@ -169,7 +170,7 @@ export async function runSetupCommand(argv: string[], deps: SetupCommandDeps): P
     const next = host.setup.nextStep(facts);
     if (next) deps.out(`  Next: ${next}`);
     for (const file of host.files.filter(
-      (entry) => entry.state === "missing" || entry.state === "broken"
+      (entry) => entry.state !== "present" && entry.state !== "add"
     )) {
       deps.out(`  Note: ${file.reason}\n  ${file.fix}`);
     }
