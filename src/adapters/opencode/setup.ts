@@ -1,8 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { chmodSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
+import { join } from "node:path";
+import { applyEdits, modify } from "jsonc-parser";
 import type { HostSetup, HostSetupDeps, SetupFileCheck } from "../../core/host-setup.js";
+import {
+  detectJsoncFormatting,
+  parseJsoncObject,
+  writeAtomicPreservingSymlink,
+} from "../../services/jsonc-file.js";
 import { OPENCODE_INSTALL_ARGS } from "./self-update.js";
 
 // How `setup` and `doctor` see OpenCode. Registration is read from the global
@@ -22,53 +25,21 @@ function namesPackage(entry: unknown): boolean {
   return typeof name === "string" && (name === PACKAGE || name.startsWith(`${PACKAGE}@`));
 }
 
-/** The parsed root object, or null when the text is not a JSONC object. */
-function parseObject(text: string): Record<string, unknown> | null {
-  const errors: ParseError[] = [];
-  const root: unknown = parse(text, errors, { allowTrailingComma: true });
-  if (errors.length > 0 || !root || typeof root !== "object" || Array.isArray(root)) return null;
-  return root as Record<string, unknown>;
-}
-
 export type CliJsonMerge =
   { state: "present" } | { state: "broken" } | { state: "add"; text: string };
 
 /** Adds the entry to `cli.json` text, keeping every other key, entry and comment. */
 export function mergeCliJson(text: string): CliJsonMerge {
-  const root = parseObject(text);
+  const root = parseJsoncObject(text);
   if (!root) return { state: "broken" };
   const plugins = root.plugins;
   if (plugins !== undefined && !Array.isArray(plugins)) return { state: "broken" };
   if (plugins?.some(namesPackage)) return { state: "present" };
-  // Match the file's own indent and line ends. jsonc-parser lays out only the edited part.
-  const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? "  ";
-  const tabs = indent.startsWith("\t");
-  const formattingOptions = {
-    insertSpaces: !tabs,
-    tabSize: tabs ? 1 : indent.length,
-    eol: text.includes("\r\n") ? "\r\n" : "\n",
-  };
+  const formattingOptions = detectJsoncFormatting(text);
   const edits = plugins
     ? modify(text, ["plugins", -1], PACKAGE, { formattingOptions, isArrayInsertion: true })
     : modify(text, ["plugins"], [PACKAGE], { formattingOptions });
   return { state: "add", text: applyEdits(text, edits) };
-}
-
-/**
- * Replaces an existing file atomically. A symbolic link (stow, home-manager) stays a
- * link: the temporary file goes beside the real file and replaces it. The mode stays.
- */
-function writeAtomic(path: string, text: string): void {
-  const real = realpathSync(path);
-  const mode = statSync(real).mode & 0o7777;
-  const temp = join(dirname(real), `.cli.json.${process.pid}.${randomUUID()}.tmp`);
-  try {
-    writeFileSync(temp, text, { mode });
-    chmodSync(temp, mode);
-    renameSync(temp, real);
-  } finally {
-    rmSync(temp, { force: true });
-  }
 }
 
 function cliJsonCheck(deps: HostSetupDeps): SetupFileCheck {
@@ -104,7 +75,7 @@ function cliJsonCheck(deps: HostSetupDeps): SetupFileCheck {
       const fresh = now === null ? { state: "missing" as const } : mergeCliJson(now);
       if (fresh.state === "present") return;
       if (fresh.state !== "add") throw new Error(`cli.json is ${fresh.state}; nothing written`);
-      writeAtomic(path, fresh.text);
+      writeAtomicPreservingSymlink(path, fresh.text);
     },
   };
 }
@@ -121,7 +92,7 @@ export const opencodeSetup: HostSetup = {
     const folder = configFolder(deps);
     return ["opencode.json", "opencode.jsonc"].some((file) => {
       const text = deps.readFile(join(folder, file));
-      const plugins = text === null ? undefined : parseObject(text)?.plugins;
+      const plugins = text === null ? undefined : parseJsoncObject(text)?.plugins;
       return Array.isArray(plugins) && plugins.some(namesPackage);
     });
   },

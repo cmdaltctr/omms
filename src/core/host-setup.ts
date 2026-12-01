@@ -46,8 +46,10 @@ export interface SetupFileCheck {
   /** Row name in `doctor`, for example "OpenCode auto-update". */
   check: string;
   path: string;
-  /** `add`: `setup` will add the entry. `missing` and `broken`: only a manual step helps. */
-  state: "present" | "add" | "missing" | "broken";
+  /** `add`: `setup` will add the entry. `custom`, `missing`, and `broken`: leave unchanged and print guidance. */
+  state: "present" | "add" | "custom" | "missing" | "broken";
+  /** Plain-words plan line when `state` is `add`. Defaults to adding `"om-memory-system"` to `path`. */
+  planLine?: string;
   /** Plain words. Empty when the state is `present`. */
   reason: string;
   /** Plain words. Empty when the state is `present`. */

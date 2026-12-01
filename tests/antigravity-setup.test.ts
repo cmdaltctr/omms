@@ -1,9 +1,25 @@
 import { afterEach, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostFacts, HostSetupDeps } from "../src/core/host-setup.js";
-import { antigravitySetup } from "../src/adapters/antigravity/setup.js";
+import {
+  antigravitySetup,
+  antigravityStatusLineCommand,
+  mergeAntigravitySettings,
+} from "../src/adapters/antigravity/setup.js";
 import { runDoctorCommand } from "../src/cli/doctor-command.js";
 import { runSetupCommand, setupUsage } from "../src/cli/setup-command.js";
 import {
@@ -325,5 +341,225 @@ describe("om-memory-system doctor with Antigravity", () => {
     });
     const current = await doctorRows(machine({ agy: { version: "1.3.2" } }));
     expect(row(current, "Antigravity version")?.status).toBe("pass");
+  });
+
+  it("checks the Antigravity status line across present, unset, custom, and missing states", async () => {
+    const m = machine({ agy: { version: "1.5.19", installed: true } });
+    const settingsDir = join(m.env.HOME!, ".gemini", "antigravity-cli");
+    const settingsPath = join(settingsDir, "settings.json");
+
+    const missingRows = await doctorRows(m);
+    expect(row(missingRows, "Antigravity status line")?.status).toBe("warn");
+
+    mkdirSync(settingsDir, { recursive: true });
+    writeFileSync(settingsPath, '{\n  "colorScheme": "dark"\n}\n');
+    const unsetRows = await doctorRows(m);
+    expect(row(unsetRows, "Antigravity status line")).toMatchObject({
+      status: "warn",
+      fix: expect.stringContaining("om-memory-system@latest setup"),
+    });
+
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({ statusLine: { type: "command", command: "~/.gemini/my-status.sh" } })
+    );
+    const customRows = await doctorRows(m);
+    expect(row(customRows, "Antigravity status line")).toMatchObject({
+      status: "warn",
+      fix: expect.stringContaining("antigravity-statusline"),
+    });
+
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({
+        statusLine: {
+          type: "command",
+          command: antigravityStatusLineCommand(m.env.HOME!),
+          stack_with_default: true,
+        },
+      })
+    );
+    const presentRows = await doctorRows(m);
+    expect(row(presentRows, "Antigravity status line")?.status).toBe("pass");
+  });
+});
+
+describe("mergeAntigravitySettings", () => {
+  const command = 'node "/home/u/.omms/bin/omms-launch.mjs" antigravity-statusline';
+
+  it("adds statusLine with stack_with_default while keeping other keys, comments, and formatting", () => {
+    const input = '{\n  // user theme\n  "colorScheme": "dark"\n}\n';
+    const merged = mergeAntigravitySettings(input, command);
+    expect(merged.state).toBe("add");
+    if (merged.state !== "add") return;
+    expect(merged.text).toContain("// user theme");
+    const parsed = JSON.parse(merged.text.replace(/\/\/[^\n]*\n/, "")) as Record<string, unknown>;
+    expect(parsed.colorScheme).toBe("dark");
+    expect(parsed.statusLine).toEqual({
+      type: "command",
+      command,
+      stack_with_default: true,
+    });
+  });
+
+  it("treats any statusLine naming antigravity-statusline as present, even when disabled", () => {
+    const disabled = JSON.stringify({
+      statusLine: { type: "command", command, enabled: false, padding: 1 },
+    });
+    expect(mergeAntigravitySettings(disabled, command)).toEqual({ state: "present" });
+    const direct = JSON.stringify({
+      statusLine: { command: "om-memory-system antigravity-statusline" },
+    });
+    expect(mergeAntigravitySettings(direct, command)).toEqual({ state: "present" });
+  });
+
+  it("marks a non-OMMS statusLine as custom without touching it", () => {
+    const custom = JSON.stringify({
+      statusLine: { type: "command", command: "~/.gemini/antigravity-cli/statusline.sh" },
+    });
+    expect(mergeAntigravitySettings(custom, command)).toEqual({ state: "custom" });
+    expect(mergeAntigravitySettings(JSON.stringify({ statusLine: {} }), command)).toEqual({
+      state: "custom",
+    });
+  });
+
+  it("marks invalid JSON or non-object statusLine as broken", () => {
+    expect(mergeAntigravitySettings("{broken", command)).toEqual({ state: "broken" });
+    expect(mergeAntigravitySettings("[]", command)).toEqual({ state: "broken" });
+    expect(mergeAntigravitySettings('{"statusLine": true}', command)).toEqual({ state: "broken" });
+    expect(mergeAntigravitySettings('{"statusLine": []}', command)).toEqual({ state: "broken" });
+  });
+});
+
+describe("antigravityStatusLineCommand", () => {
+  it("quotes POSIX paths with single quotes so spaces, literal $, and apostrophes stay literal", () => {
+    expect(antigravityStatusLineCommand("/home/alice$work", "linux")).toBe(
+      "node '/home/alice$work/.omms/bin/omms-launch.mjs' antigravity-statusline"
+    );
+    expect(antigravityStatusLineCommand("/home/o'brien space", "darwin")).toBe(
+      "node '/home/o'\\''brien space/.omms/bin/omms-launch.mjs' antigravity-statusline"
+    );
+  });
+
+  it("quotes Windows paths with double quotes", () => {
+    expect(antigravityStatusLineCommand("C:\\Users\\Alice Smith", "win32")).toBe(
+      'node "C:\\Users\\Alice Smith\\.omms\\bin\\omms-launch.mjs" antigravity-statusline'
+    );
+  });
+});
+
+describe("antigravitySetup.fileChecks", () => {
+  function fsDeps(home: string): HostSetupDeps {
+    return {
+      env: {},
+      home,
+      platform: process.platform,
+      program: "/scratch/bin/agy",
+      readFile: (path) => {
+        try {
+          return readFileSync(path, "utf8");
+        } catch {
+          return null;
+        }
+      },
+      run: () => ({ status: 0, stdout: "[]", stderr: "" }),
+    };
+  }
+
+  function scratchHome(): string {
+    const home = mkdtempSync(join(tmpdir(), "omms-agy-settings-"));
+    roots.push(home);
+    return home;
+  }
+
+  it("never creates a missing settings.json", () => {
+    const home = scratchHome();
+    const [check] = antigravitySetup.fileChecks!(fsDeps(home));
+    expect(check?.state).toBe("missing");
+    expect(() => check?.apply()).toThrow();
+    expect(existsSync(join(home, ".gemini", "antigravity-cli", "settings.json"))).toBe(false);
+  });
+
+  it("writes the merged settings.json atomically, keeps mode, and leaves no temp file", () => {
+    const home = scratchHome();
+    const dir = join(home, ".gemini", "antigravity-cli");
+    const file = join(dir, "settings.json");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, '{\n  "colorScheme": "dark"\n}\n', { mode: 0o600 });
+    chmodSync(file, 0o600);
+
+    const [check] = antigravitySetup.fileChecks!(fsDeps(home));
+    expect(check?.state).toBe("add");
+    expect(check?.planLine).toContain(file);
+    check!.apply();
+
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as {
+      colorScheme: string;
+      statusLine: { type: string; command: string; stack_with_default: boolean };
+    };
+    expect(parsed.colorScheme).toBe("dark");
+    expect(parsed.statusLine).toEqual({
+      type: "command",
+      command: antigravityStatusLineCommand(home),
+      stack_with_default: true,
+    });
+    expect(readdirSync(dir)).toEqual(["settings.json"]);
+    if (process.platform !== "win32") {
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    }
+    expect(antigravitySetup.fileChecks!(fsDeps(home))[0]?.state).toBe("present");
+  });
+
+  it("preserves symbolic links and concurrent changes between detection and apply", () => {
+    const home = scratchHome();
+    const dotfiles = join(home, "dotfiles");
+    const realFile = join(dotfiles, "settings.json");
+    const dir = join(home, ".gemini", "antigravity-cli");
+    const linkPath = join(dir, "settings.json");
+    mkdirSync(dotfiles, { recursive: true });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(realFile, '{\n  "colorScheme": "dark"\n}\n');
+    symlinkSync(realFile, linkPath);
+
+    const [check] = antigravitySetup.fileChecks!(fsDeps(home));
+    expect(check?.state).toBe("add");
+    // Simulate another edit arriving before apply.
+    writeFileSync(realFile, '{\n  "colorScheme": "dark",\n  "notifications": true\n}\n');
+    check!.apply();
+
+    expect(lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    const parsed = JSON.parse(readFileSync(realFile, "utf8")) as Record<string, unknown>;
+    expect(parsed.notifications).toBe(true);
+    expect(parsed.statusLine).toBeDefined();
+  });
+
+  it("wires settings.json in setup when unset and preserves custom statusLine with a snippet", async () => {
+    const m = machine({ agy: { version: "1.5.19", installed: true } });
+    const dir = join(m.env.HOME!, ".gemini", "antigravity-cli");
+    const file = join(dir, "settings.json");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, '{\n  "colorScheme": "dark"\n}\n');
+
+    const dry = await setup(m, ["--dry-run"]);
+    expect(dry.code).toBe(0);
+    expect(dry.out).toContain("Will add the OMMS status line to");
+    expect(dry.out).toContain(file);
+
+    const applied = await setup(m, ["--yes"]);
+    expect(applied.code).toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8")).statusLine.stack_with_default).toBe(true);
+
+    const second = await setup(m, ["--yes"]);
+    expect(second.code).toBe(0);
+    expect(second.out).toContain("already set up in every host found");
+
+    // Replace with a custom statusLine and confirm setup leaves it alone and prints the snippet.
+    const customJson = '{\n  "statusLine": { "type": "command", "command": "~/my-status.sh" }\n}\n';
+    writeFileSync(file, customJson);
+    const withCustom = await setup(m, ["--yes"]);
+    expect(withCustom.code).toBe(0);
+    expect(readFileSync(file, "utf8")).toBe(customJson);
+    expect(withCustom.out).toContain("already set up in every host found");
+    expect(withCustom.out).toContain("antigravity-statusline");
   });
 });
