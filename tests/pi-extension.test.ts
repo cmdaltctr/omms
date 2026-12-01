@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runBunProcess, TEST_PARENT_TIMEOUT_MS } from "./test-process.js";
 
 const tempDirs: string[] = [];
 
@@ -33,7 +34,7 @@ const profileManagerUrl = new URL(
   import.meta.url
 ).href;
 
-function runScenario(code: string): any {
+async function runScenario(code: string): Promise<any> {
   const dir = mkdtempSync(join(tmpdir(), "opencode-mem-pi-extension-"));
   tempDirs.push(dir);
   const scriptPath = join(dir, "scenario.mjs");
@@ -330,74 +331,89 @@ console.log("RESULT:" + JSON.stringify({ sessionSearches, widgetCalls, registere
 `;
 
   writeFileSync(scriptPath, script);
-  const proc = Bun.spawnSync(["bun", "run", scriptPath], { cwd: dir, timeout: 3_000 });
-  const stdout = proc.stdout.toString();
-  const match = stdout.match(/RESULT:(.*)$/m);
-  if (!match) {
-    throw new Error(`scenario produced no result: ${stdout}\n${proc.stderr.toString()}`);
+  const { exitCode, stdout, output } = await runBunProcess(["run", scriptPath], { cwd: dir });
+  if (exitCode !== 0) {
+    throw new Error(`scenario exited with code ${exitCode}: ${output}`);
   }
-  return JSON.parse(match[1]);
+  const match = stdout.match(/^RESULT:(.*)$/m);
+  if (!match) {
+    throw new Error(`scenario produced no result: ${output}`);
+  }
+  return JSON.parse(match[1]!);
+}
+
+function scenarioIt(name: string, fn: () => Promise<void>): void {
+  it(name, fn, TEST_PARENT_TIMEOUT_MS);
 }
 
 describe("Pi extension entry point", () => {
-  it("bounds a scenario wait when the background call never arrives", () => {
-    const output = runScenario(`
-try {
-  await waitFor(() => false, 25);
-  captured = "unexpected completion";
-} catch (error) {
-  captured = error.message;
-}
-    `);
+  scenarioIt("rejects a scenario that exits nonzero even after printing a result", async () => {
+    await expect(
+      runScenario(`
+console.log("RESULT:" + JSON.stringify({ ok: true }));
+console.error("PI_SCENARIO_FAILED");
+process.exit(7);
+      `)
+    ).rejects.toThrow(/scenario exited with code 7[\s\S]*PI_SCENARIO_FAILED/);
+  });
+  scenarioIt("bounds a scenario wait when the background call never arrives", async () => {
+    const output = await runScenario(`
+  try {
+    await waitFor(() => false, 25);
+    captured = "unexpected completion";
+  } catch (error) {
+    captured = error.message;
+  }
+  `);
     expect(output.captured).toBe("Scenario condition did not become true");
   });
 
-  it("reconciles the login item and logs failures without stopping Pi", () => {
-    const output = runScenario(`
-stubConfig.webServerAutoStart = true;
-stubConfig.webServerEnabled = true;
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-autostartFails = true;
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => autostartCalls.length === 1 && logCalls.some((line) => line.includes("login item")));
-captured = { calls: autostartCalls.length, logged: logCalls.some((line) => line.includes("login item")) };
-    `);
+  scenarioIt("reconciles the login item and logs failures without stopping Pi", async () => {
+    const output = await runScenario(`
+  stubConfig.webServerAutoStart = true;
+  stubConfig.webServerEnabled = true;
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  autostartFails = true;
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => autostartCalls.length === 1 && logCalls.some((line) => line.includes("login item")));
+  captured = { calls: autostartCalls.length, logged: logCalls.some((line) => line.includes("login item")) };
+  `);
     expect(output.captured).toEqual({ calls: 1, logged: true });
   });
 
-  it("records its copy at session start, whatever the web app settings are", () => {
-    const output = runScenario(`
-delete stubConfig.webServerAutoStart;
-stubConfig.webServerEnabled = false;
-process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => registerCalls.length === 1);
-captured = { calls: registerCalls.length };
-    `);
+  scenarioIt("records its copy at session start, whatever the web app settings are", async () => {
+    const output = await runScenario(`
+  delete stubConfig.webServerAutoStart;
+  stubConfig.webServerEnabled = false;
+  process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => registerCalls.length === 1);
+  captured = { calls: registerCalls.length };
+  `);
     expect(output.captured).toEqual({ calls: 1 });
   });
 
-  it("logs a record failure and still starts the Pi session", () => {
-    const output = runScenario(`
-registerFails = true;
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => logCalls.some((line) => line.includes("runtime record")));
-captured = { calls: registerCalls.length, logged: logCalls.some((line) => line.includes("runtime record")) };
-    `);
+  scenarioIt("logs a record failure and still starts the Pi session", async () => {
+    const output = await runScenario(`
+  registerFails = true;
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => logCalls.some((line) => line.includes("runtime record")));
+  captured = { calls: registerCalls.length, logged: logCalls.some((line) => line.includes("runtime record")) };
+  `);
     expect(output.captured).toEqual({ calls: 1, logged: true });
   });
 
-  it("starts the shared web app once at session start without waiting for it", () => {
-    const output = runScenario(`
-stubConfig.webServerAutoStart = true;
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => ensureCalls.length === 1);
-captured = { calls: ensureCalls.length, options: ensureCalls[0] };
-    `);
+  scenarioIt("starts the shared web app once at session start without waiting for it", async () => {
+    const output = await runScenario(`
+  stubConfig.webServerAutoStart = true;
+  stubConfig.webServerEnabled = true;
+  stubConfig.webServerHost = "127.0.0.1";
+  stubConfig.webServerPort = 4747;
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => ensureCalls.length === 1);
+  captured = { calls: ensureCalls.length, options: ensureCalls[0] };
+  `);
     expect(output.captured).toEqual({
       calls: 1,
       options: {
@@ -409,49 +425,52 @@ captured = { calls: ensureCalls.length, options: ensureCalls[0] };
     });
   });
 
-  it("gives the browser password settings to the web app replacement", () => {
-    const output = runScenario(`
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-stubConfig.webServerAuthPassword = "pw";
-stubConfig.webServerAuthUsername = "me";
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => ensureCalls.length === 1);
-captured = { settings: replaceSettings[0] };
-    `);
+  scenarioIt("gives the browser password settings to the web app replacement", async () => {
+    const output = await runScenario(`
+  stubConfig.webServerEnabled = true;
+  stubConfig.webServerHost = "127.0.0.1";
+  stubConfig.webServerPort = 4747;
+  stubConfig.webServerAuthPassword = "pw";
+  stubConfig.webServerAuthUsername = "me";
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => ensureCalls.length === 1);
+  captured = { settings: replaceSettings[0] };
+  `);
     expect(output.captured.settings).toMatchObject({
       webServerAuthPassword: "pw",
       webServerAuthUsername: "me",
     });
   });
 
-  it("still starts the web app, without replacing an older one, when the token step fails", () => {
-    const output = runScenario(`
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-replaceOlderFails = true;
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => ensureCalls.length === 1);
-captured = { replaceOlder: "replaceOlder" in ensureCalls[0] };
-    `);
-    expect(output.captured).toEqual({ replaceOlder: false });
-  });
+  scenarioIt(
+    "still starts the web app, without replacing an older one, when the token step fails",
+    async () => {
+      const output = await runScenario(`
+  stubConfig.webServerEnabled = true;
+  stubConfig.webServerHost = "127.0.0.1";
+  stubConfig.webServerPort = 4747;
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  replaceOlderFails = true;
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => ensureCalls.length === 1);
+  captured = { replaceOlder: "replaceOlder" in ensureCalls[0] };
+  `);
+      expect(output.captured).toEqual({ replaceOlder: false });
+    }
+  );
 
-  it("starts the shared web app even when webServerAutoStart is unset", () => {
-    const output = runScenario(`
-delete stubConfig.webServerAutoStart;
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => ensureCalls.length === 1);
-captured = { ensure: ensureCalls.length, loginItem: autostartCalls.length };
-    `);
+  scenarioIt("starts the shared web app even when webServerAutoStart is unset", async () => {
+    const output = await runScenario(`
+  delete stubConfig.webServerAutoStart;
+  stubConfig.webServerEnabled = true;
+  stubConfig.webServerHost = "127.0.0.1";
+  stubConfig.webServerPort = 4747;
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => ensureCalls.length === 1);
+  captured = { ensure: ensureCalls.length, loginItem: autostartCalls.length };
+  `);
     // The login item stays tied to webServerAutoStart. The web app check does not.
     expect(output.captured).toEqual({ ensure: 1, loginItem: 0 });
   });
@@ -460,52 +479,52 @@ captured = { ensure: ensureCalls.length, loginItem: autostartCalls.length };
     ["port-busy", "port 4747"],
     ["no-runtime", "Node 22.14"],
   ]) {
-    it(`warns once per process when the web app result is ${result}`, () => {
-      const output = runScenario(`
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-stubConfig.embeddingApiUrl = "http://embed.invalid";
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-ensureResult = ${JSON.stringify(result)};
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => notifyCalls.some(([, level]) => level === "warning"));
-await handlers["session_start"]({}, ctxWith([], "pi-session-2"));
-await waitFor(() => ensureCalls.length === 2);
-await new Promise((resolve) => setTimeout(resolve, 20));
-captured = notifyCalls.filter(([, level]) => level === "warning");
-      `);
+    scenarioIt(`warns once per process when the web app result is ${result}`, async () => {
+      const output = await runScenario(`
+    stubConfig.webServerEnabled = true;
+    stubConfig.webServerHost = "127.0.0.1";
+    stubConfig.webServerPort = 4747;
+    stubConfig.embeddingApiUrl = "http://embed.invalid";
+    delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+    ensureResult = ${JSON.stringify(result)};
+    await handlers["session_start"]({}, makeCtx());
+    await waitFor(() => notifyCalls.some(([, level]) => level === "warning"));
+    await handlers["session_start"]({}, ctxWith([], "pi-session-2"));
+    await waitFor(() => ensureCalls.length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    captured = notifyCalls.filter(([, level]) => level === "warning");
+    `);
       expect(output.captured).toHaveLength(1);
       expect(output.captured[0][0]).toContain(words);
     });
   }
 
-  it("shows no web-start warning when the web app runs", () => {
-    const output = runScenario(`
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-ensureResult = "running";
-await handlers["session_start"]({}, makeCtx());
-await waitFor(() => ensureCalls.length === 1);
-await new Promise((resolve) => setTimeout(resolve, 20));
-captured = notifyCalls.filter(([, level]) => level === "warning");
-    `);
+  scenarioIt("shows no web-start warning when the web app runs", async () => {
+    const output = await runScenario(`
+  stubConfig.webServerEnabled = true;
+  stubConfig.webServerHost = "127.0.0.1";
+  stubConfig.webServerPort = 4747;
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  ensureResult = "running";
+  await handlers["session_start"]({}, makeCtx());
+  await waitFor(() => ensureCalls.length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  captured = notifyCalls.filter(([, level]) => level === "warning");
+  `);
     expect(output.captured).toEqual([]);
   });
 
-  it("shows the first-run notice at the first session only", () => {
-    const output = runScenario(`
-stubConfig.autoBackfill = true;
-stubConfig.webServerAutoStart = true;
-process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
-process.env.OMMS_DISABLE_AUTO_BACKFILL = "1";
-await handlers["session_start"]({}, makeCtx());
-const first = notifyCalls.splice(0);
-await handlers["session_start"]({}, ctxWith([], "pi-session-2"));
-captured = { first, second: notifyCalls.splice(0) };
-    `);
+  scenarioIt("shows the first-run notice at the first session only", async () => {
+    const output = await runScenario(`
+  stubConfig.autoBackfill = true;
+  stubConfig.webServerAutoStart = true;
+  process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
+  process.env.OMMS_DISABLE_AUTO_BACKFILL = "1";
+  await handlers["session_start"]({}, makeCtx());
+  const first = notifyCalls.splice(0);
+  await handlers["session_start"]({}, ctxWith([], "pi-session-2"));
+  captured = { first, second: notifyCalls.splice(0) };
+  `);
     expect(output.captured.first).toHaveLength(1);
     expect(output.captured.first[0][1]).toBe("info");
     expect(output.captured.first[0][0]).toContain("OMMS does these things on its own");
@@ -513,103 +532,106 @@ captured = { first, second: notifyCalls.splice(0) };
     expect(output.captured.second).toEqual([]);
   });
 
-  it("shows no notice and claims nothing without an interface", () => {
-    const output = runScenario(`
-stubConfig.webServerEnabled = true;
-stubConfig.webServerHost = "127.0.0.1";
-stubConfig.webServerPort = 4747;
-delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
-ensureResult = "port-busy";
-await handlers["session_start"]({}, makeCtx({ hasUI: false }));
-await waitFor(() => ensureCalls.length === 1);
-await new Promise((resolve) => setTimeout(resolve, 20));
-const { existsSync } = await import("node:fs");
-captured = { notes: notifyCalls.length, record: existsSync("first-run-notices.json") };
-    `);
+  scenarioIt("shows no notice and claims nothing without an interface", async () => {
+    const output = await runScenario(`
+  stubConfig.webServerEnabled = true;
+  stubConfig.webServerHost = "127.0.0.1";
+  stubConfig.webServerPort = 4747;
+  delete process.env.OMMS_DISABLE_WEB_AUTOSTART;
+  ensureResult = "port-busy";
+  await handlers["session_start"]({}, makeCtx({ hasUI: false }));
+  await waitFor(() => ensureCalls.length === 1);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const { existsSync } = await import("node:fs");
+  captured = { notes: notifyCalls.length, record: existsSync("first-run-notices.json") };
+  `);
     expect(output.captured).toEqual({ notes: 0, record: false });
   });
 
-  it("does not start the web app when web autostart is disabled for tests", () => {
-    const output = runScenario(`
-stubConfig.webServerAutoStart = true;
-stubConfig.webServerEnabled = true;
-process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
-await handlers["session_start"]({}, makeCtx());
-await new Promise((resolve) => setTimeout(resolve, 10));
-captured = { calls: ensureCalls.length };
-    `);
+  scenarioIt("does not start the web app when web autostart is disabled for tests", async () => {
+    const output = await runScenario(`
+  stubConfig.webServerAutoStart = true;
+  stubConfig.webServerEnabled = true;
+  process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
+  await handlers["session_start"]({}, makeCtx());
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  captured = { calls: ensureCalls.length };
+  `);
     expect(output.captured).toEqual({ calls: 0 });
   });
 
-  it("schedules backfill once and resolves the configured Pi model", () => {
-    const output = runScenario(`
-stubConfig.autoBackfill = true;
-stubConfig.piBackfillModel = "zai/glm-5-turbo";
-delete process.env.OMMS_DISABLE_AUTO_BACKFILL;
-const ctx = makeCtx({ model: { provider: "zai", id: "session" },
-  modelRegistry: { find: (provider, id) => ({ provider, id }),
-    complete: async () => ({ content: [{ type: "text", text: "done" }] }) } });
-await handlers["session_start"]({}, ctx);
-await handlers["session_start"]({}, ctx);
-await (globalThis[Symbol.for("omms.pi.backfill.scheduled")]?.promise ?? globalThis[Symbol.for("omms.pi.backfill.scheduled")]);
-const resolved = await backfillCalls[0]?.resolveModels();
-captured = { count: backfillCalls.length, model: resolved?.model };
-    `);
+  scenarioIt("schedules backfill once and resolves the configured Pi model", async () => {
+    const output = await runScenario(`
+  stubConfig.autoBackfill = true;
+  stubConfig.piBackfillModel = "zai/glm-5-turbo";
+  delete process.env.OMMS_DISABLE_AUTO_BACKFILL;
+  const ctx = makeCtx({ model: { provider: "zai", id: "session" },
+    modelRegistry: { find: (provider, id) => ({ provider, id }),
+  complete: async () => ({ content: [{ type: "text", text: "done" }] }) } });
+  await handlers["session_start"]({}, ctx);
+  await handlers["session_start"]({}, ctx);
+  await (globalThis[Symbol.for("omms.pi.backfill.scheduled")]?.promise ?? globalThis[Symbol.for("omms.pi.backfill.scheduled")]);
+  const resolved = await backfillCalls[0]?.resolveModels();
+  captured = { count: backfillCalls.length, model: resolved?.model };
+  `);
     expect(output.captured).toEqual({ count: 1, model: "zai/glm-5-turbo" });
   });
-  it("uses the live-model rule for an inherited Pi backfill model", () => {
-    const output = runScenario(`
-stubConfig.autoBackfill = true;
-stubConfig.piBackfillModel = "inherit";
-stubConfig.piProvider = "zai";
-stubConfig.piModel = "configured";
-delete process.env.OMMS_DISABLE_AUTO_BACKFILL;
-const ctx = makeCtx({ model: { provider: "zai", id: "session" },
-  modelRegistry: { find: (provider, id) => ({ provider, id }),
-    complete: async () => ({ content: [{ type: "text", text: "done" }] }) } });
-await handlers["session_start"]({}, ctx);
-await (globalThis[Symbol.for("omms.pi.backfill.scheduled")]?.promise ?? globalThis[Symbol.for("omms.pi.backfill.scheduled")]);
-captured = (await backfillCalls[0]?.resolveModels()).model;
-    `);
+  scenarioIt("uses the live-model rule for an inherited Pi backfill model", async () => {
+    const output = await runScenario(`
+  stubConfig.autoBackfill = true;
+  stubConfig.piBackfillModel = "inherit";
+  stubConfig.piProvider = "zai";
+  stubConfig.piModel = "configured";
+  delete process.env.OMMS_DISABLE_AUTO_BACKFILL;
+  const ctx = makeCtx({ model: { provider: "zai", id: "session" },
+    modelRegistry: { find: (provider, id) => ({ provider, id }),
+  complete: async () => ({ content: [{ type: "text", text: "done" }] }) } });
+  await handlers["session_start"]({}, ctx);
+  await (globalThis[Symbol.for("omms.pi.backfill.scheduled")]?.promise ?? globalThis[Symbol.for("omms.pi.backfill.scheduled")]);
+  captured = (await backfillCalls[0]?.resolveModels()).model;
+  `);
     expect(output.captured).toBe("zai/configured");
   });
 
-  it("aborts and awaits backfill before closing the store, then allows a new session", () => {
-    const output = runScenario(`
-stubConfig.autoBackfill = true;
-delete process.env.OMMS_DISABLE_AUTO_BACKFILL;
-holdBackfill = true;
-const ctx = makeCtx();
-await handlers["session_start"]({}, ctx);
-await waitFor(() => backfillCalls.length === 1);
-const closing = handlers["session_shutdown"]({}, ctx);
-await waitFor(() => backfillCalls[0]?.signal?.aborted);
-const closedBeforeBackfillSettled = closeCalls.length;
-const signalled = backfillCalls[0]?.signal?.aborted ?? false;
-releaseBackfill?.();
-await closing;
-holdBackfill = false;
-await handlers["session_start"]({}, ctx);
-await waitFor(() => backfillCalls.length === 2);
-captured = { closedBeforeBackfillSettled, signalled, scheduled: backfillCalls.length };
-    `);
-    expect(output.captured).toEqual({
-      closedBeforeBackfillSettled: 0,
-      signalled: true,
-      scheduled: 2,
-    });
-  });
+  scenarioIt(
+    "aborts and awaits backfill before closing the store, then allows a new session",
+    async () => {
+      const output = await runScenario(`
+  stubConfig.autoBackfill = true;
+  delete process.env.OMMS_DISABLE_AUTO_BACKFILL;
+  holdBackfill = true;
+  const ctx = makeCtx();
+  await handlers["session_start"]({}, ctx);
+  await waitFor(() => backfillCalls.length === 1);
+  const closing = handlers["session_shutdown"]({}, ctx);
+  await waitFor(() => backfillCalls[0]?.signal?.aborted);
+  const closedBeforeBackfillSettled = closeCalls.length;
+  const signalled = backfillCalls[0]?.signal?.aborted ?? false;
+  releaseBackfill?.();
+  await closing;
+  holdBackfill = false;
+  await handlers["session_start"]({}, ctx);
+  await waitFor(() => backfillCalls.length === 2);
+  captured = { closedBeforeBackfillSettled, signalled, scheduled: backfillCalls.length };
+  `);
+      expect(output.captured).toEqual({
+        closedBeforeBackfillSettled: 0,
+        signalled: true,
+        scheduled: 2,
+      });
+    }
+  );
 
-  it("registers the history import command alongside the memory tool", async () => {
-    const output = runScenario(`
+  scenarioIt("registers the history import command alongside the memory tool", async () => {
+    const output = await runScenario(`
 captured = registeredCommands.map((c) => c.name);
 `);
 
     expect(output.captured).toEqual(["omms-recall", "memory-import-pi-history"]);
   });
 
-  it("removes expired trace files at session start even with tracing off", async () => {
-    const output = runScenario(`
+  scenarioIt("removes expired trace files at session start even with tracing off", async () => {
+    const output = await runScenario(`
 const fs = await import("node:fs");
 const path = await import("node:path");
 const os = await import("node:os");
@@ -626,8 +648,8 @@ fs.rmSync(logDir, { recursive: true, force: true });
     expect(output.captured).toEqual([]);
   });
 
-  it("registers the memory tool over shared operations with host=pi context", async () => {
-    const output = runScenario(`
+  scenarioIt("registers the memory tool over shared operations with host=pi context", async () => {
+    const output = await runScenario(`
 captured = registeredTools[0].name;
 const execute = registeredTools[0].execute;
 const result = await execute("call-1", { mode: "add", content: "marker" }, undefined, undefined, makeCtx());
@@ -639,8 +661,10 @@ toolCalls.push(JSON.parse(result.content[0].text));
     expect(output.toolCalls[0].success).toBe(true);
   });
 
-  it("registers the skills tool over the shared skill operations, applied by the agent", async () => {
-    const output = runScenario(`
+  scenarioIt(
+    "registers the skills tool over the shared skill operations, applied by the agent",
+    async () => {
+      const output = await runScenario(`
 const skills = registeredTools.find((t) => t.name === "skills");
 const result = await skills.execute(
   "call-2",
@@ -657,36 +681,37 @@ captured = {
 };
 `);
 
-    expect(output.captured.description).toContain("ranked by use");
-    expect(output.captured.description).toContain("only when the user asks");
-    expect(output.captured.modes).toEqual([
-      "list",
-      "ideas",
-      "draft",
-      "evidence",
-      "propose",
-      "proposals",
-      "show",
-      "apply",
-      "reject",
-      "undo",
-      "help",
-    ]);
-    expect(output.captured.reply).toEqual({
-      success: true,
-      mode: "draft",
-      code: "ok",
-      text: "Skills by use",
-    });
-    expect(output.captured.call).toEqual({
-      mode: "draft",
-      args: { idea: { name: "deploy", description: "Deploy steps" }, folder: "/skills" },
-      deps: { directory: "/workspace", appliedBy: "agent", hasConfig: true },
-    });
-  });
+      expect(output.captured.description).toContain("ranked by use");
+      expect(output.captured.description).toContain("only when the user asks");
+      expect(output.captured.modes).toEqual([
+        "list",
+        "ideas",
+        "draft",
+        "evidence",
+        "propose",
+        "proposals",
+        "show",
+        "apply",
+        "reject",
+        "undo",
+        "help",
+      ]);
+      expect(output.captured.reply).toEqual({
+        success: true,
+        mode: "draft",
+        code: "ok",
+        text: "Skills by use",
+      });
+      expect(output.captured.call).toEqual({
+        mode: "draft",
+        args: { idea: { name: "deploy", description: "Deploy steps" }, folder: "/skills" },
+        deps: { directory: "/workspace", appliedBy: "agent", hasConfig: true },
+      });
+    }
+  );
 
-  it("shows warming then connected when the Pi session starts", async () => {
-    const output = runScenario(`
+  scenarioIt("shows warming then connected when the Pi session starts", async () => {
+    const output = await runScenario(`
 await handlers["session_start"]({}, makeCtx());
 await new Promise((resolve) => setTimeout(resolve, 0));
 captured = statusCalls;
@@ -698,71 +723,80 @@ captured = statusCalls;
     ]);
   });
 
-  it("starts the self-update at session start without waiting for it", () => {
-    const output = runScenario(`
-await handlers["session_start"]({}, makeCtx());
-captured = selfUpdateCalls;
-`);
+  scenarioIt("starts the self-update at session start without waiting for it", async () => {
+    const output = await runScenario(`
+  await handlers["session_start"]({}, makeCtx());
+  captured = selfUpdateCalls;
+  `);
     expect(output.captured).toEqual([["start", true]]);
   });
 
-  it("starts the self-update with no user interface, and stops it at shutdown", () => {
-    const output = runScenario(`
-const ctx = makeCtx({ hasUI: false });
-await handlers["session_start"]({}, ctx);
-await handlers["session_shutdown"]({}, ctx);
-captured = selfUpdateCalls;
-`);
-    expect(output.captured).toEqual([["start", false], ["stop"]]);
-  });
+  scenarioIt(
+    "starts the self-update with no user interface, and stops it at shutdown",
+    async () => {
+      const output = await runScenario(`
+  const ctx = makeCtx({ hasUI: false });
+  await handlers["session_start"]({}, ctx);
+  await handlers["session_shutdown"]({}, ctx);
+  captured = selfUpdateCalls;
+  `);
+      expect(output.captured).toEqual([["start", false], ["stop"]]);
+    }
+  );
 
-  it("keeps the update suffix when the glyph changes to recalling and capturing", () => {
-    const output = runScenario(`
-selfUpdateSuffix = " · 4.3.0 installed, restart";
-stubConfig.autoCaptureEnabled = true;
-await handlers["before_agent_start"](
-  { prompt: "how do we run the queue?", systemPrompt: "BASE PROMPT" },
-  makeCtx()
-);
-await handlers["agent_settled"]({}, makeCtx());
-captured = statusCalls.map((call) => call[1]);
-`);
-    expect(output.captured.slice(0, 2)).toEqual([
-      "omms: ↻ · 4.3.0 installed, restart",
-      "omms: ✔ · 4.3.0 installed, restart",
-    ]);
-    expect(output.captured).toContain("omms: ✎ · 4.3.0 installed, restart");
-    expect(
-      output.captured.every((label: string) => label.endsWith(" · 4.3.0 installed, restart"))
-    ).toBe(true);
-  });
+  scenarioIt(
+    "keeps the update suffix when the glyph changes to recalling and capturing",
+    async () => {
+      const output = await runScenario(`
+  selfUpdateSuffix = " · 4.3.0 installed, restart";
+  stubConfig.autoCaptureEnabled = true;
+  await handlers["before_agent_start"](
+    { prompt: "how do we run the queue?", systemPrompt: "BASE PROMPT" },
+    makeCtx()
+  );
+  await handlers["agent_settled"]({}, makeCtx());
+  captured = statusCalls.map((call) => call[1]);
+  `);
+      expect(output.captured.slice(0, 2)).toEqual([
+        "omms: ↻ · 4.3.0 installed, restart",
+        "omms: ✔ · 4.3.0 installed, restart",
+      ]);
+      expect(output.captured).toContain("omms: ✎ · 4.3.0 installed, restart");
+      expect(
+        output.captured.every((label: string) => label.endsWith(" · 4.3.0 installed, restart"))
+      ).toBe(true);
+    }
+  );
 
-  it("refreshes the label with the current glyph when the update suffix changes", () => {
-    const output = runScenario(`
-await handlers["session_start"]({}, makeCtx());
-await new Promise((resolve) => setTimeout(resolve, 0));
-selfUpdateSuffix = " · 4.3.0 installed, restart";
-selfUpdateChanged();
-captured = statusCalls.map((call) => call[1]);
-`);
-    expect(output.captured).toEqual(["omms: ⧖", "omms: ✔", "omms: ✔ · 4.3.0 installed, restart"]);
-  });
+  scenarioIt(
+    "refreshes the label with the current glyph when the update suffix changes",
+    async () => {
+      const output = await runScenario(`
+  await handlers["session_start"]({}, makeCtx());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  selfUpdateSuffix = " · 4.3.0 installed, restart";
+  selfUpdateChanged();
+  captured = statusCalls.map((call) => call[1]);
+  `);
+      expect(output.captured).toEqual(["omms: ⧖", "omms: ✔", "omms: ✔ · 4.3.0 installed, restart"]);
+    }
+  );
 
-  it("does not redraw the label after the session shut down", () => {
-    const output = runScenario(`
-const ctx = makeCtx();
-await handlers["session_start"]({}, ctx);
-await new Promise((resolve) => setTimeout(resolve, 0));
-await handlers["session_shutdown"]({}, ctx);
-selfUpdateSuffix = " · 4.3.0 available";
-selfUpdateChanged();
-captured = statusCalls.map((call) => call[1]);
-`);
+  scenarioIt("does not redraw the label after the session shut down", async () => {
+    const output = await runScenario(`
+  const ctx = makeCtx();
+  await handlers["session_start"]({}, ctx);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await handlers["session_shutdown"]({}, ctx);
+  selfUpdateSuffix = " · 4.3.0 available";
+  selfUpdateChanged();
+  captured = statusCalls.map((call) => call[1]);
+  `);
     expect(output.captured).toEqual(["omms: ⧖", "omms: ✔", null]);
   });
 
-  it("shows recalling then connected during retrieval", async () => {
-    const output = runScenario(`
+  scenarioIt("shows recalling then connected during retrieval", async () => {
+    const output = await runScenario(`
 await handlers["before_agent_start"](
   { prompt: "how do we run the queue?", systemPrompt: "BASE PROMPT" },
   makeCtx()
@@ -776,8 +810,8 @@ captured = statusCalls;
     ]);
   });
 
-  it("shows an error when retrieval fails", async () => {
-    const output = runScenario(`
+  scenarioIt("shows an error when retrieval fails", async () => {
+    const output = await runScenario(`
 searchError = true;
 await handlers["before_agent_start"](
   { prompt: "how do we run the queue?", systemPrompt: "BASE PROMPT" },
@@ -792,8 +826,8 @@ captured = statusCalls;
     ]);
   });
 
-  it("injects retrieval as a system-prompt section, never a user message", async () => {
-    const output = runScenario(`
+  scenarioIt("injects retrieval as a system-prompt section, never a user message", async () => {
+    const output = await runScenario(`
 const before = await handlers["before_agent_start"](
   { prompt: "how do we run the queue?", systemPrompt: "BASE PROMPT" },
   makeCtx()
@@ -808,8 +842,8 @@ captured = before;
     expect(output.searchQueries).toEqual(["how do we run the queue?"]);
   });
 
-  it("returns nothing when no relevant memory is found", async () => {
-    const output = runScenario(`
+  scenarioIt("returns nothing when no relevant memory is found", async () => {
+    const output = await runScenario(`
 searchQueries = [];
 const before = await handlers["before_agent_start"](
   { prompt: "", systemPrompt: "BASE PROMPT" },
@@ -831,8 +865,10 @@ captured = before;
   const RECALL_ROW = '▸ ● memory [mode=search, query="how do we run the queue?", limit=1]';
   const PROMPT_EVENT = `{ prompt: "how do we run the queue?", systemPrompt: "BASE PROMPT" }`;
 
-  it("draws a recall row and returns the same system prompt with rows on or off", async () => {
-    const output = runScenario(`
+  scenarioIt(
+    "draws a recall row and returns the same system prompt with rows on or off",
+    async () => {
+      const output = await runScenario(`
 formattedContext = ${JSON.stringify(RECALL_SECTION)};
 const on = await handlers["before_agent_start"](${PROMPT_EVENT}, makeCtx());
 const onWidgets = widgetCalls.splice(0);
@@ -844,18 +880,19 @@ await handlers["before_agent_start"](${PROMPT_EVENT}, makeCtx());
 captured = { on, off, onWidgets, offWidgets, againWidgets: widgetCalls };
 `);
 
-    expect(output.captured.on.systemPrompt).toContain("Use WAL mode for queue");
-    expect(output.captured.off.systemPrompt).toBe(output.captured.on.systemPrompt);
-    expect(output.captured.onWidgets).toEqual([["omms-recall", [RECALL_ROW], "aboveEditor"]]);
-    // A config edit applies from the next prompt: off clears the rows, on draws them again.
-    expect(output.captured.offWidgets).toEqual([["omms-recall", null, null]]);
-    expect(output.captured.againWidgets).toEqual([
-      ["omms-recall", [RECALL_ROW, RECALL_ROW, RECALL_ROW], "aboveEditor"],
-    ]);
-  });
+      expect(output.captured.on.systemPrompt).toContain("Use WAL mode for queue");
+      expect(output.captured.off.systemPrompt).toBe(output.captured.on.systemPrompt);
+      expect(output.captured.onWidgets).toEqual([["omms-recall", [RECALL_ROW], "aboveEditor"]]);
+      // A config edit applies from the next prompt: off clears the rows, on draws them again.
+      expect(output.captured.offWidgets).toEqual([["omms-recall", null, null]]);
+      expect(output.captured.againWidgets).toEqual([
+        ["omms-recall", [RECALL_ROW, RECALL_ROW, RECALL_ROW], "aboveEditor"],
+      ]);
+    }
+  );
 
-  it("draws no recall row in RPC mode", async () => {
-    const output = runScenario(`
+  scenarioIt("draws no recall row in RPC mode", async () => {
+    const output = await runScenario(`
 formattedContext = ${JSON.stringify(RECALL_SECTION)};
 captured = await handlers["before_agent_start"](${PROMPT_EVENT}, makeCtx({ mode: "rpc" }));
 `);
@@ -864,8 +901,8 @@ captured = await handlers["before_agent_start"](${PROMPT_EVENT}, makeCtx({ mode:
     expect(output.widgetCalls).toEqual([]);
   });
 
-  it("toggles the rows with /omms-recall and clears them on session_shutdown", async () => {
-    const output = runScenario(`
+  scenarioIt("toggles the rows with /omms-recall and clears them on session_shutdown", async () => {
+    const output = await runScenario(`
 formattedContext = ${JSON.stringify(RECALL_SECTION)};
 await handlers["before_agent_start"](${PROMPT_EVENT}, makeCtx());
 const command = registeredCommands.find((entry) => entry.name === "omms-recall");
@@ -880,8 +917,8 @@ captured = { unfolded, afterShutdown: widgetCalls.at(-1) };
     expect(output.captured.afterShutdown).toEqual(["omms-recall", null, null]);
   });
 
-  it("shows capturing then connected when settled work is processed", async () => {
-    const output = runScenario(`
+  scenarioIt("shows capturing then connected when settled work is processed", async () => {
+    const output = await runScenario(`
 await handlers["agent_settled"]({}, makeCtx());
 captured = statusCalls;
 `);
@@ -892,8 +929,8 @@ captured = statusCalls;
     ]);
   });
 
-  it("starts daily maintenance after a settled turn without waiting for it", async () => {
-    const output = runScenario(`
+  scenarioIt("starts daily maintenance after a settled turn without waiting for it", async () => {
+    const output = await runScenario(`
       maintenanceMode = "hang";
       await handlers["agent_settled"]({}, makeCtx());
       await waitFor(() => maintenanceCalls.length === 1);
@@ -903,8 +940,8 @@ captured = statusCalls;
     expect(output.captured).toEqual({ calls: [false], status: ["omms", "omms: ✔"] });
   });
 
-  it("passes deleteOld true only when autoDeleteOldMemories is true", async () => {
-    const output = runScenario(`
+  scenarioIt("passes deleteOld true only when autoDeleteOldMemories is true", async () => {
+    const output = await runScenario(`
       stubConfig.autoDeleteOldMemories = true;
       await handlers["agent_settled"]({}, makeCtx());
       await waitFor(() => maintenanceCalls.length === 1);
@@ -913,18 +950,21 @@ captured = statusCalls;
     expect(output.captured).toEqual([true]);
   });
 
-  it("deletes nothing by age for an old file with autoCleanupEnabled true and no new key", async () => {
-    const output = runScenario(`
+  scenarioIt(
+    "deletes nothing by age for an old file with autoCleanupEnabled true and no new key",
+    async () => {
+      const output = await runScenario(`
       stubConfig.autoCleanupEnabled = true;
       await handlers["agent_settled"]({}, makeCtx());
       await waitFor(() => maintenanceCalls.length === 1);
       captured = maintenanceCalls;
     `);
-    expect(output.captured).toEqual([false]);
-  });
+      expect(output.captured).toEqual([false]);
+    }
+  );
 
-  it("logs a failed daily maintenance run and keeps the session going", async () => {
-    const output = runScenario(`
+  scenarioIt("logs a failed daily maintenance run and keeps the session going", async () => {
+    const output = await runScenario(`
       maintenanceMode = "reject";
       await handlers["agent_settled"]({}, makeCtx());
       await waitFor(() => maintenanceCalls.length === 1);
@@ -940,8 +980,8 @@ captured = statusCalls;
     expect(output.captured).toEqual({ calls: 2, logged: 1, status: ["omms", "omms: ✔"] });
   });
 
-  it("shows each recorded config problem once as a warning at session start", async () => {
-    const output = runScenario(`
+  scenarioIt("shows each recorded config problem once as a warning at session start", async () => {
+    const output = await runScenario(`
       process.env.OMMS_DISABLE_WEB_AUTOSTART = "1";
       const { recordConfigProblems } = await import(${JSON.stringify(problemsUrl)});
       recordConfigProblems([{ kind: "parse", file: "/home/u/.config/omms/omms.jsonc", line: 4, column: 3,
@@ -960,8 +1000,8 @@ captured = statusCalls;
     ]);
   });
 
-  it("clears the OMMS status during shutdown", async () => {
-    const output = runScenario(`
+  scenarioIt("clears the OMMS status during shutdown", async () => {
+    const output = await runScenario(`
 await handlers["session_shutdown"]({}, makeCtx());
 captured = statusCalls;
 `);
@@ -969,8 +1009,8 @@ captured = statusCalls;
     expect(output.captured).toEqual([["omms", null]]);
   });
 
-  it("cleans up idempotently across repeated shutdown events", async () => {
-    const output = runScenario(`
+  scenarioIt("cleans up idempotently across repeated shutdown events", async () => {
+    const output = await runScenario(`
 await handlers["session_shutdown"]({}, makeCtx());
 await handlers["session_shutdown"]({}, makeCtx());
 await handlers["session_shutdown"]({}, makeCtx());
@@ -982,8 +1022,8 @@ captured = closeCalls.length;
     expect(output.closeCalls.length).toBe(output.captured);
   });
 
-  it("runs profile learning at the configured interval after settled prompts", async () => {
-    const output = runScenario(`
+  scenarioIt("runs profile learning at the configured interval after settled prompts", async () => {
+    const output = await runScenario(`
 stubConfig.autoCaptureEnabled = true;
 const validProfile = JSON.stringify({
   preferences: [{ category: "style", description: "prefers Bun", confidence: 0.8, evidence: ["p1"] }],
@@ -1020,12 +1060,12 @@ captured = profileCreates.length;
 
   // Change unify-profile-learning, task 7.2: Pi records its prompts in the store, so a restart
   // keeps them. Before the change Pi held them in memory and lost the first 6.
-  it("learns all 10 prompts when Pi restarts after 6 of them", async () => {
+  scenarioIt("learns all 10 prompts when Pi restarts after 6 of them", async () => {
     const promptManagerUrl = new URL(
       "../src/services/user-prompt/user-prompt-manager.js",
       import.meta.url
     ).href;
-    const output = runScenario(`
+    const output = await runScenario(`
 stubConfig.autoCaptureEnabled = true;
 stubConfig.userProfileAnalysisInterval = 10;
 const reply = JSON.stringify({ preferences: [], patterns: [], workflows: [] });
@@ -1058,8 +1098,8 @@ captured = { beforeRestart, waiting: await userPromptManager.countUnanalyzedForU
     expect(output.profileCreates[0].count).toBe(10);
   });
 
-  it("skips settled capture when auto-capture is disabled", async () => {
-    const output = runScenario(`
+  scenarioIt("skips settled capture when auto-capture is disabled", async () => {
+    const output = await runScenario(`
 const settled = await handlers["agent_settled"]({}, makeCtx());
 captured = settled ?? "no-throw";
 `);
@@ -1075,224 +1115,248 @@ captured = settled ?? "no-throw";
 describe("Pi extension opening context and restore", () => {
   const PROMPT_EVENT = `{ prompt: "how do we run the queue?", systemPrompt: "BASE" }`;
 
-  it("adds the prompt's section then the opening section on the first prompt only", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const first = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith());
-const second = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith());
-captured = { first: sectionsOf(first), second: sectionsOf(second) };
-    `);
-    expect(output.captured.first).toHaveLength(2);
-    expect(output.captured.first[0]).toContain("mem-prompt");
-    expect(output.captured.first[0]).not.toContain("mem-open");
-    expect(output.captured.first[1]).toContain("mem-open");
-    expect(output.captured.first[1]).not.toContain("mem-prompt");
-    expect(output.captured.second).toHaveLength(1);
-    expect(output.searchQueries).toEqual([
-      "how do we run the queue?",
-      "project setup",
-      "how do we run the queue?",
-    ]);
-  });
+  scenarioIt(
+    "adds the prompt's section then the opening section on the first prompt only",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  const first = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith());
+  const second = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith());
+  captured = { first: sectionsOf(first), second: sectionsOf(second) };
+  `);
+      expect(output.captured.first).toHaveLength(2);
+      expect(output.captured.first[0]).toContain("mem-prompt");
+      expect(output.captured.first[0]).not.toContain("mem-open");
+      expect(output.captured.first[1]).toContain("mem-open");
+      expect(output.captured.first[1]).not.toContain("mem-prompt");
+      expect(output.captured.second).toHaveLength(1);
+      expect(output.searchQueries).toEqual([
+        "how do we run the queue?",
+        "project setup",
+        "how do we run the queue?",
+      ]);
+    }
+  );
 
-  it("adds no opening section while the option is off", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-stubConfig.openingContext = false;
-captured = sectionsOf(await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith()));
-    `);
+  scenarioIt("adds no opening section while the option is off", async () => {
+    const output = await runScenario(`
+  useOpeningFixtures();
+  stubConfig.openingContext = false;
+  captured = sectionsOf(await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith()));
+  `);
     expect(output.captured).toHaveLength(1);
     expect(output.searchQueries).toEqual(["how do we run the queue?"]);
   });
 
-  it("restores the session's own memories after session_compact and keeps them on later runs", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const ctx = ctxWith();
-const compactResult = await handlers["session_compact"]({ compactionEntry: {} }, ctx);
-const one = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-const two = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-sessionMemories = [{ id: "mem-r2", memory: "Restore two", tags: [], metadata: { host: "pi" } }];
-await handlers["session_compact"]({ compactionEntry: {} }, ctx);
-const three = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-captured = {
-  compactResult: compactResult ?? null,
-  one: sectionsOf(one), two: sectionsOf(two), three: sectionsOf(three),
-};
-    `);
-    const { one, two, three } = output.captured;
-    // The compaction already marked the session as seen: no opening section.
-    expect(one).toHaveLength(2);
-    expect(one[0]).toContain("mem-prompt");
-    expect(one[1]).toContain("## Restored Session Memory");
-    expect(one[1]).toContain("Restore one");
-    expect(one[1]).not.toContain("Other host memory");
-    expect(two[1]).toContain("Restore one");
-    expect(three[1]).toContain("Restore two");
-    expect(three[1]).not.toContain("Restore one");
-    expect(output.captured.compactResult).toBeNull();
-    expect(output.sessionSearches).toEqual([
-      { sessionId: "pi-session-1", tag: "opencode_project_test", limit: 7 },
-      { sessionId: "pi-session-1", tag: "opencode_project_test", limit: 7 },
-    ]);
-  });
+  scenarioIt(
+    "restores the session's own memories after session_compact and keeps them on later runs",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  const ctx = ctxWith();
+  const compactResult = await handlers["session_compact"]({ compactionEntry: {} }, ctx);
+  const one = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  const two = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  sessionMemories = [{ id: "mem-r2", memory: "Restore two", tags: [], metadata: { host: "pi" } }];
+  await handlers["session_compact"]({ compactionEntry: {} }, ctx);
+  const three = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  captured = {
+    compactResult: compactResult ?? null,
+    one: sectionsOf(one), two: sectionsOf(two), three: sectionsOf(three),
+  };
+  `);
+      const { one, two, three } = output.captured;
+      // The compaction already marked the session as seen: no opening section.
+      expect(one).toHaveLength(2);
+      expect(one[0]).toContain("mem-prompt");
+      expect(one[1]).toContain("## Restored Session Memory");
+      expect(one[1]).toContain("Restore one");
+      expect(one[1]).not.toContain("Other host memory");
+      expect(two[1]).toContain("Restore one");
+      expect(three[1]).toContain("Restore two");
+      expect(three[1]).not.toContain("Restore one");
+      expect(output.captured.compactResult).toBeNull();
+      expect(output.sessionSearches).toEqual([
+        { sessionId: "pi-session-1", tag: "opencode_project_test", limit: 7 },
+        { sessionId: "pi-session-1", tag: "opencode_project_test", limit: 7 },
+      ]);
+    }
+  );
 
-  it("leaves Pi's compaction summary alone", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-captured = { beforeCompact: Object.keys(handlers).includes("session_before_compact") };
-    `);
+  scenarioIt("leaves Pi's compaction summary alone", async () => {
+    const output = await runScenario(`
+  useOpeningFixtures();
+  captured = { beforeCompact: Object.keys(handlers).includes("session_before_compact") };
+  `);
     expect(output.captured).toEqual({ beforeCompact: false });
   });
 
-  it("restores after a session_start with reason resume and adds no opening section", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const ctx = ctxWith([USER_ENTRY]);
-await handlers["session_start"]({ reason: "resume" }, ctx);
-const reply = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-captured = sectionsOf(reply);
-    `);
-    expect(output.captured).toHaveLength(2);
-    expect(output.captured[1]).toContain("Restore one");
-    expect(output.searchQueries).toEqual(["how do we run the queue?"]);
-    expect(output.sessionSearches).toHaveLength(1);
-  });
+  scenarioIt(
+    "restores after a session_start with reason resume and adds no opening section",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  const ctx = ctxWith([USER_ENTRY]);
+  await handlers["session_start"]({ reason: "resume" }, ctx);
+  const reply = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  captured = sectionsOf(reply);
+  `);
+      expect(output.captured).toHaveLength(2);
+      expect(output.captured[1]).toContain("Restore one");
+      expect(output.searchQueries).toEqual(["how do we run the queue?"]);
+      expect(output.sessionSearches).toHaveLength(1);
+    }
+  );
 
-  it("restores, with no opening section, on the first prompt of a branch with earlier user entries", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const ctx = ctxWith([USER_ENTRY]);
-const one = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-const two = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-captured = { one: sectionsOf(one), two: sectionsOf(two) };
-    `);
-    expect(output.captured.one).toHaveLength(2);
-    expect(output.captured.one[1]).toContain("Restore one");
-    expect(output.captured.two).toHaveLength(2);
-    expect(output.searchQueries).toEqual(["how do we run the queue?", "how do we run the queue?"]);
-    // Loaded once for the session, not on every run.
-    expect(output.sessionSearches).toHaveLength(1);
-  });
+  scenarioIt(
+    "restores, with no opening section, on the first prompt of a branch with earlier user entries",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  const ctx = ctxWith([USER_ENTRY]);
+  const one = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  const two = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  captured = { one: sectionsOf(one), two: sectionsOf(two) };
+  `);
+      expect(output.captured.one).toHaveLength(2);
+      expect(output.captured.one[1]).toContain("Restore one");
+      expect(output.captured.two).toHaveLength(2);
+      expect(output.searchQueries).toEqual([
+        "how do we run the queue?",
+        "how do we run the queue?",
+      ]);
+      // Loaded once for the session, not on every run.
+      expect(output.sessionSearches).toHaveLength(1);
+    }
+  );
 
-  it("restores nothing when compaction.enabled is false", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-stubConfig.compaction = { enabled: false, memoryLimit: 7 };
-const compacted = ctxWith();
-await handlers["session_compact"]({ compactionEntry: {} }, compacted);
-const a = await handlers["before_agent_start"](${PROMPT_EVENT}, compacted);
-const resumed = ctxWith([USER_ENTRY], "pi-session-2");
-await handlers["session_start"]({ reason: "resume" }, resumed);
-const b = await handlers["before_agent_start"](${PROMPT_EVENT}, resumed);
-const c = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([USER_ENTRY], "pi-session-3"));
-captured = { a: sectionsOf(a), b: sectionsOf(b), c: sectionsOf(c) };
-    `);
+  scenarioIt("restores nothing when compaction.enabled is false", async () => {
+    const output = await runScenario(`
+  useOpeningFixtures();
+  stubConfig.compaction = { enabled: false, memoryLimit: 7 };
+  const compacted = ctxWith();
+  await handlers["session_compact"]({ compactionEntry: {} }, compacted);
+  const a = await handlers["before_agent_start"](${PROMPT_EVENT}, compacted);
+  const resumed = ctxWith([USER_ENTRY], "pi-session-2");
+  await handlers["session_start"]({ reason: "resume" }, resumed);
+  const b = await handlers["before_agent_start"](${PROMPT_EVENT}, resumed);
+  const c = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([USER_ENTRY], "pi-session-3"));
+  captured = { a: sectionsOf(a), b: sectionsOf(b), c: sectionsOf(c) };
+  `);
     expect(output.captured.a).toHaveLength(1);
     expect(output.captured.b).toHaveLength(1);
     expect(output.captured.c).toHaveLength(1);
     expect(output.sessionSearches).toEqual([]);
   });
 
-  it("clears the restored section on session_shutdown", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const ctx = ctxWith();
-await handlers["session_compact"]({ compactionEntry: {} }, ctx);
-const before = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-await handlers["session_shutdown"]({}, ctx);
-const after = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-captured = { before: sectionsOf(before), after: sectionsOf(after) };
-    `);
+  scenarioIt("clears the restored section on session_shutdown", async () => {
+    const output = await runScenario(`
+  useOpeningFixtures();
+  const ctx = ctxWith();
+  await handlers["session_compact"]({ compactionEntry: {} }, ctx);
+  const before = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  await handlers["session_shutdown"]({}, ctx);
+  const after = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  captured = { before: sectionsOf(before), after: sectionsOf(after) };
+  `);
     expect(output.captured.before).toHaveLength(2);
     expect(output.captured.after).toHaveLength(1);
   });
 
-  it("gives a child (OMPS_CHILD=1) the prompt's recall only when subagentMemory is on", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-process.env.OMPS_CHILD = "1";
-const ctx = ctxWith([USER_ENTRY], "pi-child-1", { mode: "rpc" });
-await handlers["session_start"]({ reason: "resume" }, ctx);
-await handlers["session_compact"]({ compactionEntry: {} }, ctx);
-const on = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-const onQueries = searchQueries.splice(0);
-stubConfig.subagentMemory = false;
-const off = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
-captured = { on: sectionsOf(on), off: off ?? null, onQueries, offQueries: searchQueries };
-    `);
-    expect(output.captured.on).toHaveLength(1);
-    expect(output.captured.on[0]).toContain("mem-prompt");
-    expect(output.captured.onQueries).toEqual(["how do we run the queue?"]);
-    expect(output.captured.off).toBeNull();
-    expect(output.captured.offQueries).toEqual([]);
-    expect(output.sessionSearches).toEqual([]);
-  });
+  scenarioIt(
+    "gives a child (OMPS_CHILD=1) the prompt's recall only when subagentMemory is on",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  process.env.OMPS_CHILD = "1";
+  const ctx = ctxWith([USER_ENTRY], "pi-child-1", { mode: "rpc" });
+  await handlers["session_start"]({ reason: "resume" }, ctx);
+  await handlers["session_compact"]({ compactionEntry: {} }, ctx);
+  const on = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  const onQueries = searchQueries.splice(0);
+  stubConfig.subagentMemory = false;
+  const off = await handlers["before_agent_start"](${PROMPT_EVENT}, ctx);
+  captured = { on: sectionsOf(on), off: off ?? null, onQueries, offQueries: searchQueries };
+  `);
+      expect(output.captured.on).toHaveLength(1);
+      expect(output.captured.on[0]).toContain("mem-prompt");
+      expect(output.captured.onQueries).toEqual(["how do we run the queue?"]);
+      expect(output.captured.off).toBeNull();
+      expect(output.captured.offQueries).toEqual([]);
+      expect(output.sessionSearches).toEqual([]);
+    }
+  );
 
-  it("gives a first-prompt child no opening section", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-process.env.OMPS_CHILD = "1";
-captured = sectionsOf(await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-child-2", { mode: "rpc" })));
-    `);
+  scenarioIt("gives a first-prompt child no opening section", async () => {
+    const output = await runScenario(`
+  useOpeningFixtures();
+  process.env.OMPS_CHILD = "1";
+  captured = sectionsOf(await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-child-2", { mode: "rpc" })));
+  `);
     expect(output.captured).toHaveLength(1);
     expect(output.searchQueries).toEqual(["how do we run the queue?"]);
   });
 
   const widgetRows = (calls: any[]) => calls.at(-1)?.[1] ?? null;
 
-  it("draws an opening row after the prompt's row, and one restore row per restore", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const first = ctxWith();
-await handlers["before_agent_start"](${PROMPT_EVENT}, first);
-const afterFirst = widgetCalls.at(-1);
-widgetCalls.splice(0);
-await handlers["session_compact"]({ compactionEntry: {} }, first);
-await handlers["before_agent_start"](${PROMPT_EVENT}, first);
-await handlers["before_agent_start"](${PROMPT_EVENT}, first);
-const afterTwoRuns = widgetCalls.at(-1);
-await handlers["session_compact"]({ compactionEntry: {} }, first);
-await handlers["before_agent_start"](${PROMPT_EVENT}, first);
-captured = { afterFirst, afterTwoRuns, afterSecondRestore: widgetCalls.at(-1) };
-    `);
-    expect(widgetRows([output.captured.afterFirst])).toEqual([
-      '▸ ● memory [mode=search, query="how do we run the queue?", limit=1]',
-      '▸ ● memory [mode=opening, query="project setup", limit=1]',
-    ]);
-    const restoreRow = "▸ ● memory [mode=restore, limit=1]";
-    const search = '▸ ● memory [mode=search, query="how do we run the queue?", limit=1]';
-    // The first prompt's search row stays; two runs after one compaction add two search rows and
-    // one restore row.
-    expect(
-      widgetRows([output.captured.afterTwoRuns]).filter((l: string) => l === restoreRow)
-    ).toHaveLength(1);
-    expect(
-      widgetRows([output.captured.afterTwoRuns]).filter((l: string) => l === search)
-    ).toHaveLength(3);
-    // The second compaction replaces the restore, so one more restore row.
-    const lines = widgetRows([output.captured.afterSecondRestore]);
-    expect(lines.filter((l: string) => l === restoreRow)).toHaveLength(2);
-  });
+  scenarioIt(
+    "draws an opening row after the prompt's row, and one restore row per restore",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  const first = ctxWith();
+  await handlers["before_agent_start"](${PROMPT_EVENT}, first);
+  const afterFirst = widgetCalls.at(-1);
+  widgetCalls.splice(0);
+  await handlers["session_compact"]({ compactionEntry: {} }, first);
+  await handlers["before_agent_start"](${PROMPT_EVENT}, first);
+  await handlers["before_agent_start"](${PROMPT_EVENT}, first);
+  const afterTwoRuns = widgetCalls.at(-1);
+  await handlers["session_compact"]({ compactionEntry: {} }, first);
+  await handlers["before_agent_start"](${PROMPT_EVENT}, first);
+  captured = { afterFirst, afterTwoRuns, afterSecondRestore: widgetCalls.at(-1) };
+  `);
+      expect(widgetRows([output.captured.afterFirst])).toEqual([
+        '▸ ● memory [mode=search, query="how do we run the queue?", limit=1]',
+        '▸ ● memory [mode=opening, query="project setup", limit=1]',
+      ]);
+      const restoreRow = "▸ ● memory [mode=restore, limit=1]";
+      const search = '▸ ● memory [mode=search, query="how do we run the queue?", limit=1]';
+      // The first prompt's search row stays; two runs after one compaction add two search rows and
+      // one restore row.
+      expect(
+        widgetRows([output.captured.afterTwoRuns]).filter((l: string) => l === restoreRow)
+      ).toHaveLength(1);
+      expect(
+        widgetRows([output.captured.afterTwoRuns]).filter((l: string) => l === search)
+      ).toHaveLength(3);
+      // The second compaction replaces the restore, so one more restore row.
+      const lines = widgetRows([output.captured.afterSecondRestore]);
+      expect(lines.filter((l: string) => l === restoreRow)).toHaveLength(2);
+    }
+  );
 
-  it("draws no opening or restore row in RPC mode or with visibleRecall off, and still injects", () => {
-    const output = runScenario(`
-useOpeningFixtures();
-const rpc = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-rpc", { mode: "rpc" }));
-const rpcWidgets = widgetCalls.splice(0);
-stubConfig.visibleRecall = false;
-const off = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-off"));
-await handlers["session_compact"]({ compactionEntry: {} }, ctxWith([], "pi-off"));
-const offRestore = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-off"));
-captured = {
-  rpc: sectionsOf(rpc), rpcWidgets, off: sectionsOf(off), offRestore: sectionsOf(offRestore),
-  offWidgetsAllCleared: widgetCalls.every((call) => call[1] === null),
-};
-    `);
-    expect(output.captured.rpc).toHaveLength(2);
-    expect(output.captured.rpcWidgets).toEqual([]);
-    expect(output.captured.off).toHaveLength(2);
-    expect(output.captured.offRestore).toHaveLength(2);
-    expect(output.captured.offWidgetsAllCleared).toBe(true);
-  });
+  scenarioIt(
+    "draws no opening or restore row in RPC mode or with visibleRecall off, and still injects",
+    async () => {
+      const output = await runScenario(`
+  useOpeningFixtures();
+  const rpc = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-rpc", { mode: "rpc" }));
+  const rpcWidgets = widgetCalls.splice(0);
+  stubConfig.visibleRecall = false;
+  const off = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-off"));
+  await handlers["session_compact"]({ compactionEntry: {} }, ctxWith([], "pi-off"));
+  const offRestore = await handlers["before_agent_start"](${PROMPT_EVENT}, ctxWith([], "pi-off"));
+  captured = {
+    rpc: sectionsOf(rpc), rpcWidgets, off: sectionsOf(off), offRestore: sectionsOf(offRestore),
+    offWidgetsAllCleared: widgetCalls.every((call) => call[1] === null),
+  };
+  `);
+      expect(output.captured.rpc).toHaveLength(2);
+      expect(output.captured.rpcWidgets).toEqual([]);
+      expect(output.captured.off).toHaveLength(2);
+      expect(output.captured.offRestore).toHaveLength(2);
+      expect(output.captured.offWidgetsAllCleared).toBe(true);
+    }
+  );
 });
