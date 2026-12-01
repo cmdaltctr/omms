@@ -2,6 +2,19 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.9.0](https://github.com/cmdaltctr/omms/compare/v7.8.0...v7.9.0) (2026-12-01)
+
+
+### Features
+
+* add Antigravity CLI status-line indicator and setup wiring ([a559a05](https://github.com/cmdaltctr/omms/commit/a559a058d26eae4be7b462535d7fa1c9b6c8a662))
+* add Antigravity CLI status-line indicator and setup wiring ([3319b99](https://github.com/cmdaltctr/omms/commit/3319b99263fef0a7807cbf0d455d9a743e27ea42))
+
+
+### Bug Fixes
+
+* escape POSIX status-line launcher path and isolate NO_COLOR in test ([ee3909b](https://github.com/cmdaltctr/omms/commit/ee3909b9b422aa7b57dae44680b6d1cedbc72f4a))
+
 ## [7.8.0](https://github.com/cmdaltctr/omms/compare/v7.7.0...v7.8.0) (2026-11-30)
 
 
