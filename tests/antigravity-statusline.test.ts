@@ -384,7 +384,7 @@ describe("dist CLI antigravity-statusline integration", () => {
       expect(ready.stdout).toBe("omms: ✔\n");
 
       capture = "needs-setup";
-      const captureOff = await runBuiltCli(home);
+      const captureOff = await runBuiltCli(home, { NO_COLOR: "" });
       expect(captureOff.status).toBe(0);
       expect(captureOff.stdout).toBe("\x1b[33momms: ✔ capture off\x1b[0m\n");
     } finally {

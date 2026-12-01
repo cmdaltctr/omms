@@ -431,6 +431,23 @@ describe("mergeAntigravitySettings", () => {
   });
 });
 
+describe("antigravityStatusLineCommand", () => {
+  it("quotes POSIX paths with single quotes so spaces, literal $, and apostrophes stay literal", () => {
+    expect(antigravityStatusLineCommand("/home/alice$work", "linux")).toBe(
+      "node '/home/alice$work/.omms/bin/omms-launch.mjs' antigravity-statusline"
+    );
+    expect(antigravityStatusLineCommand("/home/o'brien space", "darwin")).toBe(
+      "node '/home/o'\\''brien space/.omms/bin/omms-launch.mjs' antigravity-statusline"
+    );
+  });
+
+  it("quotes Windows paths with double quotes", () => {
+    expect(antigravityStatusLineCommand("C:\\Users\\Alice Smith", "win32")).toBe(
+      'node "C:\\Users\\Alice Smith\\.omms\\bin\\omms-launch.mjs" antigravity-statusline'
+    );
+  });
+});
+
 describe("antigravitySetup.fileChecks", () => {
   function fsDeps(home: string): HostSetupDeps {
     return {

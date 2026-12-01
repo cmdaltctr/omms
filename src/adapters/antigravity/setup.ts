@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { applyEdits, modify } from "jsonc-parser";
 import { externalApiNextStep } from "../../core/external-api-next-step.js";
 import type {
@@ -12,7 +12,6 @@ import {
   parseJsoncObject,
   writeAtomicPreservingSymlink,
 } from "../../services/jsonc-file.js";
-import { launcherPath } from "../../services/runtime-record.js";
 
 // How `setup` and `doctor` see Antigravity. Registration comes from Antigravity's own
 // `agy plugin list --json`; `setup` installs through `agy plugin install`. The one file
@@ -27,8 +26,17 @@ const INSTALL_TEXT = `agy ${INSTALL_ARGS.join(" ")}`;
 const STATUSLINE_SUBCOMMAND = "antigravity-statusline";
 
 /** Shell command `agy` runs for the OMMS status line, using the fixed OMMS launcher. */
-export function antigravityStatusLineCommand(home: string): string {
-  return `node "${launcherPath(join(home, ".omms"))}" ${STATUSLINE_SUBCOMMAND}`;
+export function antigravityStatusLineCommand(
+  home: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const pathApi = platform === "win32" ? win32 : posix;
+  const target = pathApi.join(home, ".omms", "bin", "omms-launch.mjs");
+  const quoted =
+    platform === "win32"
+      ? `"${target.replaceAll('"', '""')}"`
+      : `'${target.replaceAll("'", "'\\''")}'`;
+  return `node ${quoted} ${STATUSLINE_SUBCOMMAND}`;
 }
 
 export type AntigravitySettingsMerge =
@@ -65,7 +73,7 @@ export function mergeAntigravitySettings(text: string, command: string): Antigra
 
 function settingsJsonCheck(deps: HostSetupDeps): SetupFileCheck {
   const path = join(deps.home, ".gemini", "antigravity-cli", "settings.json");
-  const command = antigravityStatusLineCommand(deps.home);
+  const command = antigravityStatusLineCommand(deps.home, deps.platform);
   const text = deps.readFile(path);
   const merge: AntigravitySettingsMerge | { state: "missing" } =
     text === null ? { state: "missing" } : mergeAntigravitySettings(text, command);
