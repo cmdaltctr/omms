@@ -1,510 +1,539 @@
-# Does project memory make coding agents better, and at what token cost?
+# Does Passive Project Memory Help Repository-Level Coding Agents, and at What Cache-Aware Cost?
 
-Status: draft for review. This is the research proposal for Paper A of two. It was split, with Paper B, from the combined proposal now archived at `docs/proposals/archive/agent-memory-study-combined-2026-11-04.md`. It is not an OpenSpec change. Section 11 lists the OMMS changes that need their own OpenSpec proposals. Paper B, the user persona study, is at `docs/proposals/paper-b-user-persona.md`.
+> **Status:** v3 full academic research proposal (updated 2026-12-02 with Split B standardised `claude-sonnet-5-5` design across Claude Code on Claude Ultra subscription and Pi on a $200 API budget).
+> **Target venue:** ACM Transactions on Software Engineering and Methodology (TOSEM) Registered Papers (Stage 1 submitted after pilot sign-off, before Stage 2 execution), with FSE / ICSE (Technical Track + Artefact Evaluation) as conference alternatives.
+> **Previous draft archived:** `docs/proposals/archive/paper-a-project-memory-2026-11-04.md` (SHA-256 `a945f962d31b323c7d7983bc45cb261f85ced643269f2d78c6cfdeac0f5d7a37`).
+> **Companion proposal:** Paper B (user persona study) at `docs/proposals/paper-b-user-persona.md`.
+> **Date:** 2026-12-02
 
-Date: 2026-11-04
+---
 
-## 1. The paper in one page
+## Structured Abstract
 
-**Question.** Does persistent project memory give a coding agent better context, so it does better work? What does that cost in tokens?
+**Context.** Autonomous coding agents such as Claude Code and Pi are increasingly paired with persistent project-memory plugins that summarise completed sessions into structured memories and inject matching items into later prompts ("digest-then-retrieve"). Recent chat and single-shot coding benchmarks challenge this architecture, showing that plain retrieval over raw conversation transcripts ("Raw-RAG") often matches or outperforms lossy distilled memory at lower ingestion cost.
 
-**What is under test.** The question is about agent memory. OMMS is the system under test. OMMS uses a "digest, then retrieve" design: a model extracts memories after each turn, and embedding retrieval recalls them. The result covers this class of memory in coding agents. One system cannot support a claim about every memory design.
+**Objective.** We evaluate whether passive prompt-time project memory improves effectiveness or reduces full cache-aware cost during sequential, repository-level software issue resolution, compared against both a no-memory control and an equal-architecture raw-transcript retrieval baseline.
 
-**Two outcomes, in this order.**
+**Method.** We conduct a pre-registered, controlled empirical study standardised on a single frontier agent model (`claude-sonnet-5-5` at medium effort) across two coding-agent harnesses. The primary confirmatory study runs on **Claude Code** (executed under a Claude Ultra subscription) across five permissive-licence SWE-Bench repositories, 21 consecutive chronological tasks per repository (1 excluded seed task plus 20 memory-exposed treated tasks; 100 treated tasks total), 3 primary arms (no memory `N`, OMMS digest-then-retrieve `D`, raw-transcript retrieval `R`), and 4 repeats (1,260 primary runs), accompanied by 3 mechanistic secondary arms (`R-Match`, `D-Default`, `D-StrongWriter`; 756 runs) and 25 standardised ground-truth recall probes per repeat. A nested cross-harness replication slice runs on **Pi** (executed via the Anthropic API within a $200 cash budget) over the first 13 tasks of 3 repositories (36 shared treated tasks × 3 primary arms × 3 repeats = 351 runs plus 135 probes). All dollar costs across both harnesses are computed uniformly from logged per-turn token counts on published Anthropic and DeepSeek rate cards, separating uncached input, 5-minute and 1-hour cache writes, cache reads, output tokens, and capture calls, alongside wall-clock latency and local inference time. Primary inference uses logistic generalised linear mixed-effects models with task and sequence random effects, Holm-Bonferroni correction across 4 pre-registered confirmatory tests, and sequence-clustered permutation robustness checks.
 
-1. Effectiveness: does the agent do better work?
-2. Token cost: what does the memory add or save, counting its own model calls?
+**Expected contribution.** Whether digest memory wins, loses to raw retrieval, or produces no detectable Pass@1 change, the four-layer diagnostic framework (offline retrieval, context coverage/utilisation and failed-task memory poisoning, execution-graded outcomes plus controlled recall, and full cache-aware cost) provides practitioners and memory-system builders with reproducible, decision-grade evidence and a complete public artefact package.
 
-**Arms.** N no memory, then OMMS (D) and raw-turn retrieval (R), each under three retrieval methods: plain, reranker, hybrid plus reranker. D and R with the reranker are the primary arms. All seven arms run on both harnesses (section 5).
+---
 
-**Two harnesses.** Pi, which is open source, and Claude Code. The TokenEconomizer paper names Pi as untested, so a Pi result fills a gap its authors state.
+## 1. Introduction
 
-**What is new in this paper.**
+Software engineers rarely ask a coding agent to fix one isolated issue and then abandon the repository. Real maintenance work unfolds as a chronological stream of related bugs, refactors, and test runs inside the same codebase. Standard coding agents start each new session without persistent memory of prior sessions, forcing the agent to rediscover project conventions, test commands, module boundaries, and recurring pitfalls from scratch.
 
-1. The first controlled comparison of digest-then-retrieve against raw-transcript retrieval in interactive, repository-level coding agents, with a no-memory control. The wording is narrow because the neighbours are close. Memory Tax (arXiv 2610.34073) compared distilled memory systems against no-memory and naive raw-trajectory retrieval on a coding benchmark, BigCodeBench Hard, and raw retrieval won there; that benchmark is single-shot generation with no agent loop and no repository context. The raw-RAG paper (arXiv 2610.30755) tested digest-against-raw in offline conversation only. Exp-SWE-Agent (DOI 10.1145/3803437.3807663, FSE Companion 2026, peer-reviewed) tested digest-then-retrieve against no-memory on sequential SWE-Bench Pro and found a 4.8 point gain, with no raw-retrieval arm.
-2. Cache-aware token cost for memory in coding agents, with the memory system's own capture calls charged to the task.
-3. Results on two harnesses, one of them open source, plus a full public release of tasks, transcripts, ledgers and scripts.
+To eliminate this repeated exploration, developer tools and research prototypes increasingly attach persistent memory layers to coding agents. Most deployed plugins follow a **digest-then-retrieve** architecture: after each coding turn or session, a background language model extracts concise structured memories (decisions, conventions, root causes, file locations) into a vector store, and a hook injects relevant memories into the prompt of future sessions. OMMS (`om-memory-system`), an open-source memory plugin supporting Claude Code, Pi, OpenCode, and Antigravity, exemplifies this architecture.
 
-**Honest label.** The public runs are staged work. A script gives the tasks. The paper must say so.
+Despite rapid adoption, two major empirical questions remain open for repository-level coding agents:
 
-**The most likely headline.** No detectable effect on pass rate at this size. The abstract says so up front if that is the result. The recall probes and the cost estimates carry the paper's evidence about memory. A paper that reports this plainly is stronger than one that hopes for a large gain.
+1. **Does digesting past sessions outperform retrieving raw transcripts?** Recent studies on conversational benchmarks (_Raw-RAG_, Bao et al., 2026) and single-shot code generation (_Memory Tax_, He et al., 2026) found that summarising history into structured memories frequently destroys subtle details, causing dedicated memory systems to score _below_ simple dense-plus-reranker retrieval over raw transcripts. Meanwhile, peer-reviewed sequential coding-agent papers from 2026 (_Exp-SWE-Agent_, _TwinMem-Agent_, _Stop the Retrieval Thrash_, and _Subtask-Level Memory_) compared distilled memory only against a no-memory baseline, omitting a raw-transcript retrieval control.
+2. **What is the true net cost once prompt caching and capture overhead are counted?** Modern coding agents serve 70% to 85% of their prompt tokens from provider prompt caches (priced at 5% of base input on Claude Sonnet 5.5). Injecting memory changes the prompt prefix, incurs capture-model calls on every completed task, and adds local embedding or reranking latency. Evaluating memory purely by pass rate or raw token counts hides whether the memory layer saves money or imposes a net tax.
 
-## 2. What we borrow
+This proposal defines a pre-registered empirical study to answer both questions rigorously on real repository-level issue resolution (SWE-Bench). To ensure methodological integrity and guard against self-evaluation bias (as OMMS is our own system), we follow the ACM SIGSOFT Empirical Standards for Benchmarking and Controlled Experiments (Hasselbring, 2021) and design the study for submission as an **ACM TOSEM Stage 1 Registered Paper** prior to main-run execution.
 
-**From TokenEconomizer (arXiv 2610.22732), the evaluation method.** It controls the cost of coding agents from outside, and cuts cost by 18.4 to 30.9 percent.
+---
 
-| Part of the paper                                                                        | Our use                                |
-| ---------------------------------------------------------------------------------------- | -------------------------------------- |
-| SWE-Bench tasks in date order inside each repository                                     | Same.                                  |
-| Tasks chosen close together in date, on purpose (xarray median 4 days)                   | Same idea. Section 4 has the rule.     |
-| Cache-aware cost: uncached input, cache read and output tokens, each with a price weight | Same, plus a cache-write term.         |
-| Helper calls charged to the task that caused them                                        | Same. OMMS capture calls count.        |
-| Failed tasks keep their cost in the mean                                                 | Same.                                  |
-| Three runs per setting, official grader, Pass@1                                          | Same.                                  |
-| Standard deviation over runs, no confidence intervals                                    | We report both.                        |
-| Block GitHub so the agent cannot read the fix                                            | Weaker version on a Mac (section 8.5). |
+## 2. Problem Statement and Research Motivation
 
-We leave out its controller, tool pruning, failure-loop guard, and its comparison arms (RTK, RepoMap, lower effort). Those are cost-control methods. They answer a different question from "does memory help?", and they would double the run count. Section 12 lists them as later work.
+### 2.1 The empirical gap
 
-**From the raw-RAG paper (arXiv 2610.30755), the memory comparison.** "Is Complex Agentic Memory Always Needed? Naive RAG Is Stronger Than We Thought".
+Practitioners adopting persistent project memory for coding agents currently face three unresolved tensions:
 
-- It reports that dense retrieval over raw chat history, plus a cross-encoder reranker, beats most agent memory systems on chat benchmarks. In one of its seven settings MemMachine still wins, so write "most", never "all". It does not test BM25 or hybrid search.
-- It also tested digest-like steps on top of raw retrieval. Atomic-fact extraction lowered accuracy by 19.62 points and summaries by 5.81.
-- It reports ingestion cost in LLM tokens and hours. It has a full-context arm, and controls at 5,000 tokens.
-- It uses 256-token windows with 32 overlap, and reranks 128 candidates to 15. Removing the reranker cost 3.92 points.
-- It covers offline conversation only. It has no coding agents and no cache-aware cost.
+1. **Lossy compression versus raw fidelity.** Digesting transcripts into short memories reduces prompt size and removes noisy tool logs, yet risks discarding exact error messages, stack traces, file paths, or test flags needed on later tasks. Conversely, retrieving raw 256-token transcript windows avoids capture LLM calls and preserves exact syntax, yet risks filling the context budget with verbose terminal output. No published study compares these two paradigms head to head inside interactive, repository-level coding agents under an execution-based test grader.
+2. **Incomplete cost accounting.** Existing coding-agent memory evaluations report Pass@1 without cache-aware dollar pricing, capture-model token overhead, or local reranker latency. Because Claude Sonnet 5.5 prices 5-minute cache writes at 1.25× base input ($2.50/M) and cache reads at 0.05× ($0.10/M), a modest reduction in agent turns may fail to offset capture calls and extra injected tokens, or a raw-retrieval arm with zero capture cost may dominate on total cost even when injecting more context tokens.
+3. **Unmeasured failure mechanisms.** When sequential agents run without an oracle grader at capture time, failed repair attempts are also stored as memories or indexed transcripts. Recent evidence from _No Reset_ (Froger et al., 2026) shows persistent agents carry unchecked assumptions into later tasks, and _MemoryTax: The Bitter Lesson_ (Peng, 2026) identifies a writer-model ceiling in which a cheaper capture model limits what a stronger coding model can recover. Existing benchmarks rarely separate retrieval failure, context-budget mismatch, writer-model weakness, and failed-task memory poisoning.
 
-We take its raw baseline, its retrieval method (dense plus cross-encoder), its window size and its split between coverage and utilisation. **The prior evidence is against digesting, so OMMS may lose to arm R.** That is a finding, and the study is built to report it.
+### 2.2 Scope boundary
 
-## 3. Hypotheses and tests
+This study evaluates **passive, one-shot prompt-time memory injection** during single-prompt sequential coding tasks. Recall fires automatically when the issue prompt is submitted; the agent's interactive `memory` search tool is disabled. Because one implementation (OMMS) cannot represent every memory architecture (such as graph-based or active tool-driven memory), our claims are scoped explicitly to passive digest-then-retrieve versus passive raw-transcript retrieval under identical retrieval components and token budgets. We include a strong-writer ablation (`D-StrongWriter`) and OMMS's shipped default (`D-Default`) so readers can separate architectural effects from capture-model and reranker choices.
 
-**RQ1, effectiveness.** Does memory help the agent do better work than no memory?
-**RQ2, cost.** What does memory add or save in tokens?
-**RQ3, digest or raw.** Does digest-then-retrieve beat raw retrieval on effectiveness and on cost?
+---
 
-| Test | Comparison                 | Measure                                          | Role                            |
-| ---- | -------------------------- | ------------------------------------------------ | ------------------------------- |
-| H1   | D against N, in this study | Pass rate per task                               | Primary                         |
-| H2   | D against R, in this study | Pass rate per task                               | Primary, two-sided              |
-| H3   | D and R against N          | Recall probes: correct answers, turns and tokens | Co-primary                      |
-| E1   | Cost of D against N        | Paired change in cost                            | Estimate with interval, no test |
-| E2   | Cost of D against R        | Paired change in cost                            | Estimate with interval, no test |
+## 3. Background and Related Work
 
-**The rule for many comparisons.** There are 6 primary tests: H1, H2 and H3 on each of two harnesses. Apply a Holm correction across the 6. Everything else is an estimate with an interval, or is labelled exploratory.
+All peer-reviewed DOIs below were verified via CrossRef and all preprints via arXiv and Scopus on 2026-12-01/02. Unreviewed preprints are explicitly labelled as such and will be re-checked for publication status before manuscript submission.
 
-**The rule when outcomes disagree.** Report H2 per outcome and do not name an overall winner. If D solves more tasks and costs more, the paper says exactly that. The chart of pass rate against cost lets the reader decide.
+### 3.1 Peer-reviewed software engineering and agent-memory literature
 
-**What the study can and cannot see.** With 80 tasks and 3 runs, the pass-rate minimum detectable effect is roughly 7 points, and the study can see cost changes of about 10 percent or more. These are rough estimates; check both with the pilot variance (check 9). The nearest peer-reviewed effect size, Exp-SWE-Agent's 4.8 points, sits below the pass-rate MDE. So:
+- **SWE-bench** (Jimenez et al., ICLR 2024; MIT licence): repository-level GitHub issue resolution benchmark with Docker-based unit-test grading. SWE-bench Verified (500 human-validated instances) addresses underspecified descriptions and brittle test patches present in the full split.
+- **ACM SIGSOFT Empirical Standards and Benchmarking** (Hasselbring, EASE 2021, `DOI: 10.1145/3463274.3463361`): defines community standards for fair benchmarking, specifically requiring that competing configurations compete on their merits without artificial limitations, with documented workloads, sufficient repetitions, and replication packages.
+- **Structurally Aligned Subtask-Level Memory for Software Engineering Agents** (Shen et al., ICML 2026 / `arXiv:2602.21611`): decomposes repair trajectories into functional stages (analyse, edit, verify) to reduce instance-level granularity mismatch, improving SWE-bench Verified Pass@1 by **+4.7 percentage points** across four backbones. Evaluates against vanilla and instance-level memory baselines, with no raw-transcript retrieval arm and no cache-aware cost accounting.
+- **Exp-SWE-Agent: A Memory-Enhanced Coding Agent for Sequential Issue Resolution** (Li et al., FSE Companion 2026, pp. 1442–1446, `DOI: 10.1145/3803437.3807663`): 5-page companion paper testing digest-then-retrieve against no-memory on an 8×25 sequential SWE-Bench Pro subset across 5 runs (42.7% vs 47.5%, **+4.8 pp**). Includes no raw-transcript retrieval arm and no cache-aware cost analysis.
+- **TwinMem-Agent: Episodic and Semantic Memory for Repository-Level Program Repair** (Wu et al., FSE Companion 2026, pp. 1447–1451, `DOI: 10.1145/3803437.3807664`): combines episodic and semantic memory stores for repository-level repair. Includes no raw-transcript control or cache-aware cost model.
+- **Stop the Retrieval Thrash: Brain-Guided Episodic Memory for Repository-Scale Coding Agents** (Zhang, Fang & Leach, FSE Companion 2026, pp. 1793–1794, `DOI: 10.1145/3803437.3806703`): short companion paper addressing repetitive retrieval behaviour in repository-scale coding agents.
 
-**Decision rule, applied after the pilot and frozen in writing before the main run.** If the pilot variance still projects a pass-rate MDE above 6 points, the paper's primary claim vehicle becomes the recall probes (H3) and the cost estimates (E1, E2), with H1 and H2 reported as co-primary with their intervals. If the pilot projects an MDE of 6 points or below, H1 and H2 stay the headline tests. Either way: a wide interval that includes zero means "not shown". It does not mean "equal". Make no claim that two arms are equal.
+### 3.2 Unreviewed 2025–2026 preprints (closest methodological neighbours)
 
-## 4. Tasks and repositories
+- **TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents** (Li et al., `arXiv:2610.22732`, 15 Oct 2026): establishes sequential chronological SWE-Bench evaluation and cache-aware cost accounting across Claude Code, Codex, and Copilot CLI (cutting cost 18.4% to 30.9% via tool pruning, micro-skills, and loop guards; tested Sonnet 5 at high effort). Leaves Pi untested under this protocol and studies inference-time cost controllers rather than persistent digest-vs-raw project memory.
+- **Is Complex Agentic Memory Always Needed? Naive RAG Is Stronger Than We Thought (Raw-RAG)** (Bao et al., `arXiv:2610.30755`, 22 Oct 2026): shows that dense retrieval plus cross-encoder reranking over 256-token raw chat windows (32-token overlap, 128 candidates reranked to 15) outperforms dedicated agentic memory systems in 6 of 7 conversational QA settings (MemMachine leads in 1). Atomic-fact extraction reduces accuracy by 19.62 points and summarisation by 5.81 points; removing the reranker costs 3.92 points. Offline chat only; no coding agents or cache-aware cost.
+- **Memory Tax: Dissecting the Net Value of Agent Memory** (He et al., `arXiv:2610.34073`, 25 Oct 2026): benchmarks 11 memory systems against Naive RAG and defines _memory benefit_ versus _memory tax_. On BigCodeBench Hard, Naive RAG (21.6 Pass@1) beats No Memory (16.9) and every distilled memory system (11.5 to 20.3). Single-shot code generation only; no multi-turn agent loop, no repository context, no cache-aware cost.
+- **MemoryTax: The Bitter Lesson of Agent Memory** (Peng, `arXiv:2610.29823`, 21 Oct 2026; distinct from He et al., `2610.34073`): compares Mem0, Zep, BM25, and full context across **Pi, Codex, and Claude Code** with build and rollout cost on one LoCoMo conversation (1 run per cell). Identifies the **writer-model ceiling** (a weaker memory writer caps what a stronger reader can recover), motivating our `D-StrongWriter` ablation.
+- **LEDGER: Auditable Agent Memory Under Change** (Islam, Shuvo, Waseem & Abrahamsson, `arXiv:2611.20927`, 16 Nov 2026): compares structured auditable memory (`LEDGER+EP`) against no memory, full replay, raw-transcript retrieval, and Mem0 on LongMemEval and a synthetic multi-session coding QA workload (authors flag the synthetic workload as the primary limitation).
+- **BECOS: Consolidating Session Evidence for Coding Teams** (Jha & Cheema, `arXiv:2611.40983`, 30 Nov 2026): consolidates past coding sessions into sourced claims and evaluates team questions and 10 sequential coding tasks, reporting substantial token and cost savings.
+- **No Reset: Evaluating and Training Persistent Agents on Task Sequences** (Froger et al., `arXiv:2611.41417`, 30 Nov 2026): runs persistent sessions of up to 40 sequential SWE-Bench Pro tasks, finding up to 60% fewer output tokens alongside unchecked-assumption propagation (some models lose 5.9 pp). Directly motivates our Layer 2b failed-task memory poisoning metric.
+- **Everything Is a Commit: git-harness** (Sang, `arXiv:2611.40368`, 30 Nov 2026): evaluates Pi against a Git-native harness on Terminal-Bench v2.1 (89 tasks) and examines KV-cache invalidation.
+- **Earlier sequential SWE-agent memory preprints:** _SWE-Bench-CL_ (Joshi et al., `arXiv:2507.00014`), _SWE-Exp_ (Chen et al., `arXiv:2507.23361`), _Why Git Is the Memory Solution for the ADLC_ (Guo, `arXiv:2607.14390`), and _Evo-Harness_ (Wei et al., `arXiv:2608.15071`) propose continual-learning protocols or experience compilation without raw-transcript retrieval controls or cache-aware cost accounting.
 
-**Source.** SWE-Bench. The official grader runs the tests, so success needs no judge model. Check the dataset licence before release.
+### 3.3 Positioning matrix
 
-**Repositories.** The TokenEconomizer paper uses six. We take five, and drop xarray because only 9 of the paper's 39 xarray tasks are Verified.
+| Study                               | Status                    | Interactive repo agent | Execution grader (SWE-Bench) | Digest vs Raw-RAG           | Cache-aware + capture cost              | Poisoning / writer ceiling            |
+| ----------------------------------- | ------------------------- | ---------------------- | ---------------------------- | --------------------------- | --------------------------------------- | ------------------------------------- |
+| Exp-SWE-Agent (`3807663`)           | Peer-reviewed (FSE-C '26) | Yes                    | Yes                          | No                          | No                                      | No                                    |
+| Subtask-Level Memory (`2602.21611`) | Peer-reviewed (ICML '26)  | Yes                    | Yes                          | No                          | No                                      | No                                    |
+| Raw-RAG (`2610.30755`)              | Preprint                  | No (chat QA)           | No                           | Yes                         | Ingestion tokens only                   | No                                    |
+| Memory Tax (He, `2610.34073`)       | Preprint                  | No (single-shot)       | Unit tests (BCB)             | Yes                         | No                                      | No                                    |
+| MemoryTax (Peng, `2610.29823`)      | Preprint                  | Yes (LoCoMo QA)        | No                           | BM25 vs Mem0/Zep            | Rollout + build                         | Writer ceiling                        |
+| LEDGER (`2611.20927`)               | Preprint                  | Synthetic QA           | No                           | Yes                         | Context size                            | No                                    |
+| TokenEconomizer (`2610.22732`)      | Preprint                  | Yes                    | Yes                          | No (cost controller)        | Yes                                     | No                                    |
+| **Paper A (this study)**            | **Pre-registered**        | **Yes (CC + Pi)**      | **Yes (SWE-Bench)**          | **Yes (`D` vs `R` vs `N`)** | **Yes (5m/1h cache + capture + local)** | **Yes (Layer 2b + `D-StrongWriter`)** |
 
-| Repository   | Licence (checked 2026-11-04)                                         | Tasks the paper used             |
-| ------------ | -------------------------------------------------------------------- | -------------------------------- |
-| Django       | BSD-3-Clause                                                         | 40 Verified (earliest 40 of 231) |
-| scikit-learn | BSD-3-Clause                                                         | 60 (31 Verified, 29 full split)  |
-| SymPy        | BSD-3-Clause style (GitHub shows "unknown" because of bundled parts) | 60 (41 Verified, 19 full split)  |
-| Sphinx       | BSD-2-Clause                                                         | 44 Verified                      |
-| Matplotlib   | Matplotlib licence (PSF based, permissive)                           | 34 Verified                      |
+---
 
-All five allow redistribution if we keep the copyright notice. The release includes a `NOTICE` file. Before writing it, verify SymPy's bundled parts, because GitHub shows the licence as "unknown" for that reason.
+## 4. Research Questions, Hypotheses, and Power Analysis
 
-**Choosing 16 tasks per repository.** Use the paper's task list for that repository. Take the window of 16 consecutive tasks, in base-commit date order, with the shortest date span. Tasks close in date share more code and conventions, so memory has something to carry. Report each span. Write the list before the pilot.
+### 4.1 Research questions
 
-The window grew from 12 to 16 tasks in the split, to raise the power of the primary comparison after the review of the combined proposal. Matplotlib has 34 tasks, so 16 is possible everywhere.
+- **RQ1 (Task effectiveness):** On sequential repository-level SWE-Bench issues, does passive project memory (`D`) improve Pass@1 over no memory (`N`), and how does it compare with raw-transcript retrieval (`R`) under matched retrieval components and token caps?
+- **RQ2 (Controlled repository recall):** When git history is stripped, does passive project memory (`D`) improve accuracy on standardised ground-truth repository recall probes compared with `N` and `R`?
+- **RQ3 (Full cache-aware cost and overhead):** What is the net effect of `D` and `R` on full cache-aware API cost (including capture calls and 5m/1h cache tiers), raw token volume, wall-clock latency, and local inference time?
+- **RQ4 (Mechanisms and cross-harness replication):** (a) How much of the `D` vs `R` vs `N` behaviour is explained by context coverage/utilisation, equal-token density (`R-Match`), OMMS's reranker-free default (`D-Default`), capture-model capacity (`D-StrongWriter`), and failed-task memory poisoning (Layer 2b)? (b) Do the primary direction and magnitude of effects replicate on an open-source harness (**Pi**) running the exact same agent model (`claude-sonnet-5-5`)?
 
-**Why the list includes full-split tasks.** The paper reports that on Verified tasks alone almost every method passes almost every scikit-learn and SymPy task. A ceiling would hide any gain, so we follow the paper's mix for those two.
+### 4.2 Pre-registered hypotheses and statistical roles
 
-**Pilot tasks.** Use Django tasks outside the chosen window. Fix every setting before the main run. Do not change a setting after you see main-run results.
+To keep primary statistical power high and model comparisons unconfounded, the study is structured into a **primary confirmatory study on Claude Code** (100 treated tasks × 4 repeats) and a **nested cross-harness replication slice on Pi** (36 shared treated tasks × 3 repeats), both standardised on **`claude-sonnet-5-5` (medium effort)**.
 
-**Recall probes.** Independent issues are a hard test for memory. The probes are the direct test. After the last task of each sequence, a script writes 3 questions from that run's own earlier tasks:
+| ID     | Harness & sample                                     | Contrast                                 | Outcome                                                  | Statistical role                             |
+| ------ | ---------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------- | -------------------------------------------- |
+| **H1** | Claude Code (100 treated tasks × 4)                  | `D` vs `N`                               | Pass@1 (two-sided)                                       | Primary confirmatory (1 of 4)                |
+| **H2** | Claude Code (100 treated tasks × 4)                  | `D` vs `R`                               | Pass@1 (two-sided)                                       | Primary confirmatory (2 of 4)                |
+| **H3** | Claude Code (25 fixed probes × 4)                    | `D` vs `N`                               | Probe accuracy (two-sided)                               | Primary confirmatory (3 of 4)                |
+| **H4** | Claude Code (25 fixed probes × 4)                    | `D` vs `R`                               | Probe accuracy (two-sided)                               | Primary confirmatory (4 of 4)                |
+| **R1** | Pi nested slice (36 shared tasks × 3; 15 probes × 3) | `D` vs `N`, `D` vs `R`                   | Pass@1, probe accuracy, cost + harness × arm interaction | Secondary cross-harness replication (95% CI) |
+| **E1** | Claude Code + Pi                                     | `D` vs `N`, `R` vs `N`, `D` vs `R`       | Paired log-ratio of full cache-aware API cost            | Pre-specified estimate + 95% CI              |
+| **E2** | Claude Code + Pi                                     | `D` vs `N`, `R` vs `N`, `D` vs `R`       | Wall-clock latency and local inference overhead          | Pre-specified estimate + 95% CI              |
+| **E3** | Claude Code + Pi                                     | `D` vs `N`, `R` vs `N`, `D` vs `R`       | Turns and cache-aware cost on recall probes              | Pre-specified estimate + 95% CI              |
+| **E4** | Claude Code (mechanistic arms)                       | `R-Match`, `D-Default`, `D-StrongWriter` | Pass@1, probe accuracy, cost, poisoning                  | Secondary mechanistic estimates + 95% CI     |
 
-1. "An earlier task fixed this issue: <title>. Which file did the fix change?" The answer comes from that run's own patch.
-2. "Which command runs the tests for <module>?" The answer is a command that worked earlier in that run.
-3. "An earlier task hit this error: <message>. What caused it?" Scored by whether the answer names the file from that run's own patch.
+**Multiplicity control.** Apply the **Holm-Bonferroni step-down procedure** (Aickin & Gensler, 1996) across the **4 explicitly enumerated primary confirmatory tests** (`H1`–`H4`, family-wise $\alpha = 0.05$; strictest threshold $\alpha/4 = 0.0125$). All secondary, replication, cost, and mechanistic comparisons (`R` vs `N` Pass@1, `R1`, `E1`–`E4`, per-repository breakdowns, Layer 2b poisoning) are reported as point estimates with 95% confidence intervals and clearly labelled secondary or exploratory.
 
-The working folder holds no git history, so the agent cannot look these up in commits. It can still search the code, so also measure the turns and tokens it takes. Every arm gets the same templates. Arm N sets the floor.
+**Conflicting outcomes rule.** Do not collapse Pass@1 and cost into a single weighted score or declare an overall winner when outcomes point in opposite directions. Report Pass@1 and full cost jointly on a Pareto frontier so practitioners can inspect the exact trade-off.
 
-## 5. Arms, settings and the equal-budget rule
+### 4.3 Power analysis and frozen pilot decision rule
 
-### 5.1 Arms
+On the primary Claude Code confirmatory study ($N = 100$ treated tasks × 4 repeats = 800 binary outcomes per pairwise contrast), assuming 50% to 60% of tasks are deterministic across arms and 40% to 50% are swing tasks, the standard deviation of paired task-mean differences is $\text{SD}(d_i) \approx 0.16\text{–}0.20$, yielding $\text{SE}(\bar{d}) \approx 0.016\text{–}0.020$. At Holm's strictest step ($\alpha/4 = 0.0125$, two-sided $z = 2.498$) and 80% power ($z = 0.842$), the Pass@1 minimum detectable effect (MDE) is **5.3 to 6.7 percentage points**, closely bracketing the two peer-reviewed SWE-Bench memory effect sizes (+4.8 pp in Exp-SWE-Agent; +4.7 pp in Shen et al., ICML 2026). Cost changes of ~8% to 10% are well powered due to tighter within-task log-cost variance.
 
-| Arm                   | What it is                                                                                                                                                                                                                        |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| N. No memory          | The harness with no memory system.                                                                                                                                                                                                |
-| D. OMMS               | OMMS recall and capture on, with its reranker setting on. A model extracts memories after each task, and dense retrieval plus a cross-encoder reranker recalls them.                                                              |
-| R. Raw-turn retrieval | No digest and no chat-model call. A study harness indexes the raw transcripts of earlier tasks and retrieves windows with dense retrieval plus the same cross-encoder reranker (section 8.8). This is the raw-RAG paper's method. |
+On the nested Pi replication slice ($N = 36$ treated tasks × 3 repeats = 216 binary outcomes per contrast), Pass@1 MDE is wider (~11 to 14 pp); accordingly, Pi is pre-registered as a **directional and effect-size replication check (`R1`)** rather than a standalone significance gate, while still providing well-powered cross-harness cost and probe-efficiency comparisons.
 
-**All three retrieval methods are live arms.** That makes 7 arms:
+**Pilot power gate (applied after Pilot Check 9, frozen before Stage 2).** Using empirical pilot $\text{SD}(d_i)$ and within-sequence intraclass correlation (ICC), run 1,000 parametric simulations of the primary GLMM (Section 8.2) to compute the exact cluster-adjusted Pass@1 MDE on Claude Code:
 
-| Arm     | Memory      | Retrieval                                                      |
-| ------- | ----------- | -------------------------------------------------------------- |
-| N       | None        | None                                                           |
-| D-P     | OMMS digest | Plain: dense only. This is OMMS's shipped default.             |
-| D (D-X) | OMMS digest | Dense plus cross-encoder reranker                              |
-| D-H     | OMMS digest | Hybrid: dense plus BM25, then the reranker                     |
-| R-P     | Raw windows | Plain: dense only                                              |
-| R (R-X) | Raw windows | Dense plus cross-encoder reranker. The raw-RAG paper's method. |
-| R-H     | Raw windows | Hybrid: dense plus BM25, then the reranker                     |
+- If simulated Pass@1 MDE $\le 6.5$ pp, retain `H1` and `H2` alongside `H3` and `H4` as headline tests.
+- If simulated Pass@1 MDE $> 6.5$ pp, either increase Claude Code primary repeats from 4 to 5 (using Claude Ultra capacity at zero extra cash cost, trimming `D-Default` to 3 repos to conserve wall-clock time) OR freeze the Stage 1 Registered Report framing so that controlled recall (`H3`, `H4`) and full cache-aware cost (`E1`, `E2`) lead the abstract while Pass@1 (`H1`, `H2`) is framed as bounded interval evidence.
+- In all outcomes, a 95% confidence interval spanning zero is reported as **"no detectable effect at this precision"**, never as proof of equivalence.
 
-In this document, D and R with no suffix mean the reranker arms D-X and R-X. The primary tests in section 3 use these two, because they match the raw-RAG paper. The other four arms are reported with intervals as secondary results.
+---
 
-**All seven arms run on both harnesses.** Symmetry is deliberate experimental practice: every arm, primary or secondary, has two-harness evidence, and no retrieval-method finding rests on one harness. The review of the combined proposal had proposed Pi-only secondary arms to save 720 runs; the symmetry choice spends them instead.
+## 5. Experimental Design and Methodology
 
-**Hybrid is defined once, before the run.** BM25 and dense candidates are fused by reciprocal rank fusion with k = 60, then reranked. The raw-RAG paper does not test BM25 or hybrid, so this is our addition.
+### 5.1 Repositories, licences, and task selection
 
-### 5.2 Fixed settings
+We draw tasks from **SWE-bench** (Jimenez et al., ICLR 2024; MIT licence, verified at `github.com/SWE-bench/SWE-bench`), taking 5 of TokenEconomizer's 6 repositories (`xarray` is dropped because only 9 of its 39 tasks are SWE-bench Verified).
 
-| Setting                       | Value                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Harness                       | Pi 1.4.0 and Claude Code 2.1.318 (installed on 2026-11-04). Pin both. Switch auto-update off.                                                                                                                                                                                                  |
-| Model                         | `claude-sonnet-5-5` on both harnesses. Never an alias.                                                                                                                                                                                                                                         |
-| Effort                        | Medium on both harnesses. Justified from the pilot, not from TokenEconomizer (section 15, item 1).                                                                                                                                                                                             |
-| Repeats                       | 3 per task and arm. LLM runs cannot be seeded, so a repeat is only a second run.                                                                                                                                                                                                               |
-| Task prompt                   | The issue text plus one fixed instruction.                                                                                                                                                                                                                                                     |
-| Limits                        | The same turn and budget limits for all arms. Record when a run hits one.                                                                                                                                                                                                                      |
-| Profile learning              | Off (`injectProfile` off), so it adds no uncounted calls or text.                                                                                                                                                                                                                              |
-| Skill learning                | Off.                                                                                                                                                                                                                                                                                           |
-| Reranker                      | The same model in every arm that uses it (section 5.3).                                                                                                                                                                                                                                        |
-| Embedding model               | Pinned, and the same in D and R. Record the `similarityThreshold`, because its default depends on the embedder.                                                                                                                                                                                |
-| Memory search tool            | Off, so memory reaches the agent only by injection. OMMS has no setting for this, so use the harness tool filter (section 8.4).                                                                                                                                                                |
-| Compaction and context savers | Off on both harnesses. Pi: `compaction.enabled: false` in `$RUN/pi-agent/settings.json`. Claude Code: autocompact off through the study settings file. The scratch `HOME` already excludes Headroom, context-mode and Code Mode (section 8.3). Record any run that compacts anyway; drop none. |
+| Repository       | Licence (checked 2026-11-04)                              | TokenEconomizer pool             | Claude Code window (seed + treated)  | Pi nested replication slice        |
+| ---------------- | --------------------------------------------------------- | -------------------------------- | ------------------------------------ | ---------------------------------- |
+| **Django**       | BSD-3-Clause                                              | 40 Verified (earliest 40 of 231) | 21 tasks (1 + 20)                    | First 13 tasks (1 + 12)            |
+| **scikit-learn** | BSD-3-Clause                                              | 60 (31 Verified, 29 full split)  | 21 tasks (1 + 20)                    | First 13 tasks (1 + 12)            |
+| **Sphinx**       | BSD-2-Clause                                              | 44 Verified                      | 21 tasks (1 + 20)                    | First 13 tasks (1 + 12)            |
+| **SymPy**        | BSD-3-Clause style (verify bundled parts before `NOTICE`) | 60 (41 Verified, 19 full split)  | 21 tasks (1 + 20)                    | Excluded from Pi slice             |
+| **Matplotlib**   | Matplotlib licence (PSF-based, permissive)                | 34 Verified                      | 21 tasks (1 + 20)                    | Excluded from Pi slice             |
+| **Total**        | All permissive                                            | 238 tasks                        | **105 tasks (5 seed + 100 treated)** | **39 tasks (3 seed + 36 treated)** |
 
-A scripted task has one user prompt, so recall happens about once per task. The injected text stays in the prompt for every later step. Its token cost is mostly cache reads.
+**Deterministic window rule (frozen before Stage 1):**
 
-### 5.3 Retrieval: dense plus cross-encoder reranker in both arms
+1. Obtain TokenEconomizer's exact instance lists per repository (if unpublished, reconstruct via its documented filter on `princeton-nlp/SWE-bench` and `princeton-nlp/SWE-bench_Verified` and document the reconstruction).
+2. Sort tasks within each repository by SWE-Bench **`created_at` UTC timestamp** ascending, tie-breaking by `instance_id` ascending (log `git show -s --format=%ct <base_commit>` alongside to audit release-branch ordering).
+3. Select the contiguous 21-task window with the **shortest calendar span** (`created_at[20] - created_at[0]`), tie-breaking by earliest start timestamp.
+4. **Task 0 (seed task) exclusion:** Task 0 starts with an empty memory store in every arm. It is excluded from `H1`–`H4`, `R1`, and `E1`–`E4`, and analysed separately as a pre-treatment balance check.
+5. **Nested Pi subset:** Pi runs the exact first 13 tasks (`Task 0` through `Task 12`) of Django, scikit-learn, and Sphinx, giving 36 treated tasks that overlap 1-to-1 with Claude Code for exact paired cross-harness analysis.
+6. **Favourable-conditions framing & split reporting:** Tight temporal windows represent a favourable-conditions stress test for memory carryover (high file and module overlap). Because scikit-learn and SymPy mix Verified and full-split tasks to prevent frontier-model pass-rate ceilings, all Pass@1 tables will report Verified and full-split subgroups separately in supplementary results.
+7. **Pilot split:** 9 consecutive Django tasks (1 seed + 8 treated) strictly outside Django's main 21-task window; Pi pilot uses the first 5 of those 9 (1 seed + 4 treated). Freeze the complete manifest (task IDs, date spans, SHA-256 checksum) prior to Stage 1.
 
-Arms D and R both use the retrieval method the raw-RAG paper tested: dense retrieval plus a cross-encoder reranker. This tests what that paper said, in coding sessions. It also keeps the arms equal, so D against R tests the digest step alone. Using the reranker in R only would mix two effects: if R won, nobody could say whether the digest or the reranker caused it.
+### 5.2 Experimental arms and retrieval parity
 
-**Settings.**
+| Arm                  | Harnesses                                   | Tasks/repo        | Repeats         | Memory ingestion                                       | Retrieval pipeline                                                            | Token cap                       | Role                                            |
+| -------------------- | ------------------------------------------- | ----------------- | --------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------- |
+| **`N`**              | Claude Code (5 repos) + Pi (3 repos)        | 21 (CC) / 13 (Pi) | 4 (CC) / 3 (Pi) | None                                                   | None                                                                          | 0                               | No-memory control                               |
+| **`D`**              | Claude Code (5 repos) + Pi (3 repos)        | 21 (CC) / 13 (Pi) | 4 (CC) / 3 (Pi) | OMMS (`deepseek-flash`, reasoning off)                 | Pure dense (`keywordBoost: 0`) + `Qwen3-Reranker-4B` (128→15) + cutoff $\tau$ | 2,000                           | Primary digest-then-retrieve                    |
+| **`R`**              | Claude Code (5 repos) + Pi (3 repos)        | 21 (CC) / 13 (Pi) | 4 (CC) / 3 (Pi) | Raw transcripts (256-token chunks, 32 overlap; no LLM) | Pure dense + `Qwen3-Reranker-4B` (128→15) + same cutoff $\tau$                | 2,000                           | Primary Raw-RAG baseline                        |
+| **`R-Match`**        | Claude Code (5 repos)                       | 21                | 3               | Same as `R`                                            | Same as `R`                                                                   | Pilot-frozen $B_{\text{pilot}}$ | Equal-realised-token density control            |
+| **`D-Default`**      | Claude Code (5 repos)                       | 21                | 3               | Same as `D`                                            | OMMS shipped default (dense + FTS5 BM25 `keywordBoost: 0.1`, no reranker)     | 2,000                           | Real-world OMMS default (no 4B reranker)        |
+| **`D-StrongWriter`** | Claude Code (2 repos: Django, scikit-learn) | 21                | 3               | OMMS (`claude-sonnet-5-5`, medium effort)              | Same as `D`                                                                   | 2,000                           | Tests writer-model ceiling (Peng, `2610.29823`) |
 
-- The same reranker model and server in both arms. Use Qwen3-Reranker-4B, which the paper uses in one of its settings (section 15, item 7).
-- Follow the paper's pool where OMMS allows it: 128 dense candidates, reranked to 15, then packed to the budget in section 5.4. Use the same pool in both arms. Check in the pilot whether OMMS can do this.
-- OMMS falls back to its normal order when the reranker times out. So raise `rerankerTimeoutMs` well above the delays seen in the pilot, and log every fallback. Drop no run for this, but report the count per arm.
+**Four strict parity rules fixing known OMMS code confounds (verified 2026-12-01):**
 
-**What the paper must state.**
+1. **No test-set budget tuning:** Primary arms `D` and `R` share the exact same `retrievalMaxTokens = 2000` ceiling so `R` competes on its merits without artificial single-chunk truncation. The equal-token-density question is isolated cleanly in `R-Match` using a **pilot-frozen** scalar $B_{\text{pilot}}$ (D's mean realised injected tokens per recall across the 8 Django pilot treated tasks).
+2. **Eliminate hidden FTS5 boost in primary `D`:** OMMS defaults `keywordBoost` to `0.1` (`src/utils/keyword-boost.ts:6`), applying SQLite FTS5 BM25 (`memories_fts`) even when reranking (`src/services/client.ts:163`). Primary `D` and `D-StrongWriter` set `keywordBoost: 0` so `D` vs `R` isolates digesting alone; `D-Default` measures OMMS's shipped default (`keywordBoost: 0.1`, reranker off).
+3. **Matched post-rerank abstinence ($\tau$):** In OMMS's current code (`src/services/retrieval-rerank.ts:59-80`), `rerankedSearch` queries with `similarityThreshold = 0` and skips post-rerank filtering for project recall, causing 100% injection regardless of relevance. Section 11 (item 7) adds an explicit `rerankerMinScore` threshold $\tau$ calibrated once on the pilot and applied identically to cross-encoder scores in both `D` and `R`.
+4. **Matched candidate pool (128→15):** OMMS currently hardcodes `RERANKER_POOL_SIZE = 50` (`src/services/request-timeouts.ts:28`) and `maxMemories = 10`. Section 11 (item 6) makes pool size configurable so both `D` and `R` retrieve 128 dense candidates and rerank to top 15 (matching _Raw-RAG_). If Pilot Check 13 shows 128-candidate latency is prohibitive under parallel load, both `D` and `R` freeze identically at 50→10 and document the deviation.
 
-1. **This is not OMMS's default.** `rerankerEnabled` defaults to false, and the `memory-reranker` spec makes it opt-in. The study tests OMMS with a setting it already has, and says so.
-2. **The delay is outside the question.** Experiment 24 measured a median delay of 2.46 s per prompt and p95 9.52 s, against a product limit of 0.5 s, and it needs a second model server. A batch study can absorb that, but a daily user may not. Report the delay per arm. A result that needs the reranker carries this price.
-3. **Our earlier evidence differs.** Experiment 24 found little gain over digested memories (recall@10 from 0.66 to 0.68, p 0.44; a stricter key reached 0.75, p 0.058; validity INCONCLUSIVE). The raw-RAG paper finds 3.92 points in chat. This study measures the reranker's own effect on digested and raw memory: D-P against D, and R-P against R.
+**Why hybrid BM25+dense RRF runs offline first.** OMMS already implements FTS5 BM25 and RRF (`src/services/turso/keyword-search.ts`, `keywordMode: "rrf"`, $k=60$). Rather than spending 960 live agent runs upfront on hybrid arms outside `H1`–`H4`, we benchmark BM25+dense RRF ($k=60$) plus reranking **offline** on all captured memories and transcripts (Layer 1, zero API spend) and promote to live agent runs only if offline Recall@15 improves by $\ge 5$ points.
 
-### 5.4 Equal budget between D and R
+### 5.3 Standardised ground-truth recall probes (H3 and H4)
 
-`retrievalMaxTokens` is a cap, not a target. Digested memories are short and rarely fill 2000 tokens. OMMS can also inject nothing, when no memory clears the threshold. Raw windows would fill any cap. Calling that "equal budget" would be false. So:
+To guarantee identical questions across arms and prevent scoring against wrong earlier patches, we pre-define **5 ground-truth probes per repository** (25 total on Claude Code; 15 on the 3 shared Pi repos) before Stage 2. After Task 20 (or Task 12 on Pi), following one cache-expiry gap, each sequence runs all 5 probes in a clean snapshot of the final task workspace with git history stripped:
 
-1. **Run D before R for each repository and harness.** Record D's injected tokens per recall.
-2. **Cap R at D's realised amount.** Each raw arm's cap is the mean injected tokens per recall of the digest arm with the same retrieval method, for that repository and harness.
-3. **Give R a score cutoff, so it can inject nothing.** Set it by rule on the pilot tasks: the cutoff at which R injects on the same share of recalls as D. This rule looks at no outcome.
-4. **Report injected tokens per recall for both arms.** If they still differ, the paper shows it.
-5. **Test the full budget offline.** After the main run, rerun retrieval only on the recorded prompts, and report R's coverage at the 2000-token cap. This needs no agent runs.
+1. **Early file-location probe (Tasks 1–6):** _"An earlier issue in this repository addressed: `<canonical title + 1-sentence symptom>`. Which source file(s) implement the affected logic?"_ Binary exact match against the canonical gold-patch file path(s).
+2. **Late file-location probe (Tasks 7–12 on Pi / 11–19 on CC):** Same template, testing recency versus longer-range retention. (Note: for the 3 shared Pi repos, Probe 2 targets a task inside Tasks 7–11 so the exact same 5 probes run identically on both Pi and Claude Code!)
+3. **Test-command probe A (module 1):** _"What exact command runs the unit tests for `<module_1>` in this environment?"_ Binary execution check inside the task container (exit code 0, $\ge 1$ target test collected).
+4. **Test-command probe B (module 2):** Same execution check on a second module exercised earlier in the window.
+5. **Root-cause / API-constraint probe:** _"What internal API constraint or error condition caused `<concrete symptom from earlier fixed task>`?"_ Binary deterministic checklist rubric (exact file/symbol/condition key frozen in the pre-registration manifest).
 
-## 6. Runs, cost and schedule
+Because the workspace holds no git commits, arm `N` must search files with `grep`/`read` tools to answer, establishing the code-search floor for both accuracy (`H3`, `H4`) and turns/tokens saved (`E3`).
 
-| Harness     | Repositories | Tasks   | Arms | Repeats | Runs  |
-| ----------- | ------------ | ------- | ---- | ------- | ----- |
-| Pi          | 5            | 16 each | 7    | 3       | 1,680 |
-| Claude Code | 5            | 16 each | 7    | 3       | 1,680 |
+### 5.4 Model standardisation and honest billing architecture
 
-Total: 3,360 runs. Recall probes add 3 short runs per sequence. Sequences: 105 per harness, 210 in all, so 630 short runs.
+Both harnesses are strictly standardised on **`claude-sonnet-5-5` at `medium` effort** (pinned model identifier, never an alias), eliminating model-tier confounds between harnesses:
 
-**If the pilot shows this is too expensive.** Two steps, in this order, decided before the main run and stated in the paper:
+- **Claude Code (`2.1.333`):** Executed via the researcher's **Claude Ultra subscription** (`CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` unset).
+- **Pi (`1.5.0`):** Executed via the **Anthropic Messages API** (`ANTHROPIC_API_KEY`) within a fixed **$200 USD** cash API budget.
+- **Capture model:** `deepseek-flash` (resolves to `DeepSeek-V4.1-Flash-1017`, non-thinking mode via `memoryExtraParams`) via the DeepSeek API in `D` and `D-Default`; `claude-sonnet-5-5` via the Anthropic API in `D-StrongWriter`.
+- **Transparent reporting & uniform pricing:** The manuscript states both authentication paths explicitly. All dollar cost comparisons across both harnesses are computed identically from the logged per-turn token counts on the published Anthropic and DeepSeek API rate cards (Section 8.3), ensuring strict comparability independent of billing plan.
 
-1. Drop the hybrid arms D-H and R-H (saves 960 runs across both harnesses).
-2. Cut to Django, scikit-learn and Sphinx on both harnesses. Keep the same repositories on both, so harness differences are not mixed with repository differences.
+---
 
-**Rule: compare arms inside one harness.** Pi's base prompt is short, and Claude Code's prompt and tool set are much larger. Each harness has its own arm N. Between harnesses, describe only the relative change from N.
+## 6. Execution Environment, Isolation, and Reproducibility Protocol
 
-**Schedule.** Each sequence is 16 tasks with a fixed gap longer than the cache lifetime (section 8.7), so the gaps alone come to about 336 hours if sequences ran one at a time: 210 sequences, 96 minutes each. Run several sequences in parallel to hide the wait. The embedder and the reranker also load the Mac, so the pilot measures throughput before the main run. If the pilot is too slow, rent an x86 Linux machine for the main run.
+### 6.1 Pinned settings matrix
 
-Cost is runs times cost per run, and the cost per run is unknown until the pilot. Do not start the main run before you know it.
+| Parameter            | Fixed setting                                                                                                                                                                    | Notes                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Harnesses            | Claude Code `2.1.333`, Pi `1.5.0` (auto-update disabled)                                                                                                                         | Verified locally on 2026-12-01                                                           |
+| Agent model & effort | `claude-sonnet-5-5`, `medium` effort                                                                                                                                             | Identical across both harnesses                                                          |
+| Embedding model      | Pinned local llama.cpp / Xenova embedder                                                                                                                                         | Identical in `D` and `R`; SHA-256 logged                                                 |
+| Reranker             | `Qwen3-Reranker-4B` on one shared local server                                                                                                                                   | `rerankerTimeoutMs` > 3× pilot p99; all fallbacks logged                                 |
+| OMMS isolation pins  | `injectProfile: false`, `skillLearning: false`, `openingContext: false`, `autoBackfill: false`, `OMMS_DISABLE_AUTO_BACKFILL=1`, `OMMS_DISABLE_UPDATE_CHECK=1`                    | Disables opening-context double search (`src/core/opening-context.ts`) and profile calls |
+| Memory tool          | Disabled (`--disallowedTools "mcp__omms__memory"` on CC; `--exclude-tools memory` on Pi)                                                                                         | Enforces passive prompt-time injection only                                              |
+| Compaction & savers  | Disabled (`compaction.enabled: false` on Pi; autocompact off in CC study settings; `--no-mcp` on Pi; `--strict-mcp-config` on CC; scratch `HOME` excludes Headroom/context-mode) | Record any unexpected compaction; drop none                                              |
+| Execution limits     | Identical wall-clock timer (external `SIGINT`) and per-task budget cap across arms                                                                                               | `--max-turns` does not exist in Claude Code `2.1.333`                                    |
 
-## 7. Measures and analysis
+### 6.2 Verified headless CLI commands (checked against official docs and `--help`, 2026-12-02)
 
-The study evaluates in layers. If the agent does not improve, the lower layers show why.
+**Claude Code (`2.1.333`, Claude Ultra subscription, clean scratch-folder isolation):**
 
-| Layer              | Question                                                               | Measure                                         |
-| ------------------ | ---------------------------------------------------------------------- | ----------------------------------------------- |
-| 1. Memory quality  | Can the retriever find the right items?                                | Existing retrieval experiments (`experiments/`) |
-| 2. Context quality | Did the injected text hold what the task needed? Did the agent use it? | Coverage, utilisation                           |
-| 3. Agent outcome   | Did the agent do better work?                                          | Pass rate, recall probes                        |
-| 4. Cost            | What did it cost?                                                      | Cache-aware cost per task                       |
-
-**Pass rate per task.** The share of a task's 3 runs that pass the official grader. This is Pass@1 with the field's usual meaning.
-
-**Coverage (a proxy).** Does the injected text name a file from the task's gold patch, or a test command that works for it? Also report this per 1,000 injected tokens, because raw windows full of tool output name many files. The agent never sees the gold patch.
-
-**Utilisation (a proxy).** After injection, does the agent read or edit a file named in the injected text? Compare with the rate for files named in text recalled for a different task. Otherwise, a file the agent would touch anyway counts as use. Read 20 cases by hand in the pilot.
-
-**Process measures (explanation only).** Turns per task, tool errors per task, and repeated errors.
-
-**Cost per task.** Add up every model call made for the task:
-
-```text
-cost = uncached_input x p_in
-     + cache_write    x p_cw
-     + cache_read     x p_cr
-     + output         x p_out
-     (+ the same four terms for OMMS capture calls)
-```
-
-- Use the token counts the provider reports. Record the price table and its date.
-- Report token counts too. Prices change. Counts do not.
-- A failed task keeps its cost in the mean.
-- Arm R makes no chat-model call for its index, because embeddings run locally. So D against R shows what the digest costs.
-
-**Analysis.**
-
-1. **Unit.** One task on one harness. Its result is the mean over its 3 runs. Run k of one arm has nothing in common with run k of another, so pair by task.
-2. **Cost change.** The mean over tasks of log(cost_arm / cost_N), shown as a percent change. Also report the ratio of total costs, and each repository.
-3. **Intervals.** A paired bootstrap over tasks, 10,000 draws. Tasks in one sequence share a memory store, so they are not independent. Say so in the paper, and report the main results leaving out one repository at a time.
-4. **Main chart.** Pass rate against cost, per arm and harness.
-5. **Order plot.** Pass rate and cost by position in the sequence. If memory helps, the gap should grow. Task 1 has no memory in any arm, so it checks that the arms start level.
-
-Write this plan down before the main run.
-
-## 8. Setting up on your Mac
-
-The commands come from the harness docs and `--help`. No run has tested them. Treat them as the start of the pilot.
-
-### 8.1 What you need
-
-- `ANTHROPIC_API_KEY` exported. It is not set in the shell today. Both harnesses can read it from the environment. Subscription login gets one more test in the pilot (section 15, item 4).
-- A built OMMS checkout in a worktree (see `AGENTS.md`). Run `bun run build` first, because the plugin launcher runs the newest copy it finds.
-- Docker. Your Mac is Apple silicon, and the SWE-Bench images are built for x86 (section 8.6).
-- A local reranker server, one per machine, shared by the runs. Point `rerankerApiUrl` and the raw-turn harness at it. Pin the model.
-
-### 8.2 Folder layout
-
-```text
-~/omms-study/
-  tasks/                      task lists for pilot and main run
-  runs/paper-a/<harness>/<repo>/<arm>/<repeat>/
-    home/                     scratch HOME for this sequence
-    work/                     working folder (same path for every task)
-    out/<task-id>/            result, transcript copy, patch, ledger rows
-  results/                    graded results, tables, plots
-  study.env                   pinned versions and the price table
-```
-
-### 8.3 Isolating OMMS
-
-OMMS has no variable for its data folder, so a scratch `HOME` per sequence is the simplest full isolation. It gives each sequence its own store and auth token.
-
-- `HOME=<run>/home`.
-- A different `webServerPort` per sequence. The default, 4747, is your real app. Stop the server when the sequence ends.
-- `OMMS_DISABLE_AUTO_BACKFILL=1`, so your real history cannot enter the study store. `OMMS_DISABLE_UPDATE_CHECK=1`.
-- Link the real embedding model cache into the scratch `HOME`. `scripts/run-tests-isolated.sh` shows the method, but it links a separate test cache, so do not copy its path.
-- Set a fixed study git identity in the scratch `HOME`. Do not copy your real one.
-- In the config: `autoCaptureEnabled: true`, `memoryProvider: openai-chat`, `memoryModel: deepseek-flash`, `memoryApiUrl: https://api.deepseek.com`, and reasoning off through `memoryExtraParams`. Reference the key by file and do not copy it into the run folder. Its cost counts.
-
-### 8.4 Commands
-
-**Pi.**
+Official Claude Code documentation (`code.claude.com/docs/en/headless`, `code.claude.com/docs/en/cli-reference`) specifies that `--bare` disables claude.ai OAuth/subscription login and requires `ANTHROPIC_API_KEY`. Therefore, subscription runs **omit `--bare`** and achieve equivalent full isolation through `--setting-sources ""` (disables user/project/local settings, `CLAUDE.md`, `.claude/` skills and hooks), `--strict-mcp-config` (blocks all external MCP servers), `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, and an empty scratch `HOME` / `CLAUDE_CONFIG_DIR`:
 
 ```bash
 cd "$RUN/work" && \
-HOME="$RUN/home" PI_CODING_AGENT_DIR="$RUN/pi-agent" PI_CODING_AGENT_SESSION_DIR="$RUN/pi-sessions" \
-PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0 \
-pi --mode json --model "anthropic/$MODEL" --thinking "$EFFORT" \
-   -ne -e "$OMMS_CHECKOUT" --no-skills --no-prompt-templates --no-context-files \
-   --tools read,bash,edit,write "$TASK_PROMPT"
+env -u ANTHROPIC_API_KEY \
+HOME="$RUN/home" \
+CLAUDE_CONFIG_DIR="$RUN/claude-config" \
+CLAUDE_CODE_OAUTH_TOKEN="$STUDY_CLAUDE_OAUTH_TOKEN" \
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+DISABLE_AUTOUPDATER=1 \
+claude -p "$TASK_PROMPT" \
+  --setting-sources "" \
+  --strict-mcp-config \
+  --settings "$RUN/claude-study-settings.json" \
+  --plugin-dir "$OMMS_CHECKOUT" \
+  --model "claude-sonnet-5-5" --effort medium \
+  --output-format json --max-budget-usd "$BUDGET_USD" \
+  --permission-mode dontAsk \
+  --tools "Read,Edit,Write,Glob,Grep,Bash" \
+  --disallowedTools "mcp__omms__memory" \
+  --allowedTools "Read,Edit,Write,Glob,Grep,Bash"
 ```
 
-- `--tools` leaves out the OMMS `memory` tool.
-- Pi never asks for approval, so the throwaway folder matters.
-- Set `cacheWarming` to `off` and `compaction.enabled` to `false` in `$RUN/pi-agent/settings.json`, or cache-warming entries and mid-run compaction distort the cost.
-- Usage is in the `message_end` events and the session file.
-- The `agent_settled` event on stdout appears after OMMS capture has finished. A capture failure is not signalled there, so check `omms.log`.
+_(Note: If an API key is used in place of subscription login during any future replication, `--bare` can be added directly. Do not pass `--no-session-persistence` or `--fallback-model`, because OMMS capture and token extraction read the session `.jsonl` transcript.)_
 
-**Claude Code.**
+**Pi (`1.5.0`, Anthropic API):**
 
 ```bash
-cd "$RUN/work" && HOME="$RUN/home" DISABLE_AUTOUPDATER=1 \
-claude --bare -p "$TASK_PROMPT" \
-  --plugin-dir "$OMMS_CHECKOUT" \
-  --model "$MODEL" --effort "$EFFORT" \
-  --output-format json --max-turns 40 --max-budget-usd 5 \
-  --permission-mode dontAsk \
-  --tools "Read,Edit,Bash" --disallowedTools "mcp__omms__memory" \
-  --allowedTools "Read,Edit,Bash(python *),Bash(pytest *),Bash(git diff *),Bash(git status *),Bash(grep *),Bash(ls *)"
+cd "$RUN/work" && \
+HOME="$RUN/home" \
+PI_CODING_AGENT_DIR="$RUN/pi-agent" \
+PI_CODING_AGENT_SESSION_DIR="$RUN/pi-sessions" \
+PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0 \
+ANTHROPIC_API_KEY="$STUDY_ANTHROPIC_API_KEY" \
+pi -p --mode json --model "anthropic/claude-sonnet-5-5" --thinking medium \
+   --no-extensions -e "$OMMS_CHECKOUT" --no-mcp \
+   --no-skills --no-prompt-templates --no-context-files \
+   --tools read,bash,edit,write --exclude-tools memory "$TASK_PROMPT"
 ```
 
-- The numbers and the tool list are examples. Fix them in the pilot.
-- Do not use `--dangerously-skip-permissions`.
-- Do not use `--no-session-persistence`. OMMS capture and the token counts read the transcript file.
-- Leave out `--fallback-model`.
-- Claude Code has no whole-run timeout. Use an outside timer, and send SIGINT when it ends.
-- `--bare` skips settings hooks and CLAUDE.md. So deliver other hooks through `--plugin-dir` or `--settings`.
+Set `cacheWarming: "off"` and `compaction.enabled: false` inside `$RUN/pi-agent/settings.json`. Arm `N` runs the identical commands without `--plugin-dir "$OMMS_CHECKOUT"` (Claude Code) or `-e "$OMMS_CHECKOUT"` (Pi).
 
-Arm N on each harness is the same command without OMMS.
+### 6.3 Mandatory Docker egress-proxy isolation and raw-turn harness
 
-### 8.5 Keeping the answer out of reach
+1. **Container-level network firewall (mandatory for Stage 2):** Every task executes inside its official x86 SWE-Bench Docker image with `$RUN/home` and `$RUN/work` mounted and outbound networking restricted through a local allowlist egress proxy permitting **only** `api.anthropic.com` (plus claude.ai OAuth endpoint for Ultra runs), `api.deepseek.com`, and host loopback ports for OMMS and `Qwen3-Reranker-4B`. All traffic to GitHub, PyPI, and external web hosts is blocked at the network layer.
+2. **Stripped workspace history:** Before each task, `$RUN/work` is rebuilt from `base_commit` as a fresh single-commit git repository with no remotes, keeping the exact directory path constant so `src/services/tags.ts` preserves one project identity across all tasks in a sequence.
+3. **Raw-transcript harness (`R` and `R-Match`):** Implemented inside `experiments/29-paper-a-project-memory/` (keeping OMMS's product boundary intact so project memory never reads `skills.db`). After each task, the indexer parses the transcript into 256-token chunks (32-token overlap, tool output included) and embeds locally with OMMS's pinned embedder. A thin harness injector hooks `UserPromptSubmit` (Claude Code) and `before_agent_start` (Pi), fetches 128 dense candidates, reranks via the same `Qwen3-Reranker-4B` server to top 15, applies the same score cutoff $\tau$, packs to the arm's token cap (2,000 or $B_{\text{pilot}}$), and writes identical usage rows.
 
-The paper blocks GitHub inside its container. We use four weaker steps:
+### 6.4 Sequence lifecycle and symmetric rate-limit pacing
 
-1. The working folder is a new repository with one commit, so no future commits are in it.
-2. No web tools, and a short Bash allow list. Python can still reach the network, so add a pre-tool hook or extension that refuses shell commands naming GitHub, as the paper does.
-3. Scan every transcript for `github.com`, `pip download` and similar. Drop any flagged run, in all arms.
-4. State in the paper that a model may have seen these issues in training. All arms share this risk, so the arm comparison holds.
+1. Initialise empty scratch `HOME`, dedicated `webServerPort` (never `4747`), and empty memory/raw index.
+2. For `task_idx = 0..20` (or `0..12` on Pi):
+   1. Rebuild `$RUN/work` at `base_commit` (single commit, no remote).
+   2. Execute the harness headless inside the egress-isolated task container.
+   3. Save patch, JSON usage output, and transcript copy.
+   4. Await indexing completion (Claude Code: HTTP capture-idle endpoint, Section 11 item 5; Pi: `agent_settled` event + `omms.log` verification; `R`/`R-Match`: local chunk indexer).
+   5. Wait the fixed cache-expiry gap (Section 10.2) in **all** arms including `N`.
+   6. Export text-free usage metrics.
+3. After one cache-expiry gap following the final task, execute the 5 standardised ground-truth recall probes.
+4. Grade all patches offline in clean official SWE-Bench containers and execute probe test commands.
+5. Join each recalled memory/chunk to its source task's final pass/fail verdict (Layer 2b). Stop the OMMS server and archive outputs.
+6. **Symmetric Claude Ultra rate-limit handling:** Interleave sequences across arms (`N`, `D`, `R` round-robin) rather than running one arm to completion first. Whenever a rolling subscription quota limit is reached, pause cleanly until quota resets, log exact pause durations per sequence, and resume the interrupted task cleanly; never drop or truncate runs due to subscription throttling.
 
-A stronger option: a Docker container with a proxy that allows only the model API hosts.
+---
 
-### 8.6 Python environment and grading
+## 7. Results Presentation Plan
 
-Each task needs its own Python version and packages. Without them, `pytest` fails on imports and the agent spends turns on setup. Two options, and the pilot decides:
+To ensure complete transparency before data collection, every planned table and figure is specified below. All tables report both point estimates and 95% confidence intervals; no p-value is reported without its effect size and interval.
 
-1. Run the harness inside the task's container image, with the run's `HOME` mounted. This matches the grader.
-2. Build a virtual environment per task from the harness install steps.
+### 7.1 Planned tables
 
-**What grading is.** The official SWE-Bench grader starts a clean copy of the repository at the task's commit, applies the agent's patch and runs the task's tests. The task passes if the failing tests now pass and the passing tests still pass. No person or AI judge is involved.
+**Table 1. Primary confirmatory results on Claude Code (`claude-sonnet-5-5`, 100 treated tasks × 4 repeats; 25 fixed probes × 4 repeats).**
 
-**Where to run.** Start on the Mac. The bigger question is the main run, because the agents may also need the x86 task images. Section 6 has the schedule estimate. Grading order we suggest:
+| Arm               | Task 0 Balance Pass@1 (%) | Treated Pass@1 (%) | $\Delta$ vs `N` (pp, 95% CI, $p_{\text{Holm}}$) | $\Delta$ vs `R` (pp, 95% CI, $p_{\text{Holm}}$) | Probe Accuracy (%) | Probe $\Delta$ vs `N` / `R` (pp, $p_{\text{Holm}}$) | Mean API Cost / Task (USD) | Cost Ratio vs `N` (95% CI) | Median Latency Overhead (s) |
+| ----------------- | ------------------------- | ------------------ | ----------------------------------------------- | ----------------------------------------------- | ------------------ | --------------------------------------------------- | -------------------------- | -------------------------- | --------------------------- |
+| `N` (No memory)   | TBD                       | TBD                | ref                                             | -                                               | TBD                | ref                                                 | TBD                        | 1.00                       | 0.0                         |
+| `D` (OMMS Digest) | TBD                       | TBD                | **H1**                                          | **H2**                                          | TBD                | **H3 / H4**                                         | TBD                        | **E1**                     | **E2**                      |
+| `R` (Raw-RAG, 2k) | TBD                       | TBD                | secondary                                       | ref                                             | TBD                | secondary                                           | TBD                        | **E1**                     | **E2**                      |
 
-1. Build arm64 images with the official harness. Check a few tasks against published results.
-2. Grade on a rented x86 Linux machine. Only patches and the grader go there.
-3. Run x86 images under emulation. Slow, but it works.
+**Table 2. Cross-harness replication on the 36 shared treated tasks (Claude Code vs Pi, both `claude-sonnet-5-5`, Django + scikit-learn + Sphinx).**
 
-### 8.7 One sequence, step by step
+| Harness     | Arm             | Shared-36 Pass@1 (%) | $\Delta$ vs `N` (pp, 95% CI) | Shared-15 Probe Acc. (%) | Probe Turns (median) | Mean API Cost / Task (USD) | Cost Ratio vs `N` (95% CI) | Harness × Arm Interaction $p$ |
+| ----------- | --------------- | -------------------- | ---------------------------- | ------------------------ | -------------------- | -------------------------- | -------------------------- | ----------------------------- |
+| Claude Code | `N` / `D` / `R` | TBD                  | TBD                          | TBD                      | TBD                  | TBD                        | TBD                        | ref                           |
+| Pi          | `N` / `D` / `R` | TBD                  | **R1**                       | **R1**                   | **E3**               | TBD                        | **R1 / E1**                | **R1**                        |
 
-A sequence is one repository, one arm and one repeat.
+**Table 3. Full token breakdown by billing tier and local compute overhead (mean per treated task).**
 
-1. Make a run folder with its own scratch `HOME`. Set up the arm's memory, starting empty.
-2. For each task, in date order:
-   1. Rebuild the working folder from the task's base commit, as a new git repository with one commit and no remote. Keep the path the same within a repository, so OMMS sees one project.
-   2. Run the harness headless with the task prompt, in the task's Python environment.
-   3. Save the result, the transcript and the patch.
-   4. Wait for memory to be ready. On Pi, wait for `agent_settled`. On Claude Code, use the capture-idle route (section 11, item 5). For arm R, add the transcript to the index.
-   5. In every arm, including N, wait a fixed gap longer than the cache lifetime (for example 6 minutes with the default 5-minute cache). Otherwise arm N runs back to back and gets cache hits that arm D misses.
-   6. Export the ledger rows.
-3. Run the 3 recall probes.
-4. Grade every patch in a clean environment.
-5. Stop the OMMS web server. Archive the run folder.
+| Harness & Arm      | Uncached Input (tok) | 5m Cache Write (tok) | 1h Cache Write (tok) | Cache Read (tok) | Output (tok) | Capture Input/Output (tok) | Agent USD | Capture USD | Total USD | Local Embed + Rerank (s) |
+| ------------------ | -------------------- | -------------------- | -------------------- | ---------------- | ------------ | -------------------------- | --------- | ----------- | --------- | ------------------------ |
+| CC `N` / `D` / `R` | TBD                  | TBD                  | TBD                  | TBD              | TBD          | TBD                        | TBD       | TBD         | TBD       | TBD                      |
+| Pi `N` / `D` / `R` | TBD                  | TBD                  | TBD                  | TBD              | TBD          | TBD                        | TBD       | TBD         | TBD       | TBD                      |
 
-### 8.8 The raw-turn arm
+**Table 4. Mechanistic ablations and Layer 2 diagnostic breakdown (Claude Code, 5 repositories unless noted).**
 
-The OMMS spec says project memories must not read `skills.db`. So the raw-turn index lives in the study harness, outside the OMMS product, and reads transcripts directly. No OMMS spec changes.
+| Arm / Mechanism                   | Repos | Injection Rate (%) | Mean Injected Tokens | Gold-File Coverage (%) | Coverage / 1k Tok | File Utilisation vs Shuffled | Failed-Task Memory Share (%) | Pass@1 (0 Failed Mems vs ≥1 Failed Mem) | Overall Pass@1 (%) | Total Cost / Task (USD) |
+| --------------------------------- | ----- | ------------------ | -------------------- | ---------------------- | ----------------- | ---------------------------- | ---------------------------- | --------------------------------------- | ------------------ | ----------------------- |
+| `D` (Primary)                     | 5     | TBD                | TBD                  | TBD                    | TBD               | TBD                          | TBD                          | TBD                                     | TBD                | TBD                     |
+| `R` (Primary, 2k)                 | 5     | TBD                | TBD                  | TBD                    | TBD               | TBD                          | TBD                          | TBD                                     | TBD                | TBD                     |
+| `R-Match` ($B_{\text{pilot}}$)    | 5     | TBD                | TBD                  | TBD                    | TBD               | TBD                          | TBD                          | TBD                                     | TBD                | TBD                     |
+| `D-Default` (BM25, no rerank)     | 5     | TBD                | TBD                  | TBD                    | TBD               | TBD                          | TBD                          | TBD                                     | TBD                | TBD                     |
+| `D-StrongWriter` (Sonnet capture) | 2     | TBD                | TBD                  | TBD                    | TBD               | TBD                          | TBD                          | TBD                                     | TBD                | TBD                     |
 
-1. **Indexer.** After each task, it reads the transcript and cuts it into 256-token windows with 32 overlap, as in the raw-RAG paper. Raw means raw, so tool output stays in. It embeds the windows with the same pinned model as OMMS. It makes no chat-model call. Write one small reader per harness, and share the index.
-2. **Injector.** A thin plugin per harness, at the same point OMMS uses: `before_agent_start` on Pi and `UserPromptSubmit` on Claude Code. It takes dense candidates, reranks them with the cross-encoder, keeps those above the cutoff, packs them to the cap (section 5.4), and adds them in the same kind of wrapper.
+**Table 5 (Supplementary). Per-repository, leave-one-repository-out, Verified vs full-split subgroup, and offline Layer 1 hybrid RRF ($k=60$) sensitivity results.**
 
-Log the injected window ids and tokens in the same ledger format as arm D.
+### 7.2 Planned figures
 
-## 9. Controls and threats to validity
+1. **Figure 1 (Cost-effectiveness Pareto frontier):** Scatter plot of Pass@1 (y-axis, with 95% CIs) versus full cache-aware API cost per task in USD (x-axis, with 95% CIs) for all arms on Claude Code (Panel A) and the 36-task cross-harness comparison of Claude Code vs Pi (Panel B).
+2. **Figure 2 (Sequence-position trajectory plot):** Mean Pass@1 (top panel) and mean cumulative/per-task cache-aware cost (bottom panel) plotted against sequence position `Task 0` through `Task 20` for `N`, `D`, and `R`. Shows baseline equality at `Task 0` and whether divergence grows or plateaus as the memory store accumulates.
+3. **Figure 3 (Four-layer diagnostic funnel & memory poisoning breakdown):** Paired bar/dot panels showing (a) Layer 1 offline Recall@15 (dense, dense+rerank, hybrid RRF+rerank), (b) Layer 2a gold-file coverage vs actual agent utilisation compared against shuffled-task baselines, and (c) Layer 2b Pass@1 stratified by whether injected memories came from earlier passing vs failing tasks.
+4. **Figure 4 (Controlled recall probe performance):** Accuracy (left) and turns/cost required (right) across the 5 probe types (early file, late file, test command A/B, root cause) for `N`, `D`, and `R` on both harnesses.
 
-| Threat                                                                                   | Control                                                                                                                                                                                                                                                                                              |
-| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Run-to-run variation                                                                     | Three repeats. Paired by task. Report spread.                                                                                                                                                                                                                                                        |
-| Cache effects                                                                            | Same cache setting. A fixed gap in every arm. Report cache tokens apart from fresh tokens.                                                                                                                                                                                                           |
-| OMMS capture cost hidden                                                                 | Capture calls charged to the task.                                                                                                                                                                                                                                                                   |
-| Memory missing because capture was slow                                                  | The runner waits, and logs the wait.                                                                                                                                                                                                                                                                 |
-| Tuning on test tasks                                                                     | Separate pilot tasks. Settings frozen before the main run.                                                                                                                                                                                                                                           |
-| Model has seen the tasks                                                                 | Stated limit. Compare arms, not absolute pass rates.                                                                                                                                                                                                                                                 |
-| Price changes                                                                            | Store the price table and date. Report token counts.                                                                                                                                                                                                                                                 |
-| Raw arm given too much or too little                                                     | Budget rule in section 5.4. Cutoff set by rule. Report injected tokens.                                                                                                                                                                                                                              |
-| Reranker mixed with the digest effect                                                    | Same reranker and pool in D and R (section 5.3).                                                                                                                                                                                                                                                     |
-| Reranker timeouts differ by arm                                                          | Raised timeout. Log and report fallbacks per arm.                                                                                                                                                                                                                                                    |
-| Context savers thin the captured content (Headroom, context-mode, Code Mode, compaction) | Absent by isolation: the scratch `HOME` and `--bare` exclude the plugins, and compaction is pinned off (section 5.2). Any run that compacts anyway is recorded. This protects the study; daily use keeps them on, and the thinner-capture effect is a later ledger measurement, not a design change. |
-| One system stands in for all memory                                                      | State the scope. Do not generalise beyond digest-then-retrieve.                                                                                                                                                                                                                                      |
-| Independent issues hide a benefit                                                        | Tasks close in date, recall probes, order plot.                                                                                                                                                                                                                                                      |
-| Harness differences                                                                      | Compare inside a harness. Same repositories on both. Report base prompt size.                                                                                                                                                                                                                        |
-| Real data leaks into the study                                                           | Scratch `HOME`, backfill off, own port.                                                                                                                                                                                                                                                              |
+---
 
-## 10. Staged plan and gates
+## 8. Statistical Analysis Plan
 
-| Stage       | Content                                                                  | Runs                         | Gate to the next stage                                                                                        |
-| ----------- | ------------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 0. Build    | OMMS items 1 to 5 and 9 with tests, and the raw-turn harness             | none                         | Ledger rows appear on a real session on both harnesses.                                                       |
-| 1. Pilot    | Django pilot tasks, 8 tasks, arms N, D and R, 2 repeats, on each harness | 48 per harness               | All checks below pass. Cost per run known. The power decision rule (section 3) applied and frozen in writing. |
-| 2. Main run | Sections 5 to 7                                                          | 3,360, plus 630 short probes | Analysis plan frozen before this starts.                                                                      |
+All statistical scripts (`analysis.R` / `analysis.py`) will be frozen in the Stage 1 pre-registration repository prior to running Stage 2.
 
-### Pilot checks (answer each one before stage 2)
+### 8.1 Data hygiene and Task 0 exclusion
 
-1. Do OMMS hooks fire under `claude --bare -p --plugin-dir`? The docs are unclear. If not, drop `--bare` and use the environment variables that switch off user memory and settings. Also test whether subscription login works with `--bare` under a scratch `HOME`.
-2. What are the exact usage key names in Claude Code's JSON result? Does `--max-turns` exist in 2.1.318? It does not show in `--help`.
-3. Does the transcript `.jsonl` exist under the scratch `HOME` after a headless run?
-4. Does capture finish if `claude -p` exits right after the reply?
-5. Does OMMS work on Pi 1.4.0? Its docs say tested on 0.86.1. Do `message_end` events carry usage? Is `OMMS_DISABLE_WEB_AUTOSTART` safe, or does recall need the web app?
-6. Does OMMS keep one project identity when the folder is rebuilt? The code says yes (`src/services/tags.ts`). Confirm it.
-7. Does recall inject anything on task 2 after task 1? How many tokens per recall?
-8. Do the tool filters remove the OMMS `memory` tool on both harnesses? Does the bundled skill still tell the agent to call it? If a filter fails, add a setting to OMMS.
-9. How much does cost vary between repeats of one task? Apply the power decision rule (section 3) with the answer, and freeze the primary-outcome framing in writing.
-10. Which Python environment and grading option works, and how long does grading take?
-11. Do the GitHub-blocking hook and the raw-turn injector fire on both harnesses?
-12. Do the coverage and utilisation proxies give sensible numbers on 20 cases read by hand?
-13. Do the plain and hybrid arms run on both harnesses? Set `keywordBoost` to the same value in all D arms, and record it. Can OMMS use the paper's pool of 128 candidates reranked to 15? Does the chosen reranker run on your Mac, and what delay does it add when sequences run in parallel?
-14. Are the recall probes answerable? Does arm N get some wrong, or take visibly longer? If it answers them all cheaply, change the templates before the main run.
-15. Do any runs auto-compact mid-task on either harness? Confirm compaction is off in both harness settings before the run, and record any run that compacts despite it.
+- **Task 0 (seed task):** Excluded from all treatment models (`H1`–`H4`, `R1`, `E1`–`E4`); tested separately as a balance check to verify arms start level when memory is empty.
+- **Infrastructure vs agent failures:** Clean agent failures (wrong patch, empty patch, budget or timeout limit reached cleanly) receive `pass = 0` and retain their full recorded cost. Infrastructure failures (HTTP 429/500/529 provider outages, proxy drops, Docker crashes, zero-token aborts) are retried up to 3 times with exponential backoff; persistent failures are logged as `infra_error` and excluded from `log(cost_arm / cost_ref)` rather than coerced to zero. Infrastructure retry and exclusion rates are reported per arm.
 
-## 11. Changes needed in OMMS
+### 8.2 Primary confirmatory models (`H1`–`H4`)
 
-Each group needs an OpenSpec proposal before code.
+Because tasks 1 through 20 inside a single sequence share an evolving memory store and repository codebase, observations within a sequence are **not independent**. Ordinary i.i.d. task-level bootstraps underestimate standard errors. We therefore model clustering explicitly using **generalised linear mixed-effects models (GLMM, logistic link)** fitted with `lme4` (Bates et al., 2015, `DOI: 10.18637/jss.v067.i01`):
 
-**Change 1, cost ledger.**
+1. **Task effectiveness (`H1`: `D` vs `N`; `H2`: `D` vs `R`) on Claude Code ($N = 800$ binary outcomes per contrast):**
+   $$\text{logit}\,P(\text{pass}_{ijk} = 1) = \beta_0 + \beta_1\,\mathbb{I}(\text{arm}_{ik}) + \beta_2\,\text{pos}_j + u_{\text{repo/task}} + v_{\text{sequence}}$$
+   where $u_{\text{repo/task}} \sim \mathcal{N}(0, \sigma_t^2)$ captures nested repository and task-level pairing, $v_{\text{sequence}} \sim \mathcal{N}(0, \sigma_s^2)$ captures within-sequence autocorrelation from the shared memory store, and $\text{pos}_j \in \{1,\dots,20\}$ adjusts for sequence-position trend. We compute the average marginal effect (risk difference in percentage points), Wald/parametric-bootstrap 95% CI, and two-sided p-value for $\beta_1$.
+2. **Standardised recall probes (`H3`: `D` vs `N`; `H4`: `D` vs `R`) on Claude Code ($N = 200$ binary outcomes per contrast):**
+   $$\text{logit}\,P(\text{correct}_{ijk} = 1) = \gamma_0 + \gamma_1\,\mathbb{I}(\text{arm}_{ik}) + u_{\text{repo/probe}} + v_{\text{sequence}}$$
+3. **Multiplicity:** Apply Holm-Bonferroni step-down adjustment across the 4 p-values from `H1`–`H4` ($\alpha = 0.05$).
+4. **Distribution-free robustness checks:**
+   - **Sequence-clustered paired permutation test (10,000 permutations):** Permute arm labels strictly at the _sequence level within each repository_ to obtain an exact non-parametric p-value respecting full within-sequence dependence.
+   - **Leave-one-repository-out sensitivity:** Refit `H1`–`H4` dropping each of the 5 repositories in turn to verify no single repository drives the conclusion.
+   - **Subgroup check:** Report Verified vs full-split task Pass@1 separately.
 
-| #   | Where                                                                                                                                                                  | Change                                                                                                                                                                                               |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Claude Code: `src/importer/claude-conversation.ts`. Pi: `PiSessionEntry` in `src/importer/pi-conversation.ts`.                                                         | Read token usage per turn. Claude Code has `message.usage` in the transcript. Pi has `usage` (input, output, cacheRead, cacheWrite, cost) in the session file.                                       |
-| 2   | New ledger store, for example `ledger.db` beside `skills.db`                                                                                                           | One row per turn with no text: hashed ids, model, the four token counts, recalled ids, bytes cut by the budget, arm label. Written whether or not `skillLearning` is on. `skills.db` is not changed. |
-| 3   | `src/services/capture-attempt-store.ts`. Pi: `registry.complete()` and `PiAssistantReply` in `src/adapters/pi/provider.ts`.                                            | Keep the token usage of OMMS's own capture calls. Pi drops it today.                                                                                                                                 |
-| 4   | `src/importer/claude-hook-context.ts` and `buildRetrievalSection` in `src/core/retrieval.ts`. Pi: at injection, because the recall code returns early outside the TUI. | Log the recalled ids and the bytes cut by the budget.                                                                                                                                                |
-| 5   | `src/importer/claude-hook-api.ts` or the web server routes                                                                                                             | Expose `whenClaudeCaptureIdle()` through an HTTP route, so a runner can wait for capture. Today only tests call it.                                                                                  |
+### 8.3 Cross-harness replication (`R1`) and cost/mechanism models (`E1`–`E4`)
 
-**Study-only change, hybrid arm.**
+1. **Cross-harness replication (`R1`, Pi vs Claude Code on the 36 shared treated tasks):**
+   - Fit the same GLMM on Pi alone to obtain Pi's point estimates and 95% CIs for `D` vs `N` and `D` vs `R`.
+   - Fit a pooled interaction model across both harnesses on the 36 shared tasks (`pass ~ arm * harness + pos + (1 | repo/task) + (1 | sequence)`) to test whether the arm effect differs significantly by harness (report interaction term and 95% CI).
+2. **Cache-aware API cost (`E1`, verified against official rate cards on 2026-12-02):**
+   - Per Anthropic Pricing (`platform.claude.com/docs/en/about-claude/pricing`): `claude-sonnet-5-5` is priced at **$2.00/M** base input, **$2.50/M** 5-minute cache write (`1.25x`), **$4.00/M** 1-hour cache write (`2.0x`), **$0.10/M** cache read (`0.05x`), and **$10.00/M** output.
+   - Per DeepSeek Pricing (`api-docs.deepseek.com/quick_start/pricing`): `deepseek-flash` (`DeepSeek-V4.1-Flash-1017`) is priced at fixed peak rates of **$0.30/M** cache-miss input, **$0.006/M** cache-hit input, and **$1.20/M** output (off-peak 50% rate reported as a sensitivity column so time-of-day scheduling never biases `D` vs `R`).
+   - Total per-task API cost sums agent turns plus capture calls triggered by that task:
+     $$\text{cost}_{\text{task}} = \sum_{\text{agent}} \left(u \cdot p_{\text{in}} + w_{5\text{m}} \cdot p_{w5} + w_{1\text{h}} \cdot p_{w1} + r \cdot p_{\text{cr}} + o \cdot p_{\text{out}}\right) + \sum_{\text{capture}} \left(u_c \cdot p_{c,\text{in}} + r_c \cdot p_{c,\text{cr}} + o_c \cdot p_{c,\text{out}}\right)$$
+   - Estimate relative cost change via the geometric mean ratio $\exp\left(\overline{\log(\text{cost}_{\text{arm}} / \text{cost}_{\text{ref}})}\right)$ paired by task, with **sequence-clustered bootstrap** (10,000 draws), alongside raw total-spend ratio and raw token counts by tier.
+3. **Latency & local compute (`E2`), probe efficiency (`E3`), and mechanistic ablations (`E4`):** Report medians, means, and sequence-clustered bootstrap 95% CIs.
+4. **Failed-task memory poisoning (Layer 2b):** For every recalled memory or raw chunk, join its `source_task_id` to the final SWE-Bench grader verdict. Report (i) the proportion of injected tokens originating from failing tasks, and (ii) a secondary GLMM adding `has_failed_source_mem` as a predictor of downstream Pass@1.
 
-| #   | Where                                                                                          | Change                                                                                                                                                                                       |
-| --- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 9   | `src/services/turso/vector-search.ts` and `src/services/retrieval-rerank.ts`, behind a setting | A BM25 index over memory text (for example SQLite FTS5), fused with dense candidates. The keyword boost today matches tags only. Needed for arm D-H. Arm R-H does this in the study harness. |
+---
 
-Host parity (`AGENTS.md`) asks for OpenCode as well. The ledger should reach OpenCode in the same change, even though the paper does not measure it.
+## 9. Threats to Validity and ACM SIGSOFT Compliance
 
-**Notes from reading the code.**
+| Validity class  | Threat                                                                          | Mitigation in this study                                                                                               |
+| --------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Internal**    | Test-set leakage in `R`'s token cap                                             | Eliminated: primary `D` and `R` share a 2,000-token cap; `R-Match` uses a pilot-frozen scalar $B_{\text{pilot}}$       |
+| **Internal**    | Hidden retrieval differences (`keywordBoost`, pool size, post-rerank threshold) | Eliminated: `keywordBoost: 0`, matched 128→15 pool, shared cross-encoder cutoff $\tau$ in `D` and `R`                  |
+| **Internal**    | Non-identical recall probes across arms                                         | Eliminated: fixed 25 ground-truth probes identical across arms and repeats, graded against canonical truth             |
+| **Internal**    | Subscription rate-limit asymmetry on Claude Code                                | Interleaved round-robin arm scheduling; clean pause/resume on quota windows; all pauses logged                         |
+| **Internal**    | Cross-task prompt cache leakage in `N`                                          | Fixed cache-expiry gap in all arms (verified against 5m vs 1h TTL in Pilot Check 2)                                    |
+| **Internal**    | Online solution leakage from GitHub/web                                         | Mandatory Docker egress proxy allowlisting only model API and local loopback hosts + stripped git history              |
+| **Statistical** | Within-sequence autocorrelation                                                 | GLMM `(1                                                                                                               | sequence_id)` random effect + sequence-clustered permutation test + leave-one-repo-out |
+| **Statistical** | Task 0 dilution & multiple testing                                              | Task 0 excluded from treatment models; Holm-Bonferroni across all 4 primary confirmatory tests                         |
+| **Construct**   | Passive one-shot injection vs interactive memory search                         | Scoped explicitly in title, abstract, and Section 2.2; active `memory` tool deferred to follow-up                      |
+| **Construct**   | Weak capture model (`deepseek-flash`) capping frontier reader                   | Directly tested via `D-StrongWriter` (`claude-sonnet-5-5` capture ablation on 2 repos)                                 |
+| **External**    | Single agent model (`claude-sonnet-5-5`) & single digest system (OMMS)          | Narrowed claims; cross-harness replication on Pi; Stage 1 Registered Report neutralises developer self-evaluation bias |
+| **External**    | Full-split SWE-Bench task noise in scikit-learn & SymPy                         | Verified vs full-split Pass@1 reported separately in Table 5                                                           |
 
-- `turns` in `skills.db` fills only when `skillLearning` is on, so the ledger needs its own store.
-- Project memories and `user-prompts.db` must not read `skills.db`. The ledger follows this rule.
-- Never log raw prompts or replies in the ledger.
+**ACM SIGSOFT Empirical Standards alignment.** This proposal directly satisfies the essential attributes of the ACM SIGSOFT **Benchmarking** and **Controlled Experiments** checklists (`acmsigsoft.github.io/EmpiricalStandards`): standard public benchmark justified, configurations compete without artificial limitations, repetition stability assessed via mixed-effects modelling, threats explicitly classified, and complete FAIR artefact package planned.
 
-**Study scripts** (runner, raw-turn harness, grader wrapper, analysis) live in a new experiment folder. The next free number is 29. Follow `experiments/AGENTS.md` and `experiments/EXP_README.md`.
+---
 
-## 12. Not in this paper
+## 10. Staged Execution Plan, Pilot Gates, and Budget
 
-Left out to keep one clear paper. Each could come later.
+### 10.1 Run matrix across stages
 
-- **The user persona.** Paper B (`docs/proposals/paper-b-user-persona.md`) covers it.
-- **OpenCode.** Host parity still applies to the code, but the paper measures Pi and Claude Code. In a one-shot run OpenCode may never capture, because capture starts 10 seconds after the reply and shutdown cancels it. It needs `--standalone` for isolation, and possibly a persistent server.
-- **TokenEconomizer's comparison arms** (RTK, RepoMap, lower effort), and its tool pruning and failure-loop guard.
-- **Weakest-items ablation and a random recall holdout.**
-- **Retirement suggestions** for memories and skills that cost more than they save.
-- **Skill learning as an arm.**
-- **A grader-free success proxy** for natural use. The public runs can validate one later, because they have test results.
-- **Raw-turn retrieval as an OMMS feature.** If arm R wins, this is the first follow-up. It needs a spec change.
-- **Ideas from TokenEconomizer for OMMS itself:** lifecycle states for project memories, cheap regular-expression detectors, recall triggered by a repeated error, and advice on unused tools.
+| Stage / Group                 | Harness & auth      | Repos                                             | Tasks/repo (seed + treated) | Arms                                        | Repeats | Main runs | Sequences | Probe runs (5/seq) |
+| ----------------------------- | ------------------- | ------------------------------------------------- | --------------------------- | ------------------------------------------- | ------- | --------- | --------- | ------------------ |
+| **Stage 0: Build**            | Local dev           | -                                                 | -                           | -                                           | -       | 0         | 0         | 0                  |
+| **Stage 1: Pilot (CC)**       | Claude Code (Ultra) | 1 (Django pilot)                                  | 9 (1 + 8)                   | `N`, `D`, `R` (2×) + 3 secondary smoke (1×) | 2 / 1   | 81        | 9         | 45                 |
+| **Stage 1: Pilot (Pi)**       | Pi (API)            | 1 (Django pilot)                                  | 5 (1 + 4)                   | `N`, `D`, `R`                               | 1       | 15        | 3         | 15                 |
+| **Stage 2: Primary (CC)**     | Claude Code (Ultra) | 5                                                 | 21 (1 + 20)                 | `N`, `D`, `R`                               | 4       | 1,260     | 60        | 300                |
+| **Stage 2: Mechanistic (CC)** | Claude Code (Ultra) | 5 (`R-Match`, `D-Default`) / 2 (`D-StrongWriter`) | 21 (1 + 20)                 | 3                                           | 3       | 756       | 36        | 180                |
+| **Stage 2: Replication (Pi)** | Pi (API)            | 3 (Django, scikit-learn, Sphinx)                  | 13 (1 + 12)                 | `N`, `D`, `R`                               | 3       | 351       | 27        | 135                |
+| **Stage 2 Total**             | -                   | -                                                 | -                           | -                                           | -       | **2,367** | **123**   | **615**            |
 
-## 13. Related work and literature status
+### 10.2 Cash API budget ($200 USD ceiling) and schedule
 
-Two researcher passes verified the claims below against the full texts on 2026-11-04. Re-check each one before submission, and read the two anchor papers yourself before citing.
+| Cost line item                                          | Billing channel           | Estimated unit rate (verified 2026-12-02) | Volume                | Cash API spend (USD) |
+| ------------------------------------------------------- | ------------------------- | ----------------------------------------- | --------------------- | -------------------- |
+| Claude Code Stage 1 + Stage 2 (2,097 runs + 525 probes) | Claude Ultra subscription | Included in existing subscription         | 2,097 runs            | **$0.00**            |
+| Pi Stage 1 pilot (`claude-sonnet-5-5`)                  | Anthropic API             | ~$0.45–$0.50 / task                       | 15 runs + 15 probes   | **~$8.00**           |
+| Pi Stage 2 replication (`claude-sonnet-5-5`)            | Anthropic API             | ~$0.45–$0.50 / task + ~$0.05 / probe      | 351 runs + 135 probes | **~$165.00–$182.00** |
+| DeepSeek capture (`deepseek-flash`, peak rate card)     | DeepSeek API              | ~$0.003 / capture call                    | ~1,080 capture tasks  | **~$3.50**           |
+| `D-StrongWriter` capture (`claude-sonnet-5-5`)          | Anthropic API             | ~$0.03 / capture call                     | 126 + 9 capture tasks | **~$4.00**           |
+| **Total estimated cash API spend**                      | -                         | -                                         | -                     | **~$180.50–$197.50** |
 
-**The claim this paper owns.** No published work compares digest-then-retrieve against raw-transcript retrieval inside interactive, repository-level coding agents. Word the claim exactly that way. The neighbours:
+_Compute host note:_ Run Stage 1 Pilot locally on Mac (M5 Pro, 64 GB). For Stage 2, rent an x86 Linux VM with Docker and GPU/high-RAM support for `Qwen3-Reranker-4B` so SWE-Bench x86 containers execute natively without arm64 emulation overhead (budgeted separately from the $200 LLM API cap).
 
-- **Memory Tax** (arXiv 2610.34073): dissects the net value of memory into benefit and tax. Ran four distilled memory systems against a no-memory ReAct agent and naive raw-trajectory RAG, including on a coding benchmark (BigCodeBench Hard: No Memory 16.9, Naive RAG 21.6, memory systems 11.5 to 20.3 pass@1). Raw retrieval beat every distilled system there. Single-shot generation, no agent loop, no repository context, no cache-aware cost. Cite as the closest published answer to "does building memory beat raw retrieval", and position this paper as the interactive case it leaves open.
-- **Exp-SWE-Agent** (DOI 10.1145/3803437.3807663, FSE Companion 2026, peer-reviewed): digest-then-retrieve against no-memory on a sequential 8x25 SWE-Bench Pro subset in commit order, offline containers, five runs, official grader: baseline 42.7% against full-memory 47.5%. No raw-retrieval arm, no cache-aware cost. Its +4.8 points is the effect size the power calculation targets.
-- **Raw-RAG** (arXiv 2610.30755): digest-against-raw ablations in offline conversation. The numbers in section 2 come from its full text.
-- **TokenEconomizer** (arXiv 2610.22732): the evaluation method this paper borrows. It tested Sonnet 5 and Opus 4.8 on Claude Code, Sonnet 5 on Copilot CLI, and GPT-5.6 on Codex, all at high reasoning effort.
-- **SWE-Bench-CL** (arXiv 2507.00014): a memory-versus-no-memory protocol on chronological SWE-Bench Verified. Protocol only, no digest-against-raw arm.
-- **SWE-Exp** (arXiv 2507.23361): experience distillation on SWE-Bench Verified, no raw control.
+**Pre-specified cash fallback ladder (applied after Pilot Check 9, before Stage 2):** If Pilot Check 9 shows Pi Sonnet 5.5 averages above $0.52/run (projecting >$200 cash spend):
 
-**Preprint status.** TokenEconomizer (submitted 15 Oct 2026) and the raw-RAG paper (submitted 22 Oct 2026) are unreviewed preprints. State that in the paper, and lean on the peer-reviewed Exp-SWE-Agent result where it corroborates.
+1. Reduce Pi cross-harness replication from 3 repeats to **2 repeats** (351 → 234 runs; 135 → 90 probes), lowering Pi API spend to ~$115–$135 while preserving all 36 shared treated tasks across all 3 repositories.
+2. If still above $200, restrict Pi replication to **2 repositories** (Django + scikit-learn, 24 shared treated tasks × 3 arms × 2 repeats = 156 runs, ~$80–$95).
 
-**Search limits.** The searches covered agent memory and retrieval for coding agents. They did not cover personalisation or user models, which Paper B handles in its own related-work section.
+**Cache-expiry pacing:** If Pilot Check 2 confirms 5-minute caching, insert a 6-minute wait between consecutive tasks and before probes in all arms (126 min/sequence on 21-task CC sequences; 78 min/sequence on 13-task Pi sequences). If either harness requests 1-hour extended caching, either force 5-minute TTL or switch both arms to matched back-to-back pacing with explicit 1h cache-write accounting (never mix a 6-minute wait with a 1-hour cache).
 
-## 14. What to release
+### 10.3 Pilot verification gates (all 15 must pass before Stage 1 Registered Report / Stage 2)
 
-Task lists, run records, transcripts, results, patches, ledger, grader output, scripts, price table, `NOTICE` with the five licences, and the OMMS version used.
+1. **Claude Code subscription isolation (no `--bare`):** Verify `claude -p --setting-sources "" --strict-mcp-config --plugin-dir "$OMMS_CHECKOUT"` authenticates via `CLAUDE_CODE_OAUTH_TOKEN` inside a scratch `HOME`, ignores user `CLAUDE.md`/hooks/MCPs, and fires OMMS `UserPromptSubmit` and `Stop` hooks cleanly.
+2. **Exact usage schema & cache TTL:** Verify `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, and 5m vs 1h cache-write breakdown in JSON logs on both Claude Code and Pi.
+3. **Transcript persistence:** Verify `.jsonl` transcripts save under scratch `HOME` in headless mode on both harnesses.
+4. **Capture completion on exit:** Verify OMMS capture drains deterministically via the HTTP `whenClaudeCaptureIdle()` route (Section 11 item 5) after `claude -p` exits.
+5. **Pi `1.5.0` verification:** Verify OMMS loads cleanly on Pi `1.5.0`, `message_end` carries complete token usage, and `--no-mcp --exclude-tools memory` work as specified.
+6. **Project identity stability:** Confirm `src/services/tags.ts` resolves rebuilt single-commit `$RUN/work` directories to the same project tag across Tasks 0–8.
+7. **Cutoff $\tau$ & $B_{\text{pilot}}$ calibration:** Verify recall fires on Task 1 after Task 0, calibrate shared cross-encoder cutoff $\tau$ on pilot recalls, and freeze $B_{\text{pilot}}$ (D's pilot mean injected tokens) for `R-Match`.
+8. **Tool parity:** Confirm `memory` tool is absent on both harnesses, bundled skills do not instruct the agent to invoke it, and Claude Code can write test files and execute Django's `./tests/runtests.py`.
+9. **Empirical cost, variance & GLMM MDE:** Measure exact Pi cost/run (apply Section 10.2 fallback if >$0.52/run), empirical $\text{SD}(d_i)$, sequence ICC, and simulated GLMM MDE (apply Section 4.3 decision rule in writing).
+10. **Docker egress proxy & official grading:** Confirm `github.com` is blocked inside task containers while Anthropic/DeepSeek APIs succeed; benchmark official SWE-Bench grader runtime.
+11. **Raw-turn injector parity:** Verify `R` and `R-Match` inject with matching wrapper format and `usage-metrics.db` schema on both harnesses.
+12. **Layer 2 manual audit:** Inspect 20 pilot recalls manually to validate coverage, utilisation, and failed-task poisoning tagging.
+13. **Reranker latency & secondary smoke:** Confirm 128→15 candidate pool runs cleanly under parallel sequences on `Qwen3-Reranker-4B` (measure median/p95 latency and fallback count), and confirm `D-Default` and `D-StrongWriter` execute cleanly on Claude Code.
+14. **Probe discriminability:** Run the 5 Django pilot ground-truth probes on `N`, `D`, and `R`; confirm probes are deterministically gradable and non-trivial for `N` (either imperfect accuracy or visibly higher turns/tokens).
+15. **Zero unexpected compaction:** Confirm autocompact never triggers mid-task on either harness.
 
-Before release:
+---
 
-- Search for personal names, home paths (`/Users/<name>/`), email addresses, API keys and tokens. Replace paths with `~` or a placeholder. Do not edit data files that have recorded checksums without asking.
-- Record a SHA-256 checksum for each large archive. Keep a second copy on a separate device. Large files live in `~/Development/DATA/`, not in git.
-- Check the SWE-Bench dataset licence.
-- Verify SymPy's bundled parts before writing the `NOTICE`.
-- Check the repository's visibility before you upload.
+## 11. Required OMMS Code Changes (Verified Against Codebase, 2026-12-02)
 
-## 15. Decisions
+Each group requires its own OpenSpec proposal and sibling git worktree before implementation (`AGENTS.md`).
 
-Recorded on 2026-11-04. Items 1 to 3, 5 and 6 can change before the main run, but not after it starts.
+### Group A: Text-free usage metrics and capture-idle route (OpenSpec change 1)
 
-| #   | Decision               | Choice                                                                                                                                                | Reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| --- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Model and effort       | Claude Sonnet 5.5 at medium effort, pinned as `claude-sonnet-5-5`, on both harnesses                                                                  | Chosen on price. Note the correction from the review: TokenEconomizer tested Sonnet 5, the previous generation, at high effort, and its medium-effort comparison arm lost 1.8 to 10.3 Pass@1 points across settings. So medium effort is justified by our pilot (check 9), with base pass rates reported. If the window mix ceilings above roughly 85 percent, raise effort before the main run. GLM 5.3 stays out, because a second model would double the runs and its cache token reporting is unchecked. |
-| 2   | Capture model          | DeepSeek flash (`deepseek-flash`), with reasoning off through `memoryExtraParams`                                                                     | It is the current OMMS setting, so the study tests the real setup. Add its prices to the price table.                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 3   | Where to run and grade | Start on the Mac (M5 Pro, 64 GB, 344 GB free). Rent an x86 Linux machine for the main run if the pilot is too slow.                                   | Section 8.6.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 4   | Access and budget      | Use `ANTHROPIC_API_KEY` by default. Retest subscription login with `--bare` in the pilot. Set the spend limit after the pilot gives the cost per run. | `--bare` is documented to ignore login, and an earlier test lost Keychain access under a scratch `HOME`. A subscription limit could stop a run partway, or hit one arm more than another.                                                                                                                                                                                                                                                                                                                    |
-| 5   | Secondary arms         | All seven arms run on both harnesses                                                                                                                  | Symmetry: every arm has two-harness evidence, and no retrieval-method finding rests on one harness. Costs 960 runs more than the Pi-only split the review proposed. The fallback ladder (section 6) absorbs the shock if the pilot cost is too high.                                                                                                                                                                                                                                                         |
-| 6   | Window size            | 16 tasks per repository                                                                                                                               | Raises the primary comparison from 60 to 80 tasks per harness after the power review.                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 7   | Reranker model         | Qwen3-Reranker-4B                                                                                                                                     | The raw-RAG paper uses it in one of its settings. The pilot checks its speed when sequences run in parallel.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 8   | Target venue           | ICSE or FSE technical paper, with the artefact track. TOSEM if the null result dominates.                                                             | The user makes the final call.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| 9   | Ethics                 | Public tasks and your own data need no approval. Volunteer data would, so ask Edinburgh Napier before you collect any.                                | The paper uses no volunteer data.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| #   | Current file(s)                                                                                                                                       | Required change                                                                                                                                                                                                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `src/core/claude-conversation.ts`; `PiSessionEntry` in `src/importer/pi-conversation.ts`                                                              | Parse per-turn token usage (uncached input, 5m/1h cache write, cache read, output).                                                                                                                                                                                                    |
+| 2   | New store `usage-metrics.db` beside `skills.db` (avoids colliding with `import-ledger.db` / `src/importer/ledger.ts`), registered with `resettable()` | Text-free per-turn rows: hashed session/task IDs, model, token tiers, recalled memory IDs, recalled source session IDs, injected tokens, bytes trimmed, reranker latency/fallback flag, arm label. Runs with `skillLearning` off; never reads `skills.db` or stores prompt/reply text. |
+| 3   | `src/services/capture-attempt-store.ts`; `PiAssistantReply` in `src/adapters/pi/provider.ts`                                                          | Persist capture-model token usage per capture attempt (Pi currently drops it).                                                                                                                                                                                                         |
+| 4   | `src/services/hooks/claude-hook-context.ts`; `buildRetrievalSection` in `src/core/retrieval.ts`; Pi injection path                                    | Record recalled memory IDs, cross-encoder scores, injected tokens, and trimmed bytes in `usage-metrics.db`.                                                                                                                                                                            |
+| 5   | `src/services/hooks/claude-hook-api.ts` and web server routes                                                                                         | Expose existing `whenClaudeCaptureIdle()` (`claude-hook-api.ts:298`) via a loopback HTTP route so the runner awaits capture deterministically.                                                                                                                                         |
+
+_Host parity note:_ Per `AGENTS.md`, wire usage metrics into OpenCode V2 in the same OpenSpec change even though Paper A measures Claude Code and Pi.
+
+### Group B: Retrieval parity controls (OpenSpec change 2)
+
+| #   | Current file(s)                                                                                                     | Required change                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 6   | `src/services/request-timeouts.ts` (`RERANKER_POOL_SIZE = 50`); `src/services/retrieval-rerank.ts`; `src/config.ts` | Make candidate pool size configurable (`rerankerPoolSize`, default 50, supporting 128) and support `maxMemories: 15`.                   |
+| 7   | `src/services/retrieval-rerank.ts`; `src/services/reranker.ts`                                                      | Add optional post-rerank cross-encoder relevance score threshold (`rerankerMinScore`), enabling matched abstinence between `D` and `R`. |
+
+_Note on FTS5 BM25:_ Already implemented in `src/services/turso/keyword-search.ts` (`memories_fts` over `content` and `tags`, `keywordMode: "rrf"`). Only if offline Layer 1 promotes live hybrid arms would `src/services/client.ts:164` need a 1-line edit to forward `keywordMode` instead of hardcoded `"boost"` into `rerankedSearch`.
+
+**Experiment folder:** Runner scripts, raw-turn harness, Docker egress proxy, and analysis scripts live in `experiments/29-paper-a-project-memory/`, following `experiments/AGENTS.md` and `experiments/EXP_README.md`.
+
+---
+
+## 12. Artefact Release, Open-Science Hygiene, and Ethics
+
+- **FAIR archival package (Zenodo):** Supports ACM Artefact Evaluation and TOSEM Replicated Computational Results (RCR) Reports (`dl.acm.org/journal/tosem/replicated-computational-results`). Includes the frozen Stage 1 pre-registration manifest, all 2,367 main run records, patches, official grader outputs, transcripts, 615 probe logs, `usage-metrics.db` exports, dated Anthropic/DeepSeek price tables, Dockerfiles, egress proxy config, R/Python statistical scripts, `NOTICE` file covering MIT (SWE-bench) and all 5 repository licences, and pinned OMMS commit SHA.
+- **Personal-identifier hygiene before release:** Run `grep -rIn -E "<username>|/Users/|/home/|@" <release-dir>` and strip all personal paths/emails (replace with `~` or placeholders). Store large archives in `~/Development/DATA/omms/` with SHA-256 checksums and off-device backup; never commit large archives to git. Verify SymPy's bundled third-party licences before writing `NOTICE`.
+- **Research ethics:** All tasks come from public permissive-licence open-source repositories (SWE-Bench) and all runs are executed by automated coding agents with zero human participants or volunteer developer data. No institutional ethics board approval is required; if human developer data is ever added in follow-up work, Edinburgh Napier University ethics approval will be obtained prior to collection.
+
+---
+
+## 13. Design Decisions Log (Frozen 2026-12-02)
+
+| #   | Decision                       | Choice                                                                                                                                                                                                        | Rationale                                                                                                                                                                                                       |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Model standardisation          | `claude-sonnet-5-5` (`medium` effort) on **both** Claude Code and Pi                                                                                                                                          | Eliminates model-tier confounds across harnesses; Sonnet 5.5 charges half the cache-read rate of Sonnet 5 ($0.10/M vs $0.20/M). Pilot Check 9 verifies pass rates sit clear of floor (<25%) and ceiling (>85%). |
+| 2   | Billing & auth split           | Claude Code on **Claude Ultra subscription** (primary 1,260 + mechanistic 756 runs); Pi on **$200 Anthropic API** budget (nested 351-run replication slice)                                                   | Fits a fully powered two-harness, single-model design inside $200 cash. Both auth paths are disclosed honestly; all dollar costs are priced uniformly from token counts on published rate cards.                |
+| 3   | Claude Code isolation          | Omit `--bare`; isolate via `--setting-sources ""`, `--strict-mcp-config`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, empty scratch `HOME` / `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `--plugin-dir` | Verified against official Claude Code docs (`code.claude.com/docs/en/headless`): `--bare` blocks OAuth subscription login.                                                                                      |
+| 4   | Primary vs replication roles   | Claude Code = 4 pre-registered Holm-corrected confirmatory tests (`H1`–`H4`, 100 treated tasks × 4); Pi = nested directional/interaction replication (`R1`, 36 shared tasks × 3)                              | Concentrates statistical power on `H1`–`H4` (Holm $\alpha/4 = 0.0125$, MDE ~5.3–6.7 pp) while giving exact 1-to-1 paired cross-harness replication on the same 36 tasks.                                        |
+| 5   | Retrieval parity & budget      | Shared 2,000-token cap, `keywordBoost: 0`, 128→15 pool, `Qwen3-Reranker-4B`, shared pilot-frozen cutoff $\tau$; `R-Match` uses pilot-frozen $B_{\text{pilot}}$                                                | Satisfies ACM SIGSOFT Benchmarking standard (no test-set leakage, no artificial single-chunk truncation of `R`).                                                                                                |
+| 6   | Capture model & writer ceiling | `deepseek-flash` (`DeepSeek-V4.1-Flash-1017`, reasoning off) in `D`/`D-Default`; `claude-sonnet-5-5` in `D-StrongWriter` (2 repos)                                                                            | Tests OMMS's production capture setup (~$3.50 total API cost) while isolating Peng's (`2610.29823`) writer-model ceiling.                                                                                       |
+| 7   | Network isolation & host       | Pilot on Mac (M5 Pro, 64 GB); Stage 2 on rented x86 Linux host with mandatory Docker egress allowlist proxy                                                                                                   | Native x86 SWE-Bench containers and publication-grade network isolation against online solution leakage.                                                                                                        |
+| 8   | Target publication track       | **ACM TOSEM Registered Papers** (Stage 1 submitted after pilot); **FSE / ICSE** (Artefact Track) as alternative                                                                                               | Peer-reviews methodology prior to Stage 2 execution, neutralises author self-evaluation bias, and protects valid null/negative findings.                                                                        |
+
+---
+
+## 14. Verified References
+
+### Peer-reviewed publications
+
+1. Aickin, M., & Gensler, H. (1996). Adjusting for multiple testing when reporting research results: the Bonferroni vs Holm methods. _American Journal of Public Health_, 86(5), 726–728. `DOI: 10.2105/ajph.86.5.726`
+2. Bates, D., Mächler, M., Bolker, B., & Walker, S. (2015). Fitting Linear Mixed-Effects Models Using lme4. _Journal of Statistical Software_, 67(1). `DOI: 10.18637/jss.v067.i01`
+3. Hasselbring, W. (2021). Benchmarking as Empirical Standard in Software Engineering Research. In _Evaluation and Assessment in Software Engineering (EASE 2021)_, pp. 365–372. ACM. `DOI: 10.1145/3463274.3463361`
+4. Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., & Narasimhan, K. R. (2024). SWE-bench: Can Language Models Resolve Real-World GitHub Issues? In _ICLR 2024_. Dataset & harness (MIT licence): `https://github.com/SWE-bench/SWE-bench`
+5. Li, Y., Zeng, Z., Xie, R., Ye, W., & Zhang, S. (2026). Exp-SWE-Agent: A Memory-Enhanced Coding Agent for Sequential Issue Resolution. In _FSE Companion 2026 (34th ACM International Conference on the Foundations of Software Engineering)_, pp. 1442–1446. `DOI: 10.1145/3803437.3807663`
+6. Shen, K., Zhang, J., Sun, C., Zeng, W., & Yue, Y. (2026). Structurally Aligned Subtask-Level Memory for Software Engineering Agents. In _ICML 2026 (Proceedings of Machine Learning Research)_ / `arXiv:2602.21611`
+7. Wu, B., Luo, Z., Mu, F., & Xiang, L. (2026). TwinMem-Agent: Episodic and Semantic Memory for Repository-Level Program Repair. In _FSE Companion 2026_, pp. 1447–1451. `DOI: 10.1145/3803437.3807664`
+8. Zhang, Y., Fang, Z., & Leach, K. (2026). Stop the Retrieval Thrash: Brain-Guided Episodic Memory for Repository-Scale Coding Agents. In _FSE Companion 2026_, pp. 1793–1794. `DOI: 10.1145/3803437.3806703`
+
+### Preprints (unreviewed as of 2026-12-02)
+
+9. Bao, Z., Zhang, S., Zhang, H., Lou, S., Wen, M., & Luo, M. (2026). Is Complex Agentic Memory Always Needed? Naive RAG Is Stronger Than We Thought. `arXiv:2610.30755` (22 Oct 2026)
+10. Chen, S., et al. (2025). SWE-Exp: Experience-Driven Software Issue Resolution. `arXiv:2507.23361` (31 Jul 2025)
+11. Froger, R., Bettini, M., Laurent, T., Kopparapu, K., Mialon, G., Benhalloum, A., Seddah, D., & Scialom, T. (2026). No Reset: Evaluating and Training Persistent Agents on Task Sequences. `arXiv:2611.41417` (30 Nov 2026)
+12. Guo, F. (2026). Why Git Is the Memory Solution for the Agentic Development Lifecycle. `arXiv:2607.14390` (15 Jul 2026)
+13. He, X., Zhoubian, S., Yang, R., Wen, Y., Wang, Z., Hu, Y., Yang, K., Zhang, Y., Nie, P., Han, J., & Zhai, C. (2026). Memory Tax: Dissecting the Net Value of Agent Memory. `arXiv:2610.34073` (25 Oct 2026)
+14. Islam, M. A., Shuvo, M. N. U., Waseem, M., & Abrahamsson, P. (2026). LEDGER: Auditable Agent Memory Under Change. `arXiv:2611.20927` (16 Nov 2026)
+15. Jha, N. K., & Cheema, A. (2026). BECOS: Consolidating Session Evidence for Coding Teams. `arXiv:2611.40983` (30 Nov 2026)
+16. Joshi, T., Chowdhury, S., & Uysal, F. (2025). SWE-Bench-CL: Continual Learning for Coding Agents. `arXiv:2507.00014` (13 Jun 2025)
+17. Li, A. J., Xu, W., Singh, C., Chen, Z., Inala, J. P., Siska, C., Tamersoy, A., Yu, B., Stoica, I., Galley, M., & Gao, J. (2026). TokenEconomizer: Experience-Driven Black-Box Cost Control for Coding Agents. `arXiv:2610.22732` (15 Oct 2026)
+18. Peng, Z. (2026). MemoryTax: The Bitter Lesson of Agent Memory. `arXiv:2610.29823` (21 Oct 2026)
+19. Sang, H. (2026). Everything Is a Commit: git-harness, a Git-Native Coding Agent Harness. `arXiv:2611.40368` (30 Nov 2026)
+20. Wei, T., et al. (2026). Evo-Harness: Context-to-Harness Skill Compilation for Self-Evolving Agents. `arXiv:2608.15071` (15 Aug 2026)
+
+### Official technical documentation and standards (verified 2026-12-01/02)
+
+21. ACM SIGSOFT Empirical Standards (Benchmarking & Controlled Experiments): `https://acmsigsoft.github.io/EmpiricalStandards` and `https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Benchmarking.md`
+22. ACM TOSEM Registered Papers & RCR Reports: `https://dl.acm.org/journal/tosem/registered-papers` and `https://dl.acm.org/journal/tosem/replicated-computational-results`
+23. Anthropic Claude API Pricing & Prompt Caching: `https://platform.claude.com/docs/en/about-claude/pricing#prompt-caching`
+24. Claude Code Headless Mode, CLI Reference & Authentication: `https://code.claude.com/docs/en/headless`, `https://code.claude.com/docs/en/cli-reference`, `https://code.claude.com/docs/en/authentication`
+25. DeepSeek API Models & Pricing (`deepseek-flash` / `DeepSeek-V4.1-Flash-1017`): `https://api-docs.deepseek.com/quick_start/pricing`
