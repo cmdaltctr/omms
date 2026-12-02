@@ -135,18 +135,20 @@ export function isRenameOf(candidate: string, missing: string): boolean {
 export function notProjectReason(
   missing: string,
   home: string,
-  claudeFolder = join(home, ".claude")
+  claudeFolder = join(home, ".claude"),
+  tempFolder = tmpdir()
 ): LocalIgnoreReason | null {
   if (missing.split(/[\\/]/).includes("node_modules")) return "node_modules";
   if (isInside(missing, join(home, "Library", "Application Support"))) return "app-data";
   const skills = [join(home, ".agents", "skills"), join(claudeFolder, "skills")];
   if (skills.some((folder) => isInside(missing, folder))) return "skills";
-  const temporary = ["/tmp", "/private/tmp", "/private/var/folders", tmpdir()];
-  if (!temporary.some((folder) => isInside(missing, folder))) return null;
-  // A test home sits in a temporary folder; its projects are not temporary.
-  // Windows is the other way round: its temporary folder sits in the home folder.
-  const homeIsTemporary = temporary.some((folder) => isInside(home, folder));
-  return homeIsTemporary && isInside(missing, home) ? null : "temporary";
+  const temporary = ["/tmp", "/private/tmp", "/private/var/folders", tempFolder];
+  // A test home sits inside a temporary folder, so projects under it are not temporary;
+  // a temporary folder inside the home folder (Windows, or nested TMPDIR under /tmp) still is.
+  const inTemporary = temporary.some(
+    (folder) => isInside(missing, folder) && !(isInside(home, folder) && isInside(missing, home))
+  );
+  return inTemporary ? "temporary" : null;
 }
 
 /**
