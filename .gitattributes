@@ -6,3 +6,11 @@
 *.gif binary
 *.woff binary
 *.woff2 binary
+
+# Mark lockfiles and generated outputs so PR review tools skip them in diff limits
+bun.lock linguist-generated
+web/bun.lock linguist-generated
+experiments/uv.lock linguist-generated
+CHANGELOG.md linguist-generated
+dist/** linguist-generated
+openspec/changes/archive/** linguist-generated
