@@ -16,9 +16,26 @@ export type ModelOutcome = Omit<OutcomeRow, "host"> & {
 
 export type HostOutcome = Omit<OutcomeRow, "provider" | "model"> & { models: ModelOutcome[] };
 
+/** One row of the server's token usage list: a host and model with summed tokens. */
+export type UsageRow = {
+  host: string;
+  provider: string | null;
+  model: string | null;
+  attempts: number;
+  reported: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+};
+
 const HOST_ORDER = ["opencode", "pi", "claude-code", "antigravity"];
 
-function modelLabel(row: OutcomeRow): string | null {
+/** Formats `provider/model`, or returns `null` when neither is recorded. */
+export function usageModelLabel(row: {
+  provider?: string | null;
+  model?: string | null;
+}): string | null {
   if (!row.provider && !row.model) return null;
   return `${row.provider ?? ""}/${row.model ?? ""}`;
 }
@@ -39,7 +56,7 @@ export function groupOutcomesByHost(rows: OutcomeRow[]): HostOutcome[] {
     host.saved += row.saved;
     host.skipped += row.skipped;
     host.failed += row.failed;
-    const label = modelLabel(row);
+    const label = usageModelLabel(row);
     const same = host.models.find((model) => model.label === label);
     if (same) {
       same.total += row.total;
@@ -85,4 +102,9 @@ export function groupReasons(
     sums.set(key, sum);
   }
   return [...sums.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Formats a summed token count, or `-` when providers did not report that field. */
+export function formatTokenCount(value: number | null | undefined): string {
+  return value === null || value === undefined ? "-" : value.toLocaleString("en-US");
 }

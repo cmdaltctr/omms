@@ -213,6 +213,170 @@ describe("rerankedSearch", () => {
       expect(result.warnings).toEqual(["partial shard failure"]);
     }
   });
+
+  it("drops candidates below minScore before maxMemories, keeping exact matches and logging counts only", async () => {
+    const candidates = Array.from({ length: 15 }, (_, i) =>
+      candidate(`mem_${String(i).padStart(2, "0")}`, 0.8 - i * 0.01)
+    );
+    // 3 pass (>= 0.3): index 2 (0.9), index 7 (0.45), index 14 (0.3 exact).
+    // 12 fail (< 0.3): including 0.299 and negative scores.
+    const scores = candidates.map((_, i) =>
+      i === 2 ? 0.9 : i === 7 ? 0.45 : i === 14 ? 0.3 : i % 2 === 0 ? 0.299 : -0.4
+    );
+    const { search } = searchSpy(candidates);
+    const logs: Array<[string, Record<string, unknown>]> = [];
+    const result = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "omms_project_0123456789abcdef",
+        queryText: "sensitive prompt query",
+        maxMemories: 2,
+        similarityThreshold: 0.5,
+      },
+      { ...SETTINGS, minScore: 0.3 },
+      {
+        search,
+        fetchImpl: fakeFetchWithScores(scores),
+        log: (message, meta) => logs.push([message, meta]),
+      }
+    );
+    expect(result.reranked).toBe(true);
+    expect(result.results.map((r) => r.id)).toEqual(["mem_02", "mem_07"]);
+    expect(logs).toHaveLength(1);
+    const [message, meta] = logs[0]!;
+    expect(meta).toEqual({ scored: 15, kept: 3, cutoff: 0.3 });
+    expect(JSON.stringify([message, meta])).not.toContain("sensitive prompt query");
+    expect(JSON.stringify([message, meta])).not.toContain("memory of mem_");
+    expect(JSON.stringify([message, meta])).not.toContain("0.299");
+    expect(JSON.stringify([message, meta])).not.toContain("0.45");
+
+    // Exact cutoff 0.3 passes when maxMemories allows all 3.
+    const allThree = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "tag",
+        queryText: "q",
+        maxMemories: 10,
+        similarityThreshold: 0.5,
+      },
+      { ...SETTINGS, minScore: 0.3 },
+      { search, fetchImpl: fakeFetchWithScores(scores) }
+    );
+    expect(allThree.results.map((r) => r.id)).toEqual(["mem_02", "mem_07", "mem_14"]);
+  });
+
+  it("drops negative scores when minScore is 0, and drops all candidates cleanly when none pass", async () => {
+    const candidates = [
+      candidate("mem_pos", 0.8),
+      candidate("mem_zero", 0.7),
+      candidate("mem_neg", 0.9),
+    ];
+    const { search } = searchSpy(candidates);
+    const zeroLogs: Array<[string, Record<string, unknown>]> = [];
+    const zeroResult = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "tag",
+        queryText: "q",
+        maxMemories: 10,
+        similarityThreshold: 0.5,
+      },
+      { ...SETTINGS, minScore: 0 },
+      {
+        search,
+        fetchImpl: fakeFetchWithScores([0.5, 0, -0.01]),
+        log: (message, meta) => zeroLogs.push([message, meta]),
+      }
+    );
+    expect(zeroResult.reranked).toBe(true);
+    expect(zeroResult.results.map((r) => r.id)).toEqual(["mem_pos", "mem_zero"]);
+    expect(zeroLogs[0]?.[1]).toEqual({ scored: 3, kept: 2, cutoff: 0 });
+
+    const noneResult = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "tag",
+        queryText: "q",
+        maxMemories: 10,
+        similarityThreshold: 0.5,
+      },
+      { ...SETTINGS, minScore: 0.8 },
+      { search, fetchImpl: fakeFetchWithScores([0.5, 0.2, 0.1]) }
+    );
+    expect(noneResult).toEqual({ results: [], warnings: [], reranked: true });
+  });
+
+  it("writes no cutoff log when 0 candidates are dropped or when minScore is unset", async () => {
+    const candidates = [candidate("mem_a", 0.8), candidate("mem_b", 0.6)];
+    const { search } = searchSpy(candidates);
+    const allPassLogs: Array<[string, Record<string, unknown>]> = [];
+    const allPass = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "tag",
+        queryText: "q",
+        maxMemories: 10,
+        similarityThreshold: 0.5,
+      },
+      { ...SETTINGS, minScore: 0.3 },
+      {
+        search,
+        fetchImpl: fakeFetchWithScores([0.9, 0.3]),
+        log: (message, meta) => allPassLogs.push([message, meta]),
+      }
+    );
+    expect(allPass.results.map((r) => r.id)).toEqual(["mem_a", "mem_b"]);
+    expect(allPassLogs).toEqual([]);
+
+    const unsetLogs: Array<[string, Record<string, unknown>]> = [];
+    const unset = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "tag",
+        queryText: "q",
+        maxMemories: 10,
+        similarityThreshold: 0.5,
+      },
+      SETTINGS,
+      {
+        search,
+        fetchImpl: fakeFetchWithScores([-5, -10]),
+        log: (message, meta) => unsetLogs.push([message, meta]),
+      }
+    );
+    expect(unset.results.map((r) => r.id)).toEqual(["mem_a", "mem_b"]);
+    expect(unsetLogs).toEqual([]);
+  });
+
+  it("never compares minScore against similarity on reranker fallback", async () => {
+    const low = candidate("mem_low", 0.42);
+    const high = candidate("mem_high", 0.75);
+    const { search } = searchSpy([high, low]);
+    const failingFetch = (async () => {
+      throw new TypeError("connect ECONNREFUSED");
+    }) as typeof fetch;
+    const result = await rerankedSearch(
+      {
+        shards: [],
+        queryVector: new Float32Array([1]),
+        containerTag: "tag",
+        queryText: "q",
+        maxMemories: 10,
+        similarityThreshold: 0.5,
+      },
+      // Cosine similarity 0.75 is below minScore 0.9, yet fallback still keeps it.
+      { ...SETTINGS, minScore: 0.9 },
+      { search, fetchImpl: failingFetch }
+    );
+    expect(result.reranked).toBe(false);
+    expect(result.results.map((r) => r.id)).toEqual(["mem_high"]);
+  });
 });
 
 /**
@@ -493,6 +657,21 @@ captured = await executeMemoryOperation({ mode: "search", query: "queue?" }, { d
       const source = readFileSync(join(repoRoot, relative), "utf8");
       expect(source, relative).toContain("buildRetrievalSection");
     }
+  });
+
+  it("injects nothing in buildRetrievalSection when rerankerMinScore drops every candidate", () => {
+    const output = runHostScenario(
+      `
+${CANDIDATES}
+const { buildRetrievalSection } = await import(${JSON.stringify(retrievalUrl)});
+const { CONFIG } = await import(${JSON.stringify(configUrl)});
+captured = await buildRetrievalSection("queue?", "/repo", "ses-1", true, undefined, CONFIG);
+`,
+      { configExtra: { ...RERANKER_ON, rerankerMinScore: 0.95 } }
+    );
+    expect(output.fetchCalls).toHaveLength(1);
+    expect(output.captured).toBeNull();
+    expect(output.formatted).toEqual([]);
   });
 });
 

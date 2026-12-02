@@ -319,15 +319,16 @@ A project file can override `keywordBoost` and `keywordMode`. OMMS builds the wo
 
 An optional second stage for memory search, off by default. When on, a search takes the 50 best memories by similarity (with no threshold applied), asks your reranker server to order them, and keeps the top `maxMemories`. OpenCode, Pi, Claude Code, and Antigravity all use it, because prompt retrieval and manual search share one search path.
 
-| Setting             | Default | Accepted values                             | Meaning                                                             |
-| ------------------- | ------- | ------------------------------------------- | ------------------------------------------------------------------- |
-| `rerankerEnabled`   | false   | Boolean                                     | Turns the stage on. Treated as off while the URL or model is blank. |
-| `rerankerApiUrl`    | unset   | An `http://` or `https://` URL              | The server base URL; OMMS posts to `<url>/rerank`.                  |
-| `rerankerModel`     | unset   | A non-empty string                          | Sent as `model` in the request.                                     |
-| `rerankerApiKey`    | unset   | An `env://NAME` or `file://path` reference  | Optional bearer token. Literal keys are refused.                    |
-| `rerankerTimeoutMs` | 4000    | Integers from 500 to 30000, in milliseconds | How long the search waits before falling back.                      |
+| Setting             | Default | Accepted values                             | Meaning                                                                                                                                                                         |
+| ------------------- | ------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rerankerEnabled`   | false   | Boolean                                     | Turns the stage on. Treated as off while the URL or model is blank.                                                                                                             |
+| `rerankerApiUrl`    | unset   | An `http://` or `https://` URL              | The server base URL; OMMS posts to `<url>/rerank`.                                                                                                                              |
+| `rerankerModel`     | unset   | A non-empty string                          | Sent as `model` in the request.                                                                                                                                                 |
+| `rerankerApiKey`    | unset   | An `env://NAME` or `file://path` reference  | Optional bearer token. Literal keys are refused.                                                                                                                                |
+| `rerankerTimeoutMs` | 4000    | Integers from 500 to 30000, in milliseconds | How long the search waits before falling back.                                                                                                                                  |
+| `rerankerMinScore`  | unset   | Any finite number                           | Drops reranked candidates whose reranker score is below this number before keeping `maxMemories`. Recall may inject nothing. Never compared with cosine similarity on fallback. |
 
-These five settings are [global only](#global-only-settings): a project file cannot set them, because they decide where memory text is sent.
+These six settings are [global only](#global-only-settings): a project file cannot set them, because they decide where memory text is sent.
 
 **Endpoint contract.** `POST <rerankerApiUrl>/rerank` with a JSON body `{model, query, documents, top_n}`; each document is cut to 4,000 characters. A reply is valid only when `{results: [{index, relevance_score}]}` has one entry per document, every index is an integer in range and appears once, and every score is a finite number. Candidates are ordered by score, highest first, with ties broken by memory id.
 
@@ -361,6 +362,10 @@ Then set:
 The Memory page's [Reranker card](web-ui-memory.md#reranker) edits these settings and tests the server.
 
 Valid edits apply at the next relevant search, injection, capture, or OpenCode profile-learning operation without a restart. An operation already running keeps its original limits. Invalid live edits retain the last valid settings and log a metadata-only error.
+
+### Suggesting a score cutoff
+
+Run `om-memory-system reranker suggest-cutoff [--save]` to test how your configured reranker separates matching and non-matching passages. It sends a fixed coding-project calibration set (with no user memory or prompt text) to the saved global `rerankerApiUrl` and `rerankerModel`, and works even when `rerankerEnabled` is `false`. It prints the lowest matching score, the highest non-matching score, and a midpoint suggestion when the samples separate, or notes that the scores overlap with no suggestion. With `--save`, it writes the suggested value to `rerankerMinScore` in the global config when the samples separate, and leaves the config unchanged otherwise. The command exits non-zero if `rerankerApiUrl` or `rerankerModel` is missing from the global config, or if the reranker server fails.
 
 ## Automatic history import and login web app
 
@@ -497,7 +502,7 @@ On OpenCode and Pi the setting does not change what OMMS recalls or injects. On 
 
 Some settings are read only from the global file.
 
-- OMMS ignores these in a project's `.opencode/omms.jsonc`: `autoBackfill`, `piBackfillModel`, `opencodeBackfillModel`, `importPathMaps`, `importIgnoredDirectories`, `claudeConfigDir`, `webServerAutoStart`, `webServerEnabled`, `captureTraceRetentionDays`, `captureRetryRetentionHours`, `autoDeleteOldMemories`, `autoCleanupRetentionDays`, the seven `memorisation*` settings, the five `reranker*` settings, and the six [profile learning](#profile-learning) settings (`userProfileWithoutEmail`, `userProfileDecayBeforeMerge`, `userProfilePromptDetail`, `userProfileValidationEnabled`, `showUserProfileToasts` and `userProfileDuringCatchUp`). This stops one project from, for example, turning off the shared web server for another, or sending a user's memories to its own reranker server.
+- OMMS ignores these in a project's `.opencode/omms.jsonc`: `autoBackfill`, `piBackfillModel`, `opencodeBackfillModel`, `importPathMaps`, `importIgnoredDirectories`, `claudeConfigDir`, `webServerAutoStart`, `webServerEnabled`, `captureTraceRetentionDays`, `captureRetryRetentionHours`, `autoDeleteOldMemories`, `autoCleanupRetentionDays`, the seven `memorisation*` settings, the six `reranker*` settings, and the six [profile learning](#profile-learning) settings (`userProfileWithoutEmail`, `userProfileDecayBeforeMerge`, `userProfilePromptDetail`, `userProfileValidationEnabled`, `showUserProfileToasts` and `userProfileDuringCatchUp`). This stops one project from, for example, turning off the shared web server for another, or sending a user's memories to its own reranker server.
 - A project config cannot turn `captureTrace` on. See [Capture traces](#capture-traces-opt-in).
 - A project config cannot turn `skillLearning` on, and it cannot set `skillLearningRedact` or `skillFolders`. See [Skill learning](#skill-learning).
 - A project config cannot turn `visibleRecall` on. It can turn it off. See [Visible recall](#visible-recall).
@@ -724,9 +729,12 @@ imports, writes one `Capture attempt` line to `~/.omms/omms.log`. The line
 holds metadata only: host, source (`live-capture` or `history-import`),
 session ID, extraction path (`host-model` or `external-api`), provider, model,
 the model's stop reason, the reply's content block types, prompt and reply
-sizes in characters, duration, and the outcome. It never holds prompt or reply
-text. A field the path cannot observe is `null`; for example, OpenCode's own
-model reports no block types for some server versions.
+sizes in characters, duration, and the outcome. Each record also carries
+`inputTokens`, `outputTokens`, `cacheReadTokens`, and `cacheWriteTokens`, summed
+across loop iterations and set to `null` when the extraction path cannot observe
+them; older rows keep `null`. It never holds prompt or reply text. A field the
+path cannot observe is `null`; for example, OpenCode's own model reports no
+block types for some server versions.
 
 The outcome is `saved`, `skipped`, or `failed`. A failed attempt carries one
 reason code:

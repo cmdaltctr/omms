@@ -237,4 +237,36 @@ describe("capture pipeline diagnostics", () => {
     await captureConversation(workUnit, provider, liveConfig);
     expect(existsSync(getTraceDirectory())).toBe(true);
   });
+
+  it("keeps status captured and turns malformed usage into null token fields", async () => {
+    const result = await captureConversation(
+      workUnit,
+      {
+        summarize: async (request) => {
+          Object.assign(request.diagnostics ?? {}, {
+            provider: "zai",
+            model: "glm-5.3",
+            usage: {
+              inputTokens: "1200",
+              outputTokens: Number.NaN,
+              cacheReadTokens: { nested: 1 },
+              cacheWriteTokens: -5,
+            },
+          });
+          return { summary: "Fixed it", type: "bug-fix", tags: ["fix"] };
+        },
+      },
+      liveConfig
+    );
+    expect(result.status).toBe("captured");
+    expect(attempts()).toEqual([
+      expect.objectContaining({
+        outcome: "saved",
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+      }),
+    ]);
+  });
 });

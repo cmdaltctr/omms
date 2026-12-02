@@ -67,6 +67,17 @@ export type CaptureSkipReason = "memorisation-turn" | "private-content";
 export type CaptureExtractionPath = "host-model" | "external-api";
 
 /**
+ * Token counts reported by the capture model for one capture attempt.
+ * Any count that a provider or path cannot observe stays null.
+ */
+export interface CaptureTokenUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+}
+
+/**
  * Filled in by the extraction path during one capture attempt. The capture
  * pipeline owns the object and emits it once the outcome is known. Fields a
  * path cannot observe stay undefined. The prompt and reply fields are only
@@ -88,6 +99,8 @@ export interface CaptureAttemptDiagnostics {
   httpStatus?: number;
   /** The wait a failed model call asked for in its `Retry-After` header. */
   retryAfterMs?: number;
+  /** Token usage reported by the capture model for this attempt. */
+  usage?: CaptureTokenUsage;
 }
 
 export interface CaptureSummaryRequest {

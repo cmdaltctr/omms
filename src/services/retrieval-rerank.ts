@@ -68,15 +68,28 @@ export async function rerankedSearch(
   // Nothing to reorder: skip the server round trip for an empty search.
   if (candidates.length === 0) return { results: [], warnings, reranked: false };
   try {
-    const { ordered } = await rerankDocuments(
+    const { ordered, scores } = await rerankDocuments(
       settings,
       options.queryText,
       candidates,
       deps.fetchImpl
     );
+    const minScore =
+      typeof settings.minScore === "number" && Number.isFinite(settings.minScore)
+        ? settings.minScore
+        : undefined;
+    const afterCutoff =
+      minScore !== undefined ? ordered.filter((_, index) => scores[index]! >= minScore) : ordered;
+    if (minScore !== undefined && afterCutoff.length < ordered.length) {
+      deps.log?.("Reranker cutoff dropped candidates", {
+        scored: ordered.length,
+        kept: afterCutoff.length,
+        cutoff: minScore,
+      });
+    }
     const kept = options.thresholdAfterRerank
-      ? ordered.filter((result) => result.similarity >= options.similarityThreshold)
-      : ordered;
+      ? afterCutoff.filter((result) => result.similarity >= options.similarityThreshold)
+      : afterCutoff;
     return { results: kept.slice(0, options.maxMemories), warnings, reranked: true };
   } catch (error) {
     // Metadata only: the code, the elapsed time, and the candidate count.

@@ -18,8 +18,11 @@ import * as injectionOptions from "./services/injection-options-config.js";
 import { keepGlobalExtraParams } from "./services/memory-extra-params-merge.js";
 import { checkedMemoryLimit, MEMORY_LIMITS, type MemoryLimitRule } from "./utils/memory-limits.js";
 import { defaultSimilarityThreshold } from "./utils/threshold-default.js";
-import { RERANKER_TIMEOUT_DEFAULT_MS } from "./services/request-timeouts.js";
-import { checkedRerankerSettings } from "./utils/reranker-settings.js";
+import {
+  checkedRerankerSettings,
+  rerankerConfigFrom,
+  type RerankerFileSettings,
+} from "./utils/reranker-settings.js";
 import {
   checkedKeywordBoost,
   checkedKeywordMode,
@@ -44,7 +47,8 @@ import type { ConfigProblem } from "./services/config-problems.js";
 if (!existsSync(OMMS_CONFIG_DIR)) mkdirSync(OMMS_CONFIG_DIR, { recursive: true });
 if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
 
-interface OmmsConfig extends Partial<profileLearning.ProfileLearningSettings> {
+interface OmmsConfig
+  extends Partial<profileLearning.ProfileLearningSettings>, RerankerFileSettings {
   storagePath?: string;
   userEmailOverride?: string;
   userNameOverride?: string;
@@ -59,12 +63,6 @@ interface OmmsConfig extends Partial<profileLearning.ProfileLearningSettings> {
   embeddingUseTaskPrefixes?: boolean;
   similarityThreshold?: number;
   maxMemories?: number;
-  /** Opt-in reranker (global only): reorder search candidates with an external server. */
-  rerankerEnabled?: boolean;
-  rerankerApiUrl?: string;
-  rerankerModel?: string;
-  rerankerApiKey?: string;
-  rerankerTimeoutMs?: number;
   /** Extra similarity for a memory that holds a word of the prompt, 0 to 0.5. 0 turns it off. */
   keywordBoost?: number;
   /** How word matches join the results: `boost` (default) or `rrf` (experimental). */
@@ -185,9 +183,6 @@ const DEFAULTS: Required<
     | "similarityThreshold"
     | "keywordBoost"
     | "keywordMode"
-    | "rerankerApiUrl"
-    | "rerankerModel"
-    | "rerankerApiKey"
     | "opencodeProvider"
     | "opencodeModel"
     | "piProvider"
@@ -200,6 +195,7 @@ const DEFAULTS: Required<
     | "webServerApiToken"
     | "skillFolders"
     | keyof profileLearning.ProfileLearningSettings
+    | keyof RerankerFileSettings
   >
 > & {
   embeddingApiUrl?: string;
@@ -212,9 +208,6 @@ const DEFAULTS: Required<
   memoryTemperature?: number | false;
   memoryExtraParams?: Record<string, unknown>;
   similarityThreshold?: number;
-  rerankerApiUrl?: string;
-  rerankerModel?: string;
-  rerankerApiKey?: string;
   opencodeProvider?: string;
   opencodeModel?: string;
   piProvider?: string;
@@ -237,8 +230,6 @@ const DEFAULTS: Required<
   embeddingDimensions: 768,
   embeddingUseTaskPrefixes: false,
   maxMemories: 10,
-  rerankerEnabled: false,
-  rerankerTimeoutMs: RERANKER_TIMEOUT_DEFAULT_MS,
   retrievalMaxTokens: 2000,
   ...memorisation.MEMORISATION_DEFAULTS,
   injectProfile: true,
@@ -555,11 +546,7 @@ function buildConfig(fileConfig: OmmsConfig) {
         resolveSecretValue(fileConfig.embeddingApiKey)
       : undefined,
     similarityThreshold,
-    rerankerEnabled: fileConfig.rerankerEnabled ?? DEFAULTS.rerankerEnabled,
-    rerankerApiUrl: fileConfig.rerankerApiUrl?.trim() || undefined,
-    rerankerModel: fileConfig.rerankerModel?.trim() || undefined,
-    rerankerApiKey: fileConfig.rerankerApiKey,
-    rerankerTimeoutMs: fileConfig.rerankerTimeoutMs ?? DEFAULTS.rerankerTimeoutMs,
+    ...rerankerConfigFrom(fileConfig),
     keywordBoost: checkedKeywordBoost(fileConfig.keywordBoost),
     keywordMode: checkedKeywordMode(fileConfig.keywordMode),
     maxMemories,

@@ -6,7 +6,14 @@ import { Select } from "$lib/components/ui/select";
 import { CaptureControls, type CaptureSnapshot, type Trace } from "./CaptureControls";
 import { cn } from "$lib/utils";
 import { caption, tableWrap, td, th, thead, tr } from "./table-styles";
-import { groupOutcomesByHost, groupReasons, percentOf } from "$lib/diagnostics-groups";
+import {
+  formatTokenCount,
+  groupOutcomesByHost,
+  groupReasons,
+  percentOf,
+  usageModelLabel,
+  type UsageRow,
+} from "$lib/diagnostics-groups";
 import {
   beginSettingsRead,
   loadSettingsSnapshot,
@@ -48,6 +55,7 @@ type RetryHost = WebHost;
 type Diagnostics = {
   byModel: Totals[];
   byReason: Reason[];
+  usage?: UsageRow[];
   recent: Attempt[];
   retryQueue?: Record<RetryHost, number>;
 };
@@ -283,6 +291,69 @@ export function DiagnosticsSection() {
           </tbody>
         </table>
       </div>
+      {data && (data.usage?.length ?? 0) === 0 && (
+        <div className="space-y-1 rounded-lg border border-border px-3 py-2 text-sm">
+          <p className="font-medium">{s("Capture token usage")}</p>
+          <p className="text-xs text-muted-foreground">
+            {s("The capture model reported no token usage.")}
+          </p>
+        </div>
+      )}
+      {(data?.usage?.length ?? 0) > 0 && (
+        <div className={tableWrap}>
+          <table className="w-full min-w-max text-sm">
+            <caption className={caption}>{s("Capture token usage")}</caption>
+            <thead className={thead}>
+              <tr>
+                {["Host", "Model", "Input", "Output", "Cache read", "Cache write", "Reported"].map(
+                  (label, column) => (
+                    <th scope="col" className={cn(th, column > 1 && "text-end")} key={label}>
+                      {s(label)}
+                    </th>
+                  )
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {data?.usage?.map((row, index) => {
+                const model = usageModelLabel(row);
+                return (
+                  <tr
+                    className={tr}
+                    key={`${row.host}-${row.provider ?? ""}-${row.model ?? ""}-${index}`}
+                  >
+                    <td className={cn(td, "text-muted-foreground")}>{hostName(row.host)}</td>
+                    <td className={td}>
+                      {model ? (
+                        <span dir="ltr" className="font-mono text-xs">
+                          {model}
+                        </span>
+                      ) : (
+                        <span className="text-xs italic text-muted-foreground">
+                          {s("model not recorded")}
+                        </span>
+                      )}
+                    </td>
+                    {[
+                      formatTokenCount(row.inputTokens),
+                      formatTokenCount(row.outputTokens),
+                      formatTokenCount(row.cacheReadTokens),
+                      formatTokenCount(row.cacheWriteTokens),
+                    ].map((count, cell) => (
+                      <td className={cn(td, "text-end tabular-nums")} key={cell}>
+                        <span dir="ltr">{count}</span>
+                      </td>
+                    ))}
+                    <td className={cn(td, "text-end tabular-nums")}>
+                      <span dir="ltr">{`${row.reported} / ${row.attempts}`}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className={cn(tableWrap, "max-h-72 overflow-y-auto")}>
         <table className="w-full min-w-max text-sm">
           <caption className={caption}>{s("Recent attempts")}</caption>

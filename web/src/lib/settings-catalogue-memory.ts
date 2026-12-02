@@ -255,6 +255,15 @@ export const MEMORY_CATALOGUE: readonly CatalogueEntry[] = [
     AFFECTS.rank
   ),
   row(
+    "rerankerMinScore",
+    "memory",
+    "shared-reranker",
+    "Minimum score",
+    "Drops reranked memories whose score is below this number before keeping the top results. Leave empty for no cutoff.",
+    DEFAULT.unset,
+    AFFECTS.rank
+  ),
+  row(
     "memorisationMaxSize",
     "memorisation",
     "memorisation-settings",

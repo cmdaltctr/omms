@@ -21,6 +21,7 @@ import {
   suggestMapTarget,
   suggestMapTargets,
 } from "../src/importer/map-suggestions.js";
+import { notProjectReason } from "../src/importer/map-suggestion-rules.js";
 import { recordUnresolvedDirectories } from "../src/services/storage/backfill-state.js";
 import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
 
@@ -229,6 +230,24 @@ describe("the suggestion rules", () => {
       kind: "ignore",
       reason: "temporary",
     });
+  });
+
+  it("flags a temporary folder nested under /tmp inside home while keeping home projects unignored", () => {
+    const tempFolder = "/tmp/oacp-501/run-1";
+    expect(
+      notProjectReason("/tmp/oacp-501/run-1/scratch", "/tmp/oacp-501", undefined, tempFolder)
+    ).toBe("temporary");
+    expect(
+      notProjectReason("/tmp/oacp-501/code/app", "/tmp/oacp-501", undefined, tempFolder)
+    ).toBeNull();
+    expect(
+      notProjectReason(
+        "/tmp/oacp-501/run-1/test-home/code/app",
+        "/tmp/oacp-501/run-1/test-home",
+        undefined,
+        tempFolder
+      )
+    ).toBeNull();
   });
 
   it("maps to a new location the store recorded, only while its remote still matches", () => {

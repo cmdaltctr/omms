@@ -58,6 +58,7 @@ const OPTIONAL_KEYS = [
   "rerankerApiUrl",
   "rerankerModel",
   "rerankerApiKey",
+  "rerankerMinScore",
   "memoryApiUrl",
   "memoryModel",
 ];
@@ -135,6 +136,9 @@ function isValidEdit(key: string, value: unknown): boolean {
       value >= RERANKER_TIMEOUT_MIN_MS &&
       value <= RERANKER_TIMEOUT_MAX_MS
     );
+  }
+  if (key === "rerankerMinScore") {
+    return value === undefined || (typeof value === "number" && Number.isFinite(value));
   }
   if (key === "embeddingApiUrl") {
     return value === undefined || (typeof value === "string" && /^https?:\/\/\S+$/.test(value));
@@ -253,6 +257,7 @@ function checkEdits(edits: Record<string, unknown>, options: WriteOptions): void
         autoCleanupRetentionDays: "whole numbers of 1 or more",
         rerankerModel: "a non-empty string",
         rerankerTimeoutMs: `integers from ${RERANKER_TIMEOUT_MIN_MS} to ${RERANKER_TIMEOUT_MAX_MS}`,
+        rerankerMinScore: "a finite number",
         keywordMode: KEYWORD_MODES.join(" or "),
         ...(isProfileLearningKey(key) ? { [key]: PROFILE_LEARNING_ACCEPTED[key] } : {}),
       };

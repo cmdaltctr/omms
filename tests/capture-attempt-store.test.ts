@@ -31,7 +31,7 @@ const attempt = (
   host: "pi",
   sourceType: "live-capture",
   sessionId: "session",
-  path: "pi",
+  path: "host-model",
   provider: "zai",
   model: "glm",
   stopReason: "stop",
@@ -41,6 +41,10 @@ const attempt = (
   durationMs: 30,
   outcome,
   reason: reason as CaptureAttemptRecord["reason"],
+  inputTokens: null,
+  outputTokens: null,
+  cacheReadTokens: null,
+  cacheWriteTokens: null,
 });
 describe("capture attempt store", () => {
   it("saves metadata for all outcomes without text columns", async () => {

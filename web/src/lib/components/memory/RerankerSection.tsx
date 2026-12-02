@@ -22,31 +22,28 @@ import { useSettingsConfirm } from "@/hooks/useSettingsConfirm";
 import { useSettingsChanges } from "@/hooks/useSettingsChanges";
 import { useSettingsText } from "$lib/i18n/settings";
 import { useCatalogueText } from "$lib/i18n/settings-catalogue";
+import { RerankerCutoffField, type SuggestState } from "./RerankerCutoffField";
 import {
   canSaveReranker,
+  canSuggestRerankerCutoff,
   isRemoteRerankerUrl,
   keyChanged,
   keyDraftFromSecret,
-  keyReference,
-  parseRerankerTimeout,
-  RERANKER_KEY_FILE,
+  patchChangesRerankerConnection,
   RERANKER_TIMEOUT_DEFAULT,
+  rerankerConfirmInputs,
+  rerankerDraftFromSnapshot,
   rerankerFieldProblem,
   rerankerKeyBody,
+  rerankerProbeBody,
   rerankerSaveEdits,
   type RerankerDraft,
-  type RerankerSecret,
+  type RerankerSnapshot,
 } from "$lib/reranker-controls";
 import { rerankerMessage } from "$lib/reranker-messages";
 import { ReadOnlyNote } from "../settings/ReadOnlyNote";
 
-type Setting = { value?: unknown; source: string; globalValue?: unknown };
-type Snapshot = {
-  readOnly?: boolean;
-  revision: string;
-  settings: Record<string, Setting>;
-  secrets: Record<string, RerankerSecret & { resolvesInWebApp?: boolean }>;
-};
+type Snapshot = RerankerSnapshot;
 
 type RerankerStatus =
   | { kind: "load-failed" }
@@ -54,28 +51,15 @@ type RerankerStatus =
   | { kind: "testing" }
   | { kind: "test"; ok: boolean; code?: string; message?: string };
 
-function draftFromSnapshot(snapshot: Snapshot | undefined): RerankerDraft {
-  const settings = snapshot?.settings;
-  return {
-    enabled: settings?.rerankerEnabled?.value === true,
-    url: typeof settings?.rerankerApiUrl?.value === "string" ? settings.rerankerApiUrl.value : "",
-    model: typeof settings?.rerankerModel?.value === "string" ? settings.rerankerModel.value : "",
-    timeout:
-      typeof settings?.rerankerTimeoutMs?.value === "number"
-        ? String(settings.rerankerTimeoutMs.value)
-        : "4000",
-    ...keyDraftFromSecret(snapshot?.secrets?.rerankerApiKey),
-  };
-}
-
-/** Configure the opt-in reranker: switch, connection fields, timeout, Test. */
+/** Configure the opt-in reranker: switch, connection fields, timeout, cutoff, Test. */
 export function RerankerSection() {
   const s = useSettingsText();
   const t = useCatalogueText();
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [draft, setDraft] = useState<RerankerDraft>(draftFromSnapshot(undefined));
+  const [draft, setDraft] = useState<RerankerDraft>(rerankerDraftFromSnapshot(undefined));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<RerankerStatus>();
+  const [suggestState, setSuggestState] = useState<SuggestState>();
   const [replacing, setReplacing] = useState(false);
   const { ask, dialog } = useSettingsConfirm();
   const { changes, name } = useSettingsChanges();
@@ -90,7 +74,7 @@ export function RerankerSection() {
         if (active && read.isCurrent()) {
           latestSnapshot.current = value;
           setSnapshot(value);
-          setDraft(draftFromSnapshot(value));
+          setDraft(rerankerDraftFromSnapshot(value));
         }
       })
       .catch(() => {
@@ -104,8 +88,8 @@ export function RerankerSection() {
       setSnapshot(next);
       // Keep typed values when another card reloads the shared snapshot.
       setDraft((current) =>
-        !previous || JSON.stringify(current) === JSON.stringify(draftFromSnapshot(previous))
-          ? draftFromSnapshot(next)
+        !previous || JSON.stringify(current) === JSON.stringify(rerankerDraftFromSnapshot(previous))
+          ? rerankerDraftFromSnapshot(next)
           : current
       );
     });
@@ -119,6 +103,7 @@ export function RerankerSection() {
   const problem = rerankerFieldProblem(draft, secret);
   const canSave = canSaveReranker(draft, secret);
   const canTest = canSave && draft.url.trim().length > 0 && draft.model.trim().length > 0;
+  const canSuggest = canSuggestRerankerCutoff(draft, secret);
   const remote = draft.url.trim().length > 0 && isRemoteRerankerUrl(draft.url);
   const savedKey: SavedKey = secret?.set
     ? {
@@ -131,82 +116,86 @@ export function RerankerSection() {
   const readOnly = snapshot?.readOnly === true;
   function update(patch: Partial<RerankerDraft>) {
     setDraft((previous) => ({ ...previous, ...patch }));
+    if (patchChangesRerankerConnection(patch)) setSuggestState(undefined);
   }
 
-  async function testServer() {
-    if (busy || saving.current || !canTest) return;
+  async function runProbe<T>(
+    path: string,
+    start: () => void,
+    onSuccess: (response: T) => void,
+    onFailure: (failure: { code?: string; message?: string }) => void
+  ) {
+    if (busy || saving.current) return;
     saving.current = true;
     setBusy(true);
-    setStatus({ kind: "testing" });
-    let result: RerankerStatus;
+    start();
     try {
-      // The pasted key goes in this request only. Nothing is saved by a test.
-      const reference = keyReference(draft);
-      const response = await settingsRequest<{ success: boolean; code?: string }>(
-        "/api/settings/reranker/test",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            rerankerApiUrl: draft.url.trim(),
-            rerankerModel: draft.model.trim(),
-            ...(reference ? { rerankerApiKey: reference } : {}),
-            ...(draft.keyChoice === "paste" && draft.keyInput.value.trim()
-              ? { rerankerApiKeyValue: draft.keyInput.value }
-              : {}),
-            rerankerTimeoutMs: parseRerankerTimeout(draft.timeout) ?? 4000,
-          }),
-        }
-      );
-      result = { kind: "test", ok: response.success === true, code: response.code };
+      const response = await settingsRequest<T>(path, {
+        method: "POST",
+        body: rerankerProbeBody(draft),
+      });
+      onSuccess(response);
     } catch (error) {
       // A refused request carries its own reason; any other failure is an unreachable server.
-      result =
+      onFailure(
         error instanceof SettingsRequestError && (error.status === 400 || error.status === 403)
-          ? { kind: "test", ok: false, message: error.message }
-          : { kind: "test", ok: false, code: "reranker_unreachable" };
+          ? { message: error.message }
+          : { code: "reranker_unreachable" }
+      );
     }
     setBusy(false);
     saving.current = false;
-    setStatus(result);
   }
 
-  /** The saved key in words the dialog can show: its source and where it lives, never the key. */
-  function savedKeyWord(): string {
-    const saved = keyDraftFromSecret(secret);
-    if (saved.keyChoice === "env") return `${t("Environment variable")} ${saved.keyInput.name}`;
-    if (saved.keyChoice === "file") return `${t("Key file")} ${saved.keyInput.path}`;
-    return t("No key");
+  async function testServer() {
+    if (!canTest) return;
+    await runProbe<{ success: boolean; code?: string }>(
+      "/api/settings/reranker/test",
+      () => setStatus({ kind: "testing" }),
+      (response) => setStatus({ kind: "test", ok: response.success === true, code: response.code }),
+      (failure) => setStatus({ kind: "test", ok: false, ...failure })
+    );
   }
 
-  /**
-   * The typed key in words: where it will live, never the key itself. A pasted key goes to a
-   * private file, so it reads as a key file with the name that file will have.
-   */
-  function typedKeyWord(): string {
-    if (draft.keyChoice === "env")
-      return `${t("Environment variable")} ${draft.keyInput.name.trim()}`;
-    if (draft.keyChoice === "file") return `${t("Key file")} ${draft.keyInput.path.trim()}`;
-    if (draft.keyChoice === "paste")
-      return `${t("Key file")} ${draft.keyInput.name.trim() || RERANKER_KEY_FILE}`;
-    return t("No key");
+  async function suggestCutoff() {
+    if (!canSuggest) return;
+    await runProbe<{
+      success: boolean;
+      lowestMatch?: number;
+      highestNonMatch?: number;
+      suggested?: number | null;
+      code?: string;
+    }>(
+      "/api/settings/reranker/suggest-cutoff",
+      () => setSuggestState({ kind: "suggesting" }),
+      (response) => {
+        if (
+          response.success === true &&
+          typeof response.lowestMatch === "number" &&
+          typeof response.highestNonMatch === "number"
+        ) {
+          setSuggestState({
+            kind: "result",
+            lowestMatch: response.lowestMatch,
+            highestNonMatch: response.highestNonMatch,
+            suggested: response.suggested ?? null,
+          });
+        } else {
+          setSuggestState({ kind: "error", code: response.code });
+        }
+      },
+      (failure) => setSuggestState({ kind: "error", ...failure })
+    );
   }
 
   /** Asks first; the typed values stay in the form until the dialog closes. */
   function save() {
     if (!snapshot || !canSave || saving.current) return;
-    const edits = rerankerSaveEdits(draft, secret);
-    // The key goes through its own route; the list still names the change, in words.
-    const listEdits: Record<string, unknown> = { ...edits };
-    if (draft.keyChoice !== "none" && keyChanged(draft, secret))
-      listEdits.rerankerApiKey = typedKeyWord();
-    const savedDraft = draftFromSnapshot(snapshot);
-    const inForce: Record<string, unknown> = {
-      rerankerEnabled: savedDraft.enabled,
-      rerankerApiUrl: savedDraft.url.trim() || null,
-      rerankerModel: savedDraft.model.trim() || null,
-      rerankerTimeoutMs: parseRerankerTimeout(savedDraft.timeout) ?? RERANKER_TIMEOUT_DEFAULT,
-      rerankerApiKey: savedKeyWord(),
-    };
+    const { inForce, listEdits } = rerankerConfirmInputs(snapshot, draft, {
+      env: t("Environment variable"),
+      file: t("Key file"),
+      none: t("No key"),
+    });
     const textOrNull = (value: unknown) => (value == null ? t("Not set") : String(value));
     const fields = [
       { key: "rerankerEnabled", label: name("rerankerEnabled") },
@@ -220,6 +209,7 @@ export function RerankerSection() {
         default: RERANKER_TIMEOUT_DEFAULT,
         print: (value: unknown) => `${String(value)} ${s("milliseconds")}`,
       },
+      { key: "rerankerMinScore", label: name("rerankerMinScore"), print: textOrNull },
     ];
     const rows = changes(inForce, listEdits, fields);
     ask({
@@ -276,7 +266,7 @@ export function RerankerSection() {
     setBusy(false);
     saving.current = false;
     if (failure === undefined) {
-      if (reloaded) setDraft(draftFromSnapshot(reloaded));
+      if (reloaded) setDraft(rerankerDraftFromSnapshot(reloaded));
       else update({ keyInput: { ...draft.keyInput, value: "" } });
       setStatus({ kind: "save", ok: true, reloaded: reloaded !== null });
       return { success: true };
@@ -445,6 +435,15 @@ export function RerankerSection() {
             )}
           </p>
         </SettingRow>
+        <RerankerCutoffField
+          value={draft.minScore}
+          busy={busy}
+          canSuggest={canSuggest}
+          suggestState={suggestState}
+          onChange={(minScore) => update({ minScore })}
+          onSuggest={() => void suggestCutoff()}
+          onUseSuggested={(minScore) => update({ minScore })}
+        />
         <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
@@ -466,7 +465,10 @@ export function RerankerSection() {
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={() => setDraft(draftFromSnapshot(snapshot))}
+            onClick={() => {
+              setDraft(rerankerDraftFromSnapshot(snapshot));
+              setSuggestState(undefined);
+            }}
           >
             {s("Cancel")}
           </Button>

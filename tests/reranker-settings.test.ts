@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { rerankSettingsFor } from "../src/services/reranker.js";
+import { rerankSettingsFor, rerankSettingsFrom } from "../src/services/reranker.js";
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -224,6 +224,91 @@ describe("reranker settings save and snapshot", () => {
       globalValue: 4000,
     });
   });
+
+  it("saves rerankerMinScore (including 0), removes it on null, and rejects invalid values", async () => {
+    const result = await rerankerWebScenario(`
+      const { writeGlobalConfigKeys, readGlobalConfigRevision } = await import(
+        ${JSON.stringify(pathToFileURL(join(import.meta.dir, "../src/config-writer.ts")).href)}
+      );
+      const json = { "content-type": "application/json" };
+      const initial = await (await send("/api/settings")).json();
+      const savedDecimal = await send("/api/settings", "PATCH",
+        { edits: { rerankerMinScore: 0.3 }, revision: initial.revision }, json);
+      const afterDecimal = await (await send("/api/settings")).json();
+      const savedZero = await send("/api/settings", "PATCH",
+        { edits: { rerankerMinScore: 0 }, revision: afterDecimal.revision }, json);
+      const afterZero = await (await send("/api/settings")).json();
+
+      const rejected = [];
+      for (const value of ["high", "NaN", "SECRET-BAD-CUTOFF", true, {}]) {
+        const current = await (await send("/api/settings")).json();
+        const response = await send("/api/settings", "PATCH",
+          { edits: { rerankerMinScore: value }, revision: current.revision }, json);
+        rejected.push({ status: response.status, error: (await response.json()).error });
+      }
+      const writerRejected = [];
+      for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+        try {
+          await writeGlobalConfigKeys({ rerankerMinScore: value }, readGlobalConfigRevision());
+          writerRejected.push(null);
+        } catch (error) {
+          writerRejected.push(String(error));
+        }
+      }
+
+      const beforeClear = await (await send("/api/settings")).json();
+      const cleared = await send("/api/settings", "PATCH",
+        { edits: { rerankerMinScore: null }, revision: beforeClear.revision }, json);
+      const afterClear = await (await send("/api/settings")).json();
+      return {
+        initialSetting: initial.settings.rerankerMinScore,
+        savedDecimalStatus: savedDecimal.status,
+        decimalSetting: afterDecimal.settings.rerankerMinScore,
+        savedZeroStatus: savedZero.status,
+        zeroSetting: afterZero.settings.rerankerMinScore,
+        rejected,
+        writerRejected,
+        clearedStatus: cleared.status,
+        afterClearText: readFileSync(configPath, "utf8"),
+        afterClearSetting: afterClear.settings.rerankerMinScore,
+      };
+    `);
+    expect(result.initialSetting).toEqual({ source: "default" });
+    expect(result.savedDecimalStatus).toBe(200);
+    expect(result.decimalSetting).toEqual({ value: 0.3, source: "global", globalValue: 0.3 });
+    expect(result.savedZeroStatus).toBe(200);
+    expect(result.zeroSetting).toEqual({ value: 0, source: "global", globalValue: 0 });
+    for (const row of result.rejected) {
+      expect(row.status).toBe(400);
+      expect(row.error).toContain("rerankerMinScore");
+      expect(row.error).not.toContain("high");
+      expect(row.error).not.toContain("NaN");
+      expect(row.error).not.toContain("SECRET-BAD-CUTOFF");
+    }
+    for (const message of result.writerRejected) {
+      expect(message).toContain("rerankerMinScore");
+      expect(message).not.toContain("NaN");
+      expect(message).not.toContain("Infinity");
+    }
+    expect(result.clearedStatus).toBe(200);
+    expect(result.afterClearText).not.toContain("rerankerMinScore");
+    expect(result.afterClearSetting).toEqual({ source: "default" });
+  });
+
+  it("ignores rerankerMinScore in a project file in /api/settings", async () => {
+    const result = await rerankerWebScenario(
+      `
+      const { initConfig } = await import(${JSON.stringify(configUrl)});
+      initConfig(join(home, "project"));
+      return (await (await send("/api/settings")).json()).settings;
+    `,
+      {
+        globalConfig: "{}\n",
+        projectConfig: JSON.stringify({ rerankerMinScore: 0.9 }),
+      }
+    );
+    expect(result.rerankerMinScore).toEqual({ source: "default" });
+  });
 });
 
 describe("reranker config validation", () => {
@@ -413,5 +498,90 @@ describe("reranker config validation", () => {
       // file may switch the reranker on.
       enabled: false,
     });
+  });
+
+  it("validates rerankerMinScore in global config, leaves it unset by default, and ignores project overrides", async () => {
+    const defaults = await rerankerConfigScenario(
+      { global: "{}\n" },
+      `
+      cfg.initConfig(project);
+      return {
+        hasValue: cfg.CONFIG.rerankerMinScore !== undefined,
+        minScore: cfg.CONFIG.rerankerMinScore ?? null,
+      };
+    `
+    );
+    expect(defaults).toEqual({ hasValue: false, minScore: null });
+
+    const valid = await rerankerConfigScenario(
+      { global: "{}\n" },
+      `
+      const accepted = [];
+      for (const value of [0, 0.3, -2.5]) {
+        cfg.validateGlobalConfig({ rerankerMinScore: value });
+        accepted.push(value);
+      }
+      const rejected = [];
+      for (const value of ["high", "SECRET-BAD-SCORE", Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, null, true, {}]) {
+        try {
+          cfg.validateGlobalConfig({ rerankerMinScore: value });
+          rejected.push(null);
+        } catch (error) {
+          rejected.push(String(error));
+        }
+      }
+      return { accepted, rejected };
+    `
+    );
+    expect(valid.accepted).toEqual([0, 0.3, -2.5]);
+    for (const message of valid.rejected) {
+      expect(message).not.toBeNull();
+      expect(message).toContain("rerankerMinScore");
+      expect(message).not.toContain("high");
+      expect(message).not.toContain("SECRET-BAD-SCORE");
+      expect(message).not.toContain("NaN");
+      expect(message).not.toContain("Infinity");
+      expect(message).not.toContain("null");
+    }
+
+    const projectIgnored = await rerankerConfigScenario(
+      {
+        global: JSON.stringify({ rerankerMinScore: 0.25 }),
+        project: JSON.stringify({ rerankerMinScore: 0.99 }),
+      },
+      `
+      cfg.initConfig(project);
+      return { minScore: cfg.CONFIG.rerankerMinScore ?? null };
+    `
+    );
+    expect(projectIgnored.minScore).toBe(0.25);
+
+    const projectOnlyIgnored = await rerankerConfigScenario(
+      {
+        global: "{}\n",
+        project: JSON.stringify({ rerankerMinScore: 0.99 }),
+      },
+      `
+      cfg.initConfig(project);
+      return { minScore: cfg.CONFIG.rerankerMinScore ?? null };
+    `
+    );
+    expect(projectOnlyIgnored.minScore).toBeNull();
+  });
+
+  it("maps rerankerMinScore to minScore in rerankSettingsFrom and omits it when unset", () => {
+    const base = {
+      rerankerEnabled: true,
+      rerankerApiUrl: "http://127.0.0.1:3008/v1",
+      rerankerModel: "Qwen3-Reranker-0.6B",
+    };
+    const unset = rerankSettingsFrom(base);
+    expect(unset).toBeDefined();
+    expect(unset!.minScore).toBeUndefined();
+    expect("minScore" in unset!).toBe(false);
+
+    expect(rerankSettingsFrom({ ...base, rerankerMinScore: 0 })?.minScore).toBe(0);
+    expect(rerankSettingsFrom({ ...base, rerankerMinScore: 0.3 })?.minScore).toBe(0.3);
+    expect(rerankSettingsFrom({ ...base, rerankerMinScore: -2.5 })?.minScore).toBe(-2.5);
   });
 });

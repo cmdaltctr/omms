@@ -10,6 +10,8 @@ import type { ChatCompletionTool } from "../tools/tool-schema.js";
 import { log } from "../../logger.js";
 import { UserProfileValidator } from "../validators/user-profile-validator.js";
 import { parseRetryAfter } from "../../../core/capture-retry-policy.js";
+import type { CaptureTokenUsage } from "../../../core/host.js";
+import { addCaptureUsage, usageFromGemini } from "../capture-usage.js";
 
 /**
  * Google Gemini Provider
@@ -67,6 +69,7 @@ export class GoogleGeminiProvider extends BaseAIProvider {
   ): Promise<ToolCallResult> {
     // Last stop reason the provider reported, so capture diagnostics can see length limits.
     let stopReason: string | undefined;
+    let usage: CaptureTokenUsage | undefined;
     let session = await this.aiSessionManager.getSession(sessionId, "google-gemini");
 
     if (!session) {
@@ -138,6 +141,12 @@ export class GoogleGeminiProvider extends BaseAIProvider {
     let iterations = 0;
     const maxIterations = this.config.maxIterations ?? 5;
     const iterationTimeout = this.config.iterationTimeout ?? 30000;
+    const finish = (result: ToolCallResult): ToolCallResult => ({
+      ...result,
+      stopReason,
+      iterations,
+      ...(usage ? { usage } : {}),
+    });
 
     // Gemini API expects the tool name as a function declaration
     const tools = [
@@ -203,27 +212,24 @@ export class GoogleGeminiProvider extends BaseAIProvider {
             },
             "error"
           );
-          return {
-            stopReason,
+          return finish({
             success: false,
             error: `Gemini API error: ${response.status} - ${errorText}`,
             httpStatus: response.status,
             retryAfterMs: parseRetryAfter(response.headers?.get?.("retry-after")),
-            iterations,
-          };
+          });
         }
 
         const data = (await response.json()) as any;
+        usage = addCaptureUsage(usage, usageFromGemini(data?.usageMetadata));
         const candidate = data.candidates?.[0];
         stopReason = candidate?.finishReason;
 
         if (!candidate || !candidate.content) {
-          return {
-            stopReason,
+          return finish({
             success: false,
             error: "Invalid Gemini API response format",
-            iterations,
-          };
+          });
         }
 
         const modelMsg = candidate.content;
@@ -269,7 +275,7 @@ export class GoogleGeminiProvider extends BaseAIProvider {
                   toolCall.id,
                   JSON.stringify({ success: true })
                 );
-                return { stopReason, success: true, data: result.data, iterations };
+                return finish({ success: true, data: result.data });
               } catch (validationError) {
                 const errorMessage = `Validation failed: ${describeValidationError(validationError)}`;
                 await this.addToolResponse(
@@ -278,7 +284,7 @@ export class GoogleGeminiProvider extends BaseAIProvider {
                   toolCall.id,
                   JSON.stringify({ success: false, error: errorMessage })
                 );
-                return { stopReason, success: false, error: errorMessage, iterations };
+                return finish({ success: false, error: errorMessage });
               }
             }
           }
@@ -296,21 +302,17 @@ export class GoogleGeminiProvider extends BaseAIProvider {
         contents.push({ role: "user", parts: [{ text: retryPrompt }] });
       } catch (error) {
         clearTimeout(timeout);
-        return {
-          stopReason,
+        return finish({
           success: false,
           error: redactApiKey(String(error), this.config.apiKey),
           transportError: isTransportError(error),
-          iterations,
-        };
+        });
       }
     }
 
-    return {
-      stopReason,
+    return finish({
       success: false,
       error: `Max iterations (${maxIterations}) reached`,
-      iterations,
-    };
+    });
   }
 }

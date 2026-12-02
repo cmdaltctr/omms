@@ -39,6 +39,7 @@ export const PAGE_KEYS: ReadonlySet<string> = new Set([
   "rerankerModel",
   "rerankerApiKey",
   "rerankerTimeoutMs",
+  "rerankerMinScore",
   "skillLearning",
   "skillLearningRedact",
   "skillFolders",

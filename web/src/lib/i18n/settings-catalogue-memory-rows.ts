@@ -167,6 +167,12 @@ export const settingsCatalogueMemoryRowText = {
     "搜索等待重排序器多久，然后不再等待继续进行。",
     "المدة التي ينتظرها البحث معيد الترتيب قبل أن يتابع من دونه.",
   ],
+  "Minimum score": ["最低分数", "أدنى درجة"],
+  "Drops reranked memories whose score is below this number before keeping the top results. Leave empty for no cutoff.":
+    [
+      "在保留最靠前的结果之前，丢弃分数低于此数值的重排序记忆。留空则不设下限。",
+      "يستبعد الذكريات المعاد ترتيبها التي تقل درجتها عن هذا الرقم قبل الاحتفاظ بالنتائج العليا. اتركه فارغاً لعدم وضع حد أدنى.",
+    ],
   "Largest memorisation": ["最大的记忆存档", "أكبر حفظ"],
   "The biggest piece of text OMMS accepts as one memorisation.": [
     "OMMS 接受作为一条记忆存档的最大文本。",

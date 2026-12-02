@@ -14,6 +14,7 @@ export interface RerankerSettings {
   model: string;
   apiKey?: string;
   timeoutMs: number;
+  minScore?: number;
 }
 
 /** A rerank candidate: the memory text plus the id used to break score ties. */
@@ -29,6 +30,7 @@ export interface RerankerConfigSlice {
   rerankerModel?: string;
   rerankerApiKey?: string;
   rerankerTimeoutMs?: number;
+  rerankerMinScore?: number;
 }
 
 /** Codes are metadata-only: safe to log, unlike the query or memory text. */
@@ -82,6 +84,9 @@ export function rerankSettingsFrom(config: RerankerConfigSlice): RerankerSetting
     model,
     apiKey,
     timeoutMs: config.rerankerTimeoutMs ?? RERANKER_TIMEOUT_DEFAULT_MS,
+    ...(typeof config.rerankerMinScore === "number" && Number.isFinite(config.rerankerMinScore)
+      ? { minScore: config.rerankerMinScore }
+      : {}),
   };
 }
 
