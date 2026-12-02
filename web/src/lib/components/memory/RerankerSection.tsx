@@ -29,6 +29,7 @@ import {
   isRemoteRerankerUrl,
   keyChanged,
   keyDraftFromSecret,
+  patchChangesRerankerConnection,
   RERANKER_TIMEOUT_DEFAULT,
   rerankerConfirmInputs,
   rerankerDraftFromSnapshot,
@@ -115,6 +116,7 @@ export function RerankerSection() {
   const readOnly = snapshot?.readOnly === true;
   function update(patch: Partial<RerankerDraft>) {
     setDraft((previous) => ({ ...previous, ...patch }));
+    if (patchChangesRerankerConnection(patch)) setSuggestState(undefined);
   }
 
   async function runProbe<T>(

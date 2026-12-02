@@ -588,7 +588,10 @@ it("parses valid minimum scores including zero and negatives, and rejects non-nu
   expect(parse("NaN")).toBeUndefined();
   expect(parse("Infinity")).toBeUndefined();
   expect(parse("0x1")).toBeUndefined();
-  expect(parse("1e5")).toBeUndefined();
+  expect(parse("1e-7")).toBe(1e-7);
+  expect(parse("1e5")).toBe(100000);
+  expect(parse("1e999")).toBeUndefined();
+  expect(parse("1e")).toBeUndefined();
 });
 
 it("saves a zero minimum score as 0, and clears a saved cutoff to null", async () => {
@@ -764,4 +767,68 @@ it("shows a general sentence with the code for an unknown Suggest failure code",
     (n) => n.type === "code" && text(n.props.children) === "reranker_brand_new"
   );
   expect(secondary?.props.dir).toBe("ltr");
+});
+
+it("keeps small scientific-notation saved cutoffs valid so unrelated reranker edits can save", async () => {
+  const entry = (value: unknown) => ({ value, source: "global", globalValue: value });
+  const tree = await load(undefined, (request) =>
+    request.method === "GET"
+      ? {
+          body: {
+            revision: "rev-small",
+            settings: {
+              rerankerEnabled: entry(true),
+              rerankerApiUrl: entry(SERVER),
+              rerankerModel: entry("Qwen3-Reranker-0.6B"),
+              rerankerTimeoutMs: entry(4000),
+              rerankerMinScore: entry(0.0000001),
+            },
+            secrets: { rerankerApiKey: { set: false, source: null, reference: null } },
+          },
+        }
+      : undefined
+  );
+  expect(field(tree, "reranker-min-score").props.value).toBe("1e-7");
+  expect(field(tree, "reranker-min-score").props["aria-invalid"]).toBeUndefined();
+  typeInto(tree, "reranker-timeout", "6000");
+  expect(byText(after(), Button, "Save")[0]!.props.disabled).toBe(false);
+  await click(after(), "Save");
+  await confirm();
+  const patch = requests.find((r) => r.method === "PATCH")!;
+  expect(patch.body.edits.rerankerTimeoutMs).toBe(6000);
+  expect(patch.body.edits.rerankerMinScore).toBe(1e-7);
+});
+
+it("displays unrounded narrow-gap suggestions without dropping separating precision", async () => {
+  await fillServer(await load());
+  serve(undefined, (request) =>
+    request.path === "/api/settings/reranker/suggest-cutoff"
+      ? { body: { success: true, lowestMatch: 0.508, highestNonMatch: 0.506, suggested: 0.507 } }
+      : undefined
+  );
+  await click(after(), "Suggest");
+  const done = after();
+  expect(allText(done)).toContain("0.508");
+  expect(allText(done)).toContain("0.506");
+  expect(allText(done)).toContain("0.507");
+  await click(done, "Use this value");
+  expect(field(after(), "reranker-min-score").props.value).toBe("0.507");
+});
+
+it("clears the cutoff suggestion when the connection or model changes while keeping it on cutoff edits", async () => {
+  await fillServer(await load());
+  serve(undefined, (request) =>
+    request.path === "/api/settings/reranker/suggest-cutoff"
+      ? { body: { success: true, lowestMatch: 0.68, highestNonMatch: 0.24, suggested: 0.46 } }
+      : undefined
+  );
+  await click(after(), "Suggest");
+  expect(byText(after(), Button, "Use this value")).toHaveLength(1);
+
+  typeInto(after(), "reranker-min-score", "0.45");
+  expect(byText(after(), Button, "Use this value")).toHaveLength(1);
+
+  typeInto(after(), "reranker-model", "other-model");
+  expect(byText(after(), Button, "Use this value")).toHaveLength(0);
+  expect(allText(after())).not.toContain("Lowest matching score");
 });

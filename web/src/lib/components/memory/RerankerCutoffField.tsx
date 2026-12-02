@@ -23,8 +23,9 @@ type RerankerCutoffFieldProps = {
 };
 
 function formatScore(score: number): string {
-  const fixed = score.toFixed(2);
-  return fixed === "-0.00" ? "0.00" : fixed;
+  const value = score === 0 ? 0 : score;
+  const fixed = value.toFixed(2);
+  return Number(fixed) === value ? (fixed === "-0.00" ? "0.00" : fixed) : String(value);
 }
 
 function suggestErrorNode(

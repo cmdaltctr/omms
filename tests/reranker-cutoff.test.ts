@@ -57,6 +57,20 @@ describe("suggestRerankerCutoff", () => {
     });
   });
 
+  it("keeps narrow-gap suggestions inside (highestNonMatch, lowestMatch] instead of rounding past a bound", () => {
+    for (const [low, high] of [
+      [0.508, 0.506],
+      [0.504, 0.502],
+      [0.306, 0.305],
+      [0.304, 0.303],
+    ] as const) {
+      const result = suggestRerankerCutoff(low, high);
+      expect(result.suggested).not.toBeNull();
+      expect(result.suggested!).toBeGreaterThan(high);
+      expect(result.suggested!).toBeLessThanOrEqual(low);
+    }
+  });
+
   it("normalises -0 to 0", () => {
     const result = suggestRerankerCutoff(0.002, -0.004);
     expect(result.suggested).toBe(0);

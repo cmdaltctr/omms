@@ -114,7 +114,7 @@ export function usageFromGemini(raw: unknown): CaptureTokenUsage | undefined {
   if (!record) return undefined;
   return normaliseUsage(
     record.promptTokenCount,
-    record.candidatesTokenCount,
+    sumField(record.candidatesTokenCount, record.thoughtsTokenCount),
     record.cachedContentTokenCount,
     null
   );

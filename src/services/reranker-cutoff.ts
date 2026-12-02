@@ -175,11 +175,19 @@ export function suggestRerankerCutoff(
   if (!Number.isFinite(low) || !Number.isFinite(high) || low <= high) {
     return { lowestMatch: low, highestNonMatch: high, suggested: null };
   }
-  const rounded = Math.round(((low + high) / 2) * 100) / 100;
+  const midpoint = (low + high) / 2;
+  const rounded = normaliseZero(Math.round(midpoint * 100) / 100);
+  // Keep 2-decimal rounding when it stays inside (high, low]; for narrower gaps, keep exact precision.
+  const suggested =
+    rounded > high && rounded <= low
+      ? rounded
+      : midpoint > high && midpoint <= low
+        ? midpoint
+        : low;
   return {
     lowestMatch: low,
     highestNonMatch: high,
-    suggested: normaliseZero(rounded),
+    suggested: normaliseZero(suggested),
   };
 }
 

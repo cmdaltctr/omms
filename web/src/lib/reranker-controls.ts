@@ -145,13 +145,24 @@ export function parseRerankerTimeout(raw: string): number | undefined {
   return value >= RERANKER_TIMEOUT_MIN && value <= RERANKER_TIMEOUT_MAX ? value : undefined;
 }
 
-/** Parses a finite decimal or integer score cutoff; empty or invalid strings return undefined. */
+/** Parses a finite numeric score cutoff (including scientific notation); empty or invalid strings return undefined. */
 export function parseRerankerMinScore(raw: string): number | undefined {
   const text = typeof raw === "string" ? raw.trim() : "";
-  if (!text || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text)) return undefined;
+  if (!text || !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return undefined;
   const value = Number(text);
   if (!Number.isFinite(value)) return undefined;
   return value === 0 ? 0 : value;
+}
+
+/** True when a form draft edit changes the reranker server or model identity (invalidates calibration). */
+export function patchChangesRerankerConnection(patch: Partial<RerankerDraft>): boolean {
+  return (
+    "url" in patch ||
+    "model" in patch ||
+    "timeout" in patch ||
+    "keyChoice" in patch ||
+    "keyInput" in patch
+  );
 }
 
 const HTTP_URL = /^https?:\/\/\S+$/;

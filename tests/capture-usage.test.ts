@@ -188,6 +188,63 @@ describe("capture usage normalisers", () => {
       cacheReadTokens: 0,
       cacheWriteTokens: null,
     });
+    expect(
+      usageFromPi({
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      })
+    ).toBeDefined();
+  });
+
+  it("includes Gemini thoughtsTokenCount in outputTokens when reported", () => {
+    expect(
+      usageFromGemini({
+        promptTokenCount: 100,
+        candidatesTokenCount: 20,
+        thoughtsTokenCount: 80,
+      })
+    ).toEqual({
+      inputTokens: 100,
+      outputTokens: 100,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
+    expect(
+      usageFromGemini({
+        promptTokenCount: 50,
+        thoughtsTokenCount: 80,
+      })
+    ).toEqual({
+      inputTokens: 50,
+      outputTokens: 80,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
+    expect(
+      usageFromGemini({
+        promptTokenCount: 50,
+        candidatesTokenCount: 20,
+        thoughtsTokenCount: "bad",
+      })
+    ).toEqual({
+      inputTokens: 50,
+      outputTokens: 20,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
+    expect(
+      usageFromGemini({
+        promptTokenCount: 50,
+        candidatesTokenCount: 20,
+      })
+    ).toEqual({
+      inputTokens: 50,
+      outputTokens: 20,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
   });
 });
 

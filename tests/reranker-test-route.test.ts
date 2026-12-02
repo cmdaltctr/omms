@@ -413,4 +413,27 @@ describe("reranker suggest-cutoff route", () => {
     expect(result.pastedBody).not.toContain("sk-network-SECRET");
     expect(result.calls).toBe(0);
   });
+
+  it("rejects oversized request bodies on suggest-cutoff with HTTP 413", async () => {
+    const result = await routeScenario(`
+      ${STUB_FETCH}
+      const huge = JSON.stringify({
+        rerankerApiUrl: "http://127.0.0.1:3008/v1",
+        rerankerModel: "m",
+        extra: "x".repeat(2 * 1024 * 1024 + 1024),
+      });
+      const response = await server.handleRequest(
+        new Request("http://127.0.0.1:4747/api/settings/reranker/suggest-cutoff", {
+          method: "POST",
+          headers: { "x-omms-token": token, "content-type": "application/json" },
+          body: huge,
+        }),
+        "127.0.0.1"
+      );
+      globalThis.fetch = realFetch;
+      return { status: response.status, calls: fetchCalls.length };
+    `);
+    expect(result.status).toBe(413);
+    expect(result.calls).toBe(0);
+  });
 });

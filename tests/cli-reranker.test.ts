@@ -271,4 +271,47 @@ globalThis.fetch = async () => {
     expect(badFlag.code).toBe(1);
     expect(badFlag.stderr).toContain("--bogus");
   });
+
+  it("refuses --save when the global config changes during calibration", () => {
+    const seed =
+      JSON.stringify({
+        rerankerEnabled: true,
+        rerankerApiUrl: "http://127.0.0.1:3008/v1",
+        rerankerModel: "model-a",
+      }) + "\n";
+
+    const concurrentEdit =
+      JSON.stringify({
+        rerankerEnabled: true,
+        rerankerApiUrl: "http://127.0.0.1:3008/v1",
+        rerankerModel: "model-b",
+      }) + "\n";
+
+    const result = runCliScenario({
+      globalConfig: seed,
+      argv: ["suggest-cutoff", "--save"],
+      fetchScript: `
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+let mutated = false;
+globalThis.fetch = async (_url, init) => {
+  if (!mutated) {
+    mutated = true;
+    writeFileSync(join(process.env.HOME, ".config", "omms", "omms.jsonc"), ${JSON.stringify(concurrentEdit)});
+  }
+  const body = JSON.parse(String(init?.body));
+  return Response.json({
+    results: body.documents.map((_, index) => ({
+      index,
+      relevance_score: index === 0 ? 0.62 : 0.18,
+    })),
+  });
+};
+`,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr.length).toBeGreaterThan(0);
+    expect(result.globalConfigText).toBe(concurrentEdit);
+    expect(result.globalConfigText).not.toContain("rerankerMinScore");
+  });
 });

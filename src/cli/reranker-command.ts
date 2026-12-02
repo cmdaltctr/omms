@@ -74,6 +74,12 @@ function plainRerankFailure(error: unknown, code: string | undefined, status?: n
   return error instanceof Error ? error.message : String(error);
 }
 
+function formatScore(score: number): string {
+  const value = score === 0 ? 0 : score;
+  const fixed = value.toFixed(2);
+  return Number(fixed) === value ? (fixed === "-0.00" ? "0.00" : fixed) : String(value);
+}
+
 /** Run `om-memory-system reranker ...` and return the process exit code. */
 export async function runRerankerCommand(
   argv: string[],
@@ -95,7 +101,10 @@ export async function runRerankerCommand(
   }
 
   const directory = resolve(io.cwd ?? process.cwd(), parsed.directory ?? ".");
-  const { CONFIG, initConfig } = await import("../config.js");
+  const [{ readGlobalConfigRevision, writeGlobalConfigKeys }, { CONFIG, initConfig }] =
+    await Promise.all([import("../config-writer.js"), import("../config.js")]);
+  // Capture the disk revision before reading settings so concurrent edits conflict instead of saving stale cutoffs.
+  const configRevision = readGlobalConfigRevision();
   initConfig(directory);
 
   const missing: string[] = [];
@@ -130,14 +139,9 @@ export async function runRerankerCommand(
     if (suggestion.suggested === null) {
       lines.push("This reranker does not separate the samples; the cutoff is best left empty.");
     } else {
-      lines.push(`Suggested cutoff: ${suggestion.suggested.toFixed(2)}`);
+      lines.push(`Suggested cutoff: ${formatScore(suggestion.suggested)}`);
       if (parsed.save) {
-        const { readGlobalConfigRevision, writeGlobalConfigKeys } =
-          await import("../config-writer.js");
-        await writeGlobalConfigKeys(
-          { rerankerMinScore: suggestion.suggested },
-          readGlobalConfigRevision()
-        );
+        await writeGlobalConfigKeys({ rerankerMinScore: suggestion.suggested }, configRevision);
         lines.push(`Saved rerankerMinScore: ${suggestion.suggested}`);
       }
     }

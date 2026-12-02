@@ -11,6 +11,7 @@ import { isLoopbackAddress } from "./web-api-auth.js";
 import { resolveSecretValue } from "./secret-resolver.js";
 import { rerankDocuments, RerankError, type RerankerSettings } from "./reranker.js";
 import { runRerankerCutoffSuggestion } from "./reranker-cutoff.js";
+import { JsonBodyError, readCappedJsonObject } from "./web-server/route-policy.js";
 import {
   RERANKER_TIMEOUT_DEFAULT_MS,
   RERANKER_TIMEOUT_MAX_MS,
@@ -99,8 +100,13 @@ async function validatedDraftSettings(
   if (!isLoopbackAddress(remoteAddress) || !isAuthorizedApiRequest(req)) {
     return Response.json({ error: "Only this machine can test a reranker" }, { status: 403 });
   }
-  const body = (await req.json().catch(() => null)) as RerankerDraft | null;
-  if (!body || typeof body !== "object") {
+  let body: RerankerDraft;
+  try {
+    body = (await readCappedJsonObject(req)) as RerankerDraft;
+  } catch (error) {
+    if (error instanceof JsonBodyError && error.status === 413) {
+      return Response.json({ error: error.message }, { status: 413 });
+    }
     return reject("A JSON body with the drafted reranker settings is required");
   }
   if (body.rerankerApiKeyValue !== undefined && networkWithoutAuth) {
