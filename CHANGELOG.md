@@ -2,6 +2,20 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.10.0](https://github.com/cmdaltctr/omms/compare/v7.9.0...v7.10.0) (2026-12-02)
+
+
+### Features
+
+* add reranker score cutoff, suggestion and capture token usage ([4a4b64f](https://github.com/cmdaltctr/omms/commit/4a4b64f75f674440b43873eed8a33c7aea018f43))
+* add reranker score cutoff, suggestion and capture token usage ([0e44109](https://github.com/cmdaltctr/omms/commit/0e441092e0236c5324f3130ab786f3b29f21504d))
+
+
+### Bug Fixes
+
+* address PR review findings on reranker cutoff and capture usage ([8cfb85f](https://github.com/cmdaltctr/omms/commit/8cfb85f833af840a57a1951928bbd909bf061e7f))
+* treat nested temp folder inside home as temporary in map suggestions ([354e61e](https://github.com/cmdaltctr/omms/commit/354e61ea09c1c32087dd77aebb0404530c1cbebf))
+
 ## [7.9.0](https://github.com/cmdaltctr/omms/compare/v7.8.0...v7.9.0) (2026-12-01)
 
 
