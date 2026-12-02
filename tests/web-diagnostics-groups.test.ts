@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { groupOutcomesByHost, groupReasons, percentOf } from "../web/src/lib/diagnostics-groups.js";
+import {
+  formatTokenCount,
+  groupOutcomesByHost,
+  groupReasons,
+  percentOf,
+  usageModelLabel,
+} from "../web/src/lib/diagnostics-groups.js";
 
 const row = (
   host: string,
@@ -64,5 +70,23 @@ describe("groupReasons", () => {
       { host: "claude-code", reason: "call-error", count: 37 },
       { host: "pi", reason: "persist-error", count: 8 },
     ]);
+  });
+});
+
+describe("usageModelLabel", () => {
+  it("joins provider and model or returns null when both are missing", () => {
+    expect(usageModelLabel({ provider: "zai", model: "glm-5-turbo" })).toBe("zai/glm-5-turbo");
+    expect(usageModelLabel({ provider: null, model: "glm-5-turbo" })).toBe("/glm-5-turbo");
+    expect(usageModelLabel({ provider: "openai-chat", model: null })).toBe("openai-chat/");
+    expect(usageModelLabel({ provider: null, model: null })).toBeNull();
+  });
+});
+
+describe("formatTokenCount", () => {
+  it("formats integers with thousands separators and shows a dash when missing", () => {
+    expect(formatTokenCount(null)).toBe("-");
+    expect(formatTokenCount(undefined)).toBe("-");
+    expect(formatTokenCount(0)).toBe("0");
+    expect(formatTokenCount(1234567)).toBe("1,234,567");
   });
 });

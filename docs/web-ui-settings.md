@@ -492,6 +492,7 @@ Every capture attempt writes one metadata record: host, model, sizes, stop reaso
 - **model not recorded.** A model row for attempts with no recorded model. This happens with records written by older OMMS versions, and when an attempt stops before a model is chosen. Older versions showed these as `—`.
 - **Failure reasons.** The most common reasons for failed attempts, added up for each host and reason.
 - **Recent attempts.** One row for each attempt, with its model, **Why the reply ended** (the stop reason the model sent), **Reply parts** (the kinds of parts in the reply, such as text or a tool call), sizes, duration, and outcome.
+- **Capture token usage.** A table grouped by host and model for the chosen time range and host filter, showing input, output, cache read, and cache write token totals, plus how many attempts reported usage out of the total. It shows tokens only, with no dollar price, and shows the notice `The capture model reported no token usage.` when no attempt in the range reported usage.
 - **Attempt retention (days).** How long OMMS keeps these records. The default is 30 days.
 
 The retention fields, the trace switch and **Retry retention (hours)** save together with **Save retention**. A field that is not a whole number in its range shows a message next to it and keeps **Save retention** off.

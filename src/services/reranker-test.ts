@@ -10,6 +10,7 @@ import { isAuthorizedApiRequest } from "./auth-token.js";
 import { isLoopbackAddress } from "./web-api-auth.js";
 import { resolveSecretValue } from "./secret-resolver.js";
 import { rerankDocuments, RerankError, type RerankerSettings } from "./reranker.js";
+import { runRerankerCutoffSuggestion } from "./reranker-cutoff.js";
 import {
   RERANKER_TIMEOUT_DEFAULT_MS,
   RERANKER_TIMEOUT_MAX_MS,
@@ -86,13 +87,12 @@ function draftSettings(draft: RerankerDraft): RerankerSettings | Response {
   return { apiUrl: url.replace(/\/+$/, ""), model, apiKey, timeoutMs };
 }
 
-export async function testReranker(
+async function validatedDraftSettings(
   req: Request,
   method: string,
   remoteAddress: string | undefined,
-  /** The web app listens on a network address without Basic Auth: pasted keys are refused. */
-  networkWithoutAuth = false
-): Promise<Response> {
+  networkWithoutAuth: boolean
+): Promise<RerankerSettings | Response> {
   if (method !== "POST") {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
@@ -109,7 +109,24 @@ export async function testReranker(
       { status: 403 }
     );
   }
-  const settings = draftSettings(body);
+  return draftSettings(body);
+}
+
+function failureResponse(error: unknown): Response {
+  // Success or a failure code only; never prompt or memory text.
+  const code = error instanceof RerankError ? error.code : "reranker_unreachable";
+  const elapsedMs = error instanceof RerankError ? error.elapsedMs : 0;
+  return Response.json({ success: false, code, elapsedMs });
+}
+
+export async function testReranker(
+  req: Request,
+  method: string,
+  remoteAddress: string | undefined,
+  /** The web app listens on a network address without Basic Auth: pasted keys are refused. */
+  networkWithoutAuth = false
+): Promise<Response> {
+  const settings = await validatedDraftSettings(req, method, remoteAddress, networkWithoutAuth);
   if (settings instanceof Response) return settings;
   const started = Date.now();
   try {
@@ -124,9 +141,23 @@ export async function testReranker(
     }
     return Response.json({ success: true });
   } catch (error) {
-    // Success or a failure code only; never prompt or memory text.
-    const code = error instanceof RerankError ? error.code : "reranker_unreachable";
-    const elapsedMs = error instanceof RerankError ? error.elapsedMs : 0;
-    return Response.json({ success: false, code, elapsedMs });
+    return failureResponse(error);
+  }
+}
+
+export async function suggestRerankerCutoffRoute(
+  req: Request,
+  method: string,
+  remoteAddress: string | undefined,
+  /** The web app listens on a network address without Basic Auth: pasted keys are refused. */
+  networkWithoutAuth = false
+): Promise<Response> {
+  const settings = await validatedDraftSettings(req, method, remoteAddress, networkWithoutAuth);
+  if (settings instanceof Response) return settings;
+  try {
+    const suggestion = await runRerankerCutoffSuggestion(settings);
+    return Response.json({ success: true, ...suggestion });
+  } catch (error) {
+    return failureResponse(error);
   }
 }

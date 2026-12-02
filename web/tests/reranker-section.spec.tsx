@@ -17,6 +17,8 @@ import {
 installReact();
 
 const { RerankerSection } = await import("../src/lib/components/memory/RerankerSection.tsx");
+const { RerankerCutoffField } =
+  await import("../src/lib/components/memory/RerankerCutoffField.tsx");
 const { SettingRow } = await import("../src/lib/components/settings/SettingRow.tsx");
 const { KeySourceField } = await import("../src/lib/components/settings/KeySourceField.tsx");
 const { SettingsConfirmDialog } =
@@ -28,7 +30,7 @@ const { translateSettings } = await import("../src/lib/i18n/settings.ts");
 const controls = await import("../src/lib/reranker-controls.ts");
 const { SHARED_ROW_IDS } = await import("../src/lib/memory-sections.ts");
 
-const own = [RerankerSection, SettingRow];
+const own = [RerankerSection, RerankerCutoffField, SettingRow];
 const element = <RerankerSection />;
 const SERVER = "http://127.0.0.1:3008/v1";
 
@@ -101,6 +103,10 @@ it("shows the default state: switch off, empty fields, timeout 4000, unchanged s
   expect(field(tree, "reranker-url").props.value).toBe("");
   expect(field(tree, "reranker-model").props.value).toBe("");
   expect(field(tree, "reranker-timeout").props.value).toBe("4000");
+  expect(field(tree, "reranker-min-score").props.value).toBe("");
+  expect(words).toContain(
+    "When set, recall may inject no memories for a prompt if none reaches this score."
+  );
   expect(words).toContain("Search is unchanged while the switch is off.");
   expect(words).toContain(
     "The reranker sends the prompt and the text of candidate memories to the server URL. A server on the same machine is recommended."
@@ -120,6 +126,7 @@ it("leads each row with a plain name and shows the config key as secondary text"
     ["Reranker model", "rerankerModel"],
     ["Reranker key", "rerankerApiKey"],
     ["Reranker wait time", "rerankerTimeoutMs"],
+    ["Minimum score", "rerankerMinScore"],
   ] as const) {
     expect(words, name).toContain(name);
     expect(words.indexOf(name), key).toBeLessThan(words.indexOf(key));
@@ -231,6 +238,7 @@ it("saves a pasted key to a private file first, then the other settings, with th
       rerankerApiUrl: SERVER,
       rerankerModel: "Qwen3-Reranker-0.6B",
       rerankerTimeoutMs: 6000,
+      rerankerMinScore: null,
     },
     revision: "rev-2",
   });
@@ -399,6 +407,7 @@ it("opens the dialog with an empty change list when nothing changed, and saves o
     rerankerApiUrl: SERVER,
     rerankerModel: MODEL,
     rerankerTimeoutMs: 4000,
+    rerankerMinScore: null,
   });
 });
 
@@ -539,11 +548,20 @@ it("sits in the Shared view below Memory limits", () => {
 });
 
 it("has no raw button, no window.confirm, and the pure messages stay translated", () => {
-  const source = readFileSync(
-    new URL("../src/lib/components/memory/RerankerSection.tsx", import.meta.url),
-    "utf8"
-  );
-  expect(source).not.toMatch(/<button|window\.confirm/);
+  const cjk = /[一-鿿]/;
+  const arabic = /[؀-ۿ]/;
+  for (const file of ["RerankerSection.tsx", "RerankerCutoffField.tsx"]) {
+    const source = readFileSync(
+      new URL(`../src/lib/components/memory/${file}`, import.meta.url),
+      "utf8"
+    );
+    expect(source, file).not.toMatch(/<button|<input|window\.confirm/);
+    for (const match of source.matchAll(/\bs\(\s*"((?:[^"\\]|\\.)*)"\s*\)/g)) {
+      const label = JSON.parse(`"${match[1]}"`) as string;
+      expect(cjk.test(translateSettings(label, "zh")), `${file} zh: ${label}`).toBe(true);
+      expect(arabic.test(translateSettings(label, "ar")), `${file} ar: ${label}`).toBe(true);
+    }
+  }
   for (const message of controls.RERANKER_MESSAGES) {
     expect(translateSettings(message, "zh")).not.toBe(message);
     expect(translateSettings(message, "ar")).not.toBe(message);
@@ -555,4 +573,195 @@ it("reads in Chinese", async () => {
   const tree = await load();
   expect(allText(tree)).not.toContain("Search is unchanged while the switch is off.");
   expect(allText(tree)).not.toContain("Reranker server address");
+});
+
+it("parses valid minimum scores including zero and negatives, and rejects non-numbers", () => {
+  const parse = (controls as { parseRerankerMinScore?: (raw: string) => number | undefined })
+    .parseRerankerMinScore!;
+  expect(parse("0")).toBe(0);
+  expect(parse("-0")).toBe(0);
+  expect(parse("0.3")).toBe(0.3);
+  expect(parse("-2.5")).toBe(-2.5);
+  expect(parse("")).toBeUndefined();
+  expect(parse("   ")).toBeUndefined();
+  expect(parse("high")).toBeUndefined();
+  expect(parse("NaN")).toBeUndefined();
+  expect(parse("Infinity")).toBeUndefined();
+  expect(parse("0x1")).toBeUndefined();
+  expect(parse("1e5")).toBeUndefined();
+});
+
+it("saves a zero minimum score as 0, and clears a saved cutoff to null", async () => {
+  const tree = await fillServer(await load());
+  typeInto(tree, "reranker-min-score", "0");
+  await click(after(), "Save");
+  await confirm();
+  const patchZero = requests.find((r) => r.method === "PATCH")!;
+  expect(patchZero.body.edits.rerankerMinScore).toBe(0);
+
+  resetRender();
+  const entry = (value: unknown) => ({ value, source: "global", globalValue: value });
+  await load(undefined, (request) =>
+    request.method === "GET"
+      ? {
+          body: {
+            revision: "rev-1",
+            settings: {
+              rerankerEnabled: entry(true),
+              rerankerApiUrl: entry(SERVER),
+              rerankerModel: entry("Qwen3-Reranker-0.6B"),
+              rerankerTimeoutMs: entry(4000),
+              rerankerMinScore: entry(0.3),
+            },
+            secrets: { rerankerApiKey: { set: false, source: null, reference: null } },
+          },
+        }
+      : undefined
+  );
+  expect(field(after(), "reranker-min-score").props.value).toBe("0.3");
+  typeInto(after(), "reranker-min-score", "  ");
+  requests.length = 0;
+  await click(after(), "Save");
+  const dialog = byType(after(), SettingsConfirmDialog)[0]!;
+  expect(dialog.props.body.props.changes).toEqual([
+    {
+      key: "rerankerMinScore",
+      label: "Minimum score",
+      from: "0.3",
+      to: "Default (Not set)",
+    },
+  ]);
+  await confirm();
+  const patchNull = requests.find((r) => r.method === "PATCH")!;
+  expect(patchNull.body.edits.rerankerMinScore).toBeNull();
+});
+
+it("disables Save for an invalid minimum score while keeping Suggest enabled", async () => {
+  const tree = await fillServer(await load());
+  typeInto(tree, "reranker-min-score", "high");
+  const updated = after();
+  expect(field(updated, "reranker-min-score").props["aria-invalid"]).toBe(true);
+  expect(allText(updated)).toContain("Enter a number, or leave empty for no cutoff.");
+  expect(byText(updated, Button, "Save")[0]!.props.disabled).toBe(true);
+  expect(byText(updated, Button, "Suggest")[0]!.props.disabled).toBe(false);
+});
+
+it("suggests a cutoff and fills the field on Use this value without saving", async () => {
+  const tree = await load();
+  expect(byText(tree, Button, "Suggest")[0]!.props.disabled).toBe(true);
+  // Suggest works even while the switch stays off, once URL and model are entered.
+  typeInto(tree, "reranker-url", SERVER);
+  typeInto(after(), "reranker-model", "Qwen3-Reranker-0.6B");
+  typeInto(after(), "reranker-timeout", "6000");
+  keyField(after()).props.onChoice("env");
+  keyField(after()).props.onInput({ name: "RERANK_KEY", path: "", value: "" });
+  expect(byText(after(), Button, "Suggest")[0]!.props.disabled).toBe(false);
+
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  requests = installFetch(async (request) => {
+    if (request.path === "/api/settings/reranker/suggest-cutoff") {
+      await gate;
+      return {
+        body: { success: true, lowestMatch: 0.68, highestNonMatch: 0.24, suggested: 0.46 },
+      };
+    }
+    return { body: snapshotFixture() };
+  });
+
+  const pending = byText(after(), Button, "Suggest")[0]!.props.onClick();
+  await flush();
+  expect(allText(after())).toContain("Checking sample scores…");
+  release();
+  await pending;
+  await flush();
+
+  const suggest = requests.find((r) => r.path === "/api/settings/reranker/suggest-cutoff")!;
+  expect(suggest.body).toEqual({
+    rerankerApiUrl: SERVER,
+    rerankerModel: "Qwen3-Reranker-0.6B",
+    rerankerApiKey: "env://RERANK_KEY",
+    rerankerTimeoutMs: 6000,
+  });
+
+  const done = after();
+  const words = allText(done);
+  expect(words).toContain("Lowest matching score");
+  expect(words).toContain("0.68");
+  expect(words).toContain("Highest non-matching score");
+  expect(words).toContain("0.24");
+  expect(words).toContain("Suggested minimum score");
+  expect(words).toContain("0.46");
+  expect(requests.some((r) => r.method === "PATCH")).toBe(false);
+
+  await click(done, "Use this value");
+  expect(field(after(), "reranker-min-score").props.value).toBe("0.46");
+  expect(requests.some((r) => r.method === "PATCH")).toBe(false);
+});
+
+it("explains overlapping sample scores without a Use this value button", async () => {
+  await fillServer(await load());
+  serve(undefined, (request) =>
+    request.path === "/api/settings/reranker/suggest-cutoff"
+      ? { body: { success: true, lowestMatch: 0.35, highestNonMatch: 0.42, suggested: null } }
+      : undefined
+  );
+  await click(after(), "Suggest");
+  const done = after();
+  const words = allText(done);
+  expect(words).toContain("Lowest matching score");
+  expect(words).toContain("0.35");
+  expect(words).toContain("Highest non-matching score");
+  expect(words).toContain("0.42");
+  expect(words).toContain(
+    "This reranker does not separate the samples. Leave the minimum score empty for this reranker."
+  );
+  expect(byText(done, Button, "Use this value")).toHaveLength(0);
+});
+
+it("shows a plain failure sentence when Suggest fails and clears it on Cancel", async () => {
+  await fillServer(await load());
+  serve(undefined, (request) =>
+    request.path === "/api/settings/reranker/suggest-cutoff"
+      ? { body: { success: false, code: "reranker_unreachable" } }
+      : undefined
+  );
+  await click(after(), "Suggest");
+  expect(allText(after())).toContain("OMMS could not reach the reranker server.");
+  expect(allText(after())).not.toContain("reranker_unreachable");
+
+  await click(after(), "Cancel");
+  expect(allText(after())).not.toContain("OMMS could not reach the reranker server.");
+});
+
+it("shows server 403 error message on Suggest failure", async () => {
+  const tree = await fillServer(await load());
+  keyField(tree).props.onChoice("paste");
+  keyField(after()).props.onInput({ name: "rerank", path: "", value: "sk-secret" });
+  serve(undefined, (request) =>
+    request.path === "/api/settings/reranker/suggest-cutoff"
+      ? {
+          status: 403,
+          body: { error: "Testing a pasted key requires Basic Auth on network hosts" },
+        }
+      : undefined
+  );
+  await click(after(), "Suggest");
+  expect(allText(after())).toContain("Testing a pasted key requires Basic Auth on network hosts");
+});
+
+it("shows a general sentence with the code for an unknown Suggest failure code", async () => {
+  await fillServer(await load());
+  serve(undefined, (request) =>
+    request.path === "/api/settings/reranker/suggest-cutoff"
+      ? { body: { success: false, code: "reranker_brand_new" } }
+      : undefined
+  );
+  await click(after(), "Suggest");
+  const status = after().find((n) => n.props.role === "status" && n.type === "p")!;
+  expect(text(status.props.children)).toContain("The reranker test failed.");
+  const secondary = after().find(
+    (n) => n.type === "code" && text(n.props.children) === "reranker_brand_new"
+  );
+  expect(secondary?.props.dir).toBe("ltr");
 });

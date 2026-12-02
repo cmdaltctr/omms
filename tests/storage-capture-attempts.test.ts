@@ -9,8 +9,13 @@ import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
 // isolated test home; no mocks. The store reads the active storage folder on every call.
 const config = await import("../src/config.js");
 const { initConfig, refreshConfigIfChanged } = config;
-const { saveCaptureAttempt, hasCaptureAttempts, queryCaptureAttempts, lastLiveSaves } =
-  await import("../src/services/storage/capture-attempts.js");
+const {
+  saveCaptureAttempt,
+  hasCaptureAttempts,
+  queryCaptureAttempts,
+  lastLiveSaves,
+  ensureUsageColumns,
+} = await import("../src/services/storage/capture-attempts.js");
 const { createStoredSpace, spaceFiles, switchStoredSpace } =
   await import("../src/services/spaces/registry-store.js");
 
@@ -99,13 +104,172 @@ describe("capture attempts storage", () => {
         durationMs: 9,
         outcome: "failed",
         reason: "call-error",
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
       }),
     ]);
+    expect(summary.usage).toEqual([]);
     expect(summary.byReason).toEqual([
       { host: "pi", provider: "zai", model: "glm", reason: "call-error", count: 1 },
     ]);
     expect(await hasCaptureAttempts("pi")).toBe(true);
     expect(await hasCaptureAttempts("opencode")).toBe(false);
+
+    const migrated = createClient({ url: `file:${join(folder, "user-prompts.db")}` });
+    const columns = (await migrated.execute("PRAGMA table_info(capture_attempts)")).rows.map(
+      (row) => String(row.name)
+    );
+    migrated.close();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+      ])
+    );
+  });
+
+  it("tolerates duplicate-column race in ensureUsageColumns and rethrows unrelated errors", async () => {
+    const oldColumns = [{ name: "id" }, { name: "host" }, { name: "outcome" }];
+    const raceDb = {
+      all: async () => oldColumns,
+      run: async () => {
+        throw new Error("SQLITE_ERROR: duplicate column name: input_tokens");
+      },
+    };
+    await expect(ensureUsageColumns(raceDb)).resolves.toBeUndefined();
+
+    const brokenDb = {
+      all: async () => oldColumns,
+      run: async () => {
+        throw new Error("SQLITE_IOERR: disk I/O error");
+      },
+    };
+    await expect(ensureUsageColumns(brokenDb)).rejects.toThrow("SQLITE_IOERR");
+  });
+
+  it("saves token usage on new records and aggregates totals per host, provider, and model", async () => {
+    const folder = freshFolder();
+    config.CONFIG.storagePath = folder;
+
+    await saveCaptureAttempt(
+      {
+        ...attempt("pi", "u1"),
+        model: "glm-5.3",
+        inputTokens: 100,
+        outputTokens: 20,
+        cacheReadTokens: 0,
+        cacheWriteTokens: null,
+      },
+      1000
+    );
+    await saveCaptureAttempt(
+      {
+        ...attempt("pi", "u2"),
+        model: "glm-5.3",
+        inputTokens: 200,
+        outputTokens: 40,
+        cacheReadTokens: null,
+        cacheWriteTokens: null,
+      },
+      2000
+    );
+    await saveCaptureAttempt(
+      {
+        ...attempt("pi", "u3"),
+        model: "glm-5.3",
+      },
+      3000
+    );
+    await saveCaptureAttempt(
+      {
+        ...attempt("opencode", "u4"),
+        provider: "anthropic",
+        model: "claude-haiku",
+        inputTokens: null,
+        outputTokens: 55,
+        cacheReadTokens: null,
+        cacheWriteTokens: 15,
+      },
+      4000
+    );
+    await saveCaptureAttempt(
+      {
+        ...attempt("claude-code", "u5"),
+        provider: "openai-chat",
+        model: "no-usage-model",
+      },
+      4500
+    );
+
+    const all = await queryCaptureAttempts(0, 5000);
+    expect(all.recent[0]).toMatchObject({
+      sessionId: "u5",
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
+    expect(all.recent[1]).toMatchObject({
+      sessionId: "u4",
+      inputTokens: null,
+      outputTokens: 55,
+      cacheReadTokens: null,
+      cacheWriteTokens: 15,
+    });
+    expect(all.recent[4]).toMatchObject({
+      sessionId: "u1",
+      inputTokens: 100,
+      outputTokens: 20,
+      cacheReadTokens: 0,
+      cacheWriteTokens: null,
+    });
+
+    expect(all.usage).toEqual([
+      {
+        host: "pi",
+        provider: "zai",
+        model: "glm-5.3",
+        attempts: 3,
+        reported: 2,
+        inputTokens: 300,
+        outputTokens: 60,
+        cacheReadTokens: 0,
+        cacheWriteTokens: null,
+      },
+      {
+        host: "opencode",
+        provider: "anthropic",
+        model: "claude-haiku",
+        attempts: 1,
+        reported: 1,
+        inputTokens: null,
+        outputTokens: 55,
+        cacheReadTokens: null,
+        cacheWriteTokens: 15,
+      },
+    ]);
+
+    const filtered = await queryCaptureAttempts(0, 5000, 100, "opencode");
+    expect(filtered.usage).toEqual([
+      {
+        host: "opencode",
+        provider: "anthropic",
+        model: "claude-haiku",
+        attempts: 1,
+        reported: 1,
+        inputTokens: null,
+        outputTokens: 55,
+        cacheReadTokens: null,
+        cacheWriteTokens: 15,
+      },
+    ]);
+
+    const noneReported = await queryCaptureAttempts(0, 5000, 100, "claude-code");
+    expect(noneReported.usage).toEqual([]);
   });
 
   it("(w) writes through the API and a raw client sees the same row", async () => {

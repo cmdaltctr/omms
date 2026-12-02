@@ -1702,6 +1702,71 @@ const text = {
   ],
   "Default settings": ["默认设置", "الإعدادات الافتراضية"],
   "Custom settings": ["自定义设置", "إعدادات مخصصة"],
+  Suggest: ["建议", "اقتراح"],
+  "Enter a number, or leave empty for no cutoff.": [
+    "请输入一个数字，或留空以不设下限。",
+    "أدخل رقماً، أو اتركه فارغاً لعدم وضع حد أدنى.",
+  ],
+  "When set, recall may inject no memories for a prompt if none reaches this score.": [
+    "设置后，如果没有记忆达到此分数，召回可能不会为该提示注入任何记忆。",
+    "عند الضبط، قد لا يحقن الاسترجاع أي ذكريات للمطالبة إذا لم تصل أي منها إلى هذه الدرجة.",
+  ],
+  "Checking sample scores…": ["正在检查示例分数…", "جارٍ فحص درجات العينات…"],
+  "Lowest matching score": ["最低匹配分数", "أدنى درجة مطابقة"],
+  "Highest non-matching score": ["最高非匹配分数", "أعلى درجة غير مطابقة"],
+  "Suggested minimum score": ["建议最低分数", "أدنى درجة مقترحة"],
+  "Use this value": ["使用此值", "استخدم هذه القيمة"],
+  "This reranker does not separate the samples. Leave the minimum score empty for this reranker.": [
+    "此重排序器未能区分这些示例。请将该重排序器的最低分数留空。",
+    "لم يميّز معيد الترتيب هذا بين العينات. اترك أدنى درجة فارغة لهذا المعيد.",
+  ],
+  "Invalid rerankerMinScore setting: accepted a finite number": [
+    "rerankerMinScore 设置无效：仅接受有限数字",
+    "إعداد rerankerMinScore غير صالح: يُقبل رقم منتهٍ فقط",
+  ],
+  "Testing a pasted key requires Basic Auth on network hosts": [
+    "在网络主机上测试粘贴的密钥需要启用基本身份验证",
+    "يتطلب اختبار مفتاح ملصق تفعيل المصادقة الأساسية على مضيفات الشبكة",
+  ],
+  "Only this machine can test a reranker": [
+    "只有本机可以测试重排序器",
+    "يستطيع هذا الجهاز فقط اختبار معيد الترتيب",
+  ],
+  "A JSON body with the drafted reranker settings is required": [
+    "需要包含重排序器草稿设置的 JSON 请求体",
+    "مطلوب جسم JSON يحتوي على مسودة إعدادات معيد الترتيب",
+  ],
+  "Invalid rerankerApiUrl setting: accepted an http:// or https:// URL": [
+    "rerankerApiUrl 设置无效：仅接受 http:// 或 https:// 网址",
+    "إعداد rerankerApiUrl غير صالح: يُقبل عنوان http:// أو https:// فقط",
+  ],
+  "Invalid rerankerModel setting: accepted a non-empty string": [
+    "rerankerModel 设置无效：仅接受非空字符串",
+    "إعداد rerankerModel غير صالح: يُقبل نص غير فارغ فقط",
+  ],
+  "rerankerApiKeyValue must be a string": [
+    "rerankerApiKeyValue 必须是字符串",
+    "يجب أن يكون rerankerApiKeyValue نصاً",
+  ],
+  "rerankerApiKey must be an env:// or file:// reference": [
+    "rerankerApiKey 必须是 env:// 或 file:// 引用",
+    "يجب أن يكون rerankerApiKey مرجع env:// أو file://",
+  ],
+  "rerankerApiKey could not be resolved": ["无法解析 rerankerApiKey", "تعذّر تحليل rerankerApiKey"],
+  "Invalid rerankerTimeoutMs setting: accepted integers from 500 to 30000": [
+    "rerankerTimeoutMs 设置无效：仅接受 500 到 30000 之间的整数",
+    "إعداد rerankerTimeoutMs غير صالح: تُقبل الأعداد الصحيحة من 500 إلى 30000",
+  ],
+  "Capture token usage": ["捕获令牌用量", "استهلاك رموز الالتقاط"],
+  "The capture model reported no token usage.": [
+    "捕获模型未报告任何令牌用量。",
+    "لم يُبلّغ نموذج الالتقاط عن أي استهلاك للرموز.",
+  ],
+  Input: ["输入", "الإدخال"],
+  Output: ["输出", "الإخراج"],
+  "Cache read": ["缓存读取", "قراءة الذاكرة المخبأة"],
+  "Cache write": ["缓存写入", "كتابة الذاكرة المخبأة"],
+  Reported: ["已报告", "المُبلَّغ عنه"],
 } as const;
 
 export function translateSettings(message: string, language: "en" | "zh" | "ar"): string {

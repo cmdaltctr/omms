@@ -14,6 +14,8 @@ import type { ChatCompletionTool } from "../tools/tool-schema.js";
 import { log } from "../../logger.js";
 import { UserProfileValidator } from "../validators/user-profile-validator.js";
 import { parseRetryAfter } from "../../../core/capture-retry-policy.js";
+import type { CaptureTokenUsage } from "../../../core/host.js";
+import { addCaptureUsage, usageFromOpenAIChat } from "../capture-usage.js";
 
 interface ToolCallResponse {
   choices: Array<{
@@ -30,6 +32,7 @@ interface ToolCallResponse {
     };
     finish_reason?: string;
   }>;
+  usage?: unknown;
 }
 
 type APIMessage = {
@@ -202,6 +205,7 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
   ): Promise<ToolCallResult> {
     // Last stop reason the provider reported, so capture diagnostics can see length limits.
     let stopReason: string | undefined;
+    let usage: CaptureTokenUsage | undefined;
     let session = await this.aiSessionManager.getSession(sessionId, this.sessionProviderTag());
 
     if (!session) {
@@ -259,6 +263,12 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
     const maxIterations = this.config.maxIterations ?? 5;
     const iterationTimeout = this.config.iterationTimeout ?? 30000;
     let lastErrorMessage = "";
+    const finish = (result: ToolCallResult): ToolCallResult => ({
+      ...result,
+      stopReason,
+      iterations,
+      ...(usage ? { usage } : {}),
+    });
 
     while (iterations < maxIterations) {
       iterations++;
@@ -325,17 +335,18 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
               'Your model does not support the temperature parameter. Add "memoryTemperature": false to your config file to disable it.';
           }
 
-          return {
-            stopReason,
+          return finish({
             success: false,
             error: errorMessage,
             httpStatus: response.status,
             retryAfterMs: parseRetryAfter(response.headers?.get?.("retry-after")),
-            iterations,
-          };
+          });
         }
 
         const data: unknown = await response.json();
+        if (typeof data === "object" && data !== null) {
+          usage = addCaptureUsage(usage, usageFromOpenAIChat((data as { usage?: unknown }).usage));
+        }
 
         if (isErrorResponseBody(data)) {
           log(
@@ -348,12 +359,10 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
             },
             "error"
           );
-          return {
-            stopReason,
+          return finish({
             success: false,
             error: `API error: ${data.status} - ${redactApiKey(String(data.msg ?? ""), this.config.apiKey)}`,
-            iterations,
-          };
+          });
         }
 
         if (!hasNonEmptyChoices(data)) {
@@ -372,23 +381,13 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
             hasChoices: Array.isArray(choices),
             choicesLength: Array.isArray(choices) ? choices.length : undefined,
           });
-          return {
-            stopReason,
-            success: false,
-            error: "Invalid API response format",
-            iterations,
-          };
+          return finish({ success: false, error: "Invalid API response format" });
         }
 
         const choice = data.choices[0];
         stopReason = choice?.finish_reason ?? undefined;
         if (!choice) {
-          return {
-            stopReason,
-            success: false,
-            error: "Invalid API response format",
-            iterations,
-          };
+          return finish({ success: false, error: "Invalid API response format" });
         }
 
         const assistantSequence = (await this.aiSessionManager.getLastSequence(session.id)) + 1;
@@ -454,12 +453,7 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
                   JSON.stringify({ success: true })
                 );
 
-                return {
-                  stopReason,
-                  success: true,
-                  data: result.data,
-                  iterations,
-                };
+                return finish({ success: true, data: result.data });
               } catch (validationError) {
                 log(
                   "OpenAI tool response validation failed",
@@ -482,12 +476,7 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
                   JSON.stringify({ success: false, error: errorMessage })
                 );
 
-                return {
-                  stopReason,
-                  success: false,
-                  error: errorMessage,
-                  iterations,
-                };
+                return finish({ success: false, error: errorMessage });
               }
             }
 
@@ -519,29 +508,23 @@ export class OpenAIChatCompletionProvider extends BaseAIProvider {
       } catch (error) {
         clearTimeout(timeout);
         if (error instanceof Error && error.name === "AbortError") {
-          return {
-            stopReason,
+          return finish({
             success: false,
             transportError: true,
             error: `API request timeout (${iterationTimeout}ms)`,
-            iterations,
-          };
+          });
         }
-        return {
-          stopReason,
+        return finish({
           success: false,
           error: redactApiKey(String(error), this.config.apiKey),
           transportError: isTransportError(error),
-          iterations,
-        };
+        });
       }
     }
 
-    return {
-      stopReason,
+    return finish({
       success: false,
       error: `Max iterations (${maxIterations}) reached without tool call`,
-      iterations,
-    };
+    });
   }
 }

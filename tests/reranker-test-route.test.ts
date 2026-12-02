@@ -268,3 +268,149 @@ describe("reranker test route", () => {
     expect(result.noToken).toBe(401);
   });
 });
+
+const cutoffUrl = pathToFileURL(join(import.meta.dir, "../src/services/reranker-cutoff.ts")).href;
+
+describe("reranker suggest-cutoff route", () => {
+  it("runs the fixed calibration set and returns the suggested cutoff without modifying config", async () => {
+    const result = await routeScenario(`
+      const { readFileSync } = await import("node:fs");
+      const { RERANKER_CALIBRATION_QUERIES } = await import(${JSON.stringify(cutoffUrl)});
+      const fetchCalls = [];
+      const realFetch = globalThis.fetch;
+      let callIndex = 0;
+      globalThis.fetch = async (url, init) => {
+        const body = JSON.parse(String(init?.body));
+        fetchCalls.push({ url: String(url), body });
+        const matchScore = callIndex === 0 ? 0.62 : 0.85;
+        const nearMissScore = callIndex === 1 ? 0.18 : 0.1;
+        callIndex++;
+        return Response.json({
+          results: body.documents.map((_, index) => ({
+            index,
+            relevance_score: index === 0 ? matchScore : index === 1 ? nearMissScore : 0.05,
+          })),
+        });
+      };
+      const response = await send("/api/settings/reranker/suggest-cutoff", "POST", ${JSON.stringify(VALID_DRAFT)});
+      globalThis.fetch = realFetch;
+      const configText = readFileSync(process.env.HOME + "/.config/omms/omms.jsonc", "utf8");
+      return {
+        status: response.status,
+        body: await response.json(),
+        fetchCalls,
+        expectedQueries: RERANKER_CALIBRATION_QUERIES.map((q) => ({
+          query: q.query,
+          documents: [q.match.memory, q.nearMiss.memory, ...q.unrelated.map((d) => d.memory)],
+        })),
+        configText,
+      };
+    `);
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({
+      success: true,
+      lowestMatch: 0.62,
+      highestNonMatch: 0.18,
+      suggested: 0.4,
+    });
+    expect(result.fetchCalls).toHaveLength(result.expectedQueries.length);
+    for (let i = 0; i < result.expectedQueries.length; i++) {
+      expect(result.fetchCalls[i].url).toBe("http://127.0.0.1:3008/v1/rerank");
+      expect(result.fetchCalls[i].body.query).toBe(result.expectedQueries[i].query);
+      expect(result.fetchCalls[i].body.documents).toEqual(result.expectedQueries[i].documents);
+    }
+    expect(result.configText).toBe("{}");
+  });
+
+  it("returns suggested: null when the calibration scores overlap", async () => {
+    const result = await routeScenario(`
+      const realFetch = globalThis.fetch;
+      let callIndex = 0;
+      globalThis.fetch = async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        const matchScore = callIndex === 0 ? 0.3 : 0.7;
+        const nearMissScore = callIndex === 1 ? 0.41 : 0.2;
+        callIndex++;
+        return Response.json({
+          results: body.documents.map((_, index) => ({
+            index,
+            relevance_score: index === 0 ? matchScore : index === 1 ? nearMissScore : 0.1,
+          })),
+        });
+      };
+      const response = await send("/api/settings/reranker/suggest-cutoff", "POST", ${JSON.stringify(VALID_DRAFT)});
+      globalThis.fetch = realFetch;
+      return { status: response.status, body: await response.json() };
+    `);
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({
+      success: true,
+      lowestMatch: 0.3,
+      highestNonMatch: 0.41,
+      suggested: null,
+    });
+  });
+
+  it("reports failure codes on server down or invalid reply without modifying config", async () => {
+    for (const mode of ["down", "short"]) {
+      const result = await routeScenario(
+        `
+        ${STUB_FETCH}
+        const { readFileSync } = await import("node:fs");
+        const response = await send("/api/settings/reranker/suggest-cutoff", "POST", ${JSON.stringify(VALID_DRAFT)});
+        globalThis.fetch = realFetch;
+        const configText = readFileSync(process.env.HOME + "/.config/omms/omms.jsonc", "utf8");
+        return { status: response.status, body: await response.json(), configText };
+      `,
+        { OMMS_TEST_FETCH_MODE: mode }
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(false);
+      expect(result.body.code).toBe(
+        mode === "down" ? "reranker_unreachable" : "reranker_invalid_reply"
+      );
+      expect(typeof result.body.elapsedMs).toBe("number");
+      expect(result.configText).toBe("{}");
+    }
+  });
+
+  it("keeps the same guards and draft validation as the test route", async () => {
+    const result = await routeScenario(`
+      ${STUB_FETCH}
+      const json = { "content-type": "application/json" };
+      const get = await send("/api/settings/reranker/suggest-cutoff", "GET", undefined, json);
+      const foreign = await send("/api/settings/reranker/suggest-cutoff", "POST", ${JSON.stringify(VALID_DRAFT)},
+        { origin: "https://example.com", "content-type": "application/json" });
+      const badDraft = await send("/api/settings/reranker/suggest-cutoff", "POST",
+        { rerankerApiUrl: "SECRET-BAD-URL", rerankerModel: "m" }, json);
+      const network = new WebServer({ enabled: true, host: "0.0.0.0", port: 4747, apiToken: "network-test-token" });
+      const noToken = await network.handleRequest(new Request("http://127.0.0.1:4747/api/settings/reranker/suggest-cutoff", {
+        method: "POST", headers: json, body: JSON.stringify(${JSON.stringify(VALID_DRAFT)}) }));
+      const pastedOnNetwork = await network.handleRequest(new Request("http://127.0.0.1:4747/api/settings/reranker/suggest-cutoff", {
+        method: "POST",
+        headers: { ...json, "x-omms-token": token, authorization: "Bearer network-test-token" },
+        body: JSON.stringify({ ...${JSON.stringify(VALID_DRAFT)}, rerankerApiKeyValue: "sk-network-SECRET" })
+      }), "127.0.0.1");
+      globalThis.fetch = realFetch;
+      return {
+        get: get.status,
+        foreign: foreign.status,
+        badStatus: badDraft.status,
+        badBody: await badDraft.text(),
+        noToken: noToken.status,
+        pastedStatus: pastedOnNetwork.status,
+        pastedBody: await pastedOnNetwork.text(),
+        calls: fetchCalls.length,
+      };
+    `);
+    expect(result.get).toBe(404);
+    expect(result.foreign).toBe(403);
+    expect(result.badStatus).toBe(400);
+    expect(result.badBody).toContain("rerankerApiUrl");
+    expect(result.badBody).not.toContain("SECRET-BAD-URL");
+    expect(result.noToken).toBe(401);
+    expect(result.pastedStatus).toBe(403);
+    expect(result.pastedBody).not.toContain("sk-network-SECRET");
+    expect(result.calls).toBe(0);
+  });
+});

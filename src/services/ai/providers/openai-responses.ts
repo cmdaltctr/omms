@@ -9,6 +9,8 @@ import { AISessionManager } from "../../storage/ai-sessions.js";
 import { ToolSchemaConverter, type ChatCompletionTool } from "../tools/tool-schema.js";
 import { log } from "../../logger.js";
 import { parseRetryAfter } from "../../../core/capture-retry-policy.js";
+import type { CaptureTokenUsage } from "../../../core/host.js";
+import { addCaptureUsage, usageFromOpenAIResponses } from "../capture-usage.js";
 
 interface ResponsesAPIOutput {
   id: string;
@@ -26,8 +28,9 @@ interface ResponsesAPIOutput {
   status?: string;
   incomplete_details?: { reason?: string } | null;
   usage?: {
-    input_tokens: number;
-    output_tokens: number;
+    input_tokens?: number;
+    output_tokens?: number;
+    input_tokens_details?: { cached_tokens?: number };
   };
 }
 
@@ -55,6 +58,7 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
   ): Promise<ToolCallResult> {
     // Last stop reason the provider reported, so capture diagnostics can see length limits.
     let stopReason: string | undefined;
+    let usage: CaptureTokenUsage | undefined;
     let session = await this.aiSessionManager.getSession(sessionId, "openai-responses");
 
     if (!session) {
@@ -69,6 +73,12 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
     let iterations = 0;
     const maxIterations = this.config.maxIterations ?? 5;
     const iterationTimeout = this.config.iterationTimeout ?? 30000;
+    const finish = (result: ToolCallResult): ToolCallResult => ({
+      ...result,
+      stopReason,
+      iterations,
+      ...(usage ? { usage } : {}),
+    });
 
     while (iterations < maxIterations) {
       iterations++;
@@ -122,14 +132,12 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
             },
             "error"
           );
-          return {
-            stopReason,
+          return finish({
             success: false,
             error: `API error: ${response.status} - ${errorText}`,
             httpStatus: response.status,
             retryAfterMs: parseRetryAfter(response.headers?.get?.("retry-after")),
-            iterations,
-          };
+          });
         }
 
         const data = (await response.json()) as ResponsesAPIOutput;
@@ -137,6 +145,7 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
           data.status === "incomplete"
             ? (data.incomplete_details?.reason ?? "incomplete")
             : data.status;
+        usage = addCaptureUsage(usage, usageFromOpenAIResponses(data?.usage));
 
         conversationId = data.conversation || conversationId;
 
@@ -157,42 +166,34 @@ export class OpenAIResponsesProvider extends BaseAIProvider {
             conversationId,
           });
 
-          return {
-            stopReason,
+          return finish({
             success: true,
             data: this.validateResponse(toolCall),
-            iterations,
-          };
+          });
         }
 
         currentPrompt = this.buildRetryPrompt(data);
       } catch (error) {
         clearTimeout(timeout);
         if (error instanceof Error && error.name === "AbortError") {
-          return {
-            stopReason,
+          return finish({
             success: false,
             transportError: true,
             error: `API request timeout (${this.config.iterationTimeout}ms)`,
-            iterations,
-          };
+          });
         }
-        return {
-          stopReason,
+        return finish({
           success: false,
           error: redactApiKey(String(error), this.config.apiKey),
           transportError: isTransportError(error),
-          iterations,
-        };
+        });
       }
     }
 
-    return {
-      stopReason,
+    return finish({
       success: false,
       error: `Max iterations (${this.config.maxIterations}) reached without tool call`,
-      iterations,
-    };
+    });
   }
 
   private extractToolCall(data: ResponsesAPIOutput, expectedToolName: string): any | null {

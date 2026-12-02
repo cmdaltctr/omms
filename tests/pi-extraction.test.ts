@@ -53,7 +53,11 @@ describe("shared capture extraction contract", () => {
 const { createPiCaptureProvider } = await import("../src/adapters/pi/provider.js");
 
 describe("Pi extraction diagnostics", () => {
-  function run(reply: { content: Array<{ type: string; text?: string }>; stopReason?: string }) {
+  function run(reply: {
+    content: Array<{ type: string; text?: string }>;
+    stopReason?: string;
+    usage?: { input?: unknown; output?: unknown; cacheRead?: unknown; cacheWrite?: unknown };
+  }) {
     const diagnostics: Record<string, unknown> = {};
     const provider = createPiCaptureProvider(() => ({
       provider: "openai-codex",
@@ -110,6 +114,45 @@ describe("Pi extraction diagnostics", () => {
     });
     await expect(result).resolves.toMatchObject({ summary: "Did it" });
     expect(diagnostics.failureReason).toBeUndefined();
+    expect(diagnostics.usage).toBeUndefined();
+  });
+
+  it("records usage when the Pi reply reports it", async () => {
+    const { result, diagnostics } = run({
+      content: [{ type: "text", text: '{"summary":"Did it","type":"feature","tags":[]}' }],
+      stopReason: "stop",
+      usage: { input: 950, output: 110, cacheRead: 250, cacheWrite: 40 },
+    });
+    await expect(result).resolves.toMatchObject({ summary: "Did it" });
+    expect(diagnostics.usage).toEqual({
+      inputTokens: 950,
+      outputTokens: 110,
+      cacheReadTokens: 250,
+      cacheWriteTokens: 40,
+    });
+  });
+
+  it("turns malformed Pi usage fields into null without changing outcome", async () => {
+    const { result: partialResult, diagnostics: partialDiagnostics } = run({
+      content: [{ type: "text", text: '{"summary":"Did it","type":"feature","tags":[]}' }],
+      stopReason: "stop",
+      usage: { input: "950", output: 110, cacheRead: -5, cacheWrite: Number.NaN },
+    });
+    await expect(partialResult).resolves.toMatchObject({ summary: "Did it" });
+    expect(partialDiagnostics.usage).toEqual({
+      inputTokens: null,
+      outputTokens: 110,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
+
+    const { result: allBadResult, diagnostics: allBadDiagnostics } = run({
+      content: [{ type: "text", text: '{"summary":"Did it","type":"feature","tags":[]}' }],
+      stopReason: "stop",
+      usage: { input: "bad", output: Number.POSITIVE_INFINITY },
+    });
+    await expect(allBadResult).resolves.toMatchObject({ summary: "Did it" });
+    expect(allBadDiagnostics.usage).toBeUndefined();
   });
 });
 

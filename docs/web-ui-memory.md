@@ -443,7 +443,7 @@ Open **Shared** and expand **Keyword matching**, below Memory limits. The card h
 
 ## Reranker
 
-Open **Shared** and expand **Reranker**, below Keyword matching. The card configures the opt-in reranker stage: a switch and four more rows. Each row leads with a plain name and a one-line description, shows the default and what it affects, and shows the config key as small text.
+Open **Shared** and expand **Reranker**, below Keyword matching. The card configures the opt-in reranker stage: a switch and five more rows. Each row leads with a plain name and a one-line description, shows the default and what it affects, and shows the config key as small text.
 
 The reranker settings are global only: they live in the global file, and a project file cannot change them. The global file is `~/.config/omms/omms.jsonc` on macOS and `%USERPROFILE%\.config\omms\omms.jsonc` on Windows. A project file is `<project>/.opencode/omms.jsonc`. See [Configuration: Where the settings live](configuration.md#where-the-settings-live).
 
@@ -454,6 +454,7 @@ The reranker settings are global only: they live in the global file, and a proje
 | **Reranker model**                  | `rerankerModel`     | Required before the switch can be saved on.                                                                                                             |
 | **Reranker key**                    | `rerankerApiKey`    | Optional. Chosen with the shared key-entry control (see below).                                                                                         |
 | **Reranker wait time**              | `rerankerTimeoutMs` | Milliseconds, default 4000, from 500 to 30000.                                                                                                          |
+| **Minimum score**                   | `rerankerMinScore`  | Optional finite number. Leaving it blank removes the key. Setting it may leave a prompt with no injected memories.                                      |
 
 The card states what the reranker does, that it sends the prompt and candidate memory text to the server URL, that a server on the same machine is recommended, and that a project file cannot change these settings. Beside the wait time it says: OpenCode waits up to 5 seconds for memories before it sends your prompt. The default, 4000 milliseconds, finishes in time. Over 5000, OpenCode can send your prompt without memories.
 
@@ -473,6 +474,7 @@ The row shows the saved key source and whether the web app can read it, never th
 - **Save** writes the key first when you chose a new one, then the other reranker keys, through the same [safe global save](web-ui-settings.md#how-saving-works) as Memory limits, and refreshes the shared revision. It is disabled while the switch is on with a blank URL or model, while the URL does not start with `http://` or `https://`, while the chosen key is incomplete (for example an empty pasted key or a bad variable name), or while the wait time is out of range. A pasted key leaves the form after a successful save.
 - **Test** sends two fixed sample documents to the server address, model, key and wait time in the form, whether or not you saved them, and says so while it runs. For a pasted key, the key goes in the test request only and nothing is saved. When the web app listens on a network address without a browser password, a test with a pasted key is refused with a reason, as on the External API card. No prompt or memory text leaves during a test.
 - A failed test shows a sentence, not a code. For example, if the server cannot be reached the card says that OMMS could not reach the reranker server, and suggests that you check the URL and that the server runs. A code that OMMS does not know shows a general sentence with the code as small text beside it.
+- **Suggest** runs the fixed calibration set (no user memory or prompt text) against the values in the form without saving. When the samples separate, it shows the lowest matching score, the highest non-matching score, and the suggested value, along with a **Use this value** button to fill **Minimum score** without saving. When the scores overlap, it offers no **Use this value** button and recommends leaving **Minimum score** empty.
 - **Cancel** restores the saved values without writing.
 
 See [Configuration: Reranker](configuration.md#reranker) for the endpoint contract, a `llama-server --reranking` example, and the fallback rules.

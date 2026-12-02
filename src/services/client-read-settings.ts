@@ -26,7 +26,8 @@ export type MemorySearchConfig = Pick<
   | "rerankerModel"
   | "rerankerApiKey"
   | "rerankerTimeoutMs"
->;
+> &
+  Partial<Pick<typeof CONFIG, "rerankerMinScore">>;
 
 export interface MemorySearchOptions extends MemoryReadOptions {
   config: MemorySearchConfig;

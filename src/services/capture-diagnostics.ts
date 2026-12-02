@@ -8,6 +8,7 @@ import type {
   CaptureSkipReason,
 } from "../core/host.js";
 import type { MemoryHost, MemorySourceType } from "../types/index.js";
+import { sanitiseCaptureUsage } from "./ai/capture-usage.js";
 import { getLogDirPath } from "./log-path.js";
 import { log } from "./logger.js";
 import { restrictToCurrentUser } from "./private-path.js";
@@ -54,6 +55,10 @@ export interface CaptureAttemptRecord {
   outcome: CaptureAttemptOutcome;
   /** The failure code of a failed attempt, or the skip code of a turn skipped before the model ran. */
   reason: CaptureFailureReason | CaptureSkipReason | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
 }
 
 export const DEFAULT_CAPTURE_TRACE_RETENTION_DAYS = 7;
@@ -71,6 +76,7 @@ export function buildCaptureAttemptRecord(
     diagnostics.systemPrompt === undefined && diagnostics.userPrompt === undefined
       ? null
       : (diagnostics.systemPrompt?.length ?? 0) + (diagnostics.userPrompt?.length ?? 0);
+  const usage = sanitiseCaptureUsage(diagnostics.usage);
   return {
     host: context.host,
     sourceType: context.sourceType,
@@ -90,6 +96,7 @@ export function buildCaptureAttemptRecord(
         : outcome === "skipped"
           ? (diagnostics.skipReason ?? null)
           : null,
+    ...usage,
   };
 }
 

@@ -31,6 +31,8 @@ Commands:
   memory <mode> [options]   Search, add, list, or forget memories (run with --help)
   space <action> [name]     List, create, switch, or archive memory spaces (run with --help)
   skills <mode> [options]   List skills, review proposals, record or delete turns (run with --help)
+  reranker suggest-cutoff [--save]
+                            Suggest or save a reranker score cutoff (run with --help)
   profile-catch-up          Analyse every prompt waiting for profile learning (run with --help)
   profile-normalise-categories  Preview or confirm profile category renames (run with --help)
   profile-cleanup-categories    Group category names by meaning; preview, apply or undo (run with --help)
@@ -163,6 +165,10 @@ export async function runCli(argv: string[]): Promise<number> {
   if (argv[0] === "skills") {
     const { runSkillsCommand } = await import("./skills-command.js");
     return await runSkillsCommand(argv.slice(1));
+  }
+  if (argv[0] === "reranker") {
+    const { runRerankerCommand } = await import("./reranker-command.js");
+    return await runRerankerCommand(argv.slice(1));
   }
   if (argv[0] === "profile-catch-up") {
     const { runProfileCatchUpCommand } = await import("./profile-catch-up-command.js");

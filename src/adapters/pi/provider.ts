@@ -11,6 +11,7 @@ import {
 } from "../../core/extraction.js";
 import type { CaptureSummary, CaptureSummaryRequest } from "../../core/host.js";
 import { resolvePiLiveModel } from "../../services/ai/live-model-choice.js";
+import { usageFromPi } from "../../services/ai/capture-usage.js";
 import { detectLanguage, getLanguageName } from "../../services/language-detector.js";
 
 export const PI_CAPTURE_TIMEOUT_MS = 90_000;
@@ -99,6 +100,12 @@ export interface PiAssistantReply {
   content: Array<{ type: string; text?: string }>;
   stopReason?: string;
   errorMessage?: string;
+  usage?: {
+    input?: unknown;
+    output?: unknown;
+    cacheRead?: unknown;
+    cacheWrite?: unknown;
+  };
 }
 
 function replyText(reply: PiAssistantReply): string {
@@ -223,6 +230,7 @@ export function createPiCaptureProvider(
         diagnostics.model = model.modelId;
         diagnostics.systemPrompt = systemPrompt;
         diagnostics.userPrompt = userPrompt;
+        diagnostics.usage = undefined;
       }
 
       let reply: PiAssistantReply;
@@ -245,6 +253,7 @@ export function createPiCaptureProvider(
         diagnostics.stopReason = normalizeStopReason(reply.stopReason);
         diagnostics.blockTypes = reply.content.map((block) => block.type);
         diagnostics.rawReply = rawReply;
+        diagnostics.usage = usageFromPi(reply.usage);
       }
 
       if (reply.stopReason === "error") {

@@ -76,6 +76,7 @@ export function selectImportModel(flags: ImportModelFlags): SelectedImportModel 
         request.diagnostics.path = "external-api";
         request.diagnostics.provider = providerName;
         request.diagnostics.model = modelId ?? "";
+        request.diagnostics.usage = undefined;
       }
       const { detectLanguage, getLanguageName } = await import("../services/language-detector.js");
       const target =
@@ -90,6 +91,9 @@ export function selectImportModel(flags: ImportModelFlags): SelectedImportModel 
         tool,
         `history-capture-${randomUUID()}`
       );
+      if (request.diagnostics) {
+        request.diagnostics.usage = result.usage;
+      }
       if (!result.success || !result.data) {
         if (request.diagnostics) {
           // Only an HTTP error or a request with no reply is worth a later retry.

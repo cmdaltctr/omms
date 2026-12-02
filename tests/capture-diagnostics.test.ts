@@ -34,10 +34,14 @@ const {
 
 const RECORD_KEYS = [
   "blockTypes",
+  "cacheReadTokens",
+  "cacheWriteTokens",
   "durationMs",
   "host",
+  "inputTokens",
   "model",
   "outcome",
+  "outputTokens",
   "path",
   "promptChars",
   "provider",
@@ -133,6 +137,56 @@ describe("capture attempt record", () => {
   it("carries no reason unless the attempt failed", () => {
     const record = buildCaptureAttemptRecord(context, { failureReason: "empty-text" }, "saved", 1);
     expect(record.reason).toBeNull();
+  });
+
+  it("stores valid token counts and defaults missing or non-numeric fields to null", () => {
+    const valid = buildCaptureAttemptRecord(
+      context,
+      {
+        usage: {
+          inputTokens: 1200,
+          outputTokens: 180,
+          cacheReadTokens: 0,
+          cacheWriteTokens: null,
+        },
+      },
+      "saved",
+      4
+    );
+    expect(valid).toMatchObject({
+      inputTokens: 1200,
+      outputTokens: 180,
+      cacheReadTokens: 0,
+      cacheWriteTokens: null,
+    });
+
+    const missing = buildCaptureAttemptRecord(context, {}, "saved", 4);
+    expect(missing).toMatchObject({
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+    });
+
+    const malformed = buildCaptureAttemptRecord(
+      context,
+      {
+        usage: {
+          inputTokens: "1200",
+          outputTokens: Number.NaN,
+          cacheReadTokens: -5,
+          cacheWriteTokens: 42,
+        } as unknown as NonNullable<Parameters<typeof buildCaptureAttemptRecord>[1]["usage"]>,
+      },
+      "saved",
+      4
+    );
+    expect(malformed).toMatchObject({
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: 42,
+    });
   });
 
   it("logs metadata only, never prompt or reply text", () => {

@@ -88,6 +88,7 @@ describe("OpenCode capture diagnostics", () => {
     });
     expect(diagnostics.stopReason).toBeUndefined();
     expect(diagnostics.failureReason).toBeUndefined();
+    expect(diagnostics.usage).toBeUndefined();
   });
 
   it("reports an empty reply from the host model as empty-text", async () => {
@@ -182,5 +183,53 @@ describe("OpenCode capture diagnostics", () => {
     const { diagnostics } = await run();
     expect(diagnostics.failureReason).toBe("schema-mismatch");
     expect(diagnostics.rawReply).toBe('{"type":"feature","summary":""}');
+  });
+
+  it("records usage from the external API path", async () => {
+    externalConfig();
+    const usage = {
+      inputTokens: 1200,
+      outputTokens: 180,
+      cacheReadTokens: 300,
+      cacheWriteTokens: null,
+    };
+    toolCallResult = {
+      success: true,
+      data: { summary: "Did it", type: "feature", tags: ["a"] },
+      usage,
+    };
+    const { error, diagnostics } = await run();
+    expect(error).toBeUndefined();
+    expect(diagnostics.usage).toEqual(usage);
+  });
+
+  it("clears prior usage when falling back from host model to external API", async () => {
+    hostModelConfig();
+    Object.assign(config, {
+      memoryProvider: "openai-chat",
+      memoryModel: "glm-5.3",
+      memoryApiUrl: "https://example.invalid/v1",
+      memoryApiKey: "key",
+    });
+    const { OPENCODE_EMPTY_REPLY } = await import("../src/adapters/opencode/opencode-provider.js");
+    structuredBehaviour = async () => {
+      throw new Error(OPENCODE_EMPTY_REPLY);
+    };
+    toolCallResult = {
+      success: true,
+      data: { summary: "Recovered", type: "feature", tags: ["fallback"] },
+    };
+    const diagnostics: CaptureAttemptDiagnostics = {
+      usage: { inputTokens: 999, outputTokens: 99, cacheReadTokens: null, cacheWriteTokens: null },
+    };
+    await generateOpenCodeAutoCaptureSummary({
+      context: "ctx",
+      sessionId: "s",
+      projectDirectory: "/p",
+      userPrompt: "hi",
+      diagnostics,
+    });
+    expect(diagnostics.path).toBe("external-api");
+    expect(diagnostics.usage).toBeUndefined();
   });
 });

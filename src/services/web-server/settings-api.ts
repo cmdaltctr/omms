@@ -1,5 +1,5 @@
 import { log } from "../logger.js";
-import { testReranker } from "../reranker-test.js";
+import { suggestRerankerCutoffRoute, testReranker } from "../reranker-test.js";
 import { isLoopbackHost } from "../web-api-auth.js";
 import { HOSTS, hostChoiceMessage, isMemoryHost, type MemoryHost } from "../../shared/hosts.js";
 import { importResponse, type RouteHost } from "./route-host.js";
@@ -219,6 +219,11 @@ export async function routeSettingsApi(
   if (path === "/api/settings/reranker/test") {
     const network = !isLoopbackHost(web.config.host) && !auth?.isEnabled();
     return testReranker(req, method, remoteAddress, network);
+  }
+
+  if (path === "/api/settings/reranker/suggest-cutoff") {
+    const network = !isLoopbackHost(web.config.host) && !auth?.isEnabled();
+    return suggestRerankerCutoffRoute(req, method, remoteAddress, network);
   }
 
   if (path === "/api/settings/import-maps" && method === "GET") {

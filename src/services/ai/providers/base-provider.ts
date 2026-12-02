@@ -1,3 +1,4 @@
+import type { CaptureTokenUsage } from "../../../core/host.js";
 import { redactSecrets } from "../../../utils/redact-secrets.js";
 
 export interface ToolCallResult {
@@ -13,6 +14,8 @@ export interface ToolCallResult {
   retryAfterMs?: number;
   /** True when the request got no reply at all: a timeout or a network failure. */
   transportError?: boolean;
+  /** Token usage reported by the provider, summed over all calls in the attempt. */
+  usage?: CaptureTokenUsage;
 }
 
 export interface ProviderConfig {

@@ -12,6 +12,8 @@ import type { AIProviderType } from "../session/session-types.js";
 import { log } from "../../logger.js";
 import { UserProfileValidator } from "../validators/user-profile-validator.js";
 import { parseRetryAfter } from "../../../core/capture-retry-policy.js";
+import type { CaptureTokenUsage } from "../../../core/host.js";
+import { addCaptureUsage, usageFromAnthropic } from "../capture-usage.js";
 
 interface AnthropicMessage {
   role: "user" | "assistant";
@@ -31,9 +33,11 @@ interface AnthropicResponse {
   }>;
   model: string;
   stop_reason: string;
-  usage: {
-    input_tokens: number;
-    output_tokens: number;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
   };
 }
 
@@ -98,6 +102,7 @@ export class AnthropicMessagesProvider extends BaseAIProvider {
   ): Promise<ToolCallResult> {
     // Last stop reason the provider reported, so capture diagnostics can see length limits.
     let stopReason: string | undefined;
+    let usage: CaptureTokenUsage | undefined;
     const providerTag = this.sessionProviderTag();
     let session = await this.aiSessionManager.getSession(sessionId, providerTag);
 
@@ -136,6 +141,12 @@ export class AnthropicMessagesProvider extends BaseAIProvider {
     let iterations = 0;
     const maxIterations = this.config.maxIterations ?? 5;
     const iterationTimeout = this.config.iterationTimeout ?? 30000;
+    const finish = (result: ToolCallResult): ToolCallResult => ({
+      ...result,
+      stopReason,
+      iterations,
+      ...(usage ? { usage } : {}),
+    });
 
     while (iterations < maxIterations) {
       iterations++;
@@ -190,18 +201,17 @@ export class AnthropicMessagesProvider extends BaseAIProvider {
             },
             "error"
           );
-          return {
-            stopReason,
+          return finish({
             success: false,
             error: `API error: ${response.status} - ${errorText}`,
             httpStatus: response.status,
             retryAfterMs: parseRetryAfter(response.headers?.get?.("retry-after")),
-            iterations,
-          };
+          });
         }
 
         const data = (await response.json()) as AnthropicResponse;
         stopReason = data.stop_reason;
+        usage = addCaptureUsage(usage, usageFromAnthropic(data?.usage));
 
         const assistantSequence = (await this.aiSessionManager.getLastSequence(session.id)) + 1;
         await this.aiSessionManager.addMessage({
@@ -225,12 +235,10 @@ export class AnthropicMessagesProvider extends BaseAIProvider {
             if (!result.valid) {
               throw new Error(result.errors.join(", "));
             }
-            return {
-              stopReason,
+            return finish({
               success: true,
               data: result.data,
-              iterations,
-            };
+            });
           } catch (validationError) {
             log(
               this.toolValidationErrorLogLabel(),
@@ -247,12 +255,10 @@ export class AnthropicMessagesProvider extends BaseAIProvider {
               },
               "error"
             );
-            return {
-              stopReason,
+            return finish({
               success: false,
               error: `Validation failed: ${describeValidationError(validationError)}`,
-              iterations,
-            };
+            });
           }
         }
 
@@ -275,30 +281,24 @@ export class AnthropicMessagesProvider extends BaseAIProvider {
       } catch (error) {
         clearTimeout(timeout);
         if (error instanceof Error && error.name === "AbortError") {
-          return {
-            stopReason,
+          return finish({
             success: false,
             transportError: true,
             error: `${this.timeoutLabel()} (${this.config.iterationTimeout}ms)`,
-            iterations,
-          };
+          });
         }
-        return {
-          stopReason,
+        return finish({
           success: false,
           error: String(error),
           transportError: isTransportError(error),
-          iterations,
-        };
+        });
       }
     }
 
-    return {
-      stopReason,
+    return finish({
       success: false,
       error: `Max iterations (${maxIterations}) reached without tool use`,
-      iterations,
-    };
+    });
   }
 
   private extractToolUse(data: AnthropicResponse, expectedToolName: string): any | null {

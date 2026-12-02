@@ -191,6 +191,7 @@ export async function generateOpenCodeAutoCaptureSummary(
     failureReason: undefined,
     httpStatus: undefined,
     retryAfterMs: undefined,
+    usage: undefined,
   } satisfies CaptureAttemptDiagnostics);
 
   let result;
@@ -203,6 +204,7 @@ export async function generateOpenCodeAutoCaptureSummary(
   diagnostics.stopReason = normalizeStopReason(result.stopReason);
   diagnostics.httpStatus = result.httpStatus;
   diagnostics.retryAfterMs = result.retryAfterMs;
+  diagnostics.usage = result.usage;
 
   if (!result.success || !result.data) {
     diagnostics.failureReason = toolCallFailureReason(result, diagnostics.stopReason === "length");
