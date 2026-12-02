@@ -8,7 +8,7 @@ Scoped review rules for `web/`. Complements root `REVIEW.md` and distils `web/AG
 - **Shared controls:** Use components in `web/src/lib/components/ui/`. Reject raw `<button>`, `<select>`, `<input>`, or `<label>` elements. Any unavoidable raw `<button>` must include `cursor-pointer`.
 - **Reuse existing patterns:** Reuse `ProfileTree` / `useSavedOpen` for sidebar trees, `AvatarEditorDialog` for avatar/space editing, `SpaceActionButton` for secondary card actions, and `SpaceCard` / `HostCard` / `list-row.ts` layouts rather than duplicating them.
 - **No polling for tree state:** Reload sidebar tree data via store announcements (`spaces-store.ts` / `useSpaceTree`), not interval polling.
-- **File size ceiling:** Keep `.ts` and `.tsx` files in `web/src/` at 500 lines or fewer. `AppSidebar.tsx` is over the ceiling and must not grow.
+- **File size ceiling:** Keep `.ts` and `.tsx` files in `web/src/` at 500 lines or fewer. Translation tables in `web/src/lib/i18n/` are exempt. `AppSidebar.tsx` is over the ceiling and must not grow.
 
 ## State Mutations, Confirmation & Feedback (Severe/Moderate)
 

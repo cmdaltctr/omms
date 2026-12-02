@@ -29,7 +29,7 @@ High-signal review rules for OMMS (`om-memory-system`). This file distils the cr
 - **Memory space handle resets:** Any long-lived object holding a database handle or a path derived from `storagePath` must register with `resettable()` (`src/services/spaces/store-handles.ts`). Any new `.db` file name in `src/` must be added to `tests/store-handle-coverage.test.ts`. Keep `skills.db` and the embedding model cache on the global storage path (`CONFIG.skillStoragePath ?? CONFIG.storagePath`).
 - **Host registry and parity:**
   - Shared code outside `src/adapters/`, `src/v2/`, `src/plugin.ts`, `src/shared/hosts.ts`, `src/importer/host-importers.ts`, and `live-model-choice.ts` must not compare host names, switch on them, or list them literally. Use `HOSTS`, `HOST_INFO`, `isMemoryHost`, and `HOST_IMPORTERS`.
-  - Maintain feature parity between Pi and OpenCode. OpenCode uses the V2 plugin API only (`src/v2/`, `src/adapters/opencode/`, `opencode/tui.tsx`); reject V1-shaped hooks or clients.
+  - Maintain feature parity across all hosts (OpenCode, Pi, Claude Code, and Antigravity); any required host-specific difference must be documented. OpenCode uses the V2 plugin API only (`src/v2/`, `src/adapters/opencode/`, `opencode/tui.tsx`); reject V1-shaped hooks or clients.
 - **Live model order and local defaults:**
   - Keep model resolution in `src/services/ai/live-model-choice.ts`: (1) host model (`opencodeProvider`/`opencodeModel` or `piProvider`/`piModel`; `"inherit"` means session model), (2) external API (`memoryModel`/`memoryApiUrl`/`memoryApiKey`), (3) session model. Claude Code and Antigravity use step 2 only.
   - Keep `llama.cpp` as the default local embedding runtime. Never switch a default to Ollama, and never default chat, capture, or profile models to a local runtime.
@@ -54,4 +54,4 @@ High-signal review rules for OMMS (`om-memory-system`). This file distils the cr
 
 - `bun.lock`, `web/bun.lock`, `experiments/uv.lock`
 - `CHANGELOG.md`, `dist/**`, `openspec/changes/archive/**`
-- Mechanical translation table diffs in `web/src/lib/i18n/**` (except missing/mismatched keys across `en`, `zh`, and `ar`)
+- Mechanical translation table diffs in `web/src/lib/i18n/**` (except missing or mismatched keys across `en`, `zh`, and `ar`, or non-Arabic text copied into `ar`)
