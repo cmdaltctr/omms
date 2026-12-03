@@ -376,6 +376,31 @@ describe("skills archive-all, auto-archive, lock and unlock", () => {
     expect(result.code).toBe("archived");
   });
 
+  it("from the terminal: lock, auto-archive preview, then --yes groups and skips the lock", async () => {
+    const skillsDir = join(project, "skills");
+    const file = (name: string) => join(skillsDir, name, "SKILL.md");
+    for (const name of ["cloudflare-workers", "cloudflare-d1", "cloudflare-r2"]) {
+      mkdirSync(join(skillsDir, name), { recursive: true });
+      writeFileSync(file(name), `---\nname: ${name}\ndescription: ${name}\n---\nBody\n`);
+    }
+
+    expect((await command(["lock", "cloudflare-d1"])).code).toBe(0);
+
+    const preview = await command(["auto-archive", "--by", "name"]);
+    expect(preview.code).toBe(0);
+    expect(preview.text).toContain("cloudflare-workers");
+    expect(preview.text).toContain("cloudflare-r2");
+    expect(existsSync(file("cloudflare-workers"))).toBe(true);
+
+    const done = await command(["auto-archive", "--by", "name", "--yes", "--json"]);
+    expect(done.code).toBe(0);
+    const grouped = join(skillsDir, "archived", "cloudflare");
+    expect(existsSync(join(grouped, "cloudflare-workers", "SKILL.md.archived"))).toBe(true);
+    expect(existsSync(join(grouped, "cloudflare-r2", "SKILL.md.archived"))).toBe(true);
+    // The locked skill stays where it was.
+    expect(existsSync(file("cloudflare-d1"))).toBe(true);
+  });
+
   it("auto-archive --yes stops at a failed preview and moves nothing", async () => {
     const calls: string[] = [];
     const result = await confirmWithPreviewGroups(

@@ -75,7 +75,7 @@ The page, `om-memory-system skills archive-all|auto-archive|lock|unlock` and the
 
 ### 6. Locks in `skills.db`
 
-New table `skill_locks (skill_path TEXT PRIMARY KEY, locked_at INTEGER NOT NULL)` in the skills store, with typed functions in `src/services/storage/skills/`. The store already registers with `resettable()`, so a memory space switch resets it; no new `.db` file. A lock keyed by path survives restarts; when a locked skill is archived by hand or deleted, its row stays harmless and is removed on the next list. The Unused list reply adds `locked: boolean` per skill.
+New table `skill_locks (skill_path TEXT PRIMARY KEY, locked_at INTEGER NOT NULL)` in the skills store, with typed functions in `src/services/storage/skills/`. The skills store is opened per call and its connection resets through the shared libSQL connection manager, so a memory space switch resets it; no new `.db` file. A lock keyed by path survives restarts; when a locked skill is archived by hand or deleted, its row stays harmless and is removed on the next list. The Unused list reply adds `locked: boolean` per skill.
 
 ### 7. Most used chip and call rate
 
