@@ -2,6 +2,32 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.13.0](https://github.com/cmdaltctr/omms/compare/v7.12.0...v7.13.0) (2026-12-03)
+
+
+### Features
+
+* archive all and auto archive dialogs on the skills page ([e94a6ec](https://github.com/cmdaltctr/omms/commit/e94a6ec92f8c80915bdd631274d999043acb7810))
+* archive all, auto archive and locks across page, terminal and agent tool ([671f5d4](https://github.com/cmdaltctr/omms/commit/671f5d40281e3e78d0631d0bdd6f717e0c46c0a7))
+* bulk archive follows the skills page activity range ([338e2c7](https://github.com/cmdaltctr/omms/commit/338e2c7baf9bf4e46d5bf110dd1722603ad7fa28))
+* grouped skill archive, skill locks and skill grouping ([c218fc1](https://github.com/cmdaltctr/omms/commit/c218fc15916c12d95cb3aa8551a7d32d227d34e0))
+* Most used skills, locks, Archive all and Auto archive ([49631b6](https://github.com/cmdaltctr/omms/commit/49631b66b203c422c3c14cfcdba86c3475be3073))
+
+
+### Bug Fixes
+
+* address CodeRabbit review on PR 341 ([46d10c4](https://github.com/cmdaltctr/omms/commit/46d10c438883d4b9306126c92045d6a6d7dd797b))
+* address second CodeRabbit review on PR 341 ([b4753f8](https://github.com/cmdaltctr/omms/commit/b4753f87a8ab8d43d4b78bdbb9c7ca48774c1538))
+* give the bulk archive info buttons distinct names ([68bf989](https://github.com/cmdaltctr/omms/commit/68bf9894db690bdc92a66eda0281d3f9e938fa51))
+* keep Auto archive edits, guard lock pruning and tell agents the group format ([90279d5](https://github.com/cmdaltctr/omms/commit/90279d5fb39e7aae36c0c245bf3a7aad841f23dc))
+* re-read locks before each bulk move, refuse only a taken group, give busy controls a reason ([11781c6](https://github.com/cmdaltctr/omms/commit/11781c6bb88224d3e6cfdf77f83bfffa35f123e5)), closes [#342](https://github.com/cmdaltctr/omms/issues/342) [#343](https://github.com/cmdaltctr/omms/issues/343) [#344](https://github.com/cmdaltctr/omms/issues/344)
+
+
+### Documentation
+
+* sort docs into folders and tidy repo root ([3588625](https://github.com/cmdaltctr/omms/commit/3588625a2fcb9a70efdcc4aa4f556356adf8b72a))
+* sort docs into folders and tidy repo root ([ce20d68](https://github.com/cmdaltctr/omms/commit/ce20d682a712099dee8b11dc618355308f31f24f))
+
 ## [7.12.0](https://github.com/cmdaltctr/omms/compare/v7.11.1...v7.12.0) (2026-12-03)
 
 
