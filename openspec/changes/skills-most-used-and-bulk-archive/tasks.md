@@ -24,21 +24,21 @@ Write each test first and prove it fails on the current code. Run focused tests 
 
 ## 4. Shared operation modes
 
-- [ ] 4.1 Tests: `archive-all` preview lists unlocked unused skills for folder and query, skips locked, lists refusals, moves nothing; confirm archives each, reports per-skill results, one refusal does not stop others, re-checks unused (`now-used`) and lock (`locked`).
-- [ ] 4.2 Tests: `auto-archive` preview for both methods; confirm with edited groups revalidates names and skills and moves to `archived/<group>/<name>/`; unsafe group name refused.
-- [ ] 4.3 Tests: `lock` / `unlock` modes.
-- [ ] 4.4 Implement in `skill-archive-bulk-operations.ts`, wired into `runSkillOperation`.
-- [ ] 4.5 HTTP routes for the new modes; the route passes the embedding service through dynamic `import()`.
-- [ ] 4.6 `om-memory-system skills archive-all|auto-archive [--by similarity|name]|lock|unlock`, preview without `--yes`; help text and `docs/cli.md`.
-- [ ] 4.7 Agent `skills` tool modes and description (Pi, OpenCode V2, Claude Code hook); confirm required to move; parity tests.
+- [x] 4.1 Tests: `archive-all` preview lists unlocked unused skills for folder and query, skips locked, lists refusals, moves nothing; confirm archives each, reports per-skill results, one refusal does not stop others, re-checks unused (`now-used`) and lock (`locked`).
+- [x] 4.2 Tests: `auto-archive` preview for both methods; confirm with edited groups revalidates names and skills and moves to `archived/<group>/<name>/`; unsafe group name refused.
+- [x] 4.3 Tests: `lock` / `unlock` modes.
+- [x] 4.4 Implement in `skill-archive-bulk-operations.ts`, wired into `runSkillOperation`.
+- [x] 4.5 HTTP routes for the new modes; the route passes the embedding service through dynamic `import()`.
+- [x] 4.6 `om-memory-system skills archive-all|auto-archive [--by similarity|name]|lock|unlock`, preview without `--yes`; help text and `docs/cli.md`.
+- [x] 4.7 Agent `skills` tool modes and description (Pi, OpenCode V2, Claude Code hook); confirm required to move; parity tests.
 
 ## 5. Web: filter row, info and lock
 
-- [ ] 5.1 Tests: `most-used` filter (uses > 0, sorted by uses then name, rank labels computed before the name filter, share of calls with `<1%` rule and plural forms in en/zh/ar).
-- [ ] 5.2 Add **Most used** chip (blue); **Not modified** neutral; **Unused** red; keep the radio-group keyboard behaviour.
-- [ ] 5.3 Skill info "i" button (`InfoPopover`) beside names in ranked, Most used and Unused rows; no-description text.
-- [ ] 5.4 Name filter applies in every chip; control row wraps so the box stays visible at 390 px and 1280 px.
-- [ ] 5.5 Lock toggle and lock mark on Unused rows, with accessible label and state.
+- [x] 5.1 Tests: `most-used` filter (uses > 0, sorted by uses then name, rank labels computed before the name filter, share of calls with `<1%` rule and plural forms in en/zh/ar).
+- [x] 5.2 Add **Most used** chip (blue); **Not modified** neutral; **Unused** red; keep the radio-group keyboard behaviour.
+- [x] 5.3 Skill info "i" button (`InfoPopover`) beside names in ranked, Most used and Unused rows; no-description text.
+- [x] 5.4 Name filter applies in every chip; control row wraps so the box stays visible at 390 px and 1280 px.
+- [x] 5.5 Lock toggle and lock mark on Unused rows, with accessible label and state.
 
 ## 6. Web: bulk archive
 
@@ -50,7 +50,7 @@ Write each test first and prove it fails on the current code. Run focused tests 
 
 ## 7. Docs and records
 
-- [ ] 7.1 ADR for the grouped archive layout and bulk archive rules (next free number; ADR-064 if PR 333 merged first); add to the ADR index.
+- [x] 7.1 ADR for the grouped archive layout and bulk archive rules (next free number; ADR-064 if PR 333 merged first); add to the ADR index.
 - [ ] 7.2 Update `docs/skill-learning.md` (Unused skills and the archive, locks, grouped layout, older-version note), `docs/web-ui.md`, `docs/cli.md`, and the agent tool section.
 
 ## 8. Verification

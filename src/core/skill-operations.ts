@@ -30,6 +30,14 @@ import { evidence, propose, undo } from "./skill-agent-modes.js";
 import { redactSecrets } from "../utils/redact-secrets.js";
 import { archivedMode, archiveMode, deleteMode, restoreMode } from "./skill-archive-operations.js";
 import {
+  archiveAllMode,
+  autoArchiveMode,
+  lockMode,
+  type BulkArchiveArgs,
+} from "./skill-archive-bulk-operations.js";
+import { SKILL_OPERATION_HELP } from "./skill-operation-help.js";
+import type { EmbedFn } from "../services/skill-learning/skill-grouping.js";
+import {
   promoteWorkflowMode,
   workflowsMode,
   type WorkflowOperationArgs,
@@ -56,6 +64,10 @@ export const SKILL_OPERATION_MODES = [
   "undo",
   "archived",
   "archive",
+  "archive-all",
+  "auto-archive",
+  "lock",
+  "unlock",
   "restore",
   "delete",
   "workflows",
@@ -73,7 +85,7 @@ const PROPOSAL_STATES: readonly SkillProposalState[] = [
   "undone",
 ];
 
-export interface SkillOperationArgs extends WorkflowOperationArgs {
+export interface SkillOperationArgs extends WorkflowOperationArgs, BulkArchiveArgs {
   /** Draft: a skill name, or the full path of its `SKILL.md`. */
   skill?: string;
   /** Draft a new skill: an idea from `ideas`. Needs `folder`. */
@@ -114,6 +126,8 @@ export interface SkillOperationsDeps {
   loadProfileWorkflows?: () => Promise<UserProfileWorkflow[]>;
   /** Removes `<private>` text and secrets from model text before it is saved. */
   redactText?: (text: string) => string;
+  /** Embeds texts for Auto archive by similarity; without it Auto archive groups by name. */
+  embed?: EmbedFn;
 }
 
 export interface SkillOperationResult {
@@ -129,58 +143,6 @@ export interface SkillOperationResult {
 
 export const RECORDING_OFF_TEXT =
   "Skill learning is off, so OMMS records no turns for skills. Turn it on in Settings → Skill learning, or set `skillLearning: true` in the global config.";
-
-const HELP: Array<{ mode: SkillOperationMode; args: string; description: string }> = [
-  {
-    mode: "list",
-    args: "order?",
-    description: "Skills ranked by use in the last 30 days, or by attention with order attention",
-  },
-  { mode: "ideas", args: "", description: "Up to three new skill ideas from recorded turns" },
-  {
-    mode: "draft",
-    args: "skill | idea + folder",
-    description: "Draft an improvement for a skill, or a new skill from an idea",
-  },
-  {
-    mode: "evidence",
-    args: "skill, limit?",
-    description: "A skill's SKILL.md, its numbers and its recorded turns, failed ones first",
-  },
-  {
-    mode: "propose",
-    args: "skill | idea + folder, content, summary, evidence?",
-    description: "Save your own fixed SKILL.md as a pending proposal; no external API call",
-  },
-  { mode: "proposals", args: "state?", description: "List proposals, newest first" },
-  { mode: "show", args: "id", description: "One proposal with its summary, evidence and diff" },
-  { mode: "apply", args: "id", description: "Write a pending proposal to its SKILL.md" },
-  { mode: "reject", args: "id", description: "Reject a pending proposal" },
-  { mode: "undo", args: "id", description: "Restore the file an applied proposal changed" },
-  { mode: "archived", args: "", description: "List archived skills across watched folders" },
-  {
-    mode: "archive",
-    args: "skill, confirm?",
-    description: "Preview or archive a skill into <watched>/archived/ (confirm: true to archive)",
-  },
-  { mode: "restore", args: "id", description: "Restore an archived skill to its original folder" },
-  {
-    mode: "delete",
-    args: "skill | id, confirm?",
-    description: "Preview or permanently delete a skill (confirm must equal the exact skill name)",
-  },
-  {
-    mode: "workflows",
-    args: "includeIneligible?, minFrequency?",
-    description: "List active profile workflows ranked for promotion into loop-ready skills",
-  },
-  {
-    mode: "promote-workflow",
-    args: "workflow, folder?, name?, maxRetries?, useModel?, dryRun?",
-    description: "Promote a profile workflow into a pending 4-part loop-ready SKILL.md proposal",
-  },
-  { mode: "help", args: "", description: "This list" },
-];
 
 function day(ms: number | null): string {
   return ms === null ? "never" : new Date(ms).toISOString().slice(0, 10);
@@ -425,12 +387,23 @@ async function reject(
 }
 
 function help(): SkillOperationResult {
-  const lines = HELP.map((h) => `- ${h.mode}${h.args ? ` (${h.args})` : ""}: ${h.description}`);
-  return reply("help", true, "ok", ["Skills tool modes:", ...lines].join("\n"), { modes: HELP });
+  const lines = SKILL_OPERATION_HELP.map(
+    (h) => `- ${h.mode}${h.args ? ` (${h.args})` : ""}: ${h.description}`
+  );
+  return reply("help", true, "ok", ["Skills tool modes:", ...lines].join("\n"), {
+    modes: SKILL_OPERATION_HELP,
+  });
 }
 
 /** Modes that read recorded turns. They need skill learning on. */
-const RECORDING_MODES = new Set<string>(["list", "ideas", "draft", "evidence"]);
+const RECORDING_MODES = new Set<string>([
+  "list",
+  "ideas",
+  "draft",
+  "evidence",
+  "archive-all",
+  "auto-archive",
+]);
 
 /**
  * Runs one `skills` mode. Expected outcomes return a result with a code;
@@ -480,6 +453,14 @@ export async function runSkillOperation(
         return archivedMode(deps);
       case "archive":
         return archiveMode(args, deps, now);
+      case "archive-all":
+        return await archiveAllMode(args, deps, now);
+      case "auto-archive":
+        return await autoArchiveMode(args, deps, now);
+      case "lock":
+        return await lockMode("lock", args, deps, now);
+      case "unlock":
+        return await lockMode("unlock", args, deps, now);
       case "restore":
         return restoreMode(args, deps);
       case "delete":

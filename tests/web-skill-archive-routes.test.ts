@@ -15,7 +15,8 @@ const BETA = "---\nname: beta\ndescription: Second skill\n---\nBeta body\n";
 
 async function scenario(
   body: string,
-  extraSetup?: (home: string, skills: string) => string[] | void
+  extraSetup?: (home: string, skills: string) => string[] | void,
+  extraConfig: Record<string, unknown> = {}
 ) {
   const home = mkdtempSync(join(tmpdir(), "omms-skill-archive-routes-"));
   dirs.push(home);
@@ -29,7 +30,10 @@ async function scenario(
   mkdirSync(project, { recursive: true });
   const configPath = join(home, ".config", "omms", "omms.jsonc");
   mkdirSync(join(home, ".config", "omms"), { recursive: true });
-  writeFileSync(configPath, JSON.stringify({ skillFolders: [skills, ...extraFolders] }, null, 2));
+  writeFileSync(
+    configPath,
+    JSON.stringify({ skillFolders: [skills, ...extraFolders], ...extraConfig }, null, 2)
+  );
 
   const script = `
     const { join } = await import("node:path");
@@ -145,5 +149,71 @@ describe("skill archive HTTP routes", () => {
 
     const linked2 = out.withReal.find((f: { display: string }) => f.display === "~/.claude/skills");
     expect(linked2.realSkills).toBe(1);
+  });
+
+  it("previews and confirms Archive all, Auto archive, lock and unlock", async () => {
+    const out = await scenario(
+      `
+      const { mkdirSync, writeFileSync } = await import("node:fs");
+      for (const n of ["cloud-one", "cloud-two"]) {
+        mkdirSync(join(skills, n), { recursive: true });
+        writeFileSync(join(skills, n, "SKILL.md"), "---\\nname: " + n + "\\n---\\nBody\\n");
+      }
+      const off = await call("/api/skills/lock", "POST", {});
+      const locked = await call("/api/skills/lock", "POST", { skill: alphaPath });
+      const allPreview = await call("/api/skills/archive-all", "POST", { query: "a" });
+      const unlocked = await call("/api/skills/unlock", "POST", { path: alphaPath });
+      const autoPreview = await call("/api/skills/auto-archive", "POST", { method: "name" });
+      const unsafe = await call("/api/skills/auto-archive", "POST", {
+        confirm: true,
+        groups: [{ name: "../x", skills: ["cloud-one", "cloud-two"] }],
+      });
+      const noGroups = await call("/api/skills/auto-archive", "POST", { confirm: true });
+      const stillThere = existsSync(join(skills, "cloud-one", "SKILL.md"));
+      const autoDone = await call("/api/skills/auto-archive", "POST", {
+        confirm: true,
+        groups: autoPreview.body.data.groups,
+        skills: [],
+      });
+      const allDone = await call("/api/skills/archive-all", "POST", { confirm: true });
+      return {
+        off, locked, allPreview, unlocked, autoPreview, unsafe, noGroups, stillThere, autoDone, allDone,
+        grouped: existsSync(join(skills, "archived", "cloud", "cloud-one", "SKILL.md.archived")),
+        alphaFlat: existsSync(join(skills, "archived", "alpha", "SKILL.md.archived")),
+      };
+    `,
+      undefined,
+      { skillLearning: true }
+    );
+
+    expect(out.off.status).toBe(400);
+    expect(out.locked.status).toBe(200);
+    expect(out.locked.body).toMatchObject({ success: true, code: "ok", data: { locked: true } });
+
+    expect(out.allPreview.status).toBe(200);
+    expect(out.allPreview.body.code).toBe("preview");
+    expect(out.allPreview.body.data.skills.map((s: { name: string }) => s.name)).toEqual(["beta"]);
+    expect(out.allPreview.body.data.locked).toBe(1);
+    expect(out.unlocked.body.data.locked).toBe(false);
+
+    expect(out.autoPreview.body.data.method).toBe("name");
+    expect(out.autoPreview.body.data.groups[0].name).toBe("cloud");
+    expect(out.unsafe.status).toBe(400);
+    expect(out.unsafe.body.code).toBe("group-bad-characters");
+    expect(out.noGroups.status).toBe(400);
+    expect(out.noGroups.body.code).toBe("groups-required");
+    expect(out.stillThere).toBe(true);
+
+    expect(out.autoDone.status).toBe(200);
+    expect(out.autoDone.body.data.archived).toBe(2);
+    expect(out.grouped).toBe(true);
+    expect(out.allDone.body.data.archived).toBe(2);
+    expect(out.alphaFlat).toBe(true);
+  });
+
+  it("refuses Archive all while skill learning is off", async () => {
+    const out = await scenario(`return await call("/api/skills/archive-all", "POST", {});`);
+    expect(out.status).toBe(409);
+    expect(out.body.code).toBe("recording-off");
   });
 });

@@ -235,3 +235,55 @@ describe("the agent previews delete and archives through the host tool", () => {
     expect(listed.data.workflows).toEqual([]);
   });
 });
+
+// Host parity: Pi, OpenCode V2 and Claude Code list the same modes and arguments.
+describe("every host's skills tool has the bulk archive and lock modes", () => {
+  const BULK_MODES = ["archive-all", "auto-archive", "lock", "unlock"];
+  const BULK_ARGS = ["days", "groups", "method", "query"];
+
+  it("Pi, OpenCode V2 and Claude Code list the same modes and arguments", async () => {
+    const { SKILLS_TOOL_MODES, SKILLS_TOOL_INPUT_SCHEMA, SKILLS_TOOL_DESCRIPTION } =
+      await import("../src/core/skills-tool.js");
+    for (const mode of BULK_MODES) expect(SKILLS_TOOL_MODES).toContain(mode);
+    const coreArgs = Object.keys(SKILLS_TOOL_INPUT_SCHEMA.properties).sort();
+    expect(coreArgs).toEqual(expect.arrayContaining(BULK_ARGS));
+    expect(SKILLS_TOOL_INPUT_SCHEMA.properties.method.enum).toEqual(["similarity", "name"]);
+
+    const { registerPiSkillsTool } = await import("../src/adapters/pi/skills-tool.js");
+    const tools: any[] = [];
+    registerPiSkillsTool(
+      { registerTool: (def: any) => tools.push(def) } as any,
+      await import("../src/config.js")
+    );
+    const pi = tools[0];
+    expect(pi.parameters.properties.mode.anyOf.map((m: any) => m.const)).toEqual([
+      ...SKILLS_TOOL_MODES,
+    ]);
+    expect(Object.keys(pi.parameters.properties).sort()).toEqual(coreArgs);
+
+    const { registerOpencodeTools, createOpencodeTools } = await import("../src/v2/tools.js");
+    const registered = new Map<string, any>();
+    await registerOpencodeTools(
+      {
+        tool: {
+          transform: async (edit: any) => edit({ add: (d: any) => registered.set(d.name, d) }),
+        },
+      } as any,
+      createOpencodeTools({ directory: baseDir }, "English")
+    );
+    const opencode = registered.get("skills").input;
+    expect(opencode.properties.mode.enum).toEqual([...SKILLS_TOOL_MODES]);
+    expect(Object.keys(opencode.properties).sort()).toEqual(coreArgs);
+
+    const claude = await import("../hooks/omms-skills-tool.jsx");
+    expect(claude.INPUT_SCHEMA.properties.mode.enum).toEqual([...SKILLS_TOOL_MODES]);
+    expect(Object.keys(claude.INPUT_SCHEMA.properties).sort()).toEqual(coreArgs);
+    expect(claude.INPUT_SCHEMA.properties.method.enum).toEqual(["similarity", "name"]);
+
+    // The rule the agent reads: preview first, move only with confirm: true.
+    for (const description of [SKILLS_TOOL_DESCRIPTION, claude.DESCRIPTION]) {
+      for (const mode of BULK_MODES) expect(description).toContain(`"${mode}"`);
+      expect(description).toContain("moves only with confirm: true");
+    }
+  });
+});

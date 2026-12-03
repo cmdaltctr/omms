@@ -3,7 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { initConfig } from "../src/config.js";
-import { parseOperationArgs, runSkillsCommand } from "../src/cli/skills-command.js";
+import {
+  confirmWithPreviewGroups,
+  parseOperationArgs,
+  runSkillsCommand,
+} from "../src/cli/skills-command.js";
 import { hashSkillContent } from "../src/services/skill-learning/apply.js";
 import { createProposal, getProposal } from "../src/services/storage/skills/proposals.js";
 import { SkillStore, skillsDbPath } from "../src/services/storage/skills/store.js";
@@ -302,5 +306,104 @@ describe("skills archive, restore, delete and archived", () => {
     const deleted = await command(["delete", "s-web-search", "--confirm", "s-web-search"]);
     expect(deleted.code).toBe(0);
     expect(existsSync(skillPath)).toBe(false);
+  });
+});
+
+describe("skills archive-all, auto-archive, lock and unlock", () => {
+  it("lists the bulk archive and lock modes in help text", async () => {
+    const run = await command(["--help"]);
+    for (const text of ["archive-all", "auto-archive", "--by", "--query", "--days", "--groups"]) {
+      expect(run.text).toContain(text);
+    }
+    expect(run.text).toContain("lock <skill>");
+    expect(run.text).toContain("unlock <skill>");
+  });
+
+  it("archive-all passes folder, query and days, and confirms only with --yes", () => {
+    const preview = parseOperationArgs(
+      ["--folder", "/skills", "--query", "cloud", "--days", "30", "--json"],
+      "archive-all"
+    );
+    expect(preview.args).toMatchObject({ folder: "/skills", query: "cloud", days: 30 });
+    expect(preview.args.confirm).toBeUndefined();
+    expect(parseOperationArgs(["--yes"], "archive-all").args.confirm).toBe(true);
+  });
+
+  it("auto-archive maps --by to method, reads --groups as JSON and confirms only with --yes", () => {
+    const preview = parseOperationArgs(["--by", "name", "--query", "cloud"], "auto-archive");
+    expect(preview.args).toMatchObject({ method: "name", query: "cloud" });
+    expect(preview.args.confirm).toBeUndefined();
+    const groups = [{ name: "cloudflare", skills: ["cloudflare-workers", "cloudflare-d1"] }];
+    const confirmed = parseOperationArgs(
+      ["--by", "similarity", "--groups", JSON.stringify(groups), "--yes"],
+      "auto-archive"
+    );
+    expect(confirmed.args).toMatchObject({ method: "similarity", groups, confirm: true });
+  });
+
+  it("refuses a bad --by, --days or --groups value", () => {
+    expect(() => parseOperationArgs(["--by", "size"], "auto-archive")).toThrow("--by");
+    expect(() => parseOperationArgs(["--days", "soon"], "archive-all")).toThrow("--days");
+    expect(() => parseOperationArgs(["--groups", "not json"], "auto-archive")).toThrow("--groups");
+    expect(() => parseOperationArgs(["--groups", '{"name":"x"}'], "auto-archive")).toThrow(
+      "--groups"
+    );
+  });
+
+  it("lock and unlock take the skill as a positional argument", () => {
+    expect(parseOperationArgs(["s-rare"], "lock").args.skill).toBe("s-rare");
+    expect(parseOperationArgs(["s-rare"], "unlock").args.skill).toBe("s-rare");
+    expect(parseOperationArgs(["--skill", "s-rare"], "lock").args.skill).toBe("s-rare");
+  });
+
+  it("auto-archive --yes without --groups confirms the preview's groups as they are", async () => {
+    const groups = [{ name: "cloudflare", skills: ["cloudflare-workers", "cloudflare-d1"] }];
+    const calls: Array<{ mode: string; args: any }> = [];
+    const result = await confirmWithPreviewGroups(
+      "auto-archive",
+      { method: "name", query: "cloud", confirm: true },
+      async (mode, args) => {
+        calls.push({ mode, args });
+        return args.confirm
+          ? { success: true, mode, code: "archived", text: "Archived 2" }
+          : { success: true, mode, code: "preview", text: "Preview", data: { groups, flat: [] } };
+      }
+    );
+    expect(calls).toEqual([
+      { mode: "auto-archive", args: { method: "name", query: "cloud" } },
+      { mode: "auto-archive", args: { method: "name", query: "cloud", confirm: true, groups } },
+    ]);
+    expect(result.code).toBe("archived");
+  });
+
+  it("auto-archive --yes stops at a failed preview and moves nothing", async () => {
+    const calls: string[] = [];
+    const result = await confirmWithPreviewGroups(
+      "auto-archive",
+      { confirm: true },
+      async (mode, args) => {
+        calls.push(args.confirm ? "confirm" : "preview");
+        return { success: false, mode, code: "recording-off", text: "Skill learning is off" };
+      }
+    );
+    expect(calls).toEqual(["preview"]);
+    expect(result.code).toBe("recording-off");
+  });
+
+  it("runs one call for given groups, a preview, or any other mode", async () => {
+    const groups = [{ name: "cloudflare", skills: ["a", "b"] }];
+    const seen: Array<{ mode: string; args: any }> = [];
+    const run = async (mode: string, args: any) => {
+      seen.push({ mode, args });
+      return { success: true, mode, code: "ok", text: "ok" };
+    };
+    await confirmWithPreviewGroups("auto-archive", { groups, confirm: true }, run);
+    await confirmWithPreviewGroups("auto-archive", { method: "name" }, run);
+    await confirmWithPreviewGroups("archive-all", { confirm: true }, run);
+    expect(seen).toEqual([
+      { mode: "auto-archive", args: { groups, confirm: true } },
+      { mode: "auto-archive", args: { method: "name" } },
+      { mode: "archive-all", args: { confirm: true } },
+    ]);
   });
 });

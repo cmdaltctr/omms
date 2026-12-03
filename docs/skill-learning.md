@@ -146,10 +146,14 @@ In **Automatic** mode, OMMS drafts and applies an improvement on its own once th
 
 ## Agents and the terminal
 
-Pi, OpenCode and Claude Code have a `skills` tool. An agent can list skills, find ideas, draft, list and show proposals, apply, reject or undo them, and list archived skills, archive, restore or permanently delete a skill. An agent applies a proposal, archives, restores or deletes a skill only when you ask.
+Pi, OpenCode and Claude Code have a `skills` tool. An agent can list skills, find ideas, draft, list and show proposals, apply, reject or undo them, and list archived skills, archive, restore or permanently delete a skill. It can also archive many unused skills at once, and lock or unlock a skill. An agent applies a proposal, archives, restores, deletes, locks or unlocks a skill only when you ask.
 
 - `archived`: lists archived skills across watched folders.
 - `archive` (`skill`, optional `confirm: true`): without `confirm: true`, returns a preview of the real path, target `archived/` folder, file count and symlinks without moving files. Show the preview to the user before confirming.
+- `archive-all` (optional `folder`, `query`, `days`, `confirm: true`): without `confirm: true`, returns a preview of every unlocked unused skill that matches, with its target path and any refusal. It moves nothing. With `confirm: true`, it archives each one flat into `archived/<name>/` and returns a result for each skill.
+- `auto-archive` (optional `method` `"similarity"` or `"name"`, `folder`, `query`, `days`, `groups`, `confirm: true`): without `confirm: true`, returns a preview of groups `{ name, skills }` and the skills with no group. It moves nothing. To confirm, the agent sends back the groups with `confirm: true`, renamed or removed as you ask. Each group goes into `archived/<group>/<name>/`. On Claude Code the tool refuses `confirm: true` without `groups`.
+- `lock` (`skill`) and `unlock` (`skill`): set or clear a lock. `archive-all` and `auto-archive` skip a locked skill.
+- The agent calls `archive-all` and `auto-archive` without `confirm` first and shows you the preview. Files move only with `confirm: true`.
 - `restore` (`id`): restores an archived skill by its archive id (for example `~/.agents/skills/archived/s-old`).
 - `delete` (`skill` or `id`, `confirm: "<exact skill name>"`): without `confirm`, returns a preview and warning without deleting. Deleting requires `confirm` set to the exact skill name; a boolean `true` is refused with `confirm-mismatch`.
 - `workflows` (optional `includeIneligible`, `minFrequency`): inspects active profile workflows without creating a missing `user-profiles.db`, ranks eligible workflows by frequency, confidence and step completeness, and lists matched watched skills. With a `minFrequency` other than the default 2, the text list shows ids in place of rank numbers, because `promote-workflow` counts rank numbers in its own list.
@@ -176,6 +180,9 @@ om-memory-system skills propose --skill s-web-search --summary "Explain the curl
 om-memory-system skills archived
 om-memory-system skills archive s-old          # preview only
 om-memory-system skills archive s-old --yes    # move into archived/
+om-memory-system skills archive-all --query cloud        # preview only
+om-memory-system skills auto-archive --by name --yes     # move the previewed groups
+om-memory-system skills lock s-rare
 om-memory-system skills restore ~/.agents/skills/archived/s-old
 om-memory-system skills delete s-old --confirm s-old
 om-memory-system skills workflows

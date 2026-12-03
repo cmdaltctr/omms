@@ -26,6 +26,12 @@ Modes:
   undo                      Restore the file an applied proposal changed (--id)
   archived                  List archived skills across watched folders
   archive <skill> [--yes]   Preview or archive a skill into <watched>/archived/
+  archive-all [--yes]       Preview or archive every unlocked unused skill, flat into archived/<name>/
+                            (--folder, --query, --days)
+  auto-archive [--yes]      Preview or archive unlocked unused skills in groups, archived/<group>/<name>/
+                            (--by, --folder, --query, --days, --groups)
+  lock <skill>              Lock a skill so archive-all and auto-archive skip it
+  unlock <skill>            Remove the lock from a skill
   restore <id>              Restore an archived skill to its original folder
   delete <skill|id> [--confirm <name>]
                             Preview or permanently delete a skill (--confirm <name> required)
@@ -42,7 +48,13 @@ Options for the modes from list to help:
   --idea-description <text> Description of a new skill idea (draft, propose)
   --idea-reason <text>      Why the idea is needed, from ideas (draft)
   --idea-evidence <ids>     The idea's evidence turn ids, such as 12,14 (draft)
-  --folder <path>           Watched folder for a new skill (draft, propose)
+  --folder <path>           Watched folder for a new skill (draft, propose), or only skills in it
+                            (archive-all, auto-archive)
+  --query <text>            Only skills whose name contains the text (archive-all, auto-archive)
+  --days <n>                Unused means no use in the last n days (archive-all, auto-archive)
+  --by <method>             similarity (default) or name: how to group skills (auto-archive)
+  --groups <json>           Groups to archive, such as [{"name":"cloudflare","skills":["a","b"]}].
+                            Without it, --yes archives the previewed groups as they are (auto-archive)
   --limit <n>               Recorded turns to show, 1 to 20; default 10 (evidence)
   --content-file <path>     File with the full new SKILL.md; - reads standard input (propose)
   --summary <text>          What changed and why (propose)
@@ -50,7 +62,7 @@ Options for the modes from list to help:
   --state <state>           pending, applied, stale, rejected or undone (proposals)
   --order <order>           uses (default) or attention (list)
   --id <id>                 Proposal id (show, apply, reject, undo) or archive id (restore, delete)
-  --yes                     Confirm archiving (archive)
+  --yes                     Confirm archiving (archive, archive-all, auto-archive)
   --confirm <name>          Exact skill name to confirm permanent deletion (delete)
   --workflow <id|n|text>    Profile workflow id, 1-based rank index or description (promote-workflow)
   --name <skill-name>       Custom kebab-case skill name (promote-workflow)
@@ -63,7 +75,8 @@ Options for the modes from list to help:
   --directory <path>        Project folder (default: the working folder)
   --json                   Print the result as one JSON document
 
-Without --yes or --confirm, archive, delete, record-past and delete-turns print a preview and change nothing.
+Without --yes or --confirm, archive, archive-all, auto-archive, delete, record-past and delete-turns
+print a preview and change nothing.
 Run record-past or delete-turns with --help to see its options.`;
 
 type Print = (line: string) => void;
@@ -81,6 +94,10 @@ const OPERATION_MODES = new Set([
   "undo",
   "archived",
   "archive",
+  "archive-all",
+  "auto-archive",
+  "lock",
+  "unlock",
   "restore",
   "delete",
   "workflows",
@@ -88,7 +105,17 @@ const OPERATION_MODES = new Set([
   "help",
 ]);
 
-const POSITIONAL_MODES = new Set(["archive", "restore", "delete", "promote-workflow"]);
+const POSITIONAL_MODES = new Set([
+  "archive",
+  "lock",
+  "unlock",
+  "restore",
+  "delete",
+  "promote-workflow",
+]);
+
+/** Modes that `--yes` confirms. Delete needs `--confirm <name>` instead. */
+const YES_MODES = new Set(["archive", "archive-all", "auto-archive"]);
 
 const VALUE_FLAGS = new Set([
   "--skill",
@@ -110,18 +137,69 @@ const VALUE_FLAGS = new Set([
   "--name",
   "--max-retries",
   "--min-frequency",
+  "--query",
+  "--days",
+  "--by",
+  "--groups",
   // Hidden: the Claude Code tool passes `--applied-by agent`.
   "--applied-by",
 ]);
 
 type AppliedBy = "person" | "agent";
 
+/** A group of skills that auto-archive moves into `archived/<name>/`. */
+interface ArchiveGroup {
+  name: string;
+  skills: string[];
+}
+
+/** The shared operation arguments plus the bulk archive ones (archive-all, auto-archive). */
+export type CliOperationArgs = SkillOperationArgs & {
+  query?: string;
+  days?: number;
+  method?: "similarity" | "name";
+  groups?: ArchiveGroup[];
+};
+
+function parseDays(value: string): number {
+  const days = /^\d+$/.test(value) ? Number(value) : 0;
+  if (days < 1) throw new Error("--days needs a whole number of days, 1 or more");
+  return days;
+}
+
+function parseMethod(value: string): "similarity" | "name" {
+  if (value !== "similarity" && value !== "name") {
+    throw new Error("--by accepts similarity or name");
+  }
+  return value;
+}
+
+function parseGroups(value: string): ArchiveGroup[] {
+  const message = '--groups needs a JSON list such as [{"name":"cloudflare","skills":["a","b"]}]';
+  let groups: unknown;
+  try {
+    groups = JSON.parse(value);
+  } catch {
+    throw new Error(message);
+  }
+  const valid =
+    Array.isArray(groups) &&
+    groups.every(
+      (group) =>
+        typeof group?.name === "string" &&
+        Array.isArray(group.skills) &&
+        group.skills.every((skill: unknown) => typeof skill === "string")
+    );
+  if (!valid) throw new Error(message);
+  return groups as ArchiveGroup[];
+}
+
 /** Parse the shared modes' options. Throws on bad input or an unreadable content file. */
 export function parseOperationArgs(
   argv: string[],
   mode?: string
 ): {
-  args: SkillOperationArgs;
+  args: CliOperationArgs;
   json: boolean;
   appliedBy: AppliedBy;
   directory?: string;
@@ -184,7 +262,7 @@ export function parseOperationArgs(
   if (mode === "delete" && yes) {
     throw new Error("Delete cannot use --yes. Confirm with --confirm <skill-name>.");
   }
-  const args: SkillOperationArgs = {
+  const args: CliOperationArgs = {
     skill: values["--skill"],
     id: values["--id"],
     state: values["--state"],
@@ -197,6 +275,10 @@ export function parseOperationArgs(
     name: values["--name"],
     maxRetries: values["--max-retries"],
     minFrequency: values["--min-frequency"],
+    ...(values["--query"] !== undefined ? { query: values["--query"] } : {}),
+    ...(values["--days"] !== undefined ? { days: parseDays(values["--days"]) } : {}),
+    ...(values["--by"] !== undefined ? { method: parseMethod(values["--by"]) } : {}),
+    ...(values["--groups"] !== undefined ? { groups: parseGroups(values["--groups"]) } : {}),
     ...(includeIneligible ? { includeIneligible: true } : {}),
     ...(includeUnvalidated ? { includeUnvalidated: true } : {}),
     ...(useModel ? { useModel: true } : {}),
@@ -209,7 +291,7 @@ export function parseOperationArgs(
   }
   if (values["--confirm"] !== undefined) {
     args.confirm = values["--confirm"];
-  } else if (yes && mode === "archive") {
+  } else if (yes && mode && YES_MODES.has(mode)) {
     args.confirm = true;
   }
   const contentFile = values["--content-file"];
@@ -244,6 +326,28 @@ export function parseOperationArgs(
   };
 }
 
+type RunMode = (mode: string, args: CliOperationArgs) => Promise<SkillOperationResult>;
+
+/**
+ * `auto-archive --yes` with no `--groups` confirms the preview's groups as they
+ * are: it previews first, then sends those groups back with `confirm`. A failed
+ * preview stops there and moves nothing. Every other call runs once.
+ */
+export async function confirmWithPreviewGroups(
+  mode: string,
+  args: CliOperationArgs,
+  run: RunMode
+): Promise<SkillOperationResult> {
+  if (mode !== "auto-archive" || args.confirm !== true || args.groups !== undefined) {
+    return run(mode, args);
+  }
+  const { confirm: _confirm, ...previewArgs } = args;
+  const preview = await run(mode, previewArgs);
+  const groups = (preview.data as { groups?: unknown } | undefined)?.groups;
+  if (!preview.success || !Array.isArray(groups)) return preview;
+  return run(mode, { ...args, groups: groups as ArchiveGroup[] });
+}
+
 /** Run one shared `skills` mode for the working directory (spec: Agents and terminal reach operations). */
 async function runOperation(
   mode: string,
@@ -273,10 +377,9 @@ async function runOperation(
     }
     const { runSkillOperation } = await import("../core/skill-operations.js");
     const { skillOperationsDeps } = await import("../services/skill-learning/operations-deps.js");
-    result = await runSkillOperation(
-      mode,
-      parsed.args,
-      skillOperationsDeps(directory, parsed.appliedBy, configModule)
+    const deps = skillOperationsDeps(directory, parsed.appliedBy, configModule);
+    result = await confirmWithPreviewGroups(mode, parsed.args, (runMode, runArgs) =>
+      runSkillOperation(runMode, runArgs, deps)
     );
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);

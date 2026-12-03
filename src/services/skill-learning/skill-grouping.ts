@@ -8,6 +8,8 @@
  * `archived/<group>/<name>/`, so they are always valid kebab-case names.
  */
 
+import { GROUP_NAME_MAX, sanitiseGroupName, validateGroupName } from "./skill-archive-groups.js";
+
 export type GroupingMethod = "similarity" | "name";
 
 export interface GroupingSkill {
@@ -49,7 +51,6 @@ export interface SimilarityOptions {
 export const SIMILARITY_THRESHOLD = 0.77;
 /** Texts sent to `embed` per call. */
 export const EMBED_BATCH_SIZE = 16;
-export const MAX_GROUP_NAME_LENGTH = 40;
 
 const REASON_TIMEOUT = "The embedding model did not answer in time.";
 const REASON_CANCELLED = "The embedding request was cancelled.";
@@ -126,15 +127,13 @@ function descriptionTokens(description: string | undefined): string[] {
   );
 }
 
-/** A group name from a label: lowercase `[a-z0-9-]`, at most 40 characters, never `archived`. Empty when nothing is left. */
+/**
+ * A group name from a label: punctuation becomes a dash, then the archive's own
+ * `sanitiseGroupName` and `validateGroupName` rules apply. Empty when nothing valid is left.
+ */
 export function sanitiseGroupLabel(label: string): string {
-  const cleaned = label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, MAX_GROUP_NAME_LENGTH)
-    .replace(/-+$/, "");
-  return cleaned === "archived" ? "" : cleaned;
+  const name = sanitiseGroupName(label.replace(/[^a-zA-Z0-9]+/g, "-"));
+  return validateGroupName(name).ok ? name : "";
 }
 
 function byName(a: GroupingSkill, b: GroupingSkill): number {
@@ -145,7 +144,7 @@ function uniqueName(base: string, taken: Set<string>): string {
   let name = base;
   for (let n = 2; taken.has(name); n++) {
     const suffix = `-${n}`;
-    name = base.slice(0, MAX_GROUP_NAME_LENGTH - suffix.length).replace(/-+$/, "") + suffix;
+    name = base.slice(0, GROUP_NAME_MAX - suffix.length).replace(/-+$/, "") + suffix;
   }
   taken.add(name);
   return name;

@@ -75,12 +75,17 @@ describe("registration", () => {
       "undo",
       "archived",
       "archive",
+      "archive-all",
+      "auto-archive",
+      "lock",
+      "unlock",
       "restore",
       "delete",
       "workflows",
       "promote-workflow",
       "help",
     ]);
+    expect(skills.description).toContain("moves only with confirm: true");
     // The agent path: evidence, then propose, with no external API call.
     expect(skills.description).toContain('"evidence"');
     expect(skills.description).toContain('"propose"');
@@ -304,7 +309,7 @@ describe("calls", () => {
       const reason = textOf(await $.tool.call({ tool: FULL as any, mode }));
       expect(reason).toContain(`Unknown mode "${mode}"`);
       expect(reason).toContain(
-        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, restore, delete, workflows, promote-workflow, help"
+        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, archive-all, auto-archive, lock, unlock, restore, delete, workflows, promote-workflow, help"
       );
     }
     expect(runs).toHaveLength(0);
@@ -357,6 +362,56 @@ describe("calls", () => {
     const out = textOf(await $.tool.call({ tool: FULL as any, mode: "list" }));
     expect(out.startsWith("skills failed:")).toBe(true);
     expect(out).toContain("node not found");
+  });
+
+  test("passes archive-all, auto-archive, lock and unlock; no confirm means no --yes", async ($, on) => {
+    const { runs } = await start($, on);
+    const groups = [{ name: "cloudflare", skills: ["cloudflare-workers", "cloudflare-d1"] }];
+    await $.tool.call({
+      tool: FULL as any,
+      mode: "archive-all",
+      folder: "/skills",
+      query: "cloud",
+      days: 30,
+    });
+    await $.tool.call({ tool: FULL as any, mode: "archive-all", confirm: true });
+    await $.tool.call({ tool: FULL as any, mode: "auto-archive", method: "name", query: "cloud" });
+    await $.tool.call({ tool: FULL as any, mode: "auto-archive", groups, confirm: true });
+    await $.tool.call({ tool: FULL as any, mode: "lock", skill: "s-rare" });
+    await $.tool.call({ tool: FULL as any, mode: "unlock", skill: "s-rare" });
+    expect(runs.map(skillsArgs)).toEqual([
+      [
+        "skills",
+        "archive-all",
+        "--folder",
+        "/skills",
+        "--query",
+        "cloud",
+        "--days",
+        "30",
+        "--json",
+      ],
+      ["skills", "archive-all", "--yes", "--json"],
+      ["skills", "auto-archive", "--by", "name", "--query", "cloud", "--json"],
+      ["skills", "auto-archive", "--groups", JSON.stringify(groups), "--yes", "--json"],
+      ["skills", "lock", "--skill", "s-rare", "--json"],
+      ["skills", "unlock", "--skill", "s-rare", "--json"],
+    ]);
+    // Grouping by similarity waits for the local embedding model.
+    expect(runs.map((run) => run.timeoutMs)).toEqual([
+      60_000, 60_000, 60_000, 180_000, 60_000, 60_000,
+    ]);
+  });
+
+  test("refuses auto-archive confirm without groups, and lock or unlock without a skill", async ($, on) => {
+    const { runs } = await start($, on);
+    expect(
+      textOf(await $.tool.call({ tool: FULL as any, mode: "auto-archive", confirm: true }))
+    ).toBe("auto-archive with confirm needs the groups from the preview.");
+    for (const mode of ["lock", "unlock"]) {
+      expect(textOf(await $.tool.call({ tool: FULL as any, mode }))).toBe(`${mode} needs a skill.`);
+    }
+    expect(runs).toHaveLength(0);
   });
 
   test("passes workflows and promote-workflow with flags and model timeout", async ($, on) => {

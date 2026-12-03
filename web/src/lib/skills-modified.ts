@@ -1,13 +1,15 @@
 import type { FolderRow, SkillRow } from "./skills-api";
 
 /**
- * Which ranked skills show: every one, the ones no applied proposal changed,
- * the ones one did, the ones marked Suggested, or the ones unused in the
- * chosen Activity range.
+ * Which ranked skills show: every one, the ones used in the ranking window
+ * (most used first), the ones no applied proposal changed, the ones one did,
+ * the ones marked Suggested, or the ones unused in the chosen Activity range.
  */
-export type ModifiedFilter = "all" | "not-modified" | "modified" | "suggested" | "unused";
+export type ModifiedFilter =
+  "all" | "most-used" | "not-modified" | "modified" | "suggested" | "unused";
 export const MODIFIED_FILTERS: readonly ModifiedFilter[] = [
   "all",
+  "most-used",
   "not-modified",
   "modified",
   "suggested",
@@ -17,13 +19,14 @@ export const MODIFIED_FILTER_KEY = "omms-skills-modified-filter";
 export const FOLDER_FILTER_KEY = "omms-skills-folder-filter";
 
 export function modifiedCounts(
-  skills: readonly Pick<SkillRow, "modified" | "suggested">[],
+  skills: readonly Pick<SkillRow, "modified" | "suggested" | "uses">[],
   unused = 0
 ): Record<ModifiedFilter, number> {
   const modified = skills.filter((skill) => skill.modified).length;
   const suggested = skills.filter((skill) => skill.suggested).length;
   return {
     all: skills.length,
+    "most-used": skills.filter((skill) => skill.uses > 0).length,
     "not-modified": skills.length - modified,
     modified,
     suggested,
@@ -33,6 +36,7 @@ export function modifiedCounts(
 
 export function applyModifiedFilter(skills: SkillRow[], filter: ModifiedFilter): SkillRow[] {
   if (filter === "all" || filter === "unused") return skills;
+  if (filter === "most-used") return skills.filter((skill) => skill.uses > 0);
   if (filter === "suggested") return skills.filter((skill) => skill.suggested);
   return skills.filter((skill) => skill.modified === (filter === "modified"));
 }

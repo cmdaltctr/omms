@@ -7,6 +7,7 @@ import { cn } from "$lib/utils";
 
 const LABEL: Record<ModifiedFilter, string> = {
   all: "All ({count})",
+  "most-used": "Most used ({count})",
   "not-modified": "Not modified ({count})",
   modified: "Modified ({count})",
   suggested: "Suggested ({count})",
@@ -14,18 +15,21 @@ const LABEL: Record<ModifiedFilter, string> = {
 };
 /**
  * Each choice keeps its colour, so the meaning stays when it is not chosen:
- * green for modified, blue for not modified, neutral for all. The theme sets
- * the colours. The chosen button gets a stronger fill and border.
+ * blue only for most used, green for modified, red for unused, neutral for all
+ * and not modified. The theme sets the colours. The chosen button gets a
+ * stronger fill and border.
  */
+const NEUTRAL = {
+  idle: "border-input bg-card text-muted-foreground hover:bg-interactive-hover",
+  chosen: "border-primary/40 bg-selection text-foreground",
+};
 const TONE: Record<ModifiedFilter, { idle: string; chosen: string }> = {
-  all: {
-    idle: "border-input bg-card text-muted-foreground hover:bg-interactive-hover",
-    chosen: "border-primary/40 bg-selection text-foreground",
-  },
-  "not-modified": {
+  all: NEUTRAL,
+  "most-used": {
     idle: "border-status-info/35 bg-status-info/5 text-status-info hover:bg-status-info/15",
     chosen: "border-status-info/70 bg-status-info/20 text-status-info",
   },
+  "not-modified": NEUTRAL,
   modified: {
     idle: "border-status-success/35 bg-status-success/5 text-status-success hover:bg-status-success/15",
     chosen: "border-status-success/70 bg-status-success/20 text-status-success",
@@ -36,8 +40,8 @@ const TONE: Record<ModifiedFilter, { idle: string; chosen: string }> = {
       "[color:oklch(0.42_0.13_var(--keyword-hue))] dark:[color:oklch(0.8_0.13_var(--keyword-hue))]",
   },
   unused: {
-    idle: "border-status-warning/35 bg-status-warning/5 text-status-warning hover:bg-status-warning/15",
-    chosen: "border-status-warning/70 bg-status-warning/20 text-status-warning",
+    idle: "border-destructive/35 bg-destructive/5 text-destructive-label hover:bg-destructive/15",
+    chosen: "border-destructive/70 bg-destructive/20 text-destructive-label",
   },
 };
 /** Suggested takes the hue of the Suggested pill on the cards, so the two read as one. */
@@ -52,8 +56,9 @@ function suggestedStyle(chosen: boolean): CSSProperties {
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 /**
- * All, Not modified or Modified as a radio group with live counts. The chosen
- * button is the one tab stop; arrow keys move the choice, as in the Activity range.
+ * All, Most used, Not modified, Modified, Suggested or Unused as a radio group
+ * with live counts. The chosen button is the one tab stop; arrow keys move the
+ * choice, as in the Activity range.
  */
 export function ModifiedFilterControl({
   value,
