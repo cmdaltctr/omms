@@ -2,6 +2,19 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.12.0](https://github.com/cmdaltctr/omms/compare/v7.11.1...v7.12.0) (2026-12-03)
+
+
+### Features
+
+* promote profile workflows into 4-part loop-ready skills ([1fe88a7](https://github.com/cmdaltctr/omms/commit/1fe88a7ccb168df0846e0f3d5f0ae85d2adc5cb6))
+
+
+### Bug Fixes
+
+* address third-round Devin Review findings on workflow-to-loop-skills ([815e4f1](https://github.com/cmdaltctr/omms/commit/815e4f17f7e6feb922f046e2a02fdc0323a98c4f))
+* keep workflow id out of skill-learning imports and redact refined replies ([c5d56fc](https://github.com/cmdaltctr/omms/commit/c5d56fcbf64fae5c554f44cd34f2dbdd8414649e))
+
 ## [7.11.1](https://github.com/cmdaltctr/omms/compare/v7.11.0...v7.11.1) (2026-12-03)
 
 
