@@ -1,21 +1,14 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { log } from "../logger.js";
+import { ARCHIVED_FOLDER_NAME, ARCHIVED_META_FILE, ARCHIVED_SKILL_FILE } from "./archive-rule.js";
 import {
-  ARCHIVED_FOLDER_NAME,
-  ARCHIVED_META_FILE,
-  ARCHIVED_SKILL_FILE,
-  isArchivedFolder,
-} from "./archive-rule.js";
+  checkGroupTarget,
+  readArchivedEntries,
+  removeEmptyGroupFolder,
+  validateGroupName,
+} from "./skill-archive-groups.js";
 import {
   blockReasonMessage,
   countTree,
@@ -63,6 +56,7 @@ interface ArchiveSidecar {
   archivedAt: number;
   files: number;
   links: string[];
+  group?: string;
 }
 
 interface ResolvedTarget {
@@ -163,7 +157,10 @@ export function previewSkillArchive(
   };
 }
 
-/** Moves an indexed skill's real folder to `<watched>/archived/<name>` and renames `SKILL.md`. */
+/**
+ * Moves an indexed skill's real folder to `<watched>/archived/<name>` and renames `SKILL.md`.
+ * With `options.group` it goes to `<watched>/archived/<group>/<name>` instead.
+ */
 export function archiveSkill(
   skillPath: string,
   folders: readonly string[],
@@ -172,6 +169,11 @@ export function archiveSkill(
 ): { ok: true; entry: ArchivedSkillEntry } | { ok: false; code: ArchiveOpCode; message: string } {
   const home = options.home ?? homedir();
   const now = options.now ?? Date.now();
+  const { group } = options;
+  if (group !== undefined) {
+    const named = validateGroupName(group);
+    if (!named.ok) return named;
+  }
   const inspected = previewSkillArchive(skillPath, folders, index, home, true);
   if (!inspected.ok) return inspected;
   const { preview } = inspected;
@@ -181,8 +183,13 @@ export function archiveSkill(
   }
 
   const archivedRoot = join(preview.homeFolder, ARCHIVED_FOLDER_NAME);
-  mkdirSync(archivedRoot, { recursive: true });
-  const chosen = pickUniqueTarget(archivedRoot, basename(preview.realPath));
+  if (group !== undefined) {
+    const target = checkGroupTarget(archivedRoot, group);
+    if (!target.ok) return target;
+  }
+  const targetRoot = group === undefined ? archivedRoot : join(archivedRoot, group);
+  mkdirSync(targetRoot, { recursive: true });
+  const chosen = pickUniqueTarget(targetRoot, basename(preview.realPath));
 
   moveDirectory(preview.realPath, chosen.dir, options.renameDir);
   const movedSkillFile = join(chosen.dir, "SKILL.md");
@@ -201,6 +208,7 @@ export function archiveSkill(
       archivedAt: now,
       files: preview.files,
       links: preview.links,
+      ...(group === undefined ? {} : { group }),
     };
     writeJsonAtomic(join(chosen.dir, ARCHIVED_META_FILE), sidecar);
   } catch (error) {
@@ -212,6 +220,7 @@ export function archiveSkill(
     } catch {
       // Best-effort rollback before surfacing the original write error.
     }
+    removeEmptyGroupFolder(chosen.dir, group);
     throw error;
   }
   clearSkillIndexCache();
@@ -221,7 +230,7 @@ export function archiveSkill(
     links: preview.links.length,
   });
 
-  const id = makeArchiveId(preview.homeFolder, chosen.name, home);
+  const id = makeArchiveId(preview.homeFolder, chosen.name, home, group);
   return {
     ok: true,
     entry: {
@@ -239,93 +248,17 @@ export function archiveSkill(
       links: preview.links,
       linkDisplays: preview.linkDisplays,
       byHand: false,
+      ...(group === undefined ? {} : { group }),
     },
   };
 }
 
-function readArchivedName(dir: string, fallback: string): string {
-  for (const file of [ARCHIVED_SKILL_FILE, "SKILL.md"]) {
-    const full = join(dir, file);
-    if (!existsSync(full)) continue;
-    try {
-      const fm = readFrontMatter(readFileSync(full, "utf8"));
-      if (fm.name) return fm.name;
-    } catch {
-      // Fall back to folder name.
-    }
-  }
-  return fallback;
-}
-
-/** Lists every archived skill across all watched folders' `archived/` directories. */
+/** Lists every archived skill across all watched folders' `archived/` directories, flat and grouped. */
 export function listArchivedSkills(
   folders: readonly string[],
   home: string = homedir()
 ): ArchivedSkillEntry[] {
-  const entries: ArchivedSkillEntry[] = [];
-  for (const folder of folders) {
-    const archivedRoot = join(folder, ARCHIVED_FOLDER_NAME);
-    if (!isArchivedFolder(archivedRoot, folder) || !existsSync(archivedRoot)) continue;
-    try {
-      const rootStat = lstatSync(archivedRoot);
-      if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) continue;
-    } catch {
-      continue;
-    }
-    let names: string[];
-    try {
-      names = readdirSync(archivedRoot);
-    } catch {
-      continue;
-    }
-    for (const entryName of names) {
-      if (entryName.startsWith(".")) continue;
-      const archivePath = join(archivedRoot, entryName);
-      try {
-        if (!lstatSync(archivePath).isDirectory()) continue;
-      } catch {
-        continue;
-      }
-      const metaPath = join(archivePath, ARCHIVED_META_FILE);
-      let sidecar: Partial<ArchiveSidecar> | null = null;
-      if (existsSync(metaPath)) {
-        try {
-          sidecar = JSON.parse(readFileSync(metaPath, "utf8")) as Partial<ArchiveSidecar>;
-        } catch {
-          sidecar = null;
-        }
-      }
-      const counts = countTree(archivePath);
-      const byHand = sidecar === null;
-      const originalPath =
-        typeof sidecar?.originalPath === "string" ? sidecar.originalPath : join(folder, entryName);
-      const links = Array.isArray(sidecar?.links)
-        ? sidecar.links.filter((l): l is string => typeof l === "string")
-        : [];
-      const name =
-        typeof sidecar?.name === "string" && sidecar.name
-          ? sidecar.name
-          : readArchivedName(archivePath, entryName);
-      const archivedAt = typeof sidecar?.archivedAt === "number" ? sidecar.archivedAt : null;
-      const files = typeof sidecar?.files === "number" ? sidecar.files : counts.files;
-      entries.push({
-        id: makeArchiveId(folder, entryName, home),
-        name,
-        originalPath,
-        originalDisplay: displayWithRealHome(originalPath, home),
-        archivePath,
-        archiveDisplay: displayWithRealHome(archivePath, home),
-        homeFolder: folder,
-        homeDisplay: displayWithRealHome(folder, home),
-        archivedAt,
-        files,
-        bytes: counts.bytes,
-        links,
-        linkDisplays: links.map((l) => displayWithRealHome(l, home)),
-        byHand,
-      });
-    }
-  }
+  const entries = folders.flatMap((folder) => readArchivedEntries(folder, home));
   return entries.sort((a, b) => {
     if (a.archivedAt !== null && b.archivedAt !== null) {
       return b.archivedAt - a.archivedAt || a.name.localeCompare(b.name);
@@ -392,6 +325,7 @@ export function restoreArchivedSkill(
     renameSync(archivedFile, liveFile);
   }
   rmSync(join(entry.originalPath, ARCHIVED_META_FILE), { force: true });
+  removeEmptyGroupFolder(entry.archivePath, entry.group);
   clearSkillIndexCache();
   log("skills archive: restored", { code: "restored", files: entry.files });
   return { ok: true, entry };
@@ -455,11 +389,16 @@ export function deleteArchivedSkill(
     };
   }
   const archivedRoot = join(entry.homeFolder, ARCHIVED_FOLDER_NAME);
-  if (isSymlinkPath(archivedRoot) || isSymlinkPath(entry.archivePath)) {
+  const expectedParent = entry.group ? join(archivedRoot, entry.group) : archivedRoot;
+  if (
+    isSymlinkPath(archivedRoot) ||
+    isSymlinkPath(expectedParent) ||
+    isSymlinkPath(entry.archivePath)
+  ) {
     return { ok: false, code: "outside-watched", message: blockReasonMessage("outside-watched") };
   }
   const realArchive = realPathOrSelf(entry.archivePath);
-  const realExpectedParent = realPathOrSelf(archivedRoot);
+  const realExpectedParent = realPathOrSelf(expectedParent);
   const realWatched = realPathOrSelf(entry.homeFolder);
   if (
     resolve(dirname(realArchive)) !== resolve(realExpectedParent) ||
@@ -468,6 +407,7 @@ export function deleteArchivedSkill(
     return { ok: false, code: "outside-watched", message: blockReasonMessage("outside-watched") };
   }
   rmSync(entry.archivePath, { recursive: true });
+  removeEmptyGroupFolder(entry.archivePath, entry.group);
   clearSkillIndexCache();
   log("skills archive: deleted-archived", { code: "deleted", files: entry.files });
   return { ok: true, entry };

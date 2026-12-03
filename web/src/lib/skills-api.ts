@@ -17,6 +17,8 @@ export type SkillRow = {
   modified: boolean;
   /** When the newest applied proposal was applied, or null when the skill is not modified. */
   lastAppliedAt: number | null;
+  /** Front matter description, at most 1,000 characters; empty when the skill has none. */
+  description: string;
 };
 export type FolderRow = {
   path: string;
@@ -91,7 +93,15 @@ export type PreviousTotals = {
   start: number;
   end: number;
 };
-export type UnusedSkill = { name: string; path: string; lastUsedAt: number | null };
+export type UnusedSkill = {
+  name: string;
+  path: string;
+  lastUsedAt: number | null;
+  /** A locked skill is skipped by Archive all and Auto archive. */
+  locked: boolean;
+  /** Front matter description, at most 1,000 characters; empty when the skill has none. */
+  description: string;
+};
 export type SkillActivity = {
   bucket: ActivityBucket;
   /** One entry per period, oldest first, zero-filled. */

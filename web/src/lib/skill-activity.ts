@@ -119,6 +119,8 @@ export function normaliseActivity(value: unknown): SkillActivity {
       name: row.name as string,
       path: row.path as string,
       lastUsedAt: typeof row.lastUsedAt === "number" ? row.lastUsedAt : null,
+      locked: row.locked === true,
+      description: typeof row.description === "string" ? row.description : "",
     }));
   return {
     bucket: BUCKETS.includes(data.bucket as ActivityBucket)

@@ -6,7 +6,7 @@ import {
 } from "../storage/skills/turn-queries.js";
 import type { SkillMode } from "../storage/skills/proposals.js";
 import { indexPayloadJson } from "./archive-rule.js";
-import type { SkillIndex } from "./skill-index.js";
+import { publicDescription, type SkillIndex } from "./skill-index.js";
 import type { SkillStore } from "../storage/skills/store.js";
 
 export const RANKING_WINDOW_MS = 30 * 86_400_000;
@@ -38,6 +38,11 @@ export interface SkillRanking {
   modified: boolean;
   /** `updated_at` of the newest applied proposal, or null when the skill is not modified. */
   lastAppliedAt: number | null;
+  /**
+   * Front matter `description`, `<private>` text removed, at most 1,000
+   * characters. Empty when the skill has none or is not in a watched folder.
+   */
+  description: string;
 }
 
 /**
@@ -87,6 +92,10 @@ export async function rankSkills(
 ): Promise<SkillRanking[]> {
   const db = await store.existingDb();
   const payload = indexPayloadJson(index);
+  // The index already read each SKILL.md, so the description costs no file read.
+  const descriptions = new Map(
+    index.entries.map((e) => [e.path, publicDescription(e.description)])
+  );
   const rankings: SkillRanking[] = [];
   const seen = new Set<string>();
   const appliedAt = db ? await appliedTimes(db) : () => null;
@@ -113,6 +122,7 @@ export async function rankSkills(
           attention >= SUGGEST_MIN_ATTENTION &&
           Number(row.failed_since_proposal) > 0,
         ...modifiedFields(appliedAt(path, String(row.name))),
+        description: (path && descriptions.get(path)) || "",
       });
     }
   }
@@ -134,6 +144,7 @@ export async function rankSkills(
       mode: modes.get(entry.path) ?? "manual",
       suggested: false,
       ...modifiedFields(appliedAt(entry.path, entry.name)),
+      description: descriptions.get(entry.path) ?? "",
     });
   }
   const byUses = (a: SkillRanking, b: SkillRanking) =>

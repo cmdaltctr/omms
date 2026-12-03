@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
@@ -663,8 +663,14 @@ describe("previous period and unused skills", () => {
       end: Date.UTC(2026, 8, 21),
     });
     expect(days.unused).toEqual([
-      { name: "beta", path: beta, lastUsedAt: at(2026, 9, 5) },
-      { name: "gamma", path: gamma, lastUsedAt: null },
+      {
+        name: "beta",
+        path: beta,
+        lastUsedAt: at(2026, 9, 5),
+        locked: false,
+        description: "beta skill",
+      },
+      { name: "gamma", path: gamma, lastUsedAt: null, locked: false, description: "gamma skill" },
     ]);
 
     // Over 2026 months, beta was used so only gamma is unused.
@@ -676,11 +682,83 @@ describe("previous period and unused skills", () => {
       start: Date.UTC(2025, 0, 1),
       end: Date.UTC(2026, 0, 1),
     });
-    expect(months.unused).toEqual([{ name: "gamma", path: gamma, lastUsedAt: null }]);
+    expect(months.unused).toEqual([
+      { name: "gamma", path: gamma, lastUsedAt: null, locked: false, description: "gamma skill" },
+    ]);
 
     // Years has previous === null.
     const years = await s.skillActivity(s.store, s.index, TODAY, { bucket: "year" });
     expect(years.previous).toBeNull();
-    expect(years.unused).toEqual([{ name: "gamma", path: gamma, lastUsedAt: null }]);
+    expect(years.unused).toEqual([
+      { name: "gamma", path: gamma, lastUsedAt: null, locked: false, description: "gamma skill" },
+    ]);
+  });
+});
+
+describe("unused skills: lock and description", () => {
+  const TODAY = Date.UTC(2026, 9, 20, 12);
+
+  function addDescribed(name: string, frontMatter: string): string {
+    const dir = join(skillsDir, name);
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, "SKILL.md");
+    writeFileSync(path, `---\nname: ${name}\n${frontMatter}---\nBody\n`);
+    return path;
+  }
+
+  it("marks a locked unused skill and leaves the others unlocked", async () => {
+    const locked = addSkill("s-rare");
+    const open = addSkill("s-open");
+    const s = await setup();
+    const { lockSkill } = await import("../src/services/storage/skills/locks.js");
+    await lockSkill(s.store, locked, TODAY);
+    const { unused } = await s.skillActivity(s.store, s.index, TODAY, 30);
+    expect(unused.map((u) => [u.name, u.locked])).toEqual([
+      ["s-open", false],
+      ["s-rare", true],
+    ]);
+    expect(open).toContain("s-open");
+  });
+
+  it("ignores the lock of a skill that is not in the unused list", async () => {
+    const used = addSkill("s-used");
+    const s = await setup();
+    const { lockSkill } = await import("../src/services/storage/skills/locks.js");
+    await lockSkill(s.store, used, TODAY);
+    await s.store.insertTurn(turn("s-used", used, TODAY - DAY));
+    const { unused } = await s.skillActivity(s.store, s.index, TODAY, 30);
+    expect(unused).toEqual([]);
+  });
+
+  it("adds the front matter description, without <private> text, cut to 1,000 characters", async () => {
+    addDescribed("a-plain", 'description: "Deploy and debug Cloudflare Workers"\n');
+    addDescribed("b-private", "description: Public <private>secret</private> tail\n");
+    addDescribed("c-long", `description: ${"x".repeat(1_500)}\n`);
+    addDescribed("d-none", "");
+    const s = await setup();
+    const { unused } = await s.skillActivity(s.store, s.index, TODAY, 30);
+    const byName = new Map(unused.map((u) => [u.name, u.description]));
+    expect(byName.get("a-plain")).toBe("Deploy and debug Cloudflare Workers");
+    expect(byName.get("b-private")).not.toContain("secret");
+    expect(byName.get("b-private")).toContain("Public");
+    expect(byName.get("c-long")).toBe("x".repeat(1_000));
+    expect(byName.get("d-none")).toBe("");
+  });
+
+  it("removes the lock of a skill whose SKILL.md is gone but keeps it when the folder is missing", async () => {
+    const gone = addSkill("s-gone");
+    const kept = addSkill("s-kept");
+    const s = await setup();
+    const locks = await import("../src/services/storage/skills/locks.js");
+    await locks.lockSkill(s.store, gone, TODAY);
+    await locks.lockSkill(s.store, kept, TODAY);
+    // A lock on a skill in a watched folder that is not there (an unmounted drive) stays.
+    const offline = join(baseDir, "offline", "s-away", "SKILL.md");
+    await locks.lockSkill(s.store, offline, TODAY);
+    rmSync(join(skillsDir, "s-gone"), { recursive: true });
+    await s.skillActivity(s.store, s.index, TODAY, 30);
+    expect((await locks.listSkillLocks(s.store)).map((l) => l.skillPath).sort()).toEqual(
+      [kept, offline].sort()
+    );
   });
 });

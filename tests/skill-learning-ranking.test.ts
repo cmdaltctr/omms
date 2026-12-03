@@ -263,8 +263,38 @@ describe("skill ranking", () => {
         attention: 0.5,
         modified: false,
         lastAppliedAt: null,
+        description: "auto-skill skill",
       },
     ]);
+  });
+
+  it("adds the front matter description to used, unused and unwatched rows", async () => {
+    const used = addSkill("s-used");
+    addSkill("s-idle");
+    const secret = join(skillsDir, "s-secret", "SKILL.md");
+    mkdirSync(join(skillsDir, "s-secret"));
+    writeFileSync(
+      secret,
+      "---\nname: s-secret\ndescription: Open <private>hidden</private> end\n---\n"
+    );
+    const long = join(skillsDir, "s-long", "SKILL.md");
+    mkdirSync(join(skillsDir, "s-long"));
+    writeFileSync(long, `---\nname: s-long\ndescription: ${"y".repeat(1_200)}\n---\n`);
+    const bare = join(skillsDir, "s-bare", "SKILL.md");
+    mkdirSync(join(skillsDir, "s-bare"));
+    writeFileSync(bare, "---\nname: s-bare\n---\n");
+    const { store, index, rankSkills } = await setup();
+    await store.insertTurn(turn({ name: "s-used", path: used, at: NOW - DAY }));
+    await store.insertTurn(turn({ name: "ghost", path: null, at: NOW - DAY }));
+    const rows = await rankSkills(store, index, NOW);
+    const description = (name: string) => rows.find((r) => r.name === name)?.description;
+    expect(description("s-used")).toBe("s-used skill");
+    expect(description("s-idle")).toBe("s-idle skill");
+    expect(description("s-secret")).not.toContain("hidden");
+    expect(description("s-secret")).toContain("Open");
+    expect(description("s-long")).toBe("y".repeat(1_000));
+    expect(description("s-bare")).toBe("");
+    expect(description("ghost")).toBe("");
   });
 
   it("does not count a failure that came before the skill loaded", async () => {

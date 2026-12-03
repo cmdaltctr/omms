@@ -1,11 +1,15 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { stripPrivateContent } from "../privacy.js";
 import { isArchivedFolder } from "./archive-rule.js";
 import { realPathOrSelf } from "./skill-folders.js";
 
 /** How many folder levels below a watched folder are searched for `SKILL.md`. */
 export const SKILL_INDEX_MAX_DEPTH = 4;
 export const SKILL_INDEX_CACHE_MS = 60_000;
+
+/** The longest description a reply carries. */
+export const SKILL_DESCRIPTION_MAX_CHARS = 1_000;
 
 const SKIP_FOLDERS = new Set([".git", "node_modules"]);
 
@@ -55,6 +59,11 @@ export function readFrontMatter(text: string): Record<string, string> {
     fields[field[1]!] = unquote(value);
   }
   return fields;
+}
+
+/** A front matter description for a reply: `<private>` text removed, cut to 1,000 characters. */
+export function publicDescription(description: string): string {
+  return stripPrivateContent(description).slice(0, SKILL_DESCRIPTION_MAX_CHARS);
 }
 
 function isDirectory(path: string): boolean {
