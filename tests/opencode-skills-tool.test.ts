@@ -133,6 +133,7 @@ it("registers the skills tool beside memory and runs the shared operations as th
     "order",
     "query",
     "skill",
+    "skills",
     "state",
     "summary",
     "useModel",
