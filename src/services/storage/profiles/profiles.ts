@@ -218,9 +218,10 @@ export async function readNewestActiveProfileData(
 }
 
 /**
- * Read-only lookup of the active profile's raw JSON for `userId`, falling back
- * to the newest active profile when `userId` is null or unmatched. Creates no
- * table when `user_profiles` does not exist.
+ * Read-only lookup of the active profile's raw JSON for `userId`. When `userId`
+ * is provided, returns only that user's active profile (or null if unmatched).
+ * When `userId` is null, falls back only if exactly one active profile exists.
+ * Creates no table when `user_profiles` does not exist.
  */
 export async function readActiveProfileData(
   db: ProfileDb,
@@ -235,12 +236,12 @@ export async function readActiveProfileData(
       `SELECT profile_data FROM user_profiles WHERE user_id = ? AND is_active = 1 LIMIT 1`,
       [userId]
     );
-    if (row && typeof row.profile_data === "string") return row.profile_data;
+    return row && typeof row.profile_data === "string" ? row.profile_data : null;
   }
-  const newest = await db.get(
-    `SELECT profile_data FROM user_profiles WHERE is_active = 1 ORDER BY last_analyzed_at DESC LIMIT 1`
-  );
-  return newest && typeof newest.profile_data === "string" ? newest.profile_data : null;
+  const rows = await db.all(`SELECT profile_data FROM user_profiles WHERE is_active = 1 LIMIT 2`);
+  if (rows.length !== 1) return null;
+  const sole = rows[0];
+  return sole && typeof sole.profile_data === "string" ? sole.profile_data : null;
 }
 
 function rowToProfile(row: any): UserProfile {

@@ -79,9 +79,16 @@ export function WorkflowPromoteAction({
       return;
     }
     const targetDesc = (item.description || "").trim().toLowerCase();
-    const matched = wfReply.data.workflows.find(
-      (wf) => wf.description.trim().toLowerCase() === targetDesc
-    );
+    const targetSteps = Array.isArray(item.steps)
+      ? item.steps.map((step) => step.trim().toLowerCase()).filter(Boolean)
+      : [];
+    const sameSteps = (steps: readonly string[]) =>
+      steps.length === targetSteps.length &&
+      steps.every((step, idx) => step.trim().toLowerCase() === targetSteps[idx]);
+    const matched =
+      wfReply.data.workflows.find(
+        (wf) => wf.description.trim().toLowerCase() === targetDesc && sameSteps(wf.steps)
+      ) ?? wfReply.data.workflows.find((wf) => wf.description.trim().toLowerCase() === targetDesc);
     if (!matched) {
       setError(s("No promotable profile workflows found."));
       return;
@@ -131,8 +138,14 @@ export function WorkflowPromoteAction({
         ) : (
           button
         )}
+        {loading ? (
+          <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader className="size-3 animate-spin" aria-hidden="true" />
+            {s("Loading workflows…")}
+          </span>
+        ) : null}
         {error ? (
-          <span role="alert" className="text-xs text-destructive-label">
+          <span role="alert" dir="auto" className="text-xs text-destructive-label">
             {error}
           </span>
         ) : null}

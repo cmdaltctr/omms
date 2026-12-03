@@ -198,12 +198,16 @@ export async function promoteWorkflowMode(
   if (maxRetriesParsed && typeof maxRetriesParsed === "object") return maxRetriesParsed;
   const maxRetries = normaliseMaxRetries(maxRetriesParsed ?? DEFAULT_LOOP_MAX_RETRIES);
 
+  const minFreqParsed = parseOptionalInt(args.minFrequency, "minFrequency", 1, 10_000);
+  if (minFreqParsed && typeof minFreqParsed === "object") return minFreqParsed;
+  const minFrequency = minFreqParsed ?? DEFAULT_MIN_WORKFLOW_FREQUENCY;
+
   const rawWorkflows = deps.loadProfileWorkflows ? await deps.loadProfileWorkflows() : [];
   const index = getSkillIndex(deps.folders, now);
   const pending = await listProposalRows(deps.store, { state: "pending" });
   const all = rankPromotableWorkflows(rawWorkflows, index, pending, {
     includeIneligible: true,
-    minFrequency: DEFAULT_MIN_WORKFLOW_FREQUENCY,
+    minFrequency,
   });
 
   const targetWorkflow = resolveWorkflow(args.workflow ?? "", all);
@@ -293,6 +297,19 @@ export async function promoteWorkflowMode(
     summary = refined.summary;
     contract = refined.contract;
     draftedBy = "model";
+  }
+
+  if (!contract.valid) {
+    const code = contract.missing.includes("too-large") ? "too-large" : "invalid-reply";
+    return reply(
+      "promote-workflow",
+      false,
+      code,
+      code === "too-large"
+        ? "Generated SKILL.md exceeds the 100 KB proposal size limit."
+        : `Generated SKILL.md failed the 4-part loop skill contract (${contract.missing.join(", ")}).`,
+      { contract }
+    );
   }
 
   const proposal = await createProposal(

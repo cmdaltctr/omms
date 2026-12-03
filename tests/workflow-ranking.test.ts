@@ -294,5 +294,34 @@ describe("read-only profile workflow loader", () => {
     expect(workflows).toHaveLength(1);
     expect(workflows[0]!.description).toBe(OWNER_OPENSPEC_WORKFLOW.description);
     expect(workflows[0]!.steps).toHaveLength(11);
+
+    // Unmatched userId must not receive another user's active profile.
+    const unmatched = await loadProfileWorkflowsFromStorage({
+      storagePath: baseDir,
+      resolveUserId: async () => "other@example.com",
+    });
+    expect(unmatched).toEqual([]);
+
+    // Null userId falls back only when exactly one active profile exists.
+    const soleFallback = await loadProfileWorkflowsFromStorage({
+      storagePath: baseDir,
+      resolveUserId: async () => null,
+    });
+    expect(soleFallback).toHaveLength(1);
+
+    await createProfile(
+      db,
+      "second@example.com",
+      "Second",
+      "Second",
+      "second@example.com",
+      { preferences: [], patterns: [], workflows: [] },
+      1
+    );
+    const ambiguousFallback = await loadProfileWorkflowsFromStorage({
+      storagePath: baseDir,
+      resolveUserId: async () => null,
+    });
+    expect(ambiguousFallback).toEqual([]);
   });
 });

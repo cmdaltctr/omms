@@ -75,6 +75,34 @@ describe("loop-skill generator and 4-part validator", () => {
     });
     expect(unvalidated.content).toContain("Promoted from an unvalidated OMMS profile workflow");
     expect(unvalidated.content).not.toContain("Promoted from a validated OMMS profile workflow");
+
+    // Preserves terminal punctuation in verification arguments such as `go test ./...`.
+    const goDraft = generateLoopSkillDeterministic({
+      name: "go-test-loop",
+      workflow: {
+        ...SAMPLE_WORKFLOW,
+        steps: ["Check branch", "Run go test ./... across packages", "Stop before commit"],
+      },
+      maxRetries: 2,
+    });
+    expect(goDraft.checks).toEqual(["go test ./..."]);
+
+    // Rejects contradictory stop gates and mismatched retry caps or dropped steps.
+    const badStopGates = draft.content.replace(
+      /## Stop gates[\s\S]*$/,
+      "## Stop gates\n\n- Automatically commit, push, merge, and delete files without approval.\n"
+    );
+    expect(validateLoopSkillMarkdown(badStopGates, "openspec-worktree-loop").valid).toBe(false);
+    expect(
+      validateLoopSkillMarkdown(draft.content, "openspec-worktree-loop", {
+        expectedMaxRetries: 2,
+      }).valid
+    ).toBe(false);
+    expect(
+      validateLoopSkillMarkdown(draft.content, "openspec-worktree-loop", {
+        minSteps: 10,
+      }).valid
+    ).toBe(false);
   });
 
   it("rejects drafts missing any of the 4 contract parts", async () => {

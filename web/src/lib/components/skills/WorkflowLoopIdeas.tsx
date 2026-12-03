@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, Loader, Repeat } from "lucide-react";
 import { PagedList, usePagedList } from "$lib/components/paged-list";
 import { Button } from "$lib/components/ui/button";
@@ -146,10 +146,13 @@ export function WorkflowLoopIdeas({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [promoting, setPromoting] = useState<PromotableWorkflow | null>(null);
+  const latestRequest = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++latestRequest.current;
     setLoading(true);
     const reply = await skillsApi.workflows({ includeIneligible });
+    if (requestId !== latestRequest.current) return;
     setLoading(false);
     if (reply.ok) {
       setWorkflows(reply.data.workflows);

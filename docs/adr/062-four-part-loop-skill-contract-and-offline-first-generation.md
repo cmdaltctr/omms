@@ -45,6 +45,6 @@ Profile workflows contain high-signal sequences learned from real developer work
 
 ## References
 
-- `openspec/changes/workflow-to-loop-skills/design.md` (Decision 2)
+- `openspec/changes/archive/2026-12-03-workflow-to-loop-skills/design.md` (Decision 2)
 - `src/services/skill-learning/workflow-ranking.ts`
 - `src/services/skill-learning/loop-skill-generator.ts`

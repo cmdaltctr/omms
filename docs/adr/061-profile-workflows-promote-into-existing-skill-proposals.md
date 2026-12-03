@@ -41,7 +41,7 @@ OMMS stores learned recurring workflows in `user-profiles.db` (`profile.workflow
 
 ## References
 
-- `openspec/changes/workflow-to-loop-skills/design.md` (Decision 1)
+- `openspec/changes/archive/2026-12-03-workflow-to-loop-skills/design.md` (Decision 1)
 - `src/services/storage/skills/proposals.ts`
 - `src/services/skill-learning/profile-workflows.ts`
 - `src/core/skill-workflow-operations.ts`

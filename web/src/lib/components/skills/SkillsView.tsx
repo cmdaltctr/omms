@@ -108,7 +108,12 @@ export function SkillsPage({
   useEffect(() => {
     const hash = window.location.hash;
     if (!hash.startsWith("#skill-proposal-")) return;
-    const id = decodeURIComponent(hash.slice("#skill-proposal-".length));
+    let id = "";
+    try {
+      id = decodeURIComponent(hash.slice("#skill-proposal-".length));
+    } catch {
+      return;
+    }
     if (!id || !pending.some((p) => p.id === id)) return;
     setFocus((prev) =>
       prev.pending?.id === id ? prev : { ...prev, pending: { id, seq: Date.now() } }

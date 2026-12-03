@@ -27,6 +27,7 @@ function promoteArgs(body: Body, text: (value: unknown) => string | undefined, d
     name: text(body.name),
     folder: text(body.folder),
     maxRetries: optionalNumber(body.maxRetries),
+    minFrequency: optionalNumber(body.minFrequency),
     useModel: dryRun ? false : body.useModel === true,
     includeUnvalidated: body.includeUnvalidated === true,
     dryRun,

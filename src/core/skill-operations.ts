@@ -209,8 +209,6 @@ function proposalLine(p: SkillProposalRow): string {
 
 function stateNote(p: SkillProposal): string | null {
   if (p.state === "pending" && p.draftedBy === "agent") return "Written by the agent";
-  if (p.state === "pending" && p.draftedBy === "workflow")
-    return "Generated from a profile workflow";
   if (p.state === "stale") return "Stale: the file changed since this draft";
   if (p.state === "applied" && p.appliedBy === "automatic") return "Applied automatically";
   if (p.state === "applied" && p.appliedBy) return `Applied by ${p.appliedBy}`;
@@ -224,6 +222,7 @@ function proposalText(p: SkillProposal): string {
     `File: ${p.skillPath ?? "none"}`,
     `State: ${p.state}`,
   ];
+  if (p.draftedBy === "workflow") lines.push("Generated from a profile workflow");
   const note = stateNote(p);
   if (note) lines.push(note);
   lines.push(`Summary: ${p.summary || "none"}`);

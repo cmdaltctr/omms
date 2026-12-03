@@ -31,11 +31,7 @@ export async function loadProfileWorkflowsFromStorage(
   if (!deps.storagePath) return [];
   const dbPath = join(deps.storagePath, USER_PROFILES_DB_NAME);
   if (!existsSync(dbPath)) return [];
-  try {
-    const db = await openProfileDb(dbPath);
-    const userId = await deps.resolveUserId();
-    return parseWorkflows(await readActiveProfileData(db, userId));
-  } catch {
-    return [];
-  }
+  const db = await openProfileDb(dbPath);
+  const userId = await deps.resolveUserId();
+  return parseWorkflows(await readActiveProfileData(db, userId));
 }

@@ -112,7 +112,7 @@ const REFINE_LOOP_SYSTEM = [
 ].join(" ");
 
 const COMMAND_PATTERN =
-  /\b((?:bun|npm|pnpm|yarn|uv|pytest|cargo|go|php|composer)\s+(?:run\s+)?[a-z0-9:_./-]+(?:\s+[a-z0-9:_./=-]+){0,3})\b/gi;
+  /\b((?:bun|npm|pnpm|yarn|uv|pytest|cargo|go|php|composer)\s+(?:run\s+)?[a-z0-9:_./-]+(?:\s+[a-z0-9:_./=-]+){0,3})(?=$|[\s,;)\]"'])/gi;
 
 const PROSE_STOP_TOKENS = new Set([
   "and",
@@ -122,6 +122,7 @@ const PROSE_STOP_TOKENS = new Set([
   "in",
   "on",
   "for",
+  "across",
   "before",
   "after",
   "until",
@@ -193,10 +194,16 @@ function sectionBody(markdown: string, heading: string): string | null {
   return (next ? rest.slice(0, next.index) : rest).trim();
 }
 
+export interface LoopContractOptions {
+  expectedMaxRetries?: number;
+  minSteps?: number;
+}
+
 /** Validates that a SKILL.md satisfies the 4-part loop-ready contract. */
 export function validateLoopSkillMarkdown(
   content: string,
-  expectedName: string
+  expectedName: string,
+  options: LoopContractOptions = {}
 ): LoopSkillContractStatus {
   const missing: LoopContractMissingPart[] = [];
   if (Buffer.byteLength(content, "utf8") > MAX_PROPOSED_BYTES) {
@@ -214,14 +221,18 @@ export function validateLoopSkillMarkdown(
 
   const stepsBody = sectionBody(content, "Workflow steps");
   const numberedSteps = stepsBody ? (stepsBody.match(/^\s*\d+\.\s+\S/gm)?.length ?? 0) : 0;
-  const stepsOk = numberedSteps >= 3;
+  const requiredSteps = Math.max(3, options.minSteps ?? 3);
+  const stepsOk = numberedSteps >= requiredSteps;
   if (!stepsOk) missing.push("workflow-steps");
 
   const loopBody = sectionBody(content, "Verify-and-retry loop");
   const loopSectionOk = Boolean(loopBody && loopBody.length >= 20);
   if (!loopSectionOk) missing.push("verify-and-retry-loop");
+  const retryMatch = loopBody?.match(/max(?:imum)?\s+retries\s*:\s*([1-9]|10)\b/i);
   const retryCapOk = Boolean(
-    loopBody && /max(?:imum)?\s+retries\s*:\s*(?:[1-9]|10)\b/i.test(loopBody)
+    retryMatch &&
+    (options.expectedMaxRetries === undefined ||
+      Number(retryMatch[1]) === options.expectedMaxRetries)
   );
   if (!retryCapOk) missing.push("retry-cap");
   const exhaustionOk = Boolean(
@@ -232,8 +243,18 @@ export function validateLoopSkillMarkdown(
 
   const stopBody = sectionBody(content, "Stop gates");
   const stopLower = (stopBody ?? "").toLowerCase();
+  const hasApprovalGate =
+    /(?:require|ask|explicit|approval|confirm|never|do\s+not|don't|prohibit|forbid|must\s+not|stop\s+before)/.test(
+      stopLower
+    );
+  const contradictsGate =
+    /(?:without\s+(?:user\s+)?approval|auto[- ]?(?:commit|push|merge)|automatically\s+(?:commit|push|merge|delete))/.test(
+      stopLower
+    );
   const stopGatesOk = Boolean(
     stopBody &&
+    hasApprovalGate &&
+    !contradictsGate &&
     stopLower.includes("commit") &&
     stopLower.includes("push") &&
     /\bmerg(?:e|ing)\b/.test(stopLower) &&
@@ -407,7 +428,11 @@ export async function refineLoopSkillWithModel(
   if (!parsed.success) return failRefine("invalid-reply", now, backoff);
 
   const content = withFinalNewline(parsed.data.content);
-  const contract = validateLoopSkillMarkdown(content, input.name);
+  const sourceSteps = input.workflow.steps.filter((s) => s.trim().length > 0).length;
+  const contract = validateLoopSkillMarkdown(content, input.name, {
+    expectedMaxRetries: maxRetries,
+    minSteps: sourceSteps,
+  });
   if (!contract.valid) return failRefine("invalid-reply", now, backoff);
 
   backoff.recordSuccess();

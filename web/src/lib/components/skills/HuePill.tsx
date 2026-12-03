@@ -28,7 +28,7 @@ export function HuePill({
         ["--keyword-hue" as string]: String(hue),
       }}
     >
-      {label}
+      <bdi>{label}</bdi>
     </span>
   );
 }

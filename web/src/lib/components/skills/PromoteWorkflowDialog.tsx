@@ -20,6 +20,7 @@ import {
 import { Input } from "$lib/components/ui/input";
 import { Label } from "$lib/components/ui/label";
 import { Select } from "$lib/components/ui/select";
+import { Tooltip } from "$lib/components/ui/tooltip";
 import { useSettingsText } from "$lib/i18n/settings";
 import { ROUTES } from "$lib/routes";
 import {
@@ -62,6 +63,7 @@ export function PromoteWorkflowDialog({
   const folderId = useId();
   const retriesId = useId();
   const modeId = useId();
+  const submitHintId = useId();
 
   const [name, setName] = useState(workflow.suggestedName);
   const [folder, setFolder] = useState(folders[0]?.path ?? "");
@@ -90,9 +92,12 @@ export function PromoteWorkflowDialog({
   useEffect(() => {
     if (!nameValid || !retriesValid || !hasFolder) {
       setPreview(null);
+      setPreviewLoading(false);
+      setPreviewError("");
       return;
     }
     let cancelled = false;
+    setPreview(null);
     setPreviewLoading(true);
     setPreviewError("");
     void skillsApi
@@ -146,7 +151,22 @@ export function PromoteWorkflowDialog({
     { key: "Explicit stop gates", ok: contract?.parts.stopGates ?? true },
   ];
 
-  const canSubmit = !submitting && !created && nameValid && retriesValid && hasFolder;
+  const previewReady =
+    Boolean(preview && preview.contract.valid) && !previewLoading && !previewError;
+  const canSubmit =
+    !submitting && !created && nameValid && retriesValid && hasFolder && previewReady;
+  const disabledSubmitReason =
+    created || submitting
+      ? ""
+      : !hasFolder
+        ? s("Add a watched folder in Watched folders before promoting a workflow.")
+        : !nameValid
+          ? s("Lower-case letters, digits and single hyphens only.")
+          : !retriesValid
+            ? s("Enter a whole number between 1 and 10.")
+            : previewLoading
+              ? s("Loading preview…")
+              : previewError || (!preview?.contract.valid ? s("4-part loop contract") : "");
   const Chevron = previewOpen ? ChevronUp : ChevronDown;
 
   return (
@@ -420,15 +440,34 @@ export function PromoteWorkflowDialog({
               >
                 {s("Cancel")}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={!canSubmit}
-                onClick={() => void confirmPromote()}
-              >
-                <Sparkles aria-hidden="true" />
-                {s("Create pending proposal")}
-              </Button>
+              {(() => {
+                const createButton = (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canSubmit}
+                    aria-describedby={disabledSubmitReason ? submitHintId : undefined}
+                    onClick={() => void confirmPromote()}
+                  >
+                    <Sparkles aria-hidden="true" />
+                    {s("Create pending proposal")}
+                  </Button>
+                );
+                return disabledSubmitReason ? (
+                  <>
+                    <Tooltip content={disabledSubmitReason}>
+                      <span tabIndex={0} className="inline-flex">
+                        {createButton}
+                      </span>
+                    </Tooltip>
+                    <span id={submitHintId} className="sr-only">
+                      {disabledSubmitReason}
+                    </span>
+                  </>
+                ) : (
+                  createButton
+                );
+              })()}
             </>
           )}
         </DialogFooter>

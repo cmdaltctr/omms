@@ -133,11 +133,15 @@ describe("skill workflow operations", () => {
     expect(shown.success).toBe(true);
     expect(shown.text).toContain("Generated from a profile workflow");
 
-    // Apply writes SKILL.md and Undo removes it cleanly.
+    // Apply writes SKILL.md, show preserves workflow provenance after apply, and Undo removes it cleanly.
     const applied = await runSkillOperation("apply", { id: proposal.id }, deps);
     expect(applied).toMatchObject({ success: true, code: "applied" });
     expect(existsSync(targetFile)).toBe(true);
     expect(readFileSync(targetFile, "utf8")).toContain("## Stop gates");
+
+    const shownApplied = await runSkillOperation("show", { id: proposal.id }, deps);
+    expect(shownApplied.text).toContain("Generated from a profile workflow");
+    expect(shownApplied.text).toContain("Applied by person");
 
     const undone = await runSkillOperation("undo", { id: proposal.id }, deps);
     expect(undone).toMatchObject({ success: true, code: "undone" });
@@ -208,8 +212,10 @@ describe("skill workflow operations", () => {
       "",
       "## Workflow steps",
       "1. Verify worktree root, branch and worktree list",
-      "2. Write failing tests first",
-      "3. Run bun run ci:local",
+      "2. Read AGENTS.md and the change's proposal, design, tasks and specs",
+      "3. Write failing tests and prove they fail on the broken code",
+      "4. Run bun run ci:local and read the real exit line",
+      "5. Ask the user before commit and push",
       "",
       "## Verify-and-retry loop",
       "- Max retries: 3",
