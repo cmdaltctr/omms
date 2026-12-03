@@ -4,7 +4,7 @@
 - **Date planned**: 2026-10-07
 - **Operator**: Dr Muhammad Aizat Bin Md Hawari with the Pi coding agent
 - **Status**: PLANNED
-- **Relation**: [evaluate-memory-decision-models](../../openspec/changes/evaluate-memory-decision-models/proposal.md)
+- **Relation**: [evaluate-memory-decision-models](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md)
 
 ## Why this experiment exists
 
@@ -270,7 +270,7 @@ Keep redacted raw results, manifests, candidate lists, checkpoints and reports i
 
 ## References
 
-- [OpenSpec proposal](../../openspec/changes/evaluate-memory-decision-models/proposal.md)
+- [OpenSpec proposal](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md)
 - [Experiment index](../EXP_README.md)
 - [Label experiment](../01-label-decisions-2026-10-07/protocol.md)
 - [Memory context requirements](../../openspec/specs/memory-context-controls/spec.md)

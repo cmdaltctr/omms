@@ -3,7 +3,7 @@
 - **Date:** 2026-11-16
 - **Status:** Proposed
 - **Deciders:** OMMS maintainer
-- **Change:** [`friendly-settings`](../../openspec/changes/friendly-settings/proposal.md)
+- **Change:** [`friendly-settings`](../../openspec/changes/archive/2026-11-17-friendly-settings/proposal.md)
 
 ## Context
 

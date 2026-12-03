@@ -4,7 +4,7 @@
 - **Date planned**: 2026-10-10
 - **Operator**: Dr Muhammad Aizat Bin Md Hawari with Claude Code
 - **Status**: ACTIVE (human-reviewed benchmark: corpus v2 prepared, blind review pending; the separately approved AI-labelled diagnostic pilot and standalone local Clef run are FINISHED, see [output/ai-pilot/report.md](output/ai-pilot/report.md))
-- **Relation**: [evaluate-memory-decision-models](../../openspec/changes/evaluate-memory-decision-models/proposal.md), design decision 9 and tasks 7.1 to 7.7.
+- **Relation**: [evaluate-memory-decision-models](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md), design decision 9 and tasks 7.1 to 7.7.
 
 ## Why this experiment exists
 
@@ -270,7 +270,7 @@ Still needed before inference:
 
 ## References
 
-- [OpenSpec proposal](../../openspec/changes/evaluate-memory-decision-models/proposal.md)
+- [OpenSpec proposal](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md)
 - [Experiment index](../EXP_README.md)
 - [Label experiment](../01-label-decisions-2026-10-07/protocol.md)
 - [TypeSafe Noul](https://docs.typesafe.ai/primitives/noul)

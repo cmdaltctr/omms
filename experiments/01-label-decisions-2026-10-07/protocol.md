@@ -4,7 +4,7 @@
 - **Date planned**: 2026-10-07
 - **Operator**: Dr Muhammad Aizat Bin Md Hawari with the Pi coding agent
 - **Status**: PLANNED
-- **Relation**: [evaluate-memory-decision-models](../../openspec/changes/evaluate-memory-decision-models/proposal.md)
+- **Relation**: [evaluate-memory-decision-models](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md)
 
 ## Why this experiment exists
 
@@ -247,7 +247,7 @@ Keep redacted raw results, checksummed manifests, checkpoints and the report in 
 
 ## References
 
-- [OpenSpec proposal](../../openspec/changes/evaluate-memory-decision-models/proposal.md)
+- [OpenSpec proposal](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md)
 - [Experiment index](../EXP_README.md)
 - [Retrieval experiment](../02-retrieval-decisions-2026-10-07/protocol.md)
 - [TypeSafe Choice](https://docs.typesafe.ai/primitives/choice)

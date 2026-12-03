@@ -2,7 +2,7 @@
 
 ## Why
 
-Every proposal list reads and sends the full `SKILL.md` content and diff of every proposal (issue #192). [TDR-059](../../../docs/tdr/059-skill-proposal-lists-read-large-columns.md) measured synthetic stores: at 5,000 proposals `GET /api/skills/proposals` takes 944 ms and sends 96.4 MB, and at 100 proposals it already sends 2.0 MB. The same full list goes into the agent's context through the `skills` tool. The real store has 5 proposals today, so we fix the shape now, while the change is small and no one waits for it.
+Every proposal list reads and sends the full `SKILL.md` content and diff of every proposal (issue #192). [TDR-059](../../../../docs/tdr/059-skill-proposal-lists-read-large-columns.md) measured synthetic stores: at 5,000 proposals `GET /api/skills/proposals` takes 944 ms and sends 96.4 MB, and at 100 proposals it already sends 2.0 MB. The same full list goes into the agent's context through the `skills` tool. The real store has 5 proposals today, so we fix the shape now, while the change is small and no one waits for it.
 
 ## What Changes
 

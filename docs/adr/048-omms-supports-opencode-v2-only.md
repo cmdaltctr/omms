@@ -3,7 +3,7 @@
 - **Date:** 2026-11-11
 - **Status:** Proposed
 - **Deciders:** OMMS maintainer
-- **Change:** [`drop-opencode-v1`](../../openspec/changes/drop-opencode-v1/proposal.md)
+- **Change:** [`drop-opencode-v1`](../../openspec/changes/archive/2026-11-11-drop-opencode-v1/proposal.md)
 
 ## Context
 

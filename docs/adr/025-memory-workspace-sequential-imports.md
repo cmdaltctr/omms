@@ -59,9 +59,9 @@ Analyse waiting prompts retains catch-up's stored backlog and lease rules. Re-an
 
 ## References
 
-- [Approved design](../../openspec/changes/memory-workspace/design.md)
-- [Memory capability](../../openspec/changes/memory-workspace/specs/web-memory/spec.md)
-- [Grouped import capability](../../openspec/changes/memory-workspace/specs/multi-host-import/spec.md)
+- [Approved design](../../openspec/changes/archive/2026-10-08-memory-workspace/design.md)
+- [Memory capability](../../openspec/changes/archive/2026-10-08-memory-workspace/specs/web-memory/spec.md)
+- [Grouped import capability](../../openspec/changes/archive/2026-10-08-memory-workspace/specs/multi-host-import/spec.md)
 - [Memory page guide](../web-ui/web-ui-memory.md)
 - [Web API contract](../development/developers.md#web-history-import-api)
 - [Job owner](../../src/importer/web-import-jobs.ts)
