@@ -284,6 +284,8 @@ describe("every host's skills tool has the bulk archive and lock modes", () => {
     for (const description of [SKILLS_TOOL_DESCRIPTION, claude.DESCRIPTION]) {
       for (const mode of BULK_MODES) expect(description).toContain(`"${mode}"`);
       expect(description).toContain("moves only with confirm: true");
+      // The schemas take string skills, so the agent sends paths, not the preview's row objects.
+      expect(description).toContain("each group's name and its skills' paths as strings");
     }
   });
 });

@@ -460,6 +460,26 @@ describe("auto-archive", () => {
   });
 });
 
+describe("auto-archive group size", () => {
+  it("counts only skills that can move: a group of one movable plus one blocked skill stays flat", async () => {
+    addSkill(watched, "a-old");
+    addSkill(outsideDir, "m-out");
+    symlinkSync(join(outsideDir, "m-out"), join(watched, "m-out"));
+    const s = await setup();
+    const done = await s.run("auto-archive", {
+      confirm: true,
+      groups: [{ name: "mixed", skills: ["a-old", "m-out"] }],
+    });
+    const results = done.data?.results as Row[];
+    expect(byName(results, "a-old")?.code).toBe("archived");
+    expect(byName(results, "a-old")?.group).toBeUndefined();
+    expect(byName(results, "m-out")?.code).toBe("outside-watched");
+    expect(archivedFlat("a-old")).toBe(true);
+    expect(existsSync(join(watched, "archived", "mixed"))).toBe(false);
+    expect(existsSync(join(outsideDir, "m-out", "SKILL.md"))).toBe(true);
+  });
+});
+
 describe("lock and unlock", () => {
   it("locks by name or path, archive-all skips it, and unlock clears it", async () => {
     addSkill(watched, "a-old");

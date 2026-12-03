@@ -175,7 +175,9 @@ function parseMethod(value: string): "similarity" | "name" {
 }
 
 function parseGroups(value: string): ArchiveGroup[] {
-  const message = '--groups needs a JSON list such as [{"name":"cloudflare","skills":["a","b"]}]';
+  const message =
+    '--groups needs a JSON list such as [{"name":"cloudflare","skills":["a","b"]}]. ' +
+    "Each skill is a path string, not the preview's {name, path, target} object.";
   let groups: unknown;
   try {
     groups = JSON.parse(value);

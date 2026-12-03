@@ -350,6 +350,15 @@ describe("skills archive-all, auto-archive, lock and unlock", () => {
     );
   });
 
+  it("refuses --groups with object skills and names the string form", () => {
+    const rows = [
+      { name: "cloudflare", skills: [{ name: "a", path: "/s/a/SKILL.md", target: "x" }] },
+    ];
+    expect(() => parseOperationArgs(["--groups", JSON.stringify(rows)], "auto-archive")).toThrow(
+      /--groups.*path string/s
+    );
+  });
+
   it("lock and unlock take the skill as a positional argument", () => {
     expect(parseOperationArgs(["s-rare"], "lock").args.skill).toBe("s-rare");
     expect(parseOperationArgs(["s-rare"], "unlock").args.skill).toBe("s-rare");

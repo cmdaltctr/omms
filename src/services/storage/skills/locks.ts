@@ -1,4 +1,4 @@
-import { SkillStoreError, type SkillStore } from "./store.js";
+import { SkillStoreError, hasNewerSkillSchema, type SkillStore } from "./store.js";
 import type { TursoDb } from "../../turso/turso-db.js";
 
 /**
@@ -71,14 +71,15 @@ export async function listSkillLocks(store: SkillStore): Promise<SkillLock[]> {
 
 /**
  * Deletes the locks whose skill `isGone` reports as gone, and returns their
- * paths. Does nothing on a read-only file. A caller that cannot tell a missing
+ * paths. Does nothing on a read-only file, or on a file a newer OMMS wrote
+ * even when the store never ran `init()`. A caller that cannot tell a missing
  * skill from an unreachable folder should say "not gone".
  */
 export async function pruneSkillLocks(
   store: SkillStore,
   isGone: (skillPath: string) => boolean
 ): Promise<string[]> {
-  if (store.isReadOnly()) return [];
+  if (store.isReadOnly() || (await hasNewerSkillSchema(store))) return [];
   const gone = (await listSkillLocks(store)).map((l) => l.skillPath).filter(isGone);
   if (gone.length === 0) return [];
   const db = await store.db();

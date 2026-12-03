@@ -73,6 +73,7 @@ const ok = (data: unknown, code = "preview") => ({ body: { success: true, code, 
 
 beforeEach(() => {
   resetRender();
+  direction = "ltr";
   previewReply = (req) => ok(req.body.method === "name" ? preview({ method: "name" }) : preview());
   confirmReply = () =>
     ok(
@@ -102,6 +103,14 @@ const confirmBtn = (tree: Tree) =>
   byType(tree, "button").find((b) => /^Archive \d+ skills?$/.test(String(b.props.children)))!;
 const removeBtn = (tree: Tree, group: string) =>
   byType(tree, "button").find((b) => b.props["aria-label"] === `Remove group ${group}`)!;
+let direction = "ltr";
+Object.assign(globalThis, { getComputedStyle: () => ({ direction }) });
+const press = (tree: Tree, key: string) =>
+  (tree.find((n) => n.props.role === "radiogroup")!.props.onKeyDown as (e: unknown) => void)({
+    key,
+    preventDefault: () => {},
+    currentTarget: {},
+  });
 const radio = (tree: Tree, label: string) =>
   byType(tree, "button").find(
     (b) => b.props.role === "radio" && String(b.props.children) === label
@@ -163,6 +172,69 @@ describe("AutoArchiveDialog preview", () => {
     expect(radio(tree, "By similarity").props.disabled).toBe(true);
     expect(typeof radio(tree, "By similarity").props["aria-describedby"]).toBe("string");
     expect(radio(tree, "By name").props["aria-checked"]).toBe(true);
+  });
+
+  it("keeps the reader's edits when the already chosen By name is clicked after a fallback", async () => {
+    previewReply = () =>
+      ok(preview({ method: "name", fallbackReason: "The embedding model is not available." }));
+    const requests = server();
+    const el = dialog();
+    let tree = await settle(el, own);
+    type(nameInput(tree, "cloudflare"), "cf");
+    tree = await settle(el, own);
+    (radio(tree, "By name").props.onClick as () => void)();
+    tree = await settle(el, own);
+    expect(requests.filter((r) => !r.body.confirm)).toHaveLength(1);
+    expect((nameInput(tree, "cloudflare").props as { value: string }).value).toBe("cf");
+  });
+
+  it("moves the choice with the arrow keys and keeps one tab stop on the chosen option", async () => {
+    const requests = server();
+    const el = dialog();
+    let tree = await settle(el, own);
+    expect(radio(tree, "By similarity").props.tabIndex).toBe(0);
+    expect(radio(tree, "By name").props.tabIndex).toBe(-1);
+    press(tree, "ArrowRight");
+    tree = await settle(el, own);
+    expect(requests.filter((r) => !r.body.confirm).map((r) => r.body.method)).toEqual([
+      "similarity",
+      "name",
+    ]);
+    expect(radio(tree, "By name").props["aria-checked"]).toBe(true);
+    expect(radio(tree, "By name").props.tabIndex).toBe(0);
+    expect(radio(tree, "By similarity").props.tabIndex).toBe(-1);
+    press(tree, "ArrowUp");
+    tree = await settle(el, own);
+    expect(requests.filter((r) => !r.body.confirm).map((r) => r.body.method)).toEqual([
+      "similarity",
+      "name",
+      "similarity",
+    ]);
+    expect(radio(tree, "By similarity").props["aria-checked"]).toBe(true);
+  });
+
+  it("runs the arrow keys right to left in Arabic, and ignores other keys", async () => {
+    direction = "rtl";
+    const requests = server();
+    const el = dialog();
+    let tree = await settle(el, own);
+    press(tree, "Enter");
+    tree = await settle(el, own);
+    expect(requests.filter((r) => !r.body.confirm)).toHaveLength(1);
+    press(tree, "ArrowLeft");
+    tree = await settle(el, own);
+    expect(radio(tree, "By name").props["aria-checked"]).toBe(true);
+  });
+
+  it("skips By similarity with the arrow keys while it is off", async () => {
+    previewReply = () =>
+      ok(preview({ method: "name", fallbackReason: "The embedding model is not available." }));
+    const requests = server();
+    const el = dialog();
+    const tree = await settle(el, own);
+    press(tree, "ArrowLeft");
+    await settle(el, own);
+    expect(requests.filter((r) => !r.body.confirm)).toHaveLength(1);
   });
 
   it("says skill learning is off and shows no groups", async () => {

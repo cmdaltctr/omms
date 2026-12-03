@@ -151,4 +151,15 @@ describe("skill locks", () => {
     expect(await m.pruneSkillLocks(store, () => true)).toEqual([]);
     expect((await m.listSkillLocks(store)).length).toBe(1);
   });
+
+  it("does not prune a newer skills.db when the store never ran init", async () => {
+    const { m, store } = await openStore();
+    await m.lockSkill(store, "/s/gone/SKILL.md", 1_000);
+    const db = await store.db();
+    await db.run("UPDATE skill_meta SET value = '999' WHERE key = 'schema_version'");
+    // The read paths (skill activity, bulk archive scope) open the store without init.
+    const reader = new m.SkillStore(m.skillsDbPath(baseDir));
+    expect(await m.pruneSkillLocks(reader, () => true)).toEqual([]);
+    expect(await rawRows("SELECT skill_path FROM skill_locks")).toHaveLength(1);
+  });
 });

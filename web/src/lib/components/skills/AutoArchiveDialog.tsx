@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "$lib/components/ui/button";
 import {
   Dialog,
@@ -28,6 +28,8 @@ import { BulkConfirmButton, BulkSkillRows, BulkSkipped, BulkWait } from "./BulkA
 import { BulkResultSummary } from "./BulkResultSummary";
 import { Callout } from "./Callout";
 import { DisabledHint } from "./DisabledHint";
+
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 /** A group as the reader edits it. `label` is the preview's name and never changes. */
 type Group = { label: string; name: string; skills: BulkRow[] };
@@ -94,6 +96,28 @@ export function AutoArchiveDialog({
   }, [method]);
 
   const active = loading ? method : (preview?.method ?? method);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  // After a fallback the checked radio comes from the preview while `method` still
+  // holds the old choice, so a click on the checked radio must not reload and wipe edits.
+  const choose = (value: GroupingMethod) => {
+    if (value === active) return;
+    buttons.current[METHODS.findIndex((m) => m.value === value)]?.focus();
+    setMethod(value);
+  };
+  const isOff = (value: GroupingMethod) => value === "similarity" && similarityOff !== "";
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = STEP[event.key];
+    if (!step || running) return;
+    event.preventDefault();
+    // In Arabic the row runs right to left, so Left moves forward.
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const horizontal = event.key === "ArrowLeft" || event.key === "ArrowRight";
+    const move = rtl && horizontal ? -step : step;
+    const at = METHODS.findIndex((m) => m.value === active);
+    const next = METHODS[(at + move + METHODS.length) % METHODS.length]!.value;
+    // A disabled option cannot be chosen.
+    if (!isOff(next)) choose(next);
+  };
   const everySkill = preview ? [...preview.groups.flatMap((g) => g.skills), ...preview.flat] : [];
   const flat = preview
     ? [
@@ -160,9 +184,10 @@ export function AutoArchiveDialog({
             role="radiogroup"
             aria-label={s("Group skills")}
             className="inline-flex flex-wrap gap-1.5"
+            onKeyDown={onKeyDown}
           >
-            {METHODS.map(({ value, label }) => {
-              const off = value === "similarity" && similarityOff !== "";
+            {METHODS.map(({ value, label }, index) => {
+              const off = isOff(value);
               return (
                 <DisabledHint
                   key={value}
@@ -170,9 +195,13 @@ export function AutoArchiveDialog({
                   id={`${switchHintId}-${value}`}
                 >
                   <button
+                    ref={(node) => {
+                      buttons.current[index] = node;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={active === value}
+                    tabIndex={active === value ? 0 : -1}
                     aria-describedby={off ? `${switchHintId}-${value}` : undefined}
                     disabled={off || running}
                     className={cn(
@@ -181,7 +210,7 @@ export function AutoArchiveDialog({
                         ? "border-primary/40 bg-selection text-foreground"
                         : "border-input bg-card text-muted-foreground hover:bg-interactive-hover"
                     )}
-                    onClick={() => setMethod(value)}
+                    onClick={() => choose(value)}
                   >
                     {s(label)}
                   </button>

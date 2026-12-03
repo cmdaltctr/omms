@@ -86,6 +86,7 @@ describe("registration", () => {
       "help",
     ]);
     expect(skills.description).toContain("moves only with confirm: true");
+    expect(skills.description).toContain("each group's name and its skills' paths as strings");
     // The agent path: evidence, then propose, with no external API call.
     expect(skills.description).toContain('"evidence"');
     expect(skills.description).toContain('"propose"');

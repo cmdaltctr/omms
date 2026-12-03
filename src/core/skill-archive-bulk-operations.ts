@@ -210,7 +210,9 @@ async function autoArchiveConfirm(
     planned.push({ name: group.name, entries });
   }
   // A group with fewer than two skills that can move is no group: its skills go flat.
-  const movable = (entries: SkillIndexEntry[]) => entries.filter((e) => recheck(e, scope) === null);
+  // A skill that fails the recheck or an archive blocker (such as an outside symlink) does not count.
+  const movable = (entries: SkillIndexEntry[]) =>
+    entries.filter((e) => recheck(e, scope) === null && isCandidate(inspect(e, deps, scope)));
   const real = planned.filter((g) => movable(g.entries).length >= 2);
   for (const group of real) {
     for (const entry of movable(group.entries)) {
