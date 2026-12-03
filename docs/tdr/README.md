@@ -117,6 +117,7 @@ TDRs capture **implementation-level technical decisions** such as platform-speci
 | [096](./096-usage-breakdowns-join-shared-uses-cte.md)                          | Usage breakdowns join back to the shared uses CTE                       | Accepted              | 2026-12-03 |
 | [097](./097-archived-folder-skipped-and-hidden-from-hosts.md)                  | The archived folder is skipped by OMMS and hidden from host loaders     | Accepted              | 2026-12-03 |
 | [098](./098-recharts-zero-bar-and-stacked-total-labels.md)                     | Recharts zero-value bars drop LabelList on stacked and pipeline charts  | Accepted              | 2026-12-03 |
+| [099](./099-login-item-self-restart-sigterm-and-handoff-takeover.md)           | Login-item self-restart SIGTERM and fast handoff takeover               | Accepted              | 2026-12-03 |
 
 ## Status values
 

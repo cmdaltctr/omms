@@ -158,9 +158,14 @@ export class WebServer extends WebControl {
         redactError: (text) => redactSecrets(text, cfg?.CONFIG),
       });
       this.isOwner = true;
-      // A restart is named in the start lock until it owns the port.
+      this.fastTakeoverUntil = 0;
+      // A restart is named in the start lock until it owns the port. When started
+      // through `omms-launch.mjs`, the lock names the launcher (our parent PID).
       void import("./web-ensure.js")
-        .then(({ removeStartLockFor }) => removeStartLockFor(process.pid))
+        .then(({ removeStartLockFor }) => {
+          removeStartLockFor(process.pid);
+          if (process.ppid > 1) removeStartLockFor(process.ppid);
+        })
         .catch((error) =>
           log("Failed to release web start lock", { error: redactSecrets(String(error)) }, "warn")
         );

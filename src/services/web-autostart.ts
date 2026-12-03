@@ -50,6 +50,8 @@ export interface WebAutostartOptions {
   systemctlAvailable?: boolean;
   run?: (command: string, args: string[]) => void;
   start?: boolean;
+  /** True when the running login item restarts itself; SIGTERM on the command means the supervisor accepted it. */
+  selfRestart?: boolean;
 }
 
 function executable(name: string): string | null {
@@ -341,6 +343,17 @@ export function removeWebAutostart(options: WebAutostartOptions = {}): WebAutost
   return { state: "not-installed", path };
 }
 
+/** True when the service-manager restart killed its own command child as part of stopping this job. */
+function isSelfRestartSignal(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { code, status, signal } = error as { code?: unknown; status?: unknown; signal?: unknown };
+  // A command timeout also ends the child with SIGTERM (`code: "ETIMEDOUT"`); treat that as failure.
+  if (typeof code === "string") return false;
+  return (
+    (status === null || status === undefined) && (signal === "SIGTERM" || signal === "SIGKILL")
+  );
+}
+
 /**
  * Restart the login item through the platform service manager. A detached child
  * of the item would die with its launchd job or systemd control group, so the
@@ -366,10 +379,25 @@ export function restartWebAutostart(options: WebAutostartOptions = {}): boolean 
     }
     return true;
   } catch (error) {
+    // When the running login item restarts itself (`kickstart -k` / `systemctl restart`),
+    // the supervisor tears down the job's process tree, killing the command child with
+    // SIGTERM before `execFileSync` returns. That signal means the restart was accepted.
+    if (options.selfRestart && isSelfRestartSignal(error)) return true;
+    const details =
+      error && typeof error === "object"
+        ? (error as { code?: unknown; status?: unknown; signal?: unknown })
+        : {};
     log(
       "OMMS login item restart failed",
       {
-        code: error instanceof Error ? error.name : "unknown",
+        code:
+          typeof details.code === "string"
+            ? details.code
+            : error instanceof Error
+              ? error.name
+              : "unknown",
+        ...(typeof details.status === "number" ? { status: details.status } : {}),
+        ...(typeof details.signal === "string" ? { signal: details.signal } : {}),
       },
       "error"
     );

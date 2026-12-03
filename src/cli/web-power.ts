@@ -91,7 +91,10 @@ function productionDeps(options: WebAutostartOptions): PowerDeps {
   return {
     spawn: nodeSpawn as unknown as PowerDeps["spawn"],
     restartLoginItem: async () =>
-      (await import("../services/web-autostart.js")).restartWebAutostart(options),
+      (await import("../services/web-autostart.js")).restartWebAutostart({
+        ...options,
+        selfRestart: true,
+      }),
     writeStartLock: async (pid) => {
       const { nodeLockFs, startLockPath } = await import("../services/web-ensure.js");
       nodeLockFs.replace(startLockPath(), JSON.stringify({ pid, at: Date.now() }));
