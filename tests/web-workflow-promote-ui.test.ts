@@ -7,6 +7,7 @@ import { workflowReasonText } from "../web/src/lib/skills-api.ts";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const DIALOG = read("../web/src/lib/components/skills/PromoteWorkflowDialog.tsx");
 const IDEAS = read("../web/src/lib/components/skills/WorkflowLoopIdeas.tsx");
+const CHECKLIST = read("../web/src/lib/components/skills/LoopContractChecklist.tsx");
 
 describe("workflow promotion UI (Devin review on PR 333)", () => {
   it("gives Arabic workflow counts their singular, dual, plural and tanween forms", () => {
@@ -29,8 +30,8 @@ describe("workflow promotion UI (Devin review on PR 333)", () => {
   });
 
   it("marks failed contract parts with a separate icon and a spoken pass or fail state", () => {
-    expect(DIALOG).toMatch(/item\.ok \? Check : X/);
-    expect(DIALOG).toContain('s(item.ok ? "Passed" : "Failed")');
+    expect(CHECKLIST).toMatch(/ok \? Check : X/);
+    expect(CHECKLIST).toContain('s(ok ? "Passed" : "Failed")');
     expect(skillText).toHaveProperty("Passed");
     expect(skillText).toHaveProperty("Failed");
   });
@@ -47,12 +48,43 @@ describe("workflow promotion UI (Devin review on PR 333)", () => {
     }
   });
 
-  it("drops rows from the previous filter when the workflow list fails to load", () => {
+  it("drops rows only when a failed load was for a different filter", () => {
     const load = IDEAS.slice(
       IDEAS.indexOf("const load = useCallback"),
       IDEAS.indexOf("}, [includeIneligible]);")
     );
+    const success = load.slice(load.indexOf("if (reply.ok)"), load.indexOf("} else {"));
     const failure = load.slice(load.indexOf("} else {"));
-    expect(failure).toContain("setWorkflows([])");
+    expect(success).toContain("loadedFilter.current = includeIneligible");
+    expect(failure).toContain("if (loadedFilter.current !== includeIneligible)");
+    // Rows are cleared only inside the filter-changed branch.
+    expect(failure.indexOf("setWorkflows([])")).toBeGreaterThan(
+      failure.indexOf("if (loadedFilter.current !== includeIneligible)")
+    );
+    expect(failure.match(/setWorkflows\(\[\]\)/g)?.length).toBe(1);
+    expect(failure).toContain("setError(reply.error)");
+  });
+
+  it("shows contract parts as not checked until a current preview exists", () => {
+    expect(DIALOG).not.toMatch(/parts\.\w+ \?\? true/);
+    expect(DIALOG).toContain(
+      "const parts = preview && !previewLoading ? preview.contract.parts : null;"
+    );
+    expect(DIALOG).toContain("<LoopContractChecklist parts={parts} />");
+    expect(CHECKLIST).toContain("ok === null ? Circle");
+    expect(CHECKLIST).toContain('s("Not checked yet")');
+    expect(skillText).toHaveProperty("Not checked yet");
+  });
+
+  it("names the size limit when an oversized preview blocks Create", () => {
+    expect(DIALOG).toContain('preview?.contract.missing.includes("too-large")');
+    expect(DIALOG).toContain('s("The generated SKILL.md is larger than 100 KB.")');
+  });
+
+  it("explains controls that are blocked while the proposal saves", () => {
+    expect(DIALOG).toContain("showCloseButton={!submitting}");
+    expect(DIALOG).toContain('const savingHint = submitting ? s("Saving…") : ""');
+    expect(DIALOG).toContain("<DisabledHint hint={savingHint} id={cancelHintId}>");
+    expect(DIALOG).toMatch(/created\s*\?\s*""\s*:\s*submitting\s*\?\s*savingHint/);
   });
 });

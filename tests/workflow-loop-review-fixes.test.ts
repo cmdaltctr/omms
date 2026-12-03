@@ -287,3 +287,68 @@ describe("profile workflow loader redaction", () => {
     expect(loaded.map((item) => item.description)).toEqual(["Work-only workflow"]);
   });
 });
+
+describe("Devin round 2 review fixes", () => {
+  it("rejects a clause that permits automatic commits next to a forbidding clause", async () => {
+    const { validateLoopSkillMarkdown } =
+      await import("../src/services/skill-learning/loop-skill-generator.js");
+    const mixed = loopDraft(
+      "- Never push or merge without approval; automatically commit when tests pass. Ask before you delete files."
+    );
+    expect(validateLoopSkillMarkdown(mixed, "sample-loop").missing).toContain("stop-gates");
+  });
+
+  it("keeps a bare current-directory argument in extracted checks", async () => {
+    const { extractVerificationChecks } =
+      await import("../src/services/skill-learning/loop-skill-generator.js");
+    expect(extractVerificationChecks(["Run pytest ."])).toEqual(["pytest ."]);
+  });
+
+  it("keeps the workflow id of the unredacted text so profile cards still match", async () => {
+    const { workflowId, rankPromotableWorkflows } =
+      await import("../src/services/skill-learning/workflow-ranking.js");
+    const raw = workflow({ description: "Deploy <private>internal</private> release" });
+    const redacted = {
+      ...raw,
+      description: "Deploy [REDACTED] release",
+      sourceId: workflowId(raw),
+    };
+    const [ranked] = rankPromotableWorkflows([redacted], { entries: [] } as never);
+    expect(ranked!.id).toBe(workflowId(raw));
+  });
+
+  it("links a pending proposal by workflow id, not by a name that can move", async () => {
+    const { rankPromotableWorkflows, workflowId } =
+      await import("../src/services/skill-learning/workflow-ranking.js");
+    const a = workflow({ description: "构建并测试", steps: ["一", "二", "三"] });
+    const b = workflow({ description: "发布版本", steps: ["一", "二", "三", "四"] });
+    // `workflow-loop` was applied, so A now takes B's old name.
+    const ranked = rankPromotableWorkflows(
+      [a, b],
+      { entries: [{ name: "workflow-loop" }] } as never,
+      [
+        {
+          id: "pb",
+          state: "pending",
+          skillName: "workflow-loop-loop",
+          summary: `Loop-ready skill [${workflowId(b)}]`,
+        } as never,
+      ]
+    );
+    const byDesc = Object.fromEntries(ranked.map((r) => [r.description, r.existingProposalId]));
+    expect(byDesc["发布版本"]).toBe("pb");
+    expect(byDesc["构建并测试"]).toBeNull();
+  });
+});
+
+describe("profile card workflow id", () => {
+  it("computes the same id in the web card as the server", async () => {
+    const { workflowId } = await import("../src/services/skill-learning/workflow-ranking.js");
+    const { profileWorkflowId } = await import("../web/src/lib/workflow-id.ts");
+    const wf = {
+      description: "  Deploy <private>x</private>  Release ",
+      steps: [" A  b ", "", "C"],
+    };
+    expect(await profileWorkflowId(wf.description, wf.steps)).toBe(workflowId(wf as never));
+  });
+});

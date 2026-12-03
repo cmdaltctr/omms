@@ -336,7 +336,8 @@ export async function promoteWorkflowMode(
       baseHash: null,
       content,
       diff: lineDiff("", content),
-      summary,
+      // The id links this proposal back to its workflow in the Ideas list.
+      summary: `${summary} [${targetWorkflow.id}]`,
       evidenceTurnIds: [],
       draftedBy,
     },

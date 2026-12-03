@@ -13,6 +13,7 @@ import {
 import { fill } from "$lib/skills-model";
 import { PromoteWorkflowDialog } from "$lib/components/skills/PromoteWorkflowDialog";
 import type { ProfileItem } from "$lib/types";
+import { profileWorkflowId } from "$lib/workflow-id";
 
 const REASON_LABELS: Record<WorkflowIneligibleReason, string> = {
   "pending-validation": "Pending validation",
@@ -85,10 +86,15 @@ export function WorkflowPromoteAction({
     const sameSteps = (steps: readonly string[]) =>
       steps.length === targetSteps.length &&
       steps.every((step, idx) => step.trim().toLowerCase() === targetSteps[idx]);
+    // Match on the id of the unredacted text first: the list redacts
+    // `<private>` text and secrets, so its descriptions can differ.
+    const sourceId = await profileWorkflowId(item.description || "", item.steps ?? []);
     const matched =
+      wfReply.data.workflows.find((wf) => wf.id === sourceId) ??
       wfReply.data.workflows.find(
         (wf) => wf.description.trim().toLowerCase() === targetDesc && sameSteps(wf.steps)
-      ) ?? wfReply.data.workflows.find((wf) => wf.description.trim().toLowerCase() === targetDesc);
+      ) ??
+      wfReply.data.workflows.find((wf) => wf.description.trim().toLowerCase() === targetDesc);
     if (!matched) {
       setError(s("No promotable profile workflows found."));
       return;

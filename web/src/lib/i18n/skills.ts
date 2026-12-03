@@ -826,6 +826,7 @@ export const skillText = {
   "{count} workflows": ["{count} 个工作流", "{count} مسارات عمل"],
   Passed: ["通过", "ناجح"],
   Failed: ["未通过", "فاشل"],
+  "Not checked yet": ["尚未检查", "لم يُفحص بعد"],
   "A skill with this name already exists in that folder. Choose another name.": [
     "该文件夹中已有同名技能。请换一个名称。",
     "توجد مهارة بهذا الاسم في ذلك المجلد. اختر اسماً آخر.",

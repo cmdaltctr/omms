@@ -150,6 +150,8 @@ export function WorkflowLoopIdeas({
   const [error, setError] = useState("");
   const [promoting, setPromoting] = useState<PromotableWorkflow | null>(null);
   const latestRequest = useRef(0);
+  // The filter the shown rows were loaded with, or null before the first load.
+  const loadedFilter = useRef<boolean | null>(null);
 
   const load = useCallback(async () => {
     const requestId = ++latestRequest.current;
@@ -158,11 +160,15 @@ export function WorkflowLoopIdeas({
     if (requestId !== latestRequest.current) return;
     setLoading(false);
     if (reply.ok) {
+      loadedFilter.current = includeIneligible;
       setWorkflows(reply.data.workflows);
       setError("");
     } else {
-      // Rows from the previous filter would not match the current checkbox.
-      setWorkflows([]);
+      // A failed refresh keeps its rows; rows from another filter would not match the checkbox.
+      if (loadedFilter.current !== includeIneligible) {
+        loadedFilter.current = null;
+        setWorkflows([]);
+      }
       setError(reply.error);
     }
   }, [includeIneligible]);

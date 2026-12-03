@@ -161,7 +161,7 @@ export function extractVerificationChecks(steps: readonly string[]): string[] {
       const raw = match[1]?.trim();
       if (!raw) continue;
       // A single full stop ends the sentence; `./...` style arguments keep theirs.
-      const cmd = trimTrailingProse(raw).replace(/(?<!\.)\.$/, "");
+      const cmd = trimTrailingProse(raw).replace(/(?<=[^\s.])\.$/, "");
       const lower = cmd.toLowerCase();
       if (lower.startsWith("bun install") || lower.startsWith("npm install")) continue;
       if (!seen.has(lower)) {
@@ -257,10 +257,12 @@ export function validateLoopSkillMarkdown(
     /(?:require|ask|explicit|approval|confirm|never|do\s+not|don't|prohibit|forbid|must\s+not|stop\s+before)/.test(
       stopLower
     );
-  // A line that permits an action without approval contradicts the gate. A line
-  // that forbids it ("Do not commit ... without user approval") does not.
+  // A clause that permits an action without approval contradicts the gate. A
+  // clause that forbids it ("Do not commit ... without user approval") does not.
+  // Clauses split at sentence ends and semicolons, so a forbidding word in one
+  // clause cannot excuse a permission in the next.
   const contradictsGate = stopLower
-    .split("\n")
+    .split(/[\n.;!?]+|\bbut\b/)
     .some(
       (line) =>
         /(?:without\s+(?:user\s+)?approval|auto[- ]?(?:commit|push|merge)|automatically\s+(?:commit|push|merge|delete))/.test(

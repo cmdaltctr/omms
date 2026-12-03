@@ -72,6 +72,9 @@ function normaliseText(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+/** A profile workflow; `sourceId` is the id of its text before redaction. */
+export type RankableWorkflow = UserProfileWorkflow & { sourceId?: string };
+
 /** Stable deterministic id for a profile workflow, invariant to extra whitespace. */
 export function workflowId(workflow: Pick<UserProfileWorkflow, "description" | "steps">): string {
   const desc = normaliseText(workflow.description || "");
@@ -247,7 +250,7 @@ export function workflowIneligibleReasons(
  * description.
  */
 export function rankPromotableWorkflows(
-  workflows: readonly UserProfileWorkflow[],
+  workflows: readonly RankableWorkflow[],
   index: SkillIndex,
   existingProposals: readonly SkillProposalRow[] = [],
   options: RankWorkflowOptions = {}
@@ -256,9 +259,17 @@ export function rankPromotableWorkflows(
     1,
     Math.floor(options.minFrequency ?? DEFAULT_MIN_WORKFLOW_FREQUENCY)
   );
+  // Promotion writes `[wf_…]` into the proposal summary. Link by that id, since a
+  // suggested name can move to another workflow once a watched skill takes it.
+  // Older proposals without an id still link by name.
+  const pendingById = new Map<string, string>();
   const pendingByName = new Map<string, string>();
   for (const proposal of existingProposals) {
-    if (proposal.state === "pending" && !pendingByName.has(proposal.skillName)) {
+    if (proposal.state !== "pending") continue;
+    const marked = /\[(wf_[0-9a-f]{12})\]/.exec(proposal.summary ?? "")?.[1];
+    if (marked) {
+      if (!pendingById.has(marked)) pendingById.set(marked, proposal.id);
+    } else if (!pendingByName.has(proposal.skillName)) {
       pendingByName.set(proposal.skillName, proposal.id);
     }
   }
@@ -272,10 +283,11 @@ export function rankPromotableWorkflows(
       const frequency = Number.isFinite(workflow.frequency) ? workflow.frequency : 0;
       const confidence = Number.isFinite(workflow.confidence) ? workflow.confidence : 0;
       const ineligibleReasons = workflowIneligibleReasons(workflow, steps, minFrequency);
+      const id = workflow.sourceId ?? workflowId({ description, steps });
       const suggestedName = suggestLoopSkillName(description, index, suggested);
       suggested.add(suggestedName);
       return {
-        id: workflowId({ description, steps }),
+        id,
         description,
         steps,
         frequency,
@@ -287,7 +299,7 @@ export function rankPromotableWorkflows(
         readinessScore: workflowReadinessScore(frequency, confidence, steps.length),
         suggestedName,
         matchedSkills: matchWatchedSkills({ description, steps }, index),
-        existingProposalId: pendingByName.get(suggestedName) ?? null,
+        existingProposalId: pendingById.get(id) ?? pendingByName.get(suggestedName) ?? null,
       };
     })
     .filter((item) => item.description.length > 0)

@@ -1,14 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Loader,
-  Sparkles,
-  Workflow,
-  X,
-} from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Loader, Sparkles, Workflow } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import {
   Dialog,
@@ -36,6 +27,7 @@ import { fill } from "$lib/skills-model";
 import { Callout } from "./Callout";
 import { DisabledHint } from "./DisabledHint";
 import { HuePill } from "./HuePill";
+import { LoopContractChecklist } from "./LoopContractChecklist";
 
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -70,6 +62,7 @@ export function PromoteWorkflowDialog({
   const modeId = useId();
   const submitHintId = useId();
   const previewHintId = useId();
+  const cancelHintId = useId();
 
   const [name, setName] = useState(workflow.suggestedName);
   const [folder, setFolder] = useState(folders[0]?.path ?? "");
@@ -155,21 +148,18 @@ export function PromoteWorkflowDialog({
   const submitError = submitFailure
     ? workflowReasonText(submitFailure.code, submitFailure.error, s)
     : "";
-  const contract = preview?.contract;
-  const contractItems = [
-    { key: "Frontmatter and triggers", ok: contract?.parts.frontmatterAndTriggers ?? true },
-    { key: "Ordered workflow steps", ok: contract?.parts.orderedSteps ?? true },
-    { key: "Verify-and-retry loop", ok: contract?.parts.verifyAndRetryLoop ?? true },
-    { key: "Explicit stop gates", ok: contract?.parts.stopGates ?? true },
-  ];
+  // With no current preview a part is unchecked (null), never passed.
+  const parts = preview && !previewLoading ? preview.contract.parts : null;
 
   const previewReady =
     Boolean(preview && preview.contract.valid) && !previewLoading && !previewError;
   const canSubmit =
     !submitting && !created && nameValid && retriesValid && hasFolder && previewReady;
-  const disabledSubmitReason =
-    created || submitting
-      ? ""
+  const savingHint = submitting ? s("Saving…") : "";
+  const disabledSubmitReason = created
+    ? ""
+    : submitting
+      ? savingHint
       : !hasFolder
         ? s("Add a watched folder in Watched folders before promoting a workflow.")
         : !nameValid
@@ -178,7 +168,12 @@ export function PromoteWorkflowDialog({
             ? s("Enter a whole number between 1 and 10.")
             : previewLoading
               ? s("Loading preview…")
-              : previewError || (!preview?.contract.valid ? s("4-part loop contract") : "");
+              : previewError ||
+                (preview?.contract.missing.includes("too-large")
+                  ? s("The generated SKILL.md is larger than 100 KB.")
+                  : !preview?.contract.valid
+                    ? s("4-part loop contract")
+                    : "");
   // The same reason the Create button gives explains why there is no preview to show yet.
   const previewHint = preview ? "" : disabledSubmitReason;
   const Chevron = previewOpen ? ChevronUp : ChevronDown;
@@ -190,7 +185,10 @@ export function PromoteWorkflowDialog({
         if (!open && !submitting) onClose();
       }}
     >
-      <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-2xl">
+      <DialogContent
+        showCloseButton={!submitting}
+        className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-2xl"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Workflow className="size-4 shrink-0" aria-hidden="true" />
@@ -353,25 +351,7 @@ export function PromoteWorkflowDialog({
                     </Button>
                   </DisabledHint>
                 </div>
-                <ul className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-                  {contractItems.map((item) => {
-                    const Icon = item.ok ? Check : X;
-                    return (
-                      <li key={item.key} className="flex items-center gap-1.5">
-                        <Icon
-                          className={
-                            item.ok
-                              ? "size-3.5 shrink-0 text-status-success"
-                              : "size-3.5 shrink-0 text-destructive-label"
-                          }
-                          aria-hidden="true"
-                        />
-                        <span>{s(item.key)}</span>
-                        <span className="sr-only">{s(item.ok ? "Passed" : "Failed")}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <LoopContractChecklist parts={parts} />
                 {previewLoading ? (
                   <p
                     role="status"
@@ -452,15 +432,18 @@ export function PromoteWorkflowDialog({
             </>
           ) : (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={submitting}
-                onClick={onClose}
-              >
-                {s("Cancel")}
-              </Button>
+              <DisabledHint hint={savingHint} id={cancelHintId}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={submitting}
+                  aria-describedby={savingHint ? cancelHintId : undefined}
+                  onClick={onClose}
+                >
+                  {s("Cancel")}
+                </Button>
+              </DisabledHint>
               <DisabledHint hint={disabledSubmitReason} id={submitHintId}>
                 <Button
                   type="button"
