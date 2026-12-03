@@ -66,7 +66,7 @@ Pi needs no clean-up.
 
 The web app installs each new release by itself. When its npm check finds one, it installs the release globally with npm and restarts on it; an open page reloads on the new version. You can still update by hand: the **Update** button in the sidebar footer opens a dialog that lists the command for each host, and **Update web app** runs the same install. After a failed automatic install, the web app waits 30 minutes before the next automatic try; the button and `om-memory-system web update` work at any time. `OMMS_DISABLE_UPDATE_CHECK=1` turns the npm check and the automatic install off. A web app inside a Pi or OpenCode session never updates itself. See [Web UI: Update button](../web-ui/web-ui.md#update-button).
 
-[docs/start/updates.md](updates.md) is a one-page summary for every host.
+[How OMMS updates](updates.md) is a one-page summary for every host.
 
 ### Claude Code
 

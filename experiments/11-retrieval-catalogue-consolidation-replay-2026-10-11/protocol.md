@@ -5,7 +5,7 @@
 - **Size**: Standard
 - **Status**: FAIL (2026-10-11); see [report](report.md)
 - **Operator**: Dr Muhammad Aizat Md Hawari, with a planning agent
-- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/evaluate-memory-decision-models/proposal.md); Experiments 06, 09 and 10
+- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md); Experiments 06, 09 and 10
 
 ## 1. Question
 

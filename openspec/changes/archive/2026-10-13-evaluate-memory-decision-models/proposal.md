@@ -17,9 +17,9 @@ Duplicate and conflict checks also merge profile entries, and they are slow in l
 
 The planning deliverables are:
 
-- [Label protocol](../../../experiments/01-label-decisions-2026-10-07/protocol.md): 200 reviewed cases; category selection without entry merging.
-- [Retrieval protocol](../../../experiments/02-retrieval-decisions-2026-10-07/protocol.md): 100 reviewed requests; evidence selection under a fixed context budget.
-- [Pair protocol](../../../experiments/03-pair-decisions-2026-10-10/protocol.md): 200 duplicate pairs and 150 conflict pairs, reviewed blind; yes/no answers judged on copies by false-merge rate and decision time.
+- [Label protocol](../../../../experiments/01-label-decisions-2026-10-07/protocol.md): 200 reviewed cases; category selection without entry merging.
+- [Retrieval protocol](../../../../experiments/02-retrieval-decisions-2026-10-07/protocol.md): 100 reviewed requests; evidence selection under a fixed context budget.
+- [Pair protocol](../../../../experiments/03-pair-decisions-2026-10-10/protocol.md): 200 duplicate pairs and 150 conflict pairs, reviewed blind; yes/no answers judged on copies by false-merge rate and decision time.
 
 Production relabelling, translation, performing or changing entry merges, coloured badges, live retrieval changes and integrating Jev are outside this change. Experiment 03 judges yes/no pair answers on copies and merges nothing. A passing experiment supports a later proposal; it cannot enable a production feature.
 

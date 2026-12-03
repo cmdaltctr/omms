@@ -3,7 +3,7 @@
 - **Date:** 2026-11-17
 - **Status:** Proposed
 - **Deciders:** OMMS maintainer
-- **Change:** [`modular-boundaries`](../../openspec/changes/modular-boundaries/proposal.md)
+- **Change:** [`modular-boundaries`](../../openspec/changes/archive/2026-11-17-modular-boundaries/proposal.md)
 
 ## Context
 

@@ -177,7 +177,7 @@ Choose models and manage access. Diagnostics show capture outcomes and component
 History import guides: [OpenCode](docs/import/opencode-history-import.md),
 [Pi](docs/import/pi-history-import.md), [Claude Code](docs/import/claude-code-history-import.md)
 and [Antigravity](docs/import/antigravity-history-import.md).
-See [docs/start/updates.md](docs/start/updates.md) for host update commands and
+See [How OMMS updates](docs/start/updates.md) for host update commands and
 [CHANGELOG.md](CHANGELOG.md) for release changes. Existing `opencode-mem` users
 can follow the [migration guide](docs/start/omms-migration.md).
 

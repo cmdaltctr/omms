@@ -5,7 +5,7 @@
 - **Size**: Standard
 - **Status**: PLANNED
 - **Operator**: Dr Muhammad Aizat Md Hawari (adjudicator), with an implementation agent
-- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/evaluate-memory-decision-models/proposal.md); Experiments 01, 05, 06 and 09
+- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md); Experiments 01, 05, 06 and 09
 
 ## 1. Question
 

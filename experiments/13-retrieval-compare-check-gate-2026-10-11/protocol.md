@@ -5,7 +5,7 @@
 - **Size**: Standard
 - **Status**: WITHDRAWN without a run (2026-10-11). Experiment 12 capped this design at 32 correct; the operator chose review-first assignment (ADR-027).
 - **Operator**: Dr Muhammad Aizat Md Hawari, with a planning agent
-- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/evaluate-memory-decision-models/proposal.md); Experiments 03, 09, 11 and 12
+- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md); Experiments 03, 09, 11 and 12
 
 ## 1. Question
 

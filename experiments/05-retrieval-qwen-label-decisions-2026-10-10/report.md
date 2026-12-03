@@ -314,4 +314,4 @@ No production settings, model downloads, package installs, hosted inference, com
 6. Historical speed comparisons use different runtime builds and cannot isolate the model's speed alone.
 
 Related work: [Experiment 01](../01-label-decisions-2026-10-07/report.md), [Experiment 04](../04-retrieval-clef-label-thresholds-2026-10-10/report.md).
-Planning sits under the existing [evaluation change](../../openspec/changes/evaluate-memory-decision-models/proposal.md).
+Planning sits under the existing [evaluation change](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md).
