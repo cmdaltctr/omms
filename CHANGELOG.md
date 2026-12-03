@@ -2,6 +2,20 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.11.0](https://github.com/cmdaltctr/omms/compare/v7.10.0...v7.11.0) (2026-12-03)
+
+
+### Features
+
+* add Skills page charts, section chips, search, bulk decisions and skill archive ([35dadef](https://github.com/cmdaltctr/omms/commit/35dadef5d299555129079f8666437bac77e393aa))
+* add Skills page charts, section chips, search, bulk decisions and skill archive ([ce20405](https://github.com/cmdaltctr/omms/commit/ce204051895db87f90ccbc0022c02b654444d18c))
+
+
+### Bug Fixes
+
+* address second-pass archive nested-symlink, card error and RTL findings ([07e88c6](https://github.com/cmdaltctr/omms/commit/07e88c694d8e88015c85ee125b3a387fdb6ac973))
+* harden skill archive safety checks and Skills UI accessibility ([a1f8169](https://github.com/cmdaltctr/omms/commit/a1f816956641f23cd99c2796a1f4ca9c8cc69b8c))
+
 ## [7.10.0](https://github.com/cmdaltctr/omms/compare/v7.9.0...v7.10.0) (2026-12-02)
 
 
