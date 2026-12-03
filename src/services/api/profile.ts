@@ -3,6 +3,7 @@ import type { UserProfileData } from "../user-profile/types.js";
 import { saveProfile } from "../user-profile/merge-and-save.js";
 import { sortProfileItems, stripProfileVectors } from "../../utils/profile.js";
 import { resolveWebProfileUserId } from "../profile-identity.js";
+import { workflowId } from "../skill-learning/workflow-ranking.js";
 import { safeToISOString, type ApiConfig, type ApiResponse } from "./shared.js";
 
 export async function handleGetUserProfile(
@@ -28,7 +29,10 @@ export async function handleGetUserProfile(
     const profileData = JSON.parse(profile.profileData);
     profileData.preferences = sortProfileItems(profileData.preferences as any[], "confidence");
     profileData.patterns = sortProfileItems(profileData.patterns as any[], "frequency");
-    profileData.workflows = sortProfileItems(profileData.workflows as any[], "frequency");
+    // The id lets the profile card find its workflow in the redacted promotion list.
+    profileData.workflows = sortProfileItems(profileData.workflows as any[], "frequency").map(
+      (wf: any) => ({ ...wf, workflowId: workflowId(wf) })
+    );
     return {
       success: true,
       data: {

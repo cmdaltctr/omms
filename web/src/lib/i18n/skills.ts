@@ -763,9 +763,9 @@ export const skillText = {
     "此工作流暂不可提升：{reasons}。",
     "لا يمكن ترقية سير العمل هذا بعد: {reasons}.",
   ],
-  "{runs} runs · {steps} steps · {confidence}% confidence · readiness {score}": [
-    "{runs} 次 · {steps} 步 · 置信度 {confidence}% · 就绪度 {score}",
-    "{runs} تشغيلات · {steps} خطوات · ثقة {confidence}% · جاهزية {score}",
+  "{runs} · {steps} · {confidence}% confidence · readiness {score}": [
+    "{runs} · {steps} · 置信度 {confidence}% · 就绪度 {score}",
+    "{runs} · {steps} · ثقة {confidence}% · جاهزية {score}",
   ],
   "Matched skills": ["匹配技能", "المهارات المطابقة"],
   Readiness: ["就绪度", "الجاهزية"],
@@ -822,6 +822,10 @@ export const skillText = {
     "请输入 1 到 10 之间的整数。",
     "أدخل عدداً صحيحاً بين 1 و10.",
   ],
+  "{count} run": ["{count} 次运行", "{count} تشغيل"],
+  "{count} runs": ["{count} 次运行", "{count} تشغيلات"],
+  "{count} step": ["{count} 步", "{count} خطوة"],
+  "{count} steps": ["{count} 步", "{count} خطوات"],
   "{count} workflow": ["{count} 个工作流", "{count} سير عمل"],
   "{count} workflows": ["{count} 个工作流", "{count} مسارات عمل"],
   Passed: ["通过", "ناجح"],

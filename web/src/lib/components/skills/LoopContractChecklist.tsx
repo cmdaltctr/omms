@@ -11,7 +11,7 @@ const CONTRACT_PARTS = [
 
 /**
  * The four parts of the loop skill contract. With no current preview (`parts` is null) each
- * part shows as not checked yet, never as passed. Each state has its own icon and spoken text.
+ * part shows as not checked yet, never as passed. Each state has its own icon and visible text.
  */
 export function LoopContractChecklist({
   parts,
@@ -34,7 +34,7 @@ export function LoopContractChecklist({
           <li key={key} className="flex items-center gap-1.5">
             <Icon className={`size-3.5 shrink-0 ${tone}`} aria-hidden="true" />
             <span>{s(key)}</span>
-            <span className="sr-only">
+            <span className={`ms-auto shrink-0 ${tone}`}>
               {ok === null ? s("Not checked yet") : s(ok ? "Passed" : "Failed")}
             </span>
           </li>

@@ -76,3 +76,12 @@ describe("profile API payload", () => {
     expect(saved.workflows[0].centroid).toHaveLength(1024);
   });
 });
+
+describe("profile API workflow ids", () => {
+  it("sends each workflow's id so the browser needs no crypto.subtle", async () => {
+    const { workflowId } = await import("../src/services/skill-learning/workflow-ranking.js");
+    const reply = await handleGetUserProfile({ CONFIG: {} } as never);
+    const wf = (reply.data as any).profileData.workflows[0];
+    expect(wf.workflowId).toBe(workflowId({ description: "wf", steps: ["a"] }));
+  });
+});

@@ -1,11 +1,17 @@
 import type { SkillOperationsDeps } from "../../core/skill-operations.js";
-import { redactTraceText } from "../capture-diagnostics.js";
+import { redactTraceText, type CaptureDiagnosticsConfig } from "../capture-diagnostics.js";
+import { redactSecrets } from "../../utils/redact-secrets.js";
 import { resolveProfileUserId } from "../profile-identity.js";
 import { SkillStore, skillsDbPath } from "../storage/skills/store.js";
 import { getGitEmail, getGlobalGitEmail } from "../tags.js";
 import { loadProfileWorkflowsFromStorage } from "./profile-workflows.js";
 import { skillTurnSettingsFor, type SkillConfigModule } from "./settings-for.js";
 import { skillModel } from "./skill-model.js";
+
+/** Removes `<private>` text, configured secrets, key formats and URL credentials. */
+export function redactWorkflowText(text: string, secrets: CaptureDiagnosticsConfig): string {
+  return redactSecrets(redactTraceText(text, secrets));
+}
 
 /**
  * The wiring point between the live config module and the `skills` operations. The terminal
@@ -33,7 +39,7 @@ export function skillOperationsDeps(
     loadProfileWorkflows: () =>
       loadProfileWorkflowsFromStorage({
         storagePath: profileStoragePath,
-        redact: (text) => redactTraceText(text, settings.secrets),
+        redact: (text) => redactWorkflowText(text, settings.secrets),
         resolveUserId:
           options.resolveUserId ??
           (() =>

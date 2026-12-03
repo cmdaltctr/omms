@@ -9,17 +9,20 @@ import { Tooltip } from "$lib/components/ui/tooltip";
 export function DisabledHint({
   hint,
   id,
+  className = "inline-flex",
   children,
 }: {
   hint: string;
   id: string;
+  /** Layout of the focusable wrapper; full-width fields pass `flex w-full`. */
+  className?: string;
   children: ReactNode;
 }) {
   if (!hint) return <>{children}</>;
   return (
     <>
       <Tooltip content={hint}>
-        <span tabIndex={0} className="inline-flex">
+        <span tabIndex={0} className={className}>
           {children}
         </span>
       </Tooltip>

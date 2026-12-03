@@ -8,6 +8,7 @@ import { Tooltip } from "$lib/components/ui/tooltip";
 import { arabicCount } from "$lib/i18n/arabic-count";
 import { useI18n } from "$lib/i18n/index";
 import { useSettingsText } from "$lib/i18n/settings";
+import { workflowMetricsText } from "$lib/i18n/workflow-metrics";
 import {
   skillsApi,
   type FolderRow,
@@ -15,7 +16,7 @@ import {
   type Proposal,
   type WorkflowIneligibleReason,
 } from "$lib/skills-api";
-import { countText, fill } from "$lib/skills-model";
+import { fill } from "$lib/skills-model";
 import { WORKFLOW_SORTS } from "$lib/skills-sorts";
 import { HuePill } from "./HuePill";
 import { PromoteWorkflowDialog } from "./PromoteWorkflowDialog";
@@ -38,6 +39,7 @@ export function WorkflowIdeaRow({
   onOpenPending: (proposalId: string) => void;
 }) {
   const s = useSettingsText();
+  const { language } = useI18n();
   const blockedId = useId();
   const reasonLabels = workflow.ineligibleReasons.map((reason) => s(REASON_LABELS[reason]));
   const blockedReason = workflow.eligible
@@ -76,12 +78,7 @@ export function WorkflowIdeaRow({
           ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
-          {fill(s("{runs} runs · {steps} steps · {confidence}% confidence · readiness {score}"), {
-            runs: countText(workflow.frequency),
-            steps: countText(workflow.steps.length),
-            confidence: Math.round(workflow.confidence * 100),
-            score: workflow.readinessScore.toFixed(2),
-          })}
+          {workflowMetricsText({ ...workflow, steps: workflow.steps.length }, language, s)}
         </p>
         {workflow.matchedSkills.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">

@@ -12,7 +12,9 @@ import {
 import { Input } from "$lib/components/ui/input";
 import { Label } from "$lib/components/ui/label";
 import { Select } from "$lib/components/ui/select";
+import { useI18n } from "$lib/i18n/index";
 import { useSettingsText } from "$lib/i18n/settings";
+import { workflowMetricsText } from "$lib/i18n/workflow-metrics";
 import { ROUTES } from "$lib/routes";
 import {
   folderDisplay,
@@ -23,7 +25,6 @@ import {
   type Proposal,
   type WorkflowPreviewData,
 } from "$lib/skills-api";
-import { fill } from "$lib/skills-model";
 import { Callout } from "./Callout";
 import { DisabledHint } from "./DisabledHint";
 import { HuePill } from "./HuePill";
@@ -63,6 +64,9 @@ export function PromoteWorkflowDialog({
   const submitHintId = useId();
   const previewHintId = useId();
   const cancelHintId = useId();
+  const fieldHintId = useId();
+  const folderHintId = useId();
+  const { language } = useI18n();
 
   const [name, setName] = useState(workflow.suggestedName);
   const [folder, setFolder] = useState(folders[0]?.path ?? "");
@@ -156,6 +160,13 @@ export function PromoteWorkflowDialog({
   const canSubmit =
     !submitting && !created && nameValid && retriesValid && hasFolder && previewReady;
   const savingHint = submitting ? s("Saving…") : "";
+  // Fields disabled while saving, and the folder picker with no watched folders, say why.
+  const fieldHint = savingHint;
+  const folderHint =
+    savingHint ||
+    (folders.length === 0
+      ? s("Add a watched folder in Watched folders before promoting a workflow.")
+      : "");
   const disabledSubmitReason = created
     ? ""
     : submitting
@@ -207,15 +218,7 @@ export function PromoteWorkflowDialog({
               <bdi>{workflow.description}</bdi>
             </p>
             <p className="text-xs text-muted-foreground">
-              {fill(
-                s("{runs} runs · {steps} steps · {confidence}% confidence · readiness {score}"),
-                {
-                  runs: workflow.frequency,
-                  steps: workflow.steps.length,
-                  confidence: Math.round(workflow.confidence * 100),
-                  score: workflow.readinessScore.toFixed(2),
-                }
-              )}
+              {workflowMetricsText({ ...workflow, steps: workflow.steps.length }, language, s)}
             </p>
             {workflow.matchedSkills.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -256,6 +259,7 @@ export function PromoteWorkflowDialog({
                     dir="ltr"
                     value={name}
                     disabled={submitting}
+                    aria-describedby={fieldHint ? fieldHintId : undefined}
                     onChange={(event) => setName(event.target.value)}
                   />
                   {!nameValid ? (
@@ -267,20 +271,23 @@ export function PromoteWorkflowDialog({
 
                 <div className="min-w-0 space-y-1.5">
                   <Label htmlFor={folderId}>{s("Folder for the new skill")}</Label>
-                  <Select
-                    id={folderId}
-                    value={folder}
-                    valueDir="ltr"
-                    disabled={submitting || folders.length === 0}
-                    onChange={(event) => setFolder(event.target.value)}
-                    className="w-full"
-                  >
-                    {folders.map((item) => (
-                      <option key={item.path} value={item.path}>
-                        {folderDisplay(item)}
-                      </option>
-                    ))}
-                  </Select>
+                  <DisabledHint hint={folderHint} id={folderHintId} className="flex w-full">
+                    <Select
+                      id={folderId}
+                      value={folder}
+                      valueDir="ltr"
+                      disabled={submitting || folders.length === 0}
+                      aria-describedby={folderHint ? folderHintId : undefined}
+                      onChange={(event) => setFolder(event.target.value)}
+                      className="w-full"
+                    >
+                      {folders.map((item) => (
+                        <option key={item.path} value={item.path}>
+                          {folderDisplay(item)}
+                        </option>
+                      ))}
+                    </Select>
+                  </DisabledHint>
                 </div>
 
                 <div className="min-w-0 space-y-1.5">
@@ -293,6 +300,7 @@ export function PromoteWorkflowDialog({
                     max={10}
                     value={maxRetriesText}
                     disabled={submitting}
+                    aria-describedby={fieldHint ? fieldHintId : undefined}
                     onChange={(event) => setMaxRetriesText(event.target.value)}
                   />
                   {!retriesValid ? (
@@ -308,6 +316,7 @@ export function PromoteWorkflowDialog({
                     id={modeId}
                     value={mode}
                     disabled={submitting}
+                    aria-describedby={fieldHint ? fieldHintId : undefined}
                     onChange={(event) =>
                       setMode(event.target.value === "model" ? "model" : "offline")
                     }
@@ -318,6 +327,12 @@ export function PromoteWorkflowDialog({
                   </Select>
                 </div>
               </div>
+
+              {fieldHint ? (
+                <span id={fieldHintId} className="sr-only">
+                  {fieldHint}
+                </span>
+              ) : null}
 
               {mode === "offline" ? (
                 <p className="text-xs text-muted-foreground">
@@ -397,14 +412,16 @@ export function PromoteWorkflowDialog({
               </p>
             </Callout>
           )}
+        </div>
 
+        {/* Outside the scrolling body, so a long preview cannot push these out of view. */}
+        <div data-slot="promote-status" className="shrink-0 space-y-1 empty:hidden">
           {submitting ? (
             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader className="size-4 animate-spin" aria-hidden="true" />
               {s(mode === "model" ? "Refining with External API…" : "Creating pending proposal…")}
             </p>
           ) : null}
-
           {submitError ? (
             <p role="alert" dir="auto" className="text-sm text-destructive-label">
               {submitError}

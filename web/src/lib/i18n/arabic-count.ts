@@ -34,6 +34,20 @@ const FORMS: Readonly<Record<string, Forms>> = {
     many: "{count} مسارَ عمل",
     other: "{count} مسار عمل",
   },
+  "{count} runs": {
+    one: "تشغيل واحد",
+    two: "تشغيلان",
+    few: "{count} تشغيلات",
+    many: "{count} تشغيلاً",
+    other: "{count} تشغيل",
+  },
+  "{count} steps": {
+    one: "خطوة واحدة",
+    two: "خطوتان",
+    few: "{count} خطوات",
+    many: "{count} خطوة",
+    other: "{count} خطوة",
+  },
   "Reject {count} proposals?": {
     one: "رفض مقترح واحد؟",
     two: "رفض مقترحين؟",

@@ -341,14 +341,20 @@ describe("Devin round 2 review fixes", () => {
   });
 });
 
-describe("profile card workflow id", () => {
-  it("computes the same id in the web card as the server", async () => {
-    const { workflowId } = await import("../src/services/skill-learning/workflow-ranking.js");
-    const { profileWorkflowId } = await import("../web/src/lib/workflow-id.ts");
-    const wf = {
-      description: "  Deploy <private>x</private>  Release ",
-      steps: [" A  b ", "", "C"],
-    };
-    expect(await profileWorkflowId(wf.description, wf.steps)).toBe(workflowId(wf as never));
+describe("Devin round 3 review fixes", () => {
+  it("does not split stop-gate clauses at dots inside file names", async () => {
+    const { validateLoopSkillMarkdown } =
+      await import("../src/services/skill-learning/loop-skill-generator.js");
+    const gates = loopDraft(
+      "- Never commit, push or merge without approval.\n- Do not delete `package.json` or remove config.ts without user approval."
+    );
+    expect(validateLoopSkillMarkdown(gates, "sample-loop").missing).not.toContain("stop-gates");
+  });
+
+  it("redacts URL credential parameters from loaded workflows", async () => {
+    const { redactWorkflowText } =
+      await import("../src/services/skill-learning/operations-deps.js");
+    const out = redactWorkflowText("curl https://x.test/v1?api_key=abc123secret&q=1", {});
+    expect(out).not.toContain("abc123secret");
   });
 });

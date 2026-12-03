@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { arabicCount } from "../web/src/lib/i18n/arabic-count.ts";
 import { skillText } from "../web/src/lib/i18n/skills.ts";
 import { workflowReasonText } from "../web/src/lib/skills-api.ts";
+import { workflowMetricsText } from "../web/src/lib/i18n/workflow-metrics.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const DIALOG = read("../web/src/lib/components/skills/PromoteWorkflowDialog.tsx");
@@ -86,5 +87,51 @@ describe("workflow promotion UI (Devin review on PR 333)", () => {
     expect(DIALOG).toContain('const savingHint = submitting ? s("Saving…") : ""');
     expect(DIALOG).toContain("<DisabledHint hint={savingHint} id={cancelHintId}>");
     expect(DIALOG).toMatch(/created\s*\?\s*""\s*:\s*submitting\s*\?\s*savingHint/);
+  });
+
+  it("uses plural forms for run and step counts in every language", () => {
+    const t = (key: string) => key;
+    const metrics = { frequency: 1, steps: 2, confidence: 0.5, readinessScore: 0.4 };
+    const en = workflowMetricsText(metrics, "en", t);
+    expect(en).toContain("1 run ·");
+    expect(en).toContain("2 steps");
+    expect(workflowMetricsText({ ...metrics, frequency: 2, steps: 1 }, "en", t)).toMatch(
+      /2 runs · 1 step ·/
+    );
+    const ar = workflowMetricsText({ ...metrics, frequency: 2 }, "ar", t);
+    expect(ar).toContain(arabicCount("{count} runs", 2)!);
+    expect(arabicCount("{count} runs", 2)).not.toContain("2");
+    expect(arabicCount("{count} steps", 3)).toContain("3");
+    for (const source of [DIALOG, IDEAS]) {
+      expect(source).toContain("workflowMetricsText(");
+      expect(source).not.toContain("{runs} runs");
+    }
+  });
+
+  it("shows checklist states as visible text", () => {
+    expect(CHECKLIST).not.toContain('className="sr-only"');
+    expect(CHECKLIST).toContain('s(ok ? "Passed" : "Failed")');
+  });
+
+  it("keeps save progress and save errors in the pinned footer", () => {
+    // The status strip sits after the scrolling body, just above the footer buttons.
+    const strip = DIALOG.indexOf('data-slot="promote-status"');
+    expect(strip).toBeGreaterThan(-1);
+    const footer = DIALOG.slice(strip, DIALOG.indexOf("</DialogFooter>"));
+    const body = DIALOG.slice(DIALOG.indexOf("overflow-y-auto"), strip);
+    expect(footer).toContain("Creating pending proposal…");
+    expect(footer.indexOf("<DialogFooter")).toBeGreaterThan(footer.indexOf("{submitError}"));
+    expect(footer).toContain("{submitError}");
+    expect(body).not.toContain("{submitError}");
+  });
+
+  it("links a reason to form fields disabled by saving or by no watched folders", () => {
+    expect(DIALOG).toContain("const fieldHint = ");
+    expect(DIALOG).toMatch(/const folderHint =\s/);
+    expect(DIALOG.match(/aria-describedby=\{fieldHint \? fieldHintId : undefined\}/g)?.length).toBe(
+      3
+    );
+    expect(DIALOG).toContain("aria-describedby={folderHint ? folderHintId : undefined}");
+    expect(DIALOG).toContain("<DisabledHint hint={folderHint} id={folderHintId}");
   });
 });

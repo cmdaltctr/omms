@@ -260,9 +260,11 @@ export function validateLoopSkillMarkdown(
   // A clause that permits an action without approval contradicts the gate. A
   // clause that forbids it ("Do not commit ... without user approval") does not.
   // Clauses split at sentence ends and semicolons, so a forbidding word in one
-  // clause cannot excuse a permission in the next.
+  // clause cannot excuse a permission in the next. Inline code is dropped and a
+  // full stop counts only before a space, so `package.json` stays one clause.
   const contradictsGate = stopLower
-    .split(/[\n.;!?]+|\bbut\b/)
+    .replace(/`[^`\n]*`/g, "code")
+    .split(/[\n;!?]+|\.(?=\s|$)|\bbut\b/)
     .some(
       (line) =>
         /(?:without\s+(?:user\s+)?approval|auto[- ]?(?:commit|push|merge)|automatically\s+(?:commit|push|merge|delete))/.test(
