@@ -179,8 +179,40 @@ describe("workflow ranking", () => {
     expect(second).toBe("openspec-change-loop-2");
 
     const longName = suggestLoopSkillName(OWNER_OPENSPEC_WORKFLOW.description, EMPTY_INDEX);
+    expect(longName).toBe("implement-an-openspec-change-end-to-end");
     expect(longName.length).toBeLessThanOrEqual(48);
     expect(longName).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+
+    // Collision on long workflow truncates on word boundaries (never mid-word) before -loop.
+    const longCollision = suggestLoopSkillName(OWNER_OPENSPEC_WORKFLOW.description, {
+      folders: ["/skills"],
+      entries: [
+        {
+          name: longName,
+          path: `/skills/${longName}/SKILL.md`,
+          folder: "/skills",
+          description: "",
+        },
+      ],
+    });
+    expect(longCollision).toBe("implement-an-openspec-change-end-to-end-loop");
+
+    const tightDesc = "Automate end to end release verification checks";
+    const tightBase = suggestLoopSkillName(tightDesc, EMPTY_INDEX);
+    expect(tightBase).toBe("automate-end-to-end-release-verification-checks");
+    const tightCollision = suggestLoopSkillName(tightDesc, {
+      folders: ["/skills"],
+      entries: [
+        {
+          name: tightBase,
+          path: `/skills/${tightBase}/SKILL.md`,
+          folder: "/skills",
+          description: "",
+        },
+      ],
+    });
+    expect(tightCollision).toBe("automate-end-to-end-release-verification-loop");
+    expect(tightCollision.length).toBeLessThanOrEqual(48);
   });
 
   it("links waiting pending proposals to matching workflows", async () => {

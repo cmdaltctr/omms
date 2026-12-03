@@ -82,19 +82,59 @@ export function workflowId(workflow: Pick<UserProfileWorkflow, "description" | "
   return `wf_${digest.slice(0, 12)}`;
 }
 
+const TRAILING_CONNECTORS = new Set([
+  "a",
+  "an",
+  "the",
+  "in",
+  "on",
+  "of",
+  "to",
+  "for",
+  "from",
+  "into",
+  "with",
+  "by",
+  "at",
+  "as",
+  "and",
+  "or",
+  "per",
+]);
+
+function truncateSlugWords(raw: string, maxLength: number): string {
+  const words = raw.split("-").filter(Boolean);
+  if (words.length === 0) return "";
+  const kept: string[] = [];
+  let length = 0;
+  for (const word of words) {
+    const nextLen = kept.length === 0 ? word.length : length + 1 + word.length;
+    if (nextLen > maxLength) break;
+    kept.push(word);
+    length = nextLen;
+  }
+  if (kept.length === 0) {
+    return words[0]!.slice(0, maxLength).replace(/-+$/g, "");
+  }
+  while (kept.length > 1 && TRAILING_CONNECTORS.has(kept[kept.length - 1]!)) {
+    kept.pop();
+  }
+  return kept.join("-");
+}
+
 function slugBase(description: string): string {
   const raw = description
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .replace(/-{2,}/g, "-");
-  const trimmed = raw.slice(0, MAX_SKILL_SLUG_LENGTH).replace(/-+$/g, "");
+  const trimmed = truncateSlugWords(raw, MAX_SKILL_SLUG_LENGTH);
   return trimmed && SKILL_NAME.test(trimmed) ? trimmed : "workflow-loop";
 }
 
 function capSlug(base: string, suffix: string): string {
   const maxBase = Math.max(1, MAX_SKILL_SLUG_LENGTH - suffix.length);
-  const head = base.slice(0, maxBase).replace(/-+$/g, "") || "workflow";
+  const head = truncateSlugWords(base, maxBase) || "workflow";
   return `${head}${suffix}`;
 }
 

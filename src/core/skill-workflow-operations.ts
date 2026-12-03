@@ -268,7 +268,7 @@ export async function promoteWorkflowMode(
         maxRetries,
         workflow: targetWorkflow,
         contract,
-        existingProposalId: targetWorkflow.existingProposalId,
+        existingProposalId: pending.find((p) => p.skillName === chosenName)?.id ?? null,
       }
     );
   }

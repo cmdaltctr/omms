@@ -65,7 +65,7 @@ export function PromoteWorkflowDialog({
 
   const [name, setName] = useState(workflow.suggestedName);
   const [folder, setFolder] = useState(folders[0]?.path ?? "");
-  const [maxRetries, setMaxRetries] = useState(3);
+  const [maxRetriesText, setMaxRetriesText] = useState("3");
   const [mode, setMode] = useState<"offline" | "model">("offline");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<WorkflowPreviewData | null>(null);
@@ -77,7 +77,10 @@ export function PromoteWorkflowDialog({
 
   const trimmedName = name.trim();
   const nameValid = SKILL_NAME_PATTERN.test(trimmedName);
-  const retriesValid = Number.isInteger(maxRetries) && maxRetries >= 1 && maxRetries <= 10;
+  const trimmedRetries = maxRetriesText.trim();
+  const parsedRetries = /^\d+$/.test(trimmedRetries) ? Number(trimmedRetries) : Number.NaN;
+  const retriesValid = Number.isInteger(parsedRetries) && parsedRetries >= 1 && parsedRetries <= 10;
+  const maxRetries = retriesValid ? parsedRetries : 3;
   const hasFolder = Boolean(folder);
 
   useEffect(() => {
@@ -153,8 +156,8 @@ export function PromoteWorkflowDialog({
         if (!open && !submitting) onClose();
       }}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-2xl">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Workflow className="size-4 shrink-0" aria-hidden="true" />
             <span>{s("Promote to loop skill")}</span>
@@ -166,7 +169,7 @@ export function PromoteWorkflowDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pe-1">
           <div className="space-y-2 rounded-lg border border-border bg-muted p-3">
             <p className="break-words text-sm font-medium" dir="auto">
               <bdi>{workflow.description}</bdi>
@@ -232,34 +235,39 @@ export function PromoteWorkflowDialog({
 
                 <div className="min-w-0 space-y-1.5">
                   <Label htmlFor={folderId}>{s("Folder for the new skill")}</Label>
-                  <div dir="ltr">
-                    <Select
-                      id={folderId}
-                      value={folder}
-                      disabled={submitting || folders.length === 0}
-                      onChange={(event) => setFolder(event.target.value)}
-                      className="w-full"
-                    >
-                      {folders.map((item) => (
-                        <option key={item.path} value={item.path}>
-                          {folderDisplay(item)}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
+                  <Select
+                    id={folderId}
+                    value={folder}
+                    valueDir="ltr"
+                    disabled={submitting || folders.length === 0}
+                    onChange={(event) => setFolder(event.target.value)}
+                    className="w-full"
+                  >
+                    {folders.map((item) => (
+                      <option key={item.path} value={item.path}>
+                        {folderDisplay(item)}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
 
                 <div className="min-w-0 space-y-1.5">
                   <Label htmlFor={retriesId}>{s("Max retries")}</Label>
                   <Input
                     id={retriesId}
+                    dir="ltr"
                     type="number"
                     min={1}
                     max={10}
-                    value={String(maxRetries)}
+                    value={maxRetriesText}
                     disabled={submitting}
-                    onChange={(event) => setMaxRetries(Number(event.target.value))}
+                    onChange={(event) => setMaxRetriesText(event.target.value)}
                   />
+                  {!retriesValid ? (
+                    <p role="alert" className="text-xs text-destructive-label">
+                      {s("Enter a whole number between 1 and 10.")}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="min-w-0 space-y-1.5">
@@ -333,7 +341,7 @@ export function PromoteWorkflowDialog({
                   </p>
                 ) : null}
                 {previewError ? (
-                  <p role="alert" className="text-xs text-destructive-label">
+                  <p role="alert" dir="auto" className="text-xs text-destructive-label">
                     {previewError}
                   </p>
                 ) : null}
@@ -350,10 +358,21 @@ export function PromoteWorkflowDialog({
           ) : (
             <Callout tone="info">
               <p role="status">
-                {fill(s("Saved pending proposal {id} for {name}. No file changed yet."), {
-                  id: created.id,
-                  name: created.skillName,
-                })}
+                {s("Saved pending proposal {id} for {name}. No file changed yet.")
+                  .split(/(\{id\}|\{name\})/)
+                  .map((part, idx) =>
+                    part === "{id}" ? (
+                      <bdi key={idx} dir="ltr" className="font-mono">
+                        {created.id}
+                      </bdi>
+                    ) : part === "{name}" ? (
+                      <bdi key={idx} dir="ltr" className="font-mono">
+                        {created.skillName}
+                      </bdi>
+                    ) : (
+                      part
+                    )
+                  )}
               </p>
             </Callout>
           )}
@@ -366,13 +385,13 @@ export function PromoteWorkflowDialog({
           ) : null}
 
           {submitError ? (
-            <p role="alert" className="text-sm text-destructive-label">
+            <p role="alert" dir="auto" className="text-sm text-destructive-label">
               {submitError}
             </p>
           ) : null}
         </div>
 
-        <DialogFooter className="flex flex-wrap gap-2">
+        <DialogFooter className="shrink-0 flex flex-wrap gap-2 border-t border-border pt-3">
           {created ? (
             <>
               <Button type="button" variant="outline" size="sm" onClick={onClose}>

@@ -48,7 +48,7 @@
 
 - [x] 7.1 Run `openspec validate workflow-to-loop-skills --strict` and the `openspec-verify-change` check to verify every spec requirement, scenario, design decision, and task checkbox is satisfied.
 - [x] 7.2 Run `graphify update .` (if `graphify-out/` is present), re-run `bun run ci:local` after final doc/TDR edits, and record the final exit code and test counts.
-- [ ] 7.3 Run an independent read-only code review (defect-first, scoring Likelihood x Impact, fixing any finding with score >= 4) and generate an `/s-handoff` summary prompt capturing tested SHA, proof artefacts, screenshots, and review verdicts.
+- [x] 7.3 Run an independent read-only code review (defect-first, scoring Likelihood x Impact, fixing any finding with score >= 4) and generate an `/s-handoff` summary prompt capturing tested SHA, proof artefacts, screenshots, and review verdicts.
 
 ## Workflow follow-up
 

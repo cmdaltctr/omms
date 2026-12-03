@@ -182,5 +182,22 @@ describe("web skill workflow routes", () => {
       maxRetries: 99,
     });
     expect(badRetries?.status).toBe(400);
+
+    // Invalid name and non-watched path traversal return 400.
+    const badName = await callRoute("POST", "/api/skills/workflows/promote", {
+      workflow: topId,
+      folder: skillsDir,
+      name: "../evil",
+    });
+    expect(badName?.status).toBe(400);
+    expect((badName?.body as any).code).toBe("invalid-name");
+
+    const badFolder = await callRoute("POST", "/api/skills/workflows/promote", {
+      workflow: topId,
+      folder: join(baseDir, "..", "outside"),
+      name: "safe-loop",
+    });
+    expect(badFolder?.status).toBe(400);
+    expect((badFolder?.body as any).code).toBe("not-watched");
   });
 });

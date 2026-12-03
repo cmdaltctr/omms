@@ -818,6 +818,10 @@ export const skillText = {
   "Open Watched folders": ["打开监视的文件夹", "فتح المجلدات المراقبة"],
   "Generated from a profile workflow": ["由配置文件工作流生成", "مُولَّد من سير عمل الملف الشخصي"],
   "Loading workflows…": ["正在加载工作流…", "جارٍ تحميل سير العمل…"],
+  "Enter a whole number between 1 and 10.": [
+    "请输入 1 到 10 之间的整数。",
+    "أدخل عدداً صحيحاً بين 1 و10.",
+  ],
   "{count} workflow": ["{count} 个工作流", "{count} سير عمل"],
   "{count} workflows": ["{count} 个工作流", "{count} مسارات عمل"],
 } as const;

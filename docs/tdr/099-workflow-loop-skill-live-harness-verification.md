@@ -18,7 +18,7 @@ When promoting the 11-step workflow offline, step 8 (`"Run bun run ci:local and 
 
 ### 2. RTL folder path display in PromoteWorkflowDialog
 
-Live Arabic (`ar`, `dir="rtl"`) inspection of `PromoteWorkflowDialog` showed the watched folder `<Select>` reversing `~/.agents/skills` to `agents/skills./~`. Wrapping the folder `<Select>` in `<div dir="ltr">` preserves left-to-right technical path rendering while keeping Arabic labels and controls mirrored.
+Live Arabic (`ar`, `dir="rtl"`) inspection of `PromoteWorkflowDialog` showed the watched folder `<Select>` reversing `~/.agents/skills` to `agents/skills./~`. Adding an optional `valueDir` prop to `Select` (`web/src/lib/components/ui/select.tsx`) and setting `valueDir="ltr"` on the folder selector isolates the technical path left-to-right while keeping the Arabic `<Select>` chrome and chevron aligned right-to-left.
 
 ### 3. Scratch-HOME authentication and TDR-075 plugin isolation
 

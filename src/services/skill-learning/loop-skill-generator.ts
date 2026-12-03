@@ -50,7 +50,10 @@ export interface LoopSkillContractStatus {
 
 export interface GenerateLoopSkillInput {
   name: string;
-  workflow: Pick<UserProfileWorkflow, "description" | "steps" | "frequency" | "confidence">;
+  workflow: Pick<
+    UserProfileWorkflow,
+    "description" | "steps" | "frequency" | "confidence" | "pendingValidation"
+  >;
   matchedSkills?: readonly string[];
   maxRetries?: number;
 }
@@ -286,6 +289,7 @@ export function generateLoopSkillDeterministic(input: GenerateLoopSkillInput): G
 
   const frontmatterDescription = `Run the repeatable loop workflow: ${descriptionText}. Use when the user asks to execute, verify, and iterate on this workflow end to end across Claude Code, Antigravity, OpenCode, or Pi.`;
 
+  const provenance = input.workflow.pendingValidation === true ? "an unvalidated" : "a validated";
   const lines: string[] = [
     "---",
     `name: ${input.name}`,
@@ -294,7 +298,7 @@ export function generateLoopSkillDeterministic(input: GenerateLoopSkillInput): G
     "",
     `# ${titleCase(descriptionText)}`,
     "",
-    `Promoted from a validated OMMS profile workflow (${freq} recorded runs, ${confPct}% confidence, ${steps.length} steps).`,
+    `Promoted from ${provenance} OMMS profile workflow (${freq} recorded runs, ${confPct}% confidence, ${steps.length} steps).`,
     "",
     "## When to use",
     "",

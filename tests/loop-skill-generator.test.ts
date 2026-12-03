@@ -66,6 +66,15 @@ describe("loop-skill generator and 4-part validator", () => {
       maxRetries: 4,
     });
     expect(second.content).toBe(draft.content);
+
+    // Unvalidated workflow states unvalidated provenance rather than validated.
+    const unvalidated = generateLoopSkillDeterministic({
+      name: "draft-unvalidated-loop",
+      workflow: { ...SAMPLE_WORKFLOW, pendingValidation: true },
+      maxRetries: 3,
+    });
+    expect(unvalidated.content).toContain("Promoted from an unvalidated OMMS profile workflow");
+    expect(unvalidated.content).not.toContain("Promoted from a validated OMMS profile workflow");
   });
 
   it("rejects drafts missing any of the 4 contract parts", async () => {

@@ -182,6 +182,9 @@ describe("skill workflow operations", () => {
       deps
     );
     expect(allowed).toMatchObject({ success: true, code: "proposed" });
+    expect((allowed.data?.proposal as { content: string }).content).toContain(
+      "Promoted from an unvalidated OMMS profile workflow"
+    );
 
     // useModel without External API refuses with not-configured.
     const noModel = await runSkillOperation(
@@ -190,5 +193,107 @@ describe("skill workflow operations", () => {
       deps
     );
     expect(noModel).toMatchObject({ success: false, code: "not-configured" });
+  });
+
+  it("resolves custom preview existingProposalId, enforces boundaries/read-only, and runs useModel through runSkillOperation", async () => {
+    const { runSkillOperation } = await import("../src/core/skill-operations.js");
+    const refinedBody = [
+      "---",
+      "name: model-refined-loop",
+      'description: "Run the refined loop workflow end to end across hosts."',
+      "---",
+      "",
+      "## When to use",
+      "- Trigger on `/model-refined-loop`.",
+      "",
+      "## Workflow steps",
+      "1. Verify worktree root, branch and worktree list",
+      "2. Write failing tests first",
+      "3. Run bun run ci:local",
+      "",
+      "## Verify-and-retry loop",
+      "- Max retries: 3",
+      "- Run `bun run ci:local` after each fix and retry until it exits 0.",
+      "- Exhaustion rule: stop after 3 failed retries and report the error.",
+      "",
+      "## Stop gates",
+      "- Require explicit user approval before commit, push, merge, or destructive actions.",
+    ].join("\n");
+
+    const readyModel: SkillModel = {
+      ready: true,
+      callTool: async () => ({
+        success: true,
+        data: { content: refinedBody, summary: "Model refined loop skill" },
+      }),
+    };
+
+    const deps = await depsWith([VALID_WORKFLOW], { model: readyModel });
+
+    // Invalid name and path traversal outside watched folders are refused.
+    const badName = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skillsDir, name: "../evil" },
+      deps
+    );
+    expect(badName).toMatchObject({ success: false, code: "invalid-name" });
+
+    const outside = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: join(baseDir, "..", "outside"), name: "safe-loop" },
+      deps
+    );
+    expect(outside).toMatchObject({ success: false, code: "not-watched" });
+
+    // Create a pending proposal for custom name "custom-loop".
+    const createdCustom = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skillsDir, name: "custom-loop" },
+      deps
+    );
+    expect(createdCustom).toMatchObject({ success: true, code: "proposed" });
+    const customId = (createdCustom.data?.proposal as { id: string }).id;
+
+    // Preview with custom name "custom-loop" reports its pending proposal id.
+    const previewCustom = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skillsDir, name: "custom-loop", dryRun: true },
+      deps
+    );
+    expect(previewCustom.data?.existingProposalId).toBe(customId);
+
+    // Preview with an unused name reports null even if suggestedName has a pending proposal.
+    await runSkillOperation("promote-workflow", { workflow: "1", folder: skillsDir }, deps);
+    const previewUnused = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skillsDir, name: "brand-new-unused-loop", dryRun: true },
+      deps
+    );
+    expect(previewUnused.data?.existingProposalId).toBeNull();
+
+    // useModel: true returns draftedBy: "model" through runSkillOperation.
+    const refined = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skillsDir, name: "model-refined-loop", useModel: true },
+      deps
+    );
+    expect(refined).toMatchObject({ success: true, code: "proposed" });
+    expect((refined.data?.proposal as { draftedBy: string }).draftedBy).toBe("model");
+
+    // Read-only store refuses promote-workflow cleanly.
+    const readOnlyStore = Object.assign(
+      Object.create(Object.getPrototypeOf(deps.store)),
+      deps.store,
+      {
+        init: async () => {},
+        isReadOnly: () => true,
+      }
+    );
+    const readOnlyReply = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skillsDir, name: "ro-loop" },
+      { ...deps, store: readOnlyStore }
+    );
+    expect(readOnlyReply).toMatchObject({ success: false, code: "read-only" });
   });
 });

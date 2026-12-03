@@ -86,7 +86,13 @@ export function WorkflowPromoteAction({
       setError(s("No promotable profile workflows found."));
       return;
     }
-    const folders = overviewReply.ok ? overviewReply.data.folders : [];
+    if (!overviewReply.ok && wfReply.data.folders.length === 0) {
+      setError(overviewReply.error);
+      return;
+    }
+    const folders: FolderRow[] = overviewReply.ok
+      ? overviewReply.data.folders
+      : wfReply.data.folders.map((path) => ({ path, skills: 0, exists: true }));
     setDialogData({ workflow: matched, folders });
   }
 
