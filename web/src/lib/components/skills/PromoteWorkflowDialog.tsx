@@ -7,6 +7,7 @@ import {
   Loader,
   Sparkles,
   Workflow,
+  X,
 } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import {
@@ -20,12 +21,12 @@ import {
 import { Input } from "$lib/components/ui/input";
 import { Label } from "$lib/components/ui/label";
 import { Select } from "$lib/components/ui/select";
-import { Tooltip } from "$lib/components/ui/tooltip";
 import { useSettingsText } from "$lib/i18n/settings";
 import { ROUTES } from "$lib/routes";
 import {
   folderDisplay,
   skillsApi,
+  workflowReasonText,
   type FolderRow,
   type PromotableWorkflow,
   type Proposal,
@@ -33,9 +34,13 @@ import {
 } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
 import { Callout } from "./Callout";
+import { DisabledHint } from "./DisabledHint";
 import { HuePill } from "./HuePill";
 
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** A refusal is kept as its code and server text, and translated when it is shown. */
+type Failure = { code: string; error: string };
 
 export interface PromoteWorkflowDialogProps {
   workflow: PromotableWorkflow;
@@ -64,6 +69,7 @@ export function PromoteWorkflowDialog({
   const retriesId = useId();
   const modeId = useId();
   const submitHintId = useId();
+  const previewHintId = useId();
 
   const [name, setName] = useState(workflow.suggestedName);
   const [folder, setFolder] = useState(folders[0]?.path ?? "");
@@ -72,9 +78,9 @@ export function PromoteWorkflowDialog({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<WorkflowPreviewData | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState("");
+  const [previewFailure, setPreviewFailure] = useState<Failure | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
+  const [submitFailure, setSubmitFailure] = useState<Failure | null>(null);
   const [created, setCreated] = useState<Proposal | null>(null);
 
   const trimmedName = name.trim();
@@ -93,13 +99,13 @@ export function PromoteWorkflowDialog({
     if (!nameValid || !retriesValid || !hasFolder) {
       setPreview(null);
       setPreviewLoading(false);
-      setPreviewError("");
+      setPreviewFailure(null);
       return;
     }
     let cancelled = false;
     setPreview(null);
     setPreviewLoading(true);
-    setPreviewError("");
+    setPreviewFailure(null);
     void skillsApi
       .previewWorkflow({
         workflow: workflow.id,
@@ -112,10 +118,10 @@ export function PromoteWorkflowDialog({
         setPreviewLoading(false);
         if (reply.ok) {
           setPreview(reply.data);
-          setPreviewError("");
+          setPreviewFailure(null);
         } else {
           setPreview(null);
-          setPreviewError(reply.error);
+          setPreviewFailure({ code: reply.code, error: reply.error });
         }
       });
     return () => {
@@ -126,7 +132,7 @@ export function PromoteWorkflowDialog({
   async function confirmPromote() {
     if (!nameValid || !retriesValid || !hasFolder) return;
     setSubmitting(true);
-    setSubmitError("");
+    setSubmitFailure(null);
     const reply = await skillsApi.promoteWorkflow({
       workflow: workflow.id,
       folder,
@@ -139,10 +145,16 @@ export function PromoteWorkflowDialog({
       setCreated(reply.data.proposal);
       onPromoted(reply.data.proposal);
     } else {
-      setSubmitError(reply.error);
+      setSubmitFailure({ code: reply.code, error: reply.error });
     }
   }
 
+  const previewError = previewFailure
+    ? workflowReasonText(previewFailure.code, previewFailure.error, s)
+    : "";
+  const submitError = submitFailure
+    ? workflowReasonText(submitFailure.code, submitFailure.error, s)
+    : "";
   const contract = preview?.contract;
   const contractItems = [
     { key: "Frontmatter and triggers", ok: contract?.parts.frontmatterAndTriggers ?? true },
@@ -167,6 +179,8 @@ export function PromoteWorkflowDialog({
             : previewLoading
               ? s("Loading preview…")
               : previewError || (!preview?.contract.valid ? s("4-part loop contract") : "");
+  // The same reason the Create button gives explains why there is no preview to show yet.
+  const previewHint = preview ? "" : disabledSubmitReason;
   const Chevron = previewOpen ? ChevronUp : ChevronDown;
 
   return (
@@ -324,32 +338,39 @@ export function PromoteWorkflowDialog({
               <div className="space-y-2 rounded-lg border border-border bg-card p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold">{s("4-part loop contract")}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={!preview}
-                    aria-expanded={previewOpen}
-                    onClick={() => setPreviewOpen((open) => !open)}
-                  >
-                    <Chevron aria-hidden="true" />
-                    {s(previewOpen ? "Hide preview" : "Show preview")}
-                  </Button>
+                  <DisabledHint hint={previewHint} id={previewHintId}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={!preview}
+                      aria-expanded={previewOpen}
+                      aria-describedby={previewHint ? previewHintId : undefined}
+                      onClick={() => setPreviewOpen((open) => !open)}
+                    >
+                      <Chevron aria-hidden="true" />
+                      {s(previewOpen ? "Hide preview" : "Show preview")}
+                    </Button>
+                  </DisabledHint>
                 </div>
                 <ul className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
-                  {contractItems.map((item) => (
-                    <li key={item.key} className="flex items-center gap-1.5">
-                      <Check
-                        className={
-                          item.ok
-                            ? "size-3.5 shrink-0 text-status-success"
-                            : "size-3.5 shrink-0 text-destructive-label"
-                        }
-                        aria-hidden="true"
-                      />
-                      <span>{s(item.key)}</span>
-                    </li>
-                  ))}
+                  {contractItems.map((item) => {
+                    const Icon = item.ok ? Check : X;
+                    return (
+                      <li key={item.key} className="flex items-center gap-1.5">
+                        <Icon
+                          className={
+                            item.ok
+                              ? "size-3.5 shrink-0 text-status-success"
+                              : "size-3.5 shrink-0 text-destructive-label"
+                          }
+                          aria-hidden="true"
+                        />
+                        <span>{s(item.key)}</span>
+                        <span className="sr-only">{s(item.ok ? "Passed" : "Failed")}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
                 {previewLoading ? (
                   <p
@@ -425,7 +446,7 @@ export function PromoteWorkflowDialog({
                   onOpenPending(created.id);
                 }}
               >
-                <ArrowRight aria-hidden="true" />
+                <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
                 {s("Review in Pending proposals")}
               </Button>
             </>
@@ -440,34 +461,18 @@ export function PromoteWorkflowDialog({
               >
                 {s("Cancel")}
               </Button>
-              {(() => {
-                const createButton = (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!canSubmit}
-                    aria-describedby={disabledSubmitReason ? submitHintId : undefined}
-                    onClick={() => void confirmPromote()}
-                  >
-                    <Sparkles aria-hidden="true" />
-                    {s("Create pending proposal")}
-                  </Button>
-                );
-                return disabledSubmitReason ? (
-                  <>
-                    <Tooltip content={disabledSubmitReason}>
-                      <span tabIndex={0} className="inline-flex">
-                        {createButton}
-                      </span>
-                    </Tooltip>
-                    <span id={submitHintId} className="sr-only">
-                      {disabledSubmitReason}
-                    </span>
-                  </>
-                ) : (
-                  createButton
-                );
-              })()}
+              <DisabledHint hint={disabledSubmitReason} id={submitHintId}>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!canSubmit}
+                  aria-describedby={disabledSubmitReason ? submitHintId : undefined}
+                  onClick={() => void confirmPromote()}
+                >
+                  <Sparkles aria-hidden="true" />
+                  {s("Create pending proposal")}
+                </Button>
+              </DisabledHint>
             </>
           )}
         </DialogFooter>

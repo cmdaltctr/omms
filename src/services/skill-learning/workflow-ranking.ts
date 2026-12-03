@@ -138,9 +138,16 @@ function capSlug(base: string, suffix: string): string {
   return `${head}${suffix}`;
 }
 
-/** Derives a valid kebab-case skill name that does not collide with watched skills. */
-export function suggestLoopSkillName(description: string, index: SkillIndex): string {
-  const taken = new Set(index.entries.map((entry) => entry.name.toLowerCase()));
+/**
+ * Derives a valid kebab-case skill name that does not collide with watched
+ * skills or with names already suggested for other workflows (`alsoTaken`).
+ */
+export function suggestLoopSkillName(
+  description: string,
+  index: SkillIndex,
+  alsoTaken: ReadonlySet<string> = new Set()
+): string {
+  const taken = new Set([...index.entries.map((entry) => entry.name.toLowerCase()), ...alsoTaken]);
   const base = slugBase(description);
   if (!taken.has(base)) return base;
   const withLoop = capSlug(base, "-loop");
@@ -256,6 +263,8 @@ export function rankPromotableWorkflows(
     }
   }
 
+  // Two workflows must not share a suggested name, or both would link one proposal.
+  const suggested = new Set<string>();
   const ranked = workflows
     .map((workflow): PromotableWorkflow => {
       const description = (workflow.description || "").trim();
@@ -263,7 +272,8 @@ export function rankPromotableWorkflows(
       const frequency = Number.isFinite(workflow.frequency) ? workflow.frequency : 0;
       const confidence = Number.isFinite(workflow.confidence) ? workflow.confidence : 0;
       const ineligibleReasons = workflowIneligibleReasons(workflow, steps, minFrequency);
-      const suggestedName = suggestLoopSkillName(description, index);
+      const suggestedName = suggestLoopSkillName(description, index, suggested);
+      suggested.add(suggestedName);
       return {
         id: workflowId({ description, steps }),
         description,

@@ -293,6 +293,30 @@ export function archiveReasonText(
   return key ? translate(key) : fallback;
 }
 
+const WORKFLOW_REASON_TEXT: Record<string, string> = {
+  exists: "A skill with this name already exists in that folder. Choose another name.",
+  "invalid-name": "Lower-case letters, digits and single hyphens only.",
+  ineligible: "This workflow cannot be promoted yet.",
+  "not-found": "This workflow is no longer in your profile. Reload the list.",
+  "not-watched": "Choose one of the watched folders.",
+  "read-only": "skills.db is from a newer OMMS and is read-only.",
+  "too-large": "The generated SKILL.md is larger than 100 KB.",
+  "invalid-reply":
+    "The model reply did not meet the 4-part loop skill contract, so nothing was saved. Try again.",
+  "not-configured": "The External API is not set up. Set it up in the External API card.",
+  timeout: "The model did not reply in time.",
+};
+
+/** Translates a workflow preview or promotion refusal code, keeping other server text as is. */
+export function workflowReasonText(
+  code: string | null | undefined,
+  fallback: string,
+  translate: (key: string) => string
+): string {
+  const key = code ? WORKFLOW_REASON_TEXT[code] : undefined;
+  return key ? translate(key) : fallback;
+}
+
 export type SkillsReply<T> =
   | { ok: true; code: string; data: T; message?: string }
   | { ok: false; code: string; error: string; savedContent?: string | null };

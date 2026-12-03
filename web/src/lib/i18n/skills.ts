@@ -824,4 +824,36 @@ export const skillText = {
   ],
   "{count} workflow": ["{count} 个工作流", "{count} سير عمل"],
   "{count} workflows": ["{count} 个工作流", "{count} مسارات عمل"],
+  Passed: ["通过", "ناجح"],
+  Failed: ["未通过", "فاشل"],
+  "A skill with this name already exists in that folder. Choose another name.": [
+    "该文件夹中已有同名技能。请换一个名称。",
+    "توجد مهارة بهذا الاسم في ذلك المجلد. اختر اسماً آخر.",
+  ],
+  "This workflow cannot be promoted yet.": [
+    "此工作流暂时无法提升。",
+    "لا يمكن ترقية سير العمل هذا بعد.",
+  ],
+  "This workflow is no longer in your profile. Reload the list.": [
+    "此工作流已不在你的配置文件中。请重新加载列表。",
+    "لم يعد سير العمل هذا في ملفك الشخصي. أعد تحميل القائمة.",
+  ],
+  "Choose one of the watched folders.": ["请选择一个监视的文件夹。", "اختر أحد المجلدات المراقبة."],
+  "skills.db is from a newer OMMS and is read-only.": [
+    "skills.db 来自更新版本的 OMMS，只能读取。",
+    "ملف skills.db من إصدار أحدث من OMMS وهو للقراءة فقط.",
+  ],
+  "The generated SKILL.md is larger than 100 KB.": [
+    "生成的 SKILL.md 超过 100 KB。",
+    "ملف SKILL.md المُولَّد أكبر من 100 كيلوبايت.",
+  ],
+  "The model reply did not meet the 4-part loop skill contract, so nothing was saved. Try again.": [
+    "模型回复不符合四部分循环技能约定，因此未保存任何内容。请重试。",
+    "لم يستوفِ رد النموذج عقد مهارة الحلقة ذي الأجزاء الأربعة، لذا لم يُحفظ شيء. حاول مرة أخرى.",
+  ],
+  "The External API is not set up. Set it up in the External API card.": [
+    "外部 API 尚未设置。请在“外部 API”卡片中设置。",
+    "لم يتم إعداد واجهة API الخارجية بعد. اضبطها في بطاقة واجهة API الخارجية.",
+  ],
+  "The model did not reply in time.": ["模型未能及时回复。", "لم يرد النموذج في الوقت المحدد."],
 } as const;

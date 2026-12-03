@@ -5,6 +5,8 @@ import { Button } from "$lib/components/ui/button";
 import { Checkbox } from "$lib/components/ui/checkbox";
 import { Label } from "$lib/components/ui/label";
 import { Tooltip } from "$lib/components/ui/tooltip";
+import { arabicCount } from "$lib/i18n/arabic-count";
+import { useI18n } from "$lib/i18n/index";
 import { useSettingsText } from "$lib/i18n/settings";
 import {
   skillsApi,
@@ -114,7 +116,7 @@ export function WorkflowIdeaRow({
             size="sm"
             onClick={() => onOpenPending(workflow.existingProposalId!)}
           >
-            <ArrowRight aria-hidden="true" />
+            <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
             {s("Review waiting proposal")}
           </Button>
         ) : null}
@@ -140,6 +142,7 @@ export function WorkflowLoopIdeas({
   onOpenFolders?: () => void;
 }) {
   const s = useSettingsText();
+  const { language } = useI18n();
   const toggleId = useId();
   const [includeIneligible, setIncludeIneligible] = useState(false);
   const [workflows, setWorkflows] = useState<PromotableWorkflow[]>([]);
@@ -158,6 +161,8 @@ export function WorkflowLoopIdeas({
       setWorkflows(reply.data.workflows);
       setError("");
     } else {
+      // Rows from the previous filter would not match the current checkbox.
+      setWorkflows([]);
       setError(reply.error);
     }
   }, [includeIneligible]);
@@ -217,9 +222,12 @@ export function WorkflowLoopIdeas({
       {!loading && workflows.length > 0 ? (
         <PagedList
           view={view}
-          totalLabel={fill(s(view.total === 1 ? "{count} workflow" : "{count} workflows"), {
-            count: view.total,
-          })}
+          totalLabel={
+            (language === "ar" ? arabicCount("{count} workflows", view.total) : undefined) ??
+            fill(s(view.total === 1 ? "{count} workflow" : "{count} workflows"), {
+              count: view.total,
+            })
+          }
         >
           <ul className="space-y-3">
             {pageItems.map((workflow) => (

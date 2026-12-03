@@ -72,7 +72,7 @@ function parseOptionalInt(
   return num;
 }
 
-function workflowLine(item: PromotableWorkflow, index: number): string {
+function workflowLine(item: PromotableWorkflow, index: number, numbered: boolean): string {
   const conf = Math.round(item.confidence * 100);
   const parts = [
     `id ${item.id}`,
@@ -84,7 +84,7 @@ function workflowLine(item: PromotableWorkflow, index: number): string {
   ];
   if (!item.eligible) parts.push(`ineligible (${item.ineligibleReasons.join(", ")})`);
   if (item.existingProposalId) parts.push(`waiting proposal ${item.existingProposalId}`);
-  const line = `${index + 1}. ${item.description} (${parts.join(", ")})`;
+  const line = `${numbered ? `${index + 1}.` : "-"} ${item.description} (${parts.join(", ")})`;
   return item.matchedSkills.length > 0
     ? `${line}\n   Matched skills: ${item.matchedSkills.join(", ")}`
     : line;
@@ -110,12 +110,20 @@ export async function workflowsMode(
   const shown = includeIneligible ? all : all.filter((item) => item.eligible);
   const eligibleCount = all.filter((item) => item.eligible).length;
 
+  // A rank number from a filtered list points at a different workflow in the
+  // default list that promote-workflow uses, so a filtered list shows ids only.
+  const numbered = minFreq === undefined || minFreq === DEFAULT_MIN_WORKFLOW_FREQUENCY;
   const text =
     shown.length === 0
       ? "No promotable profile workflows found."
       : [
           `Promotable profile workflows (${eligibleCount} eligible of ${all.length}):`,
-          ...shown.map(workflowLine),
+          ...(numbered
+            ? []
+            : [
+                "Rank numbers are hidden because --min-frequency changes the ranking. Promote by id, or pass the same --min-frequency with a rank number.",
+              ]),
+          ...shown.map((item, index) => workflowLine(item, index, numbered)),
         ].join("\n");
 
   return reply("workflows", true, "ok", text, {
@@ -263,7 +271,14 @@ export async function promoteWorkflowMode(
       "promote-workflow",
       true,
       "preview",
-      `Preview loop skill ${chosenName} -> ${skillPath} (not saved).`,
+      [
+        `Preview loop skill ${chosenName} -> ${skillPath} (not saved).`,
+        contract.valid
+          ? "4-part loop skill contract: passed."
+          : `4-part loop skill contract: failed (${contract.missing.join(", ")}).`,
+        "",
+        content,
+      ].join("\n"),
       {
         content,
         summary,

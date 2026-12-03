@@ -10,6 +10,7 @@ import {
   profileResultCode,
   type ProfileFailureCode,
 } from "../../core/profile-failure.js";
+import { HOSTS, HOST_INFO } from "../../shared/hosts.js";
 import type { ToolCallResult } from "../ai/providers/base-provider.js";
 import type { UserProfileWorkflow } from "../user-profile/types.js";
 import { MAX_PROPOSED_BYTES } from "./agent-proposals.js";
@@ -103,9 +104,16 @@ const REFINE_LOOP_TOOL = tool(
   }
 );
 
+/** Host names from the host registry, for example "Pi, OpenCode, Claude Code, or Antigravity". */
+function hostList(conjunction: "and" | "or"): string {
+  const labels = HOSTS.map((host) => HOST_INFO[host].label);
+  if (labels.length < 2) return labels.join("");
+  return `${labels.slice(0, -1).join(", ")}, ${conjunction} ${labels[labels.length - 1]}`;
+}
+
 const REFINE_LOOP_SYSTEM = [
   "You refine a loop-ready coding agent skill file (SKILL.md) derived from a validated user workflow.",
-  "Keep the exact YAML frontmatter `name` and improve `description` so Claude Code, Antigravity, OpenCode and Pi load it accurately.",
+  `Keep the exact YAML frontmatter \`name\` and improve \`description\` so ${hostList("and")} load it accurately.`,
   "Preserve all four required sections verbatim in heading structure: `## When to use`, `## Workflow steps`, `## Verify-and-retry loop`, and `## Stop gates`.",
   "Keep all ordered workflow steps, reference any matching watched skills where helpful, keep the explicit `Max retries: <N>` cap and exhaustion escalation rule, and keep explicit stop gates prohibiting git commit, git push, PR merge, and destructive actions without user approval.",
   "Write plain British English without em dashes. Call the write_loop_skill tool.",
@@ -152,7 +160,8 @@ export function extractVerificationChecks(steps: readonly string[]): string[] {
     for (const match of step.matchAll(COMMAND_PATTERN)) {
       const raw = match[1]?.trim();
       if (!raw) continue;
-      const cmd = trimTrailingProse(raw);
+      // A single full stop ends the sentence; `./...` style arguments keep theirs.
+      const cmd = trimTrailingProse(raw).replace(/(?<!\.)\.$/, "");
       const lower = cmd.toLowerCase();
       if (lower.startsWith("bun install") || lower.startsWith("npm install")) continue;
       if (!seen.has(lower)) {
@@ -228,7 +237,8 @@ export function validateLoopSkillMarkdown(
   const loopBody = sectionBody(content, "Verify-and-retry loop");
   const loopSectionOk = Boolean(loopBody && loopBody.length >= 20);
   if (!loopSectionOk) missing.push("verify-and-retry-loop");
-  const retryMatch = loopBody?.match(/max(?:imum)?\s+retries\s*:\s*([1-9]|10)\b/i);
+  // A cap such as `3.5` is not an integer cap; a sentence-ending full stop is fine.
+  const retryMatch = loopBody?.match(/max(?:imum)?\s+retries\s*:\s*([1-9]|10)(?![\d.,]\d)\b/i);
   const retryCapOk = Boolean(
     retryMatch &&
     (options.expectedMaxRetries === undefined ||
@@ -247,9 +257,15 @@ export function validateLoopSkillMarkdown(
     /(?:require|ask|explicit|approval|confirm|never|do\s+not|don't|prohibit|forbid|must\s+not|stop\s+before)/.test(
       stopLower
     );
-  const contradictsGate =
-    /(?:without\s+(?:user\s+)?approval|auto[- ]?(?:commit|push|merge)|automatically\s+(?:commit|push|merge|delete))/.test(
-      stopLower
+  // A line that permits an action without approval contradicts the gate. A line
+  // that forbids it ("Do not commit ... without user approval") does not.
+  const contradictsGate = stopLower
+    .split("\n")
+    .some(
+      (line) =>
+        /(?:without\s+(?:user\s+)?approval|auto[- ]?(?:commit|push|merge)|automatically\s+(?:commit|push|merge|delete))/.test(
+          line
+        ) && !/(?:\bnever\b|\bdo\s+not\b|\bdon't\b|\bmust\s+not\b|\bprohibit|\bforbid)/.test(line)
     );
   const stopGatesOk = Boolean(
     stopBody &&
@@ -308,12 +324,13 @@ export function generateLoopSkillDeterministic(input: GenerateLoopSkillInput): G
   const freq = Math.max(0, Math.round(input.workflow.frequency || 0));
   const confPct = Math.round(Math.max(0, Math.min(1, input.workflow.confidence || 0)) * 100);
 
-  const frontmatterDescription = `Run the repeatable loop workflow: ${descriptionText}. Use when the user asks to execute, verify, and iterate on this workflow end to end across Claude Code, Antigravity, OpenCode, or Pi.`;
+  const hosts = hostList("or");
+  const frontmatterDescription = `Run the repeatable loop workflow: ${descriptionText}. Use when the user asks to execute, verify, and iterate on this workflow end to end across ${hosts}.`;
 
   const provenance = input.workflow.pendingValidation === true ? "an unvalidated" : "a validated";
   const lines: string[] = [
     "---",
-    `name: ${input.name}`,
+    `name: ${yamlQuoted(input.name)}`,
     `description: ${yamlQuoted(frontmatterDescription)}`,
     "---",
     "",
@@ -324,7 +341,7 @@ export function generateLoopSkillDeterministic(input: GenerateLoopSkillInput): G
     "## When to use",
     "",
     `- Use this skill when the user asks to run or automate: "${descriptionText}".`,
-    `- Trigger phrasing: "/${input.name}", "run the ${input.name} loop", or requests matching the workflow steps below in Claude Code, Antigravity, OpenCode, or Pi.`,
+    `- Trigger phrasing: "/${input.name}", "run the ${input.name} loop", or requests matching the workflow steps below in ${hosts}.`,
   ];
 
   if (matched.length > 0) {

@@ -9,6 +9,8 @@ export interface ProfileWorkflowLoaderDeps {
   storagePath: string;
   /** Resolves the current user's profile id, or null when unknown. */
   resolveUserId: () => Promise<string | null>;
+  /** Removes `<private>` text and secrets from each description and step. */
+  redact?: (text: string) => string;
 }
 
 function parseWorkflows(raw: string | null): UserProfileWorkflow[] {
@@ -33,5 +35,12 @@ export async function loadProfileWorkflowsFromStorage(
   if (!existsSync(dbPath)) return [];
   const db = await openProfileDb(dbPath);
   const userId = await deps.resolveUserId();
-  return parseWorkflows(await readActiveProfileData(db, userId));
+  const workflows = parseWorkflows(await readActiveProfileData(db, userId));
+  const redact = deps.redact;
+  if (!redact) return workflows;
+  return workflows.map((workflow) => ({
+    ...workflow,
+    description: redact(workflow.description ?? ""),
+    steps: Array.isArray(workflow.steps) ? workflow.steps.map((step) => redact(step)) : [],
+  }));
 }
