@@ -33,6 +33,7 @@ The [project README](../README.md#documentation) lists the user and developer gu
 - [For developers](developers.md) covers building, testing and architecture. Its [web history import API](developers.md#web-history-import-api) section documents the additive grouped import contract.
 - [Shared memory core boundary](shared-core.md) sets out the layers between the shared engine and the host adapters. Read it before you change a port or move code between layers.
 - [Continuous integration](ci.md) covers the local checks, the GitHub workflows and the release steps. Read it before you change a workflow, hook, test runner or release step.
+- [Devin Review setup](devin-review.md) records the repository review rules, generated-file exclusions and Devin web configuration for automated pull request reviews.
 
 ## Decision records
 
