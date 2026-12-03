@@ -403,6 +403,10 @@ export const translations = {
       "Asks the AI to find memories that say the same thing and merge them. It can also remove memories that are too vague to help. You choose which memories it checks, then review every change. Your memories do not change until you press Apply Changes. Memories the AI checked and kept are skipped next time, unless you choose Select All.",
     "help-category-cleanup":
       'Finds category names that mean the same thing, such as "Execution" and "Direct execution", and gives each group one name. It only renames categories. No memory is merged or removed. You review the groups first, and you can undo the last cleanup.',
+    "help-archive-all":
+      "Moves every unlocked unused skill that this list shows into the archived folder, one folder per skill. Locked skills are skipped. Nothing moves until you confirm the preview. You can restore any skill later from Archived skills in the Watched folders section.",
+    "help-auto-archive":
+      "Sorts the unused skills that this list shows into folders inside archived, grouped by similar meaning or by shared name words. You can rename or remove a group in the preview. Locked skills are skipped. Nothing moves until you confirm the preview. You can restore any skill later from Archived skills in the Watched folders section.",
     "migration-found-tags": "Found {count} memories needing technical tags.",
     "migration-stopped": "Migration stopped: maximum attempts reached",
     "migration-shards-mismatch": "{count} shard(s) have different dimensions",
@@ -796,6 +800,10 @@ export const translations = {
       "让 AI 找出意思相同的记忆并合并。它也可以删除过于模糊、没有帮助的记忆。你先选择要检查的记忆，再逐项查看每个变更。点击“应用变更”之前，你的记忆不会改变。AI 检查过并保留的记忆下次会被跳过，除非你选择“全选”。",
     "help-category-cleanup":
       "找出意思相同的分类名称，例如“Execution”和“Direct execution”，并为每组选定一个名称。它只重命名分类，不合并或删除任何记忆。你可以先查看各组，并可撤销上次整理。",
+    "help-archive-all":
+      "把此列表显示的所有未锁定的未使用技能移入 archived 文件夹，每个技能一个文件夹。已锁定的技能会被跳过。确认预览之前不会移动任何内容。之后可在“监视的文件夹”部分的“已归档技能”中恢复任何技能。",
+    "help-auto-archive":
+      "把此列表显示的未使用技能按含义相近或名称中的共同词分组，放入 archived 内的文件夹。你可以在预览中重命名或移除分组。已锁定的技能会被跳过。确认预览之前不会移动任何内容。之后可在“监视的文件夹”部分的“已归档技能”中恢复任何技能。",
     "profile-actions": "操作",
     "migration-found-tags": "发现 {count} 条需要技术标签的记忆。",
     "migration-stopped": "迁移已停止：达到最大尝试次数",
@@ -1241,6 +1249,10 @@ export const translations = {
       "يطلب من الذكاء الاصطناعي إيجاد الذكريات التي تقول الشيء نفسه ودمجها. ويمكنه أيضًا حذف الذكريات الغامضة جدًا بحيث لا تفيد. أنت تختار الذكريات التي يفحصها، ثم تراجع كل تغيير. لا تتغير ذكرياتك حتى تضغط «تطبيق التغييرات». الذكريات التي فحصها الذكاء الاصطناعي وأبقاها تُتخطى في المرة القادمة، إلا إذا اخترت «تحديد الكل».",
     "help-category-cleanup":
       "يجد أسماء الفئات التي لها المعنى نفسه، مثل «Execution» و«Direct execution»، ويعطي كل مجموعة اسمًا واحدًا. يعيد تسمية الفئات فقط، ولا يدمج أو يحذف أي ذكرى. تراجع المجموعات أولًا، ويمكنك التراجع عن آخر تنظيف.",
+    "help-archive-all":
+      "ينقل كل مهارة غير مستخدمة وغير مقفلة تعرضها هذه القائمة إلى مجلد archived، في مجلد مستقل لكل مهارة. تُتخطى المهارات المقفلة. لا يُنقل شيء قبل أن تؤكد المعاينة. يمكنك استعادة أي مهارة لاحقاً من المهارات المؤرشفة في قسم المجلدات المراقبة.",
+    "help-auto-archive":
+      "يوزّع المهارات غير المستخدمة التي تعرضها هذه القائمة على مجلدات داخل archived، بحسب تقارب المعنى أو الكلمات المشتركة في الاسم. يمكنك إعادة تسمية مجموعة أو إزالتها في المعاينة. تُتخطى المهارات المقفلة. لا يُنقل شيء قبل أن تؤكد المعاينة. يمكنك استعادة أي مهارة لاحقاً من المهارات المؤرشفة في قسم المجلدات المراقبة.",
 
     "migration-found-tags": "تم العثور على {count} من الذكريات التي تحتاج إلى وسوم تقنية.",
 

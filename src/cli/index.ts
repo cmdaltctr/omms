@@ -30,7 +30,7 @@ Commands:
   web update                Update the global install and restart the web app
   memory <mode> [options]   Search, add, list, or forget memories (run with --help)
   space <action> [name]     List, create, switch, or archive memory spaces (run with --help)
-  skills <mode> [options]   List skills, review proposals, record or delete turns (run with --help)
+  skills <mode> [options]   List skills, review proposals, archive or lock skills, record or delete turns (run with --help)
   reranker suggest-cutoff [--save]
                             Suggest or save a reranker score cutoff (run with --help)
   profile-catch-up          Analyse every prompt waiting for profile learning (run with --help)

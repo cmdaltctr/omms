@@ -7,11 +7,26 @@ import { getGitEmail, getGlobalGitEmail } from "../tags.js";
 import { loadProfileWorkflowsFromStorage } from "./profile-workflows.js";
 import { skillTurnSettingsFor, type SkillConfigModule } from "./settings-for.js";
 import { skillModel } from "./skill-model.js";
+import type { EmbedFn } from "./skill-grouping.js";
 
 /** Removes `<private>` text, configured secrets, key formats and URL credentials. */
 export function redactWorkflowText(text: string, secrets: CaptureDiagnosticsConfig): string {
   return redactSecrets(redactTraceText(text, secrets));
 }
+
+/**
+ * Embeds skill texts with the configured embedding model for Auto archive by
+ * similarity. The embedding module loads on the first call only, so a host that
+ * never groups by similarity never loads the model.
+ */
+export const embedSkillTexts: EmbedFn = async (texts) => {
+  const { embeddingService } = await import("../embedding.js");
+  return Promise.all(
+    texts.map(async (text) =>
+      Array.from(await embeddingService.embedWithTimeout(text, { task: "document" }))
+    )
+  );
+};
 
 /**
  * The wiring point between the live config module and the `skills` operations. The terminal
@@ -36,6 +51,7 @@ export function skillOperationsDeps(
     folders: settings.folders,
     model: skillModel(config.CONFIG),
     appliedBy,
+    embed: embedSkillTexts,
     redactText: (text) => redactWorkflowText(text, settings.secrets),
     loadProfileWorkflows: () =>
       loadProfileWorkflowsFromStorage({

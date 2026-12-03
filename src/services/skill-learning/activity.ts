@@ -19,8 +19,11 @@ import {
   type ActivityBucket,
   type ActivityQuery,
 } from "./activity-range.js";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { listSkillLocks, pruneSkillLocks } from "../storage/skills/locks.js";
 import { indexPayloadJson } from "./archive-rule.js";
-import type { SkillIndex } from "./skill-index.js";
+import { publicDescription, type SkillIndex } from "./skill-index.js";
 import type { SkillStore, SkillUseMethod } from "../storage/skills/store.js";
 
 /** The per-skill chart always shows this many days. */
@@ -76,6 +79,10 @@ export interface UnusedSkill {
   path: string;
   /** All-time most recent recorded use timestamp, or `null` if never used. */
   lastUsedAt: number | null;
+  /** True while the skill is locked, so Archive all and Auto archive skip it. */
+  locked: boolean;
+  /** Front matter `description`, `<private>` text removed, at most 1,000 characters; empty when none. */
+  description: string;
 }
 
 export interface SkillActivity {
@@ -109,6 +116,20 @@ function fillKeys(keys: string[], rows: Record<string, unknown>[]): PeriodUses[]
 
 const asDays = (series: PeriodUses[]): DailyUses[] =>
   series.map(({ key, uses, failed }) => ({ day: key, uses, failed }));
+
+/**
+ * A lock is stale when its `SKILL.md` is gone but the folder that held the
+ * skill is still there. A folder that is also missing (an unmounted drive) keeps
+ * the lock, so the skill is still protected when the drive returns.
+ */
+const lockIsStale = (path: string): boolean =>
+  !existsSync(path) && existsSync(dirname(dirname(path)));
+
+/** The locked paths. Locks of skills that no longer exist are removed first. */
+async function lockedPaths(store: SkillStore): Promise<Set<string>> {
+  await pruneSkillLocks(store, lockIsStale);
+  return new Set((await listSkillLocks(store)).map((l) => l.skillPath));
+}
 
 const entriesJson = (index: SkillIndex) => indexPayloadJson(index);
 
@@ -184,12 +205,15 @@ export async function skillActivity(
     failed: Number(r.failed),
   }));
   const usedPaths = new Set(skills.map((s) => s.path).filter((p): p is string => p !== null));
+  const locked = await lockedPaths(store);
   const unused: UnusedSkill[] = index.entries
     .filter((entry) => !usedPaths.has(entry.path))
     .map((entry) => ({
       name: entry.name,
       path: entry.path,
       lastUsedAt: lastUsedByPath.get(entry.path) ?? null,
+      locked: locked.has(entry.path),
+      description: publicDescription(entry.description),
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
   const previous: PreviousTotals | null = prev

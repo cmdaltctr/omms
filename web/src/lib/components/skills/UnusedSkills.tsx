@@ -1,14 +1,11 @@
-import { Archive, Trash2 } from "lucide-react";
 import { PagedList, usePagedList, type SortOption } from "$lib/components/paged-list";
-import { Button } from "$lib/components/ui/button";
-import { Tooltip } from "$lib/components/ui/tooltip";
-import { formatDateOnly } from "$lib/format";
 import { useSettingsText } from "$lib/i18n/settings";
-import { folderDisplay, type FolderRow, type SkillRow } from "$lib/skills-api";
+import type { FolderRow, SkillRow } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
-import { folderOf } from "./SkillList";
+import { BulkArchiveButtons, type BulkKind } from "./BulkArchiveButtons";
+import { UnusedSkillRow, type UnusedSkillRowData } from "./UnusedSkillRow";
 
-const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", SkillRow>[] = [
+const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", UnusedSkillRowData>[] = [
   { value: "name", label: "Name", first: "asc", compare: (a, b) => a.name.localeCompare(b.name) },
   {
     value: "lastUsed",
@@ -22,7 +19,8 @@ const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", SkillRow>[] = [
 /**
  * Watched skills with no recorded use in the chosen Activity range, in the
  * Backups-list row style. Archive is the safe default; Delete is icon-only
- * behind a typed-name confirmation dialog.
+ * behind a typed-name confirmation dialog. Lock keeps a skill out of the bulk
+ * archive buttons, which act on the range the list covers.
  */
 export function UnusedSkills({
   skills,
@@ -34,8 +32,10 @@ export function UnusedSkills({
   onOpen,
   onArchive,
   onDelete,
+  onLockChanged,
+  onBulk,
 }: {
-  skills: SkillRow[];
+  skills: UnusedSkillRowData[];
   folders: FolderRow[];
   period: string;
   lastDays: boolean;
@@ -44,6 +44,8 @@ export function UnusedSkills({
   onOpen: (skill: SkillRow) => void;
   onArchive: (skill: SkillRow) => void;
   onDelete: (skill: SkillRow) => void;
+  onLockChanged: () => void;
+  onBulk: (kind: BulkKind) => void;
 }) {
   const s = useSettingsText();
   const { view, pageItems } = usePagedList({
@@ -67,11 +69,15 @@ export function UnusedSkills({
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        {fill(s("Watched skills with no recorded use in {period}."), {
-          period: lastDays ? s("the last 30 days") : period,
-        })}
-      </p>
+      {/* The header row wraps, so buttons for the whole list can sit beside the line. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {fill(s("Watched skills with no recorded use in {period}."), {
+            period: lastDays ? s("the last 30 days") : period,
+          })}
+        </p>
+        <BulkArchiveButtons skills={skills} onBulk={onBulk} />
+      </div>
       <PagedList
         view={view}
         totalLabel={fill(s(view.total === 1 ? "{count} skill" : "{count} skills"), {
@@ -79,63 +85,17 @@ export function UnusedSkills({
         })}
       >
         <ul className="space-y-3" aria-label={s("Unused skills")}>
-          {pageItems.map((skill) => {
-            const folderPath = folderOf(skill, folders);
-            const matchedFolder = folders.find((f) => f.path === folderPath);
-            const display = matchedFolder ? folderDisplay(matchedFolder) : folderPath;
-            return (
-              <li
-                key={skill.path ?? skill.name}
-                className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 space-y-1">
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="h-auto max-w-full justify-start whitespace-normal break-words p-0 text-start text-sm font-semibold text-foreground"
-                    onClick={() => onOpen(skill)}
-                  >
-                    <bdi>{skill.name}</bdi>
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    {display ? (
-                      <>
-                        <bdi dir="ltr" className="font-mono">
-                          {display}
-                        </bdi>
-                        {" · "}
-                      </>
-                    ) : null}
-                    {skill.lastUsedAt
-                      ? fill(s("Last use {date}"), { date: formatDateOnly(skill.lastUsedAt) })
-                      : s("Never used")}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onArchive(skill)}
-                  >
-                    <Archive aria-hidden="true" />
-                    {s("Archive")}
-                  </Button>
-                  <Tooltip content={s("Delete")}>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="icon-sm"
-                      aria-label={fill(s("Delete {name}"), { name: skill.name })}
-                      onClick={() => onDelete(skill)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
-                  </Tooltip>
-                </div>
-              </li>
-            );
-          })}
+          {pageItems.map((skill) => (
+            <UnusedSkillRow
+              key={skill.path ?? skill.name}
+              skill={skill}
+              folders={folders}
+              onOpen={onOpen}
+              onArchive={onArchive}
+              onDelete={onDelete}
+              onLockChanged={onLockChanged}
+            />
+          ))}
         </ul>
       </PagedList>
     </div>

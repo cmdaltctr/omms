@@ -50,6 +50,12 @@ const fake = createFakeV2Context({ directory: ${JSON.stringify(dir)} });
 const cleanup = await plugin.setup(fake.ctx);
 const skills = fake.tools.get("skills");
 const reply = await fake.runTool("skills", { mode: "apply", id: "p-1" }, {});
+// The bulk archive and lock modes pass their arguments through; no confirm stays no confirm.
+await fake.runTool("skills", { mode: "archive-all", folder: "/skills", query: "cloud", days: 30 }, {});
+await fake.runTool("skills", { mode: "auto-archive", method: "name",
+  groups: [{ name: "cloudflare", skills: ["a", "b"] }], confirm: true }, {});
+await fake.runTool("skills", { mode: "lock", skill: "s-rare" }, {});
+await fake.runTool("skills", { mode: "unlock", skill: "s-rare" }, {});
 console.log("RESULT:" + JSON.stringify({ tools: [...fake.tools.keys()].sort(),
   description: skills.description, codemode: skills.options?.codemode,
   modes: skills.input.properties.mode.enum,
@@ -96,6 +102,10 @@ it("registers the skills tool beside memory and runs the shared operations as th
     "undo",
     "archived",
     "archive",
+    "archive-all",
+    "auto-archive",
+    "lock",
+    "unlock",
     "restore",
     "delete",
     "workflows",
@@ -105,20 +115,25 @@ it("registers the skills tool beside memory and runs the shared operations as th
   expect(out.argNames).toEqual([
     "confirm",
     "content",
+    "days",
     "dryRun",
     "evidence",
     "folder",
+    "groups",
     "id",
     "idea",
     "includeIneligible",
     "includeUnvalidated",
     "limit",
     "maxRetries",
+    "method",
     "minFrequency",
     "mode",
     "name",
     "order",
+    "query",
     "skill",
+    "skills",
     "state",
     "summary",
     "useModel",
@@ -130,11 +145,17 @@ it("registers the skills tool beside memory and runs the shared operations as th
     code: "recording-off",
     text: "Skill learning is off",
   });
+  const deps = { directory: out.dir, appliedBy: "agent", hasConfig: true };
   expect(out.calls).toEqual([
+    { mode: "apply", args: { id: "p-1" }, deps },
+    { mode: "archive-all", args: { folder: "/skills", query: "cloud", days: 30 }, deps },
     {
-      mode: "apply",
-      args: { id: "p-1" },
-      deps: { directory: out.dir, appliedBy: "agent", hasConfig: true },
+      mode: "auto-archive",
+      args: { method: "name", groups: [{ name: "cloudflare", skills: ["a", "b"] }], confirm: true },
+      deps,
     },
+    { mode: "lock", args: { skill: "s-rare" }, deps },
+    { mode: "unlock", args: { skill: "s-rare" }, deps },
   ]);
+  expect(out.calls[1].args).not.toHaveProperty("confirm");
 });

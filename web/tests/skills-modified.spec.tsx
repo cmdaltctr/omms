@@ -46,6 +46,7 @@ describe("counts and filter", () => {
   it("counts all, not modified, modified, suggested and unused from the whole list", () => {
     expect(modifiedCounts(list)).toEqual({
       all: 4,
+      "most-used": 4,
       "not-modified": 2,
       modified: 2,
       suggested: 2,
@@ -53,6 +54,7 @@ describe("counts and filter", () => {
     });
     expect(modifiedCounts([], 3)).toEqual({
       all: 0,
+      "most-used": 0,
       "not-modified": 0,
       modified: 0,
       suggested: 0,
@@ -171,36 +173,48 @@ describe("the tick", () => {
 });
 
 describe("the control", () => {
-  const counts = { all: 273, "not-modified": 270, modified: 3, suggested: 5, unused: 2 };
-  const render = (value: "all" | "not-modified" | "modified" | "suggested" | "unused") =>
+  const counts = {
+    all: 273,
+    "most-used": 12,
+    "not-modified": 270,
+    modified: 3,
+    suggested: 5,
+    unused: 2,
+  };
+  const render = (
+    value: "all" | "most-used" | "not-modified" | "modified" | "suggested" | "unused"
+  ) =>
     renderToStaticMarkup(
       <ModifiedFilterControl value={value} counts={counts} onChange={() => {}} />
     );
 
-  it("is a radio group of All, Not modified, Modified, Suggested and Unused with live counts", () => {
+  it("is a radio group of All, Most used, Not modified, Modified, Suggested and Unused with live counts", () => {
     const html = render("all");
     expect(html).toContain('role="radiogroup"');
     expect(html).toContain("All (273)");
+    expect(html).toContain("Most used (12)");
     expect(html).toContain("Not modified (270)");
     expect(html).toContain("Modified (3)");
     expect(html).toContain("Suggested (5)");
     expect(html).toContain("Unused (2)");
-    expect(html.match(/role="radio"/g)).toHaveLength(5);
+    expect(html.match(/role="radio"/g)).toHaveLength(6);
   });
 
-  it("colours Modified green and Not modified blue, chosen or not", () => {
-    for (const value of ["all", "modified", "not-modified"] as const) {
+  it("colours Modified green, Most used blue and Not modified neutral, chosen or not", () => {
+    for (const value of ["all", "most-used", "modified", "not-modified"] as const) {
       const html = render(value);
       const button = (label: string) =>
         html.split("<button").find((part) => part.includes(label)) ?? "";
       expect(button("Modified (3)")).toContain("text-status-success");
-      expect(button("Not modified (270)")).toContain("text-status-info");
+      expect(button("Most used (12)")).toContain("text-status-info");
+      expect(button("Not modified (270)")).not.toContain("text-status-");
       expect(button("All (273)")).not.toContain("text-status-");
     }
     // The chosen one is stronger than the idle one.
     expect(render("modified")).toContain("bg-status-success/20");
     expect(render("all")).not.toContain("bg-status-success/20");
-    expect(render("not-modified")).toContain("bg-status-info/20");
+    expect(render("most-used")).toContain("bg-status-info/20");
+    expect(render("not-modified")).not.toContain("bg-status-info/20");
   });
 
   it("gives Suggested the hue of the Suggested pill, chosen or not", () => {
@@ -223,8 +237,8 @@ describe("the control", () => {
     const buttons = html.match(/<button[^>]*>/g)!;
     expect(buttons[0]).toContain('aria-checked="false"');
     expect(buttons[0]).toContain('tabindex="-1"');
-    expect(buttons[2]).toContain('aria-checked="true"');
-    expect(buttons[2]).toContain('tabindex="0"');
+    expect(buttons[3]).toContain('aria-checked="true"');
+    expect(buttons[3]).toContain('tabindex="0"');
   });
 });
 

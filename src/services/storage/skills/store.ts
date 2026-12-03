@@ -130,6 +130,12 @@ const SCHEMA = [
     written_hash TEXT NOT NULL,
     saved_at INTEGER NOT NULL
   )`,
+  // A lock keeps an unused skill out of bulk archive. Created with IF NOT EXISTS on every
+  // init, so an older file gains the table without a schema version bump.
+  `CREATE TABLE IF NOT EXISTS skill_locks (
+    skill_path TEXT PRIMARY KEY,
+    locked_at INTEGER NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS turns_created ON turns(created_at)`,
   `CREATE INDEX IF NOT EXISTS tool_calls_turn ON tool_calls(turn_id, position)`,
   `CREATE INDEX IF NOT EXISTS skill_uses_turn ON skill_uses(turn_id)`,

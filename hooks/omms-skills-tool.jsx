@@ -11,6 +11,7 @@ const FULL_NAME = `mcp__omms__${TOOL}`;
 // A first `npx` download can take longer than the 30 second default.
 const LAUNCHER_TIMEOUT_MS = 60_000;
 // `ideas` and `draft` also wait up to two minutes for the model (SKILL_MODEL_TIMEOUT_MS).
+// `auto-archive` by similarity waits as long, for the local embedding model.
 const MODEL_MODES = ["ideas", "draft"];
 const MODEL_TIMEOUT_MS = LAUNCHER_TIMEOUT_MS + 120_000;
 const REASON_LIMIT = 500;
@@ -30,6 +31,10 @@ const MODES = [
   "undo",
   "archived",
   "archive",
+  "archive-all",
+  "auto-archive",
+  "lock",
+  "unlock",
   "restore",
   "delete",
   "workflows",
@@ -46,6 +51,7 @@ export const DESCRIPTION = [
   '"proposals" (state), "show" (id): review proposals and their diffs.',
   '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id).',
   '"archived": list archived skills. "archive" (skill, confirm), "restore" (id), "delete" (skill or id, confirm): archive, restore and delete only when the user asks; call without confirm first and show the user the preview; archive needs confirm: true; delete needs confirm set to the exact skill name.',
+  'Bulk archive, only when the user asks: "archive-all" (folder, query, days, skills, confirm) archives every unlocked unused skill flat into archived/<name>/. "auto-archive" (method "similarity" or "name", folder, query, days, groups, skills, confirm) archives them in groups into archived/<group>/<name>/; to confirm, send back each group\'s name and its skills\' paths as strings ({name, skills: [path, ...]}), renamed or removed as the user asks. Also send, in skills, the paths of the skills shown without a group, plus the paths of the skills in any group the user removed, because they archive flat (for archive-all, the paths of all the skills shown); keep the skills of retained groups in groups, not in skills. Then only previewed skills move. Call without confirm first and show the user the preview; each moves only with confirm: true. "lock" (skill), "unlock" (skill): archive-all and auto-archive skip a locked skill.',
   '"workflows" (includeIneligible, minFrequency): list active profile workflows ranked for promotion into loop-ready skills. "promote-workflow" (workflow, folder, name, maxRetries, useModel, includeUnvalidated, dryRun): create a pending 4-part loop-ready SKILL.md proposal (offline deterministic by default; External API with useModel: true); apply still waits for the user.',
   '"help".',
 ].join(" ");
@@ -131,6 +137,38 @@ export const INPUT_SCHEMA = {
       type: "boolean",
       description: "Return preview without saving a proposal (promote-workflow).",
     },
+    query: {
+      type: "string",
+      description: "Only skills whose name contains the text (archive-all, auto-archive).",
+    },
+    days: {
+      type: "number",
+      description: "Unused means no use in the last n days (archive-all, auto-archive).",
+    },
+    method: {
+      type: "string",
+      enum: ["similarity", "name"],
+      description: "How to group skills; default similarity (auto-archive).",
+    },
+    groups: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          skills: { type: "array", items: { type: "string" } },
+        },
+        required: ["name", "skills"],
+      },
+      description:
+        "The preview's groups to archive, renamed or removed as the user asks (auto-archive).",
+    },
+    skills: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Paths of the skills the preview showed without a group, plus the skills of any group the user removed; with confirm only these move besides the groups (archive-all, auto-archive).",
+    },
   },
 };
 
@@ -195,6 +233,28 @@ function skillsArgs(input) {
     flag("skill", skill);
     if (input.confirm === true) args.push("--yes");
   }
+  if (mode === "archive-all" || mode === "auto-archive") {
+    if (mode === "auto-archive") flag("by", text(input.method));
+    flag("folder", text(input.folder));
+    flag("query", text(input.query));
+    if (input.days !== undefined) flag("days", String(input.days));
+    if (mode === "auto-archive" && Array.isArray(input.groups)) {
+      flag("groups", JSON.stringify(input.groups));
+    }
+    if (Array.isArray(input.skills)) flag("skills", JSON.stringify(input.skills));
+    if (input.confirm === true) {
+      // The agent confirms the groups the user saw; the command alone would re-preview.
+      if (mode === "auto-archive" && !Array.isArray(input.groups)) {
+        return { error: "auto-archive with confirm needs the groups from the preview." };
+      }
+      args.push("--yes");
+    }
+  }
+  if (mode === "lock" || mode === "unlock") {
+    const skill = text(input.skill);
+    if (!skill) return { error: `${mode} needs a skill.` };
+    flag("skill", skill);
+  }
   if (mode === "delete") {
     const skill = text(input.skill);
     const id = text(input.id);
@@ -224,7 +284,9 @@ function skillsArgs(input) {
   if (mode === "apply") args.push("--applied-by", "agent");
   args.push("--json");
   const usesModel =
-    MODEL_MODES.includes(mode) || (mode === "promote-workflow" && input.useModel === true);
+    MODEL_MODES.includes(mode) ||
+    (mode === "promote-workflow" && input.useModel === true) ||
+    (mode === "auto-archive" && text(input.method) !== "name");
   const timeoutMs = usesModel ? MODEL_TIMEOUT_MS : LAUNCHER_TIMEOUT_MS;
   return { args, timeoutMs, stdin };
 }

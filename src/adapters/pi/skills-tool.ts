@@ -41,6 +41,13 @@ export function registerPiSkillsTool(pi: ExtensionAPI, config: SkillConfigModule
       includeUnvalidated: Type.Optional(Type.Boolean()),
       minFrequency: Type.Optional(Type.Number()),
       dryRun: Type.Optional(Type.Boolean()),
+      query: Type.Optional(Type.String()),
+      days: Type.Optional(Type.Number()),
+      method: Type.Optional(Type.Union([Type.Literal("similarity"), Type.Literal("name")])),
+      groups: Type.Optional(
+        Type.Array(Type.Object({ name: Type.String(), skills: Type.Array(Type.String()) }))
+      ),
+      skills: Type.Optional(Type.Array(Type.String())),
     }),
     async execute(_toolCallId, args, _signal, _onUpdate, ctx) {
       return {

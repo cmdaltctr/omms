@@ -34,7 +34,7 @@ describe("the Windows PR check workflow (ADR-037)", () => {
   });
 
   it("is not a required check", () => {
-    const ci = read("docs", "ci.md");
+    const ci = read("docs", "development", "ci.md");
     expect(ci).toContain('Do not add it to the "Protect main" ruleset');
     expect(workflow).not.toMatch(/^\s*required:/m);
   });

@@ -673,11 +673,19 @@ const result = await skills.execute(
   undefined,
   makeCtx()
 );
+// The bulk archive and lock modes pass their arguments through; no confirm stays no confirm.
+await skills.execute("call-3", { mode: "archive-all", folder: "/skills", query: "cloud", days: 30 },
+  undefined, undefined, makeCtx());
+await skills.execute("call-4", { mode: "auto-archive", method: "name",
+  groups: [{ name: "cloudflare", skills: ["a", "b"] }], confirm: true }, undefined, undefined, makeCtx());
+await skills.execute("call-5", { mode: "lock", skill: "s-rare" }, undefined, undefined, makeCtx());
 captured = {
   description: skills.description,
   modes: skills.parameters.properties.mode.anyOf.map((m) => m.const),
+  argNames: Object.keys(skills.parameters.properties).sort(),
   reply: JSON.parse(result.content[0].text),
   call: skillOperationCalls[0],
+  bulkCalls: skillOperationCalls.slice(1).map((c) => ({ mode: c.mode, args: c.args })),
 };
 `);
 
@@ -696,12 +704,32 @@ captured = {
         "undo",
         "archived",
         "archive",
+        "archive-all",
+        "auto-archive",
+        "lock",
+        "unlock",
         "restore",
         "delete",
         "workflows",
         "promote-workflow",
         "help",
       ]);
+      expect(output.captured.argNames).toEqual(
+        expect.arrayContaining(["days", "groups", "method", "query"])
+      );
+      expect(output.captured.bulkCalls).toEqual([
+        { mode: "archive-all", args: { folder: "/skills", query: "cloud", days: 30 } },
+        {
+          mode: "auto-archive",
+          args: {
+            method: "name",
+            groups: [{ name: "cloudflare", skills: ["a", "b"] }],
+            confirm: true,
+          },
+        },
+        { mode: "lock", args: { skill: "s-rare" } },
+      ]);
+      expect(output.captured.bulkCalls[0].args).not.toHaveProperty("confirm");
       expect(output.captured.reply).toEqual({
         success: true,
         mode: "draft",

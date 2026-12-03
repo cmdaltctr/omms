@@ -19,6 +19,10 @@ export const SKILLS_TOOL_MODES = [
   "undo",
   "archived",
   "archive",
+  "archive-all",
+  "auto-archive",
+  "lock",
+  "unlock",
   "restore",
   "delete",
   "workflows",
@@ -35,6 +39,7 @@ export const SKILLS_TOOL_DESCRIPTION = [
   '"proposals" (state): list proposals as summaries, with line counts and no content or diff. "show" (id): one proposal with its diff and content.',
   '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id).',
   '"archived": list archived skills. "archive" (skill, confirm), "restore" (id), "delete" (skill or id, confirm): archive, restore and delete only when the user asks; call without confirm first and show the user the preview; archive needs confirm: true; delete needs confirm set to the exact skill name.',
+  'Bulk archive, only when the user asks: "archive-all" (folder, query, days, skills, confirm) archives every unlocked unused skill flat into archived/<name>/. "auto-archive" (method "similarity" or "name", folder, query, days, groups, skills, confirm) archives them in groups into archived/<group>/<name>/; to confirm, send back each group\'s name and its skills\' paths as strings ({name, skills: [path, ...]}), renamed or removed as the user asks. Also send, in skills, the paths of the skills shown without a group, plus the paths of the skills in any group the user removed, because they archive flat (for archive-all, the paths of all the skills shown); keep the skills of retained groups in groups, not in skills. Then only previewed skills move. Call without confirm first and show the user the preview; each moves only with confirm: true. "lock" (skill), "unlock" (skill): archive-all and auto-archive skip a locked skill.',
   '"workflows" (includeIneligible, minFrequency): list active profile workflows ranked for promotion into loop-ready skills. "promote-workflow" (workflow, folder, name, maxRetries, useModel, includeUnvalidated, dryRun): generate a 4-part loop-ready SKILL.md proposal (offline deterministic by default; External API refinement with useModel: true); apply still waits for the user.',
   '"help".',
 ].join(" ");
@@ -71,6 +76,21 @@ export const SKILLS_TOOL_INPUT_SCHEMA = {
     includeUnvalidated: { type: "boolean" },
     minFrequency: { type: "number" },
     dryRun: { type: "boolean" },
+    query: { type: "string" },
+    days: { type: "number" },
+    method: { type: "string", enum: ["similarity", "name"] },
+    groups: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          skills: { type: "array", items: { type: "string" } },
+        },
+        required: ["name", "skills"],
+      },
+    },
+    skills: { type: "array", items: { type: "string" } },
   },
   additionalProperties: false,
 } as const;
@@ -96,6 +116,11 @@ export interface SkillsToolArgs {
   includeUnvalidated?: boolean;
   minFrequency?: number;
   dryRun?: boolean;
+  query?: string;
+  days?: number;
+  method?: "similarity" | "name";
+  groups?: { name: string; skills: string[] }[];
+  skills?: string[];
 }
 
 /** Run one `skills` tool call for the project in `directory`; returns the result as JSON. */

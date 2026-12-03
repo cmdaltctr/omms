@@ -55,6 +55,67 @@ export function archivedPrefixes(
   return [...prefixes];
 }
 
+/** One archived skill folder: a direct child of `archived/`, or a child of a group folder. */
+export interface ArchivedEntryRef {
+  dir: string;
+  /** Folder name of the skill entry itself (never includes the group). */
+  name: string;
+  /** Folder name of the group, when the entry sits in `archived/<group>/`. */
+  group?: string;
+}
+
+/** True when `dir` is a skill entry: it holds `SKILL.md.archived`, `SKILL.md` or the sidecar. */
+export function isSkillEntryDir(
+  dir: string,
+  exists: (path: string) => boolean = existsSync
+): boolean {
+  return [ARCHIVED_SKILL_FILE, "SKILL.md", ARCHIVED_META_FILE].some((file) =>
+    exists(join(dir, file))
+  );
+}
+
+function realSubfolders(dir: string): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names.filter((name) => {
+    try {
+      const stat = lstatSync(join(dir, name));
+      return stat.isDirectory() && !stat.isSymbolicLink();
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Entry-or-group walk of `archivedDir`. A direct child is a skill entry when
+ * `isSkillEntryDir` holds; otherwise it is a group folder whose direct children that are
+ * skill entries count as entries too. Never reads deeper. Symlinked folders are skipped.
+ */
+export function walkArchivedEntries(
+  archivedDir: string,
+  exists: (path: string) => boolean = existsSync
+): ArchivedEntryRef[] {
+  const refs: ArchivedEntryRef[] = [];
+  for (const child of realSubfolders(archivedDir)) {
+    const childDir = join(archivedDir, child);
+    if (isSkillEntryDir(childDir, exists)) {
+      refs.push({ dir: childDir, name: child });
+      continue;
+    }
+    for (const inner of realSubfolders(childDir)) {
+      const innerDir = join(childDir, inner);
+      if (isSkillEntryDir(innerDir, exists))
+        refs.push({ dir: innerDir, name: inner, group: child });
+    }
+  }
+  return refs;
+}
+
 /**
  * Paths and names belonging to currently archived skills, read from each watched
  * folder's `archived/` directory (sidecars + by-hand entries). Excluding these
@@ -82,21 +143,7 @@ export function archivedExclusions(
     } catch {
       continue;
     }
-    let children: string[];
-    try {
-      children = readdirSync(archivedDir);
-    } catch {
-      continue;
-    }
-    for (const child of children) {
-      const entryDir = join(archivedDir, child);
-      let stat;
-      try {
-        stat = lstatSync(entryDir);
-      } catch {
-        continue;
-      }
-      if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+    for (const { dir: entryDir, name: child } of walkArchivedEntries(archivedDir, exists)) {
       type ArchivedSidecar = {
         name?: unknown;
         originalPath?: unknown;

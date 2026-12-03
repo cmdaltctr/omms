@@ -29,7 +29,17 @@ describe("normaliseActivity with new fields", () => {
         { method: "bogus", uses: 1, failed: 0 },
       ],
       previous: { uses: 4, failed: 2, activeSkills: 1, start: 100, end: 200 },
-      unused: [{ name: "s-old", path: "/p/s-old/SKILL.md", lastUsedAt: 12345 }, { name: "bad" }],
+      unused: [
+        { name: "s-old", path: "/p/s-old/SKILL.md", lastUsedAt: 12345 },
+        {
+          name: "s-rare",
+          path: "/p/s-rare/SKILL.md",
+          lastUsedAt: null,
+          locked: true,
+          description: "Rare work",
+        },
+        { name: "bad" },
+      ],
       totals: { uses: 5, failed: 1, activeSkills: 1 },
       available: { months: ["2026-10"], years: [2026] },
     });
@@ -44,7 +54,23 @@ describe("normaliseActivity with new fields", () => {
       { method: "command", uses: 2, failed: 0 },
     ]);
     expect(full.previous).toEqual({ uses: 4, failed: 2, activeSkills: 1, start: 100, end: 200 });
-    expect(full.unused).toEqual([{ name: "s-old", path: "/p/s-old/SKILL.md", lastUsedAt: 12345 }]);
+    // An older server sends no lock or description; they read as unlocked and empty.
+    expect(full.unused).toEqual([
+      {
+        name: "s-old",
+        path: "/p/s-old/SKILL.md",
+        lastUsedAt: 12345,
+        locked: false,
+        description: "",
+      },
+      {
+        name: "s-rare",
+        path: "/p/s-rare/SKILL.md",
+        lastUsedAt: null,
+        locked: true,
+        description: "Rare work",
+      },
+    ]);
   });
 });
 

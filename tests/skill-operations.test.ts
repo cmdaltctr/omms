@@ -138,6 +138,9 @@ describe("skill operations", () => {
     ]) {
       expect(result.text).toContain(mode);
     }
+    const { SKILL_OPERATION_MODES } = await import("../src/core/skill-operations.js");
+    const listed = (result.data?.modes as Array<{ mode: string }>).map((m) => m.mode);
+    expect(listed).toEqual([...SKILL_OPERATION_MODES]);
   });
 
   it("list shows ranked skills with Suggested and Not in a watched folder", async () => {

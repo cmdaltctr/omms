@@ -27,8 +27,17 @@ export type ArchiveBlockCode =
   | "outside-watched"
   | "archive-folder-taken";
 
+/** Refusals for a group folder name or target (`skill-archive-groups.ts`). */
+export type GroupRefusalCode =
+  | "group-empty"
+  | "group-too-long"
+  | "group-reserved"
+  | "group-bad-characters"
+  | "group-bad-dashes"
+  | "group-is-skill";
+
 export type ArchiveOpCode =
-  ArchiveBlockCode | "target-exists" | "parent-missing" | "confirm-mismatch";
+  ArchiveBlockCode | GroupRefusalCode | "target-exists" | "parent-missing" | "confirm-mismatch";
 
 export interface SkillArchivePreview {
   name: string;
@@ -61,11 +70,15 @@ export interface ArchivedSkillEntry {
   links: string[];
   linkDisplays: string[];
   byHand: boolean;
+  /** Group folder name for `archived/<group>/<name>/`; absent for a flat entry. */
+  group?: string;
 }
 
 export interface ArchiveOptions {
   home?: string;
   now?: number;
+  /** Archive into `archived/<group>/<name>/` instead of `archived/<name>/`. */
+  group?: string;
   renameDir?: (from: string, to: string) => void;
 }
 
@@ -87,6 +100,18 @@ export function blockReasonMessage(code: ArchiveOpCode, name?: string): string {
       return "A folder already exists at the original location.";
     case "parent-missing":
       return "The parent folder for this skill no longer exists.";
+    case "group-empty":
+      return "Give the group a name.";
+    case "group-too-long":
+      return "A group name can have at most 40 characters.";
+    case "group-reserved":
+      return "The name archived is reserved. Pick another group name.";
+    case "group-bad-characters":
+      return "A group name can use only lowercase letters, numbers and dashes.";
+    case "group-bad-dashes":
+      return "A group name cannot start or end with a dash, or hold two dashes in a row.";
+    case "group-is-skill":
+      return "A skill already sits in the archive under this group name. Pick another group name.";
     case "confirm-mismatch":
       return name
         ? `Confirm the skill name by passing "${name}" exactly.`
@@ -112,9 +137,15 @@ export function displayWithRealHome(path: string, home: string): string {
   return realHome !== home ? homeRelative(path, realHome) : path;
 }
 
-export function makeArchiveId(homeFolder: string, entryName: string, home: string): string {
+export function makeArchiveId(
+  homeFolder: string,
+  entryName: string,
+  home: string,
+  group?: string
+): string {
   const display = displayWithRealHome(homeFolder, home).replace(/[\\/]+$/, "");
-  return `${display}/${ARCHIVED_FOLDER_NAME}/${entryName}`;
+  const below = group ? `${group}/${entryName}` : entryName;
+  return `${display}/${ARCHIVED_FOLDER_NAME}/${below}`;
 }
 
 export function countTree(root: string): { files: number; bytes: number } {

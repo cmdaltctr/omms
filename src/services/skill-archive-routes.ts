@@ -2,12 +2,31 @@ import type { SkillOperationArgs, SkillOperationResult } from "../core/skill-ope
 import type { RouteResult } from "./chat/chat-routes.js";
 
 /**
- * Archive, restore and delete HTTP routes under `/api/skills/` (ADR-057).
+ * Archive, Archive all, Auto archive, lock, restore and delete HTTP routes under
+ * `/api/skills/` (ADR-057, ADR-064).
  * Every route delegates to `runSkillOperation` so the web page, CLI and agent
  * tool share one code path and identical refusal codes.
  */
 
 type Body = Record<string, unknown>;
+
+const SKILLS_PREFIX = "/api/skills/";
+
+/** Archive all and Auto archive arguments from a JSON body; the mode checks their shape. */
+function bulkArgs(body: Body, text: (value: unknown) => string | undefined): SkillOperationArgs {
+  return {
+    folder: text(body.folder),
+    query: text(body.query),
+    days: body.days as SkillOperationArgs["days"],
+    bucket: text(body.bucket),
+    month: text(body.month),
+    year: body.year as SkillOperationArgs["year"],
+    method: text(body.method) as SkillOperationArgs["method"],
+    groups: body.groups as SkillOperationArgs["groups"],
+    skills: body.skills as SkillOperationArgs["skills"],
+    confirm: body.confirm === true,
+  };
+}
 
 export interface ArchiveRouteHelpers {
   run: (mode: string, args: SkillOperationArgs) => Promise<SkillOperationResult>;
@@ -51,6 +70,18 @@ export async function routeSkillArchive(
     const skillPath = text(body.path);
     if (!skillPath) return fail("invalid-args", "Give path");
     return fromOperation(await run("archive", { skill: skillPath, confirm: true }));
+  }
+
+  if (path === "/api/skills/archive-all" || path === "/api/skills/auto-archive") {
+    const body = await readBody();
+    return fromOperation(await run(path.slice(SKILLS_PREFIX.length), bulkArgs(body, text)));
+  }
+
+  if (path === "/api/skills/lock" || path === "/api/skills/unlock") {
+    const body = await readBody();
+    const skill = text(body.skill) ?? text(body.path);
+    if (!skill) return fail("invalid-args", "Give skill (name or path)");
+    return fromOperation(await run(path.slice(SKILLS_PREFIX.length), { skill }));
   }
 
   if (path === "/api/skills/restore") {

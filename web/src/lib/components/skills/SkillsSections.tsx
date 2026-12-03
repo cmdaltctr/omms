@@ -15,8 +15,13 @@ import {
 } from "$lib/skills-api";
 import { filterSkills } from "$lib/skills-model";
 import { applyModifiedFilter, modifiedCounts, type ModifiedFilter } from "$lib/skills-modified";
+import type { BulkScope } from "$lib/skills-bulk-archive";
+import { filterMostUsed, mostUsed } from "$lib/skills-most-used";
 import type { SkillsChipSectionId } from "$lib/skills-sections";
+import { ArchiveAllDialog } from "./ArchiveAllDialog";
 import { ArchivedSkills } from "./ArchivedSkills";
+import { AutoArchiveDialog } from "./AutoArchiveDialog";
+import type { BulkKind } from "./BulkArchiveButtons";
 import { ModifiedFilterControl } from "./ModifiedFilterControl";
 import { PendingProposals } from "./PendingProposals";
 import { ProposalList, RECENT_LIST_KEY } from "./ProposalList";
@@ -26,6 +31,7 @@ import { SkillDeleteDialog } from "./SkillDeleteDialog";
 import { SkillFolders } from "./SkillFolders";
 import { SkillIdeas } from "./SkillIdeas";
 import { WorkflowLoopIdeas } from "./WorkflowLoopIdeas";
+import { MostUsedSkills } from "./MostUsedSkills";
 import { folderOf, RankedSkills } from "./SkillList";
 import { UnusedSkills } from "./UnusedSkills";
 
@@ -71,6 +77,7 @@ function emptyMessage(
   if (loaded > 0 && filter === "modified") return "No skill has been modified yet.";
   if (loaded > 0 && filter === "not-modified") return "Every skill has been modified.";
   if (loaded > 0 && filter === "suggested") return "No skill is suggested for a change yet.";
+  if (loaded > 0 && filter === "most-used") return "No skill was used in the last 30 days.";
   return "No skills found in the watched folders.";
 }
 
@@ -109,6 +116,8 @@ export function SkillsSections({
   const s = useSettingsText();
   const [archiving, setArchiving] = useState<SkillRow | null>(null);
   const [deleting, setDeleting] = useState<SkillRow | null>(null);
+  // The scope is fixed when a bulk dialog opens, so a filter change cannot widen it.
+  const [bulk, setBulk] = useState<{ kind: BulkKind; scope: BulkScope } | null>(null);
 
   const folders = overview?.folders ?? [];
   const activeFolder = folders.some((f) => f.path === folderFilter) ? folderFilter : "";
@@ -118,19 +127,24 @@ export function SkillsSections({
     : loaded;
   const nameMatches = filterSkills(inFolder, query);
   const skills = applyModifiedFilter(nameMatches, modifiedFilter);
+  // Rank before the name filter, so a row keeps its place among all used skills.
+  const mostUsedRows = filterMostUsed(mostUsed(inFolder), query);
 
   const unusedByPath = new Map((activity?.unused ?? []).map((u) => [u.path, u]));
   const unusedRows = inFolder
     .filter((skill) => skill.path !== null && unusedByPath.has(skill.path))
     .map((skill) => {
       const entry = unusedByPath.get(skill.path!);
-      return entry && entry.lastUsedAt !== null
-        ? { ...skill, lastUsedAt: entry.lastUsedAt }
-        : skill;
+      return {
+        ...skill,
+        lastUsedAt: entry?.lastUsedAt ?? skill.lastUsedAt,
+        locked: entry?.locked ?? false,
+      };
     });
-  const unusedFiltered = filterSkills(unusedRows, query);
+  // `filterSkills` only drops rows, so each kept row still has its lock.
+  const unusedFiltered = filterSkills(unusedRows, query) as typeof unusedRows;
   const allUnusedCount = (activity?.unused ?? []).filter((u) =>
-    activeFolder ? folderOf({ path: u.path } as SkillRow, folders) === activeFolder : true
+    activeFolder ? folderOf(u, folders) === activeFolder : true
   ).length;
 
   const ctx = dateContext();
@@ -154,7 +168,11 @@ export function SkillsSections({
         <section className="space-y-3" aria-label={s("Skills")}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-section-title font-semibold">{s("Ranked skills")}</h2>
-            <div className="flex flex-wrap items-center gap-3">
+            {/* One row that wraps, so the name box stays on screen at 390 px and beside the chips when wide. */}
+            <div
+              data-skills-filter-row
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-3"
+            >
               {loaded.length > 0 ? (
                 <ModifiedFilterControl
                   value={modifiedFilter}
@@ -179,7 +197,7 @@ export function SkillsSections({
               ) : null}
               <Input
                 type="search"
-                className="w-72 max-w-full"
+                className="w-full sm:w-72"
                 value={query}
                 aria-label={s("Filter skills by name")}
                 placeholder={s("Filter skills by name")}
@@ -204,7 +222,28 @@ export function SkillsSections({
               onOpen={onOpen}
               onArchive={setArchiving}
               onDelete={setDeleting}
+              onLockChanged={onReload}
+              onBulk={(kind) =>
+                setBulk({ kind, scope: { folder: activeFolder, query, range: shownRange } })
+              }
             />
+          ) : modifiedFilter === "most-used" ? (
+            <>
+              {overview && mostUsedRows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {s(emptyMessage(query, nameMatches.length, inFolder.length, modifiedFilter))}
+                </p>
+              ) : null}
+              {mostUsedRows.length > 0 ? (
+                <MostUsedSkills
+                  rows={mostUsedRows}
+                  folders={folders}
+                  query={query}
+                  folderFilter={activeFolder}
+                  onOpen={onOpen}
+                />
+              ) : null}
+            </>
           ) : (
             <>
               {overview && skills.length === 0 ? (
@@ -332,6 +371,14 @@ export function SkillsSections({
           onDone={onReload}
           onClose={() => setArchiving(null)}
         />
+      ) : null}
+
+      {bulk?.kind === "archive-all" ? (
+        <ArchiveAllDialog scope={bulk.scope} onDone={onReload} onClose={() => setBulk(null)} />
+      ) : null}
+
+      {bulk?.kind === "auto-archive" ? (
+        <AutoArchiveDialog scope={bulk.scope} onDone={onReload} onClose={() => setBulk(null)} />
       ) : null}
 
       {deleting && deleting.path ? (
