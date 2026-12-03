@@ -33,6 +33,14 @@ export function registerPiSkillsTool(pi: ExtensionAPI, config: SkillConfigModule
       summary: Type.Optional(Type.String()),
       evidence: Type.Optional(Type.Array(Type.Number())),
       confirm: Type.Optional(Type.Union([Type.Boolean(), Type.String()])),
+      workflow: Type.Optional(Type.String()),
+      name: Type.Optional(Type.String()),
+      maxRetries: Type.Optional(Type.Number()),
+      useModel: Type.Optional(Type.Boolean()),
+      includeIneligible: Type.Optional(Type.Boolean()),
+      includeUnvalidated: Type.Optional(Type.Boolean()),
+      minFrequency: Type.Optional(Type.Number()),
+      dryRun: Type.Optional(Type.Boolean()),
     }),
     async execute(_toolCallId, args, _signal, _onUpdate, ctx) {
       return {

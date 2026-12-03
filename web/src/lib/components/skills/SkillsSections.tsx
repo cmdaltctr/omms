@@ -25,6 +25,7 @@ import { SkillArchiveDialog } from "./SkillArchiveDialog";
 import { SkillDeleteDialog } from "./SkillDeleteDialog";
 import { SkillFolders } from "./SkillFolders";
 import { SkillIdeas } from "./SkillIdeas";
+import { WorkflowLoopIdeas } from "./WorkflowLoopIdeas";
 import { folderOf, RankedSkills } from "./SkillList";
 import { UnusedSkills } from "./UnusedSkills";
 
@@ -49,6 +50,7 @@ export type SkillsSectionsProps = {
   onPendingChange: (next: ProposalSummary) => void;
   onRecentChange: (next: ProposalSummary) => void;
   onSelectSection: (section: SkillsChipSectionId) => void;
+  onOpenPending?: (proposalId: string) => void;
   onReload: () => void;
   pendingFocus?: { id: string; seq: number } | null;
   recentFocus?: { id: string; seq: number } | null;
@@ -98,6 +100,7 @@ export function SkillsSections({
   onPendingChange,
   onRecentChange,
   onSelectSection,
+  onOpenPending,
   onReload,
   pendingFocus,
   recentFocus,
@@ -277,11 +280,22 @@ export function SkillsSections({
       <div
         id="skills-section-ideas"
         hidden={selectedSection !== "skills-section-ideas"}
-        className="scroll-mt-4"
+        className="scroll-mt-4 space-y-6"
       >
+        <h2 className="text-section-title font-semibold">{s("Ideas")}</h2>
+        <WorkflowLoopIdeas
+          folders={folders}
+          onPromoted={() => onReload()}
+          onOpenPending={(id) => {
+            if (onOpenPending) onOpenPending(id);
+            else onSelectSection("skills-section-pending");
+          }}
+          onOpenFolders={() => onSelectSection("skills-section-folders")}
+        />
         <SkillIdeas
           folders={folders}
           recording={overview?.recording ?? false}
+          hideHeading
           onDrafted={onReload}
           onOpenRecording={() => onSelectSection("skills-section-recording")}
         />

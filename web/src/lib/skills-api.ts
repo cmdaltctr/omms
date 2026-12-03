@@ -49,6 +49,7 @@ export type Proposal = {
   evidenceTurnIds: number[];
   state: ProposalState;
   appliedBy: "person" | "agent" | "automatic" | null;
+  draftedBy?: "model" | "agent" | "workflow";
   createdAt: number;
   updatedAt: number;
   /** Lists only: false when a newer applied change superseded this one. Absent after apply. */
@@ -175,6 +176,62 @@ export type SkillIdea = {
   reason: string;
   evidenceTurnIds: number[];
 };
+export type WorkflowIneligibleReason = "pending-validation" | "too-few-steps" | "low-frequency";
+export type PromotableWorkflow = {
+  id: string;
+  description: string;
+  steps: string[];
+  frequency: number;
+  confidence: number;
+  lastSeen: number;
+  pendingValidation: boolean;
+  eligible: boolean;
+  ineligibleReasons: WorkflowIneligibleReason[];
+  readinessScore: number;
+  suggestedName: string;
+  matchedSkills: string[];
+  existingProposalId: string | null;
+};
+export type WorkflowContractStatus = {
+  valid: boolean;
+  parts: {
+    frontmatterAndTriggers: boolean;
+    orderedSteps: boolean;
+    verifyAndRetryLoop: boolean;
+    stopGates: boolean;
+  };
+  missing: string[];
+};
+export type WorkflowsListData = {
+  workflows: PromotableWorkflow[];
+  total: number;
+  eligibleCount: number;
+  folders: string[];
+};
+export type WorkflowPreviewData = {
+  content: string;
+  summary: string;
+  skillName: string;
+  skillPath: string;
+  maxRetries: number;
+  workflow: PromotableWorkflow;
+  contract: WorkflowContractStatus;
+  existingProposalId: string | null;
+};
+export type WorkflowPromoteRequest = {
+  workflow: string;
+  folder?: string;
+  name?: string;
+  maxRetries?: number;
+  useModel?: boolean;
+  includeUnvalidated?: boolean;
+};
+export type WorkflowPromoteData = {
+  proposal: Proposal;
+  workflow: PromotableWorkflow;
+  contract: WorkflowContractStatus;
+  path: string;
+};
 export type SkillStats = { turns: number; fileSize: number; recording: boolean; redact: boolean };
 /** One failed tool call, with the input the server sent (cut at 20000 characters). */
 export type FailedCall = {
@@ -233,6 +290,30 @@ export function archiveReasonText(
   translate: (key: string) => string
 ): string {
   const key = code ? ARCHIVE_REASON_TEXT[code] : undefined;
+  return key ? translate(key) : fallback;
+}
+
+const WORKFLOW_REASON_TEXT: Record<string, string> = {
+  exists: "A skill with this name already exists in that folder. Choose another name.",
+  "invalid-name": "Lower-case letters, digits and single hyphens only.",
+  ineligible: "This workflow cannot be promoted yet.",
+  "not-found": "This workflow is no longer in your profile. Reload the list.",
+  "not-watched": "Choose one of the watched folders.",
+  "read-only": "skills.db is from a newer OMMS and is read-only.",
+  "too-large": "The generated SKILL.md is larger than 100 KB.",
+  "invalid-reply":
+    "The model reply did not meet the 4-part loop skill contract, so nothing was saved. Try again.",
+  "not-configured": "The External API is not set up. Set it up in the External API card.",
+  timeout: "The model did not reply in time.",
+};
+
+/** Translates a workflow preview or promotion refusal code, keeping other server text as is. */
+export function workflowReasonText(
+  code: string | null | undefined,
+  fallback: string,
+  translate: (key: string) => string
+): string {
+  const key = code ? WORKFLOW_REASON_TEXT[code] : undefined;
   return key ? translate(key) : fallback;
 }
 
@@ -352,4 +433,15 @@ export const skillsApi = {
       "/api/skills/delete-skill",
       target
     ),
+  workflows: (options: { includeIneligible?: boolean; minFrequency?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (options.includeIneligible) query.set("includeIneligible", "true");
+    if (options.minFrequency !== undefined) query.set("minFrequency", String(options.minFrequency));
+    const suffix = query.toString() ? `?${query}` : "";
+    return skillsCall<WorkflowsListData>(`/api/skills/workflows${suffix}`);
+  },
+  previewWorkflow: (request: Omit<WorkflowPromoteRequest, "useModel">) =>
+    skillsCall<WorkflowPreviewData>("/api/skills/workflows/preview", request),
+  promoteWorkflow: (request: WorkflowPromoteRequest) =>
+    skillsCall<WorkflowPromoteData>("/api/skills/workflows/promote", request),
 };

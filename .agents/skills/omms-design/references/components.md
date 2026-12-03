@@ -4,27 +4,28 @@ Read [visual foundations](foundations.md) before applying target styles. The pat
 
 ## Owners
 
-| UI element                     | OMMS file                                                                                |
-| ------------------------------ | ---------------------------------------------------------------------------------------- |
-| Button and variants            | `web/src/lib/components/ui/button.tsx`                                                   |
-| Input / textarea               | `web/src/lib/components/ui/input.tsx`, `textarea.tsx` in the same directory              |
-| Select                         | `web/src/lib/components/ui/select.tsx`                                                   |
-| Label / checkbox               | `web/src/lib/components/ui/label.tsx`, `checkbox.tsx` in the same directory              |
-| Dialog                         | `web/src/lib/components/ui/dialog.tsx`                                                   |
-| Badge / tooltip                | `web/src/lib/components/ui/badge.tsx`, `tooltip.tsx` in the same directory               |
-| Sidebar                        | `web/src/lib/components/explorer/AppSidebar.tsx`                                         |
-| Memory row/card                | `web/src/lib/components/explorer/MemoryCard.tsx`, `MemoryList.tsx` in the same directory |
-| Edit dialog                    | `web/src/lib/components/explorer/EditMemoryDialog.tsx`                                   |
-| Settings composition           | `web/src/lib/components/settings/SettingsView.tsx`                                       |
-| Section chips                  | `web/src/lib/components/SectionChips.tsx`, `web/src/lib/page-sections.ts`                |
-| Settings sections and anchors  | `web/src/lib/settings-sections.ts`                                                       |
-| Skills sections and search     | `web/src/lib/skills-sections.ts`, `web/src/lib/components/skills/SkillsSearch.tsx`       |
-| Proposal confirm & bulk bar    | `web/src/lib/components/skills/ProposalDecisionDialog.tsx`, `PendingProposals.tsx`       |
-| Skill archive & delete dialogs | `web/src/lib/components/skills/SkillArchiveDialog.tsx`, `SkillDeleteDialog.tsx`          |
-| App layout                     | `web/src/App.tsx`                                                                        |
-| Paged list                     | `web/src/lib/components/paged-list/` (`index.ts` exports the API)                        |
-| Chart primitives and cards     | `web/src/lib/components/ui/chart.tsx`, `web/src/lib/components/skills/charts/`           |
-| History timeline               | `web/src/lib/components/skills/SkillHistory.tsx`, `HistoryEntry.tsx`                     |
+| UI element                     | OMMS file                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Button and variants            | `web/src/lib/components/ui/button.tsx`                                                                                   |
+| Input / textarea               | `web/src/lib/components/ui/input.tsx`, `textarea.tsx` in the same directory                                              |
+| Select                         | `web/src/lib/components/ui/select.tsx`                                                                                   |
+| Label / checkbox               | `web/src/lib/components/ui/label.tsx`, `checkbox.tsx` in the same directory                                              |
+| Dialog                         | `web/src/lib/components/ui/dialog.tsx`                                                                                   |
+| Badge / tooltip                | `web/src/lib/components/ui/badge.tsx`, `tooltip.tsx` in the same directory                                               |
+| Sidebar                        | `web/src/lib/components/explorer/AppSidebar.tsx`                                                                         |
+| Memory row/card                | `web/src/lib/components/explorer/MemoryCard.tsx`, `MemoryList.tsx` in the same directory                                 |
+| Edit dialog                    | `web/src/lib/components/explorer/EditMemoryDialog.tsx`                                                                   |
+| Settings composition           | `web/src/lib/components/settings/SettingsView.tsx`                                                                       |
+| Section chips                  | `web/src/lib/components/SectionChips.tsx`, `web/src/lib/page-sections.ts`                                                |
+| Settings sections and anchors  | `web/src/lib/settings-sections.ts`                                                                                       |
+| Skills sections and search     | `web/src/lib/skills-sections.ts`, `web/src/lib/components/skills/SkillsSearch.tsx`                                       |
+| Proposal confirm & bulk bar    | `web/src/lib/components/skills/ProposalDecisionDialog.tsx`, `PendingProposals.tsx`                                       |
+| Workflow loop promotion UI     | `web/src/lib/components/skills/PromoteWorkflowDialog.tsx`, `WorkflowLoopIdeas.tsx`, `explorer/WorkflowPromoteAction.tsx` |
+| Skill archive & delete dialogs | `web/src/lib/components/skills/SkillArchiveDialog.tsx`, `SkillDeleteDialog.tsx`                                          |
+| App layout                     | `web/src/App.tsx`                                                                                                        |
+| Paged list                     | `web/src/lib/components/paged-list/` (`index.ts` exports the API)                                                        |
+| Chart primitives and cards     | `web/src/lib/components/ui/chart.tsx`, `web/src/lib/components/skills/charts/`                                           |
+| History timeline               | `web/src/lib/components/skills/SkillHistory.tsx`, `HistoryEntry.tsx`                                                     |
 
 ## Buttons
 

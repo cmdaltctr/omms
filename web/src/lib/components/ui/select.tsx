@@ -19,6 +19,8 @@ type SelectProps = {
   "aria-label"?: string;
   /** Let a long selected label wrap onto more lines, so the box grows and nothing ends in "…". */
   wrapLabel?: boolean;
+  /** Optional text direction applied only to the value and option label spans (keeps RTL chrome intact). */
+  valueDir?: "ltr" | "rtl" | "auto";
   children: React.ReactNode;
 };
 
@@ -58,6 +60,7 @@ export function Select({
   disabled,
   "aria-label": ariaLabel,
   wrapLabel,
+  valueDir,
   children,
 }: SelectProps) {
   const options = collectOptions(children);
@@ -191,7 +194,7 @@ export function Select({
           wrapLabel && "h-auto min-h-9 py-1.5"
         )}
       >
-        <span className={cn("min-w-0", wrapLabel ? "break-words" : "truncate")}>
+        <span dir={valueDir} className={cn("min-w-0", wrapLabel ? "break-words" : "truncate")}>
           {selected?.label ?? ""}
         </span>
         <ChevronDown
@@ -227,6 +230,7 @@ export function Select({
               )}
             >
               <span
+                dir={valueDir}
                 className="shrink-0"
                 title={typeof option.label === "string" ? option.label : undefined}
               >

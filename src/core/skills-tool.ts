@@ -21,6 +21,8 @@ export const SKILLS_TOOL_MODES = [
   "archive",
   "restore",
   "delete",
+  "workflows",
+  "promote-workflow",
   "help",
 ] as const;
 
@@ -33,6 +35,7 @@ export const SKILLS_TOOL_DESCRIPTION = [
   '"proposals" (state): list proposals as summaries, with line counts and no content or diff. "show" (id): one proposal with its diff and content.',
   '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id).',
   '"archived": list archived skills. "archive" (skill, confirm), "restore" (id), "delete" (skill or id, confirm): archive, restore and delete only when the user asks; call without confirm first and show the user the preview; archive needs confirm: true; delete needs confirm set to the exact skill name.',
+  '"workflows" (includeIneligible, minFrequency): list active profile workflows ranked for promotion into loop-ready skills. "promote-workflow" (workflow, folder, name, maxRetries, useModel, includeUnvalidated, dryRun): generate a 4-part loop-ready SKILL.md proposal (offline deterministic by default; External API refinement with useModel: true); apply still waits for the user.',
   '"help".',
 ].join(" ");
 
@@ -60,6 +63,14 @@ export const SKILLS_TOOL_INPUT_SCHEMA = {
     summary: { type: "string" },
     evidence: { type: "array", items: { type: "number" } },
     confirm: { anyOf: [{ type: "boolean" }, { type: "string" }] },
+    workflow: { type: "string" },
+    name: { type: "string" },
+    maxRetries: { type: "number" },
+    useModel: { type: "boolean" },
+    includeIneligible: { type: "boolean" },
+    includeUnvalidated: { type: "boolean" },
+    minFrequency: { type: "number" },
+    dryRun: { type: "boolean" },
   },
   additionalProperties: false,
 } as const;
@@ -77,6 +88,14 @@ export interface SkillsToolArgs {
   summary?: string;
   evidence?: number[];
   confirm?: boolean | string;
+  workflow?: string;
+  name?: string;
+  maxRetries?: number;
+  useModel?: boolean;
+  includeIneligible?: boolean;
+  includeUnvalidated?: boolean;
+  minFrequency?: number;
+  dryRun?: boolean;
 }
 
 /** Run one `skills` tool call for the project in `directory`; returns the result as JSON. */

@@ -64,3 +64,6 @@ Local decision records for OMMS maintainers.
 | [058](./058-shared-section-chips.md)                                        | One shared `SectionChips` component for page sections                                       | 2026-12-03 | Accepted           |
 | [059](./059-activity-api-breakdowns-and-previous-totals.md)                 | The activity API reports hosts, projects, methods, previous-period totals and unused skills | 2026-12-03 | Accepted           |
 | [060](./060-confirmed-and-bulk-proposal-decisions.md)                       | Every proposal decision confirms first; bulk runs in the browser                            | 2026-12-03 | Accepted           |
+| [061](./061-profile-workflows-promote-into-existing-skill-proposals.md)     | Profile workflows promote into the existing skills.db proposal pipeline                     | 2026-12-03 | Accepted           |
+| [062](./062-four-part-loop-skill-contract-and-offline-first-generation.md)  | Four-part loop-ready SKILL.md contract and offline-first generation                         | 2026-12-03 | Accepted           |
+| [063](./063-workflow-promotion-ui-placement-in-ideas-and-profile.md)        | Workflow promotion UI placement in Skills Ideas and User profile                            | 2026-12-03 | Accepted           |

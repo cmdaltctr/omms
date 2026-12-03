@@ -1,5 +1,11 @@
 import type { SortChoice, SortOption } from "$lib/components/paged-list";
-import type { FailureGroup, ProposalState, ProposalSummary, SkillRow } from "./skills-api";
+import type {
+  FailureGroup,
+  PromotableWorkflow,
+  ProposalState,
+  ProposalSummary,
+  SkillRow,
+} from "./skills-api";
 
 /*
  * The sorts of every list on the Skills page. Each `compare` gives the
@@ -99,3 +105,32 @@ export const TIME_SORTS: readonly SortChoice<TimeSort>[] = [
 
 /** Whether a time-sorted view shows the oldest row first. */
 export const oldestFirst = (view: { order: "asc" | "desc" }): boolean => view.order === "asc";
+
+export type WorkflowSort = "readiness" | "frequency" | "confidence" | "name";
+export const WORKFLOW_SORTS: readonly SortOption<WorkflowSort, PromotableWorkflow>[] = [
+  {
+    value: "readiness",
+    label: "Readiness",
+    first: "desc",
+    compare: (a, b) => a.readinessScore - b.readinessScore || a.frequency - b.frequency,
+  },
+  {
+    value: "frequency",
+    label: "Most frequent",
+    first: "desc",
+    compare: (a, b) => a.frequency - b.frequency,
+  },
+  {
+    value: "confidence",
+    label: "Confidence",
+    first: "desc",
+    compare: (a, b) => a.confidence - b.confidence,
+  },
+  {
+    value: "name",
+    label: "Name (A–Z)",
+    first: "asc",
+    compare: (a, b) =>
+      a.description.localeCompare(b.description, undefined, { sensitivity: "base" }),
+  },
+];

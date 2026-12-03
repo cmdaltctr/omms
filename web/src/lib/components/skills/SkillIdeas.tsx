@@ -97,11 +97,13 @@ function IdeaCard({
 export function SkillIdeas({
   folders,
   recording = true,
+  hideHeading = false,
   onDrafted,
   onOpenRecording,
 }: {
   folders: FolderRow[];
   recording?: boolean;
+  hideHeading?: boolean;
   onDrafted: () => void;
   onOpenRecording?: () => void;
 }) {
@@ -121,8 +123,12 @@ export function SkillIdeas({
   }
 
   return (
-    <section className="space-y-3" aria-label={s("Ideas")}>
-      <h2 className="text-section-title font-semibold">{s("Ideas")}</h2>
+    <section className="space-y-3" aria-label={s(hideHeading ? "From recorded turns" : "Ideas")}>
+      {hideHeading ? (
+        <h3 className="text-subsection-title font-semibold">{s("From recorded turns")}</h3>
+      ) : (
+        <h2 className="text-section-title font-semibold">{s("Ideas")}</h2>
+      )}
       {!recording ? (
         <p className="text-sm text-muted-foreground">
           {s("Skill ideas come from recorded turns. Turn on recording to find new ideas.")}{" "}

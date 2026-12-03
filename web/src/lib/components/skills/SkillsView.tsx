@@ -99,6 +99,27 @@ export function SkillsPage({
     recent: { id: string; seq: number } | null;
     archived: { id: string; seq: number } | null;
   }>({ pending: null, recent: null, archived: null });
+  const openPendingProposal = (id: string) => {
+    const seq = Date.now();
+    onSelectSection("skills-section-pending");
+    setFocus((prev) => ({ ...prev, pending: { id, seq } }));
+    revealPageAnchor(`#skill-proposal-${id}`, { focus: true });
+  };
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash.startsWith("#skill-proposal-")) return;
+    let id = "";
+    try {
+      id = decodeURIComponent(hash.slice("#skill-proposal-".length));
+    } catch {
+      return;
+    }
+    if (!id || !pending.some((p) => p.id === id)) return;
+    setFocus((prev) =>
+      prev.pending?.id === id ? prev : { ...prev, pending: { id, seq: Date.now() } }
+    );
+    revealPageAnchor(`#skill-proposal-${id}`, { focus: true });
+  }, [pending]);
   const allProposals = [...pending, ...recent];
   const openTop = (top: TopSkill) => {
     const row = (overview?.skills ?? []).find((skill) =>
@@ -238,6 +259,7 @@ export function SkillsPage({
           onPendingChange={onPendingChange}
           onRecentChange={onRecentChange}
           onSelectSection={onSelectSection}
+          onOpenPending={openPendingProposal}
           onReload={onReload}
           pendingFocus={focus.pending}
           recentFocus={focus.recent}

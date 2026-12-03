@@ -308,6 +308,31 @@ describe("skills store (characterisation)", () => {
     ]);
   });
 
+  it("persists and reads back draftedBy workflow without bumping the schema version", async () => {
+    const m = await load();
+    const store = new m.SkillStore(m.skillsDbPath(baseDir));
+    await store.init();
+    const saved = await m.createProposal(
+      store,
+      {
+        kind: "new",
+        skillName: "openspec-loop",
+        skillPath: join(skillsDir, "openspec-loop", "SKILL.md"),
+        baseHash: null,
+        content: "---\nname: openspec-loop\ndescription: Run loop\n---\n",
+        diff: null,
+        summary: "Promoted from workflow",
+        evidenceTurnIds: [],
+        draftedBy: "workflow",
+      },
+      5_000
+    );
+    expect(saved.draftedBy).toBe("workflow");
+    expect((await m.getProposal(store, saved.id))?.draftedBy).toBe("workflow");
+    const rows = await m.listProposalRows(store, { state: "pending" });
+    expect(rows.find((row) => row.id === saved.id)?.draftedBy).toBe("workflow");
+  });
+
   // (u) a file from a newer OMMS stays read-only, and the chat skill reader refuses it
   it("leaves a newer-schema skills.db unchanged and the chat reader reports newer_schema", async () => {
     const m = await load();

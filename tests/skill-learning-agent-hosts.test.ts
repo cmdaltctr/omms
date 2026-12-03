@@ -208,4 +208,30 @@ describe("the agent previews delete and archives through the host tool", () => {
       rmSync(cfgFile, { force: true });
     }
   });
+
+  it("every host exposes workflows and promote-workflow modes with identical schema keys", async () => {
+    const { SKILLS_TOOL_MODES, SKILLS_TOOL_INPUT_SCHEMA } =
+      await import("../src/core/skills-tool.js");
+    expect(SKILLS_TOOL_MODES).toContain("workflows");
+    expect(SKILLS_TOOL_MODES).toContain("promote-workflow");
+    for (const key of ["workflow", "name", "maxRetries", "useModel", "dryRun"]) {
+      expect(Object.keys(SKILLS_TOOL_INPUT_SCHEMA.properties)).toContain(key);
+    }
+
+    const { registerPiSkillsTool } = await import("../src/adapters/pi/skills-tool.js");
+    const tools: any[] = [];
+    registerPiSkillsTool(
+      { registerTool: (def: any) => tools.push(def) } as any,
+      await import("../src/config.js")
+    );
+    for (const key of ["workflow", "name", "maxRetries", "useModel", "dryRun"]) {
+      expect(Object.keys(tools[0].parameters.properties)).toContain(key);
+    }
+
+    const { createOpencodeTools } = await import("../src/v2/tools.js");
+    const skills = createOpencodeTools({ directory: baseDir }, "English").skills;
+    const listed = JSON.parse(await skills.execute({ mode: "workflows" }, {}));
+    expect(listed).toMatchObject({ success: true, code: "ok" });
+    expect(listed.data.workflows).toEqual([]);
+  });
 });

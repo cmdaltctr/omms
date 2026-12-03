@@ -17,6 +17,8 @@ import { explainFailures } from "./skill-learning/failure-explain.js";
 import { skillHistory, withCanUndo } from "./skill-learning/history.js";
 import { homeRelative } from "./skill-learning/home-path.js";
 import { routeSkillArchive } from "./skill-archive-routes.js";
+import { routeSkillWorkflows } from "./skill-workflow-routes.js";
+import { resolveWebProfileUserId } from "./profile-identity.js";
 import { skillOperationsDeps } from "./skill-learning/operations-deps.js";
 import { JsonBodyError } from "./web-server/route-policy.js";
 import {
@@ -91,6 +93,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   "target-exists": 409,
   "parent-missing": 409,
   "confirm-mismatch": 409,
+  ineligible: 409,
   "import-error": 400,
   timeout: 502,
   "no-tool-call": 502,
@@ -191,7 +194,13 @@ async function dispatch(
   const index = () => getSkillIndex(settings.folders, now);
 
   const runOp = (mode: string, args: SkillOperationArgs) =>
-    runSkillOperation(mode, args, skillOperationsDeps(ctx.cwd, "person", ctx.configModule));
+    runSkillOperation(
+      mode,
+      args,
+      skillOperationsDeps(ctx.cwd, "person", ctx.configModule, {
+        resolveUserId: () => resolveWebProfileUserId(ctx.configModule.CONFIG),
+      })
+    );
 
   const archivedRoute = await routeSkillArchive(path, method, url, readBody, {
     run: runOp,
@@ -200,6 +209,13 @@ async function dispatch(
     text,
   });
   if (archivedRoute) return archivedRoute;
+
+  const workflowRoute = await routeSkillWorkflows(path, method, url, readBody, {
+    run: runOp,
+    fromOperation,
+    text,
+  });
+  if (workflowRoute) return workflowRoute;
 
   if (method === "GET") {
     if (path === "/api/skills") {

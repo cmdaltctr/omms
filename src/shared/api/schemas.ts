@@ -57,6 +57,9 @@ export const ProfileItemSchema = z.object({
   frequency: z.number().optional(),
   evidence: z.union([z.array(z.string()), z.string()]).optional(),
   steps: z.array(z.string()).optional(),
+  pendingValidation: z.boolean().optional(),
+  /** Workflows only: the promotion id of the stored (unredacted) text. */
+  workflowId: z.string().optional(),
 });
 
 export const ProfileDataSchema = z.object({
