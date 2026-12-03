@@ -24,7 +24,7 @@ export function ChartCard({
 }: {
   title: string;
   /** One line with the headline numbers. Leave it out when the chart is empty. */
-  summary?: string;
+  summary?: ReactNode;
   /** Set when there is no data yet; replaces the chart. */
   emptyText?: string;
   table: ChartTable;

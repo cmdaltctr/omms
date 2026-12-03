@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Undo2, X } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import { Checkbox } from "$lib/components/ui/checkbox";
@@ -122,6 +122,8 @@ export function ProposalCard({
   const detail = useProposalDetail(proposal.id, open, initialDetail);
   const [working, setWorking] = useState(false);
   const [confirming, setConfirming] = useState<ProposalDecisionAction | null>(null);
+  // Queue dialog state updates until close so a failed stale/not-pending decision does not unmount the card before showing its error.
+  const deferredUpdate = useRef<ProposalSummary | null>(null);
   const [error, setError] = useState("");
   const [savedContent, setSavedContent] = useState<string | null | undefined>(undefined);
 
@@ -261,8 +263,15 @@ export function ProposalCard({
         <ProposalDecisionDialog
           action={confirming}
           proposals={[proposal]}
-          onChange={onChange}
-          onClose={() => setConfirming(null)}
+          onChange={(next) => {
+            deferredUpdate.current = next;
+          }}
+          onClose={() => {
+            setConfirming(null);
+            const next = deferredUpdate.current;
+            deferredUpdate.current = null;
+            if (next) onChange(next);
+          }}
         />
       ) : null}
     </article>

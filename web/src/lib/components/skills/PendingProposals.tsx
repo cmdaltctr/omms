@@ -29,6 +29,7 @@ export function PendingProposals({
 }) {
   const s = useSettingsText();
   const selectAllId = useId();
+  const selectAllHintId = useId();
   const applyHintId = useId();
   const rejectHintId = useId();
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -143,20 +144,38 @@ export function PendingProposals({
     </Button>
   );
 
+  const selectAllDisabledReason =
+    selectable.length === 0 ? s("No pending proposals left to select.") : "";
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id={selectAllId}
-            checked={selectAllState}
-            disabled={selectable.length === 0}
-            onCheckedChange={toggleAll}
-          />
-          <Label htmlFor={selectAllId} className="cursor-pointer text-sm">
-            {fill(s("Select all ({count})"), { count: countText(selectable.length) })}
-          </Label>
-        </div>
+        {selectAllDisabledReason ? (
+          <Tooltip content={selectAllDisabledReason}>
+            <span tabIndex={0} className="inline-flex items-center gap-2">
+              <Checkbox
+                id={selectAllId}
+                checked={selectAllState}
+                disabled
+                aria-describedby={selectAllHintId}
+                onCheckedChange={toggleAll}
+              />
+              <Label htmlFor={selectAllId} className="text-sm text-muted-foreground">
+                {fill(s("Select all ({count})"), { count: countText(selectable.length) })}
+              </Label>
+              <span id={selectAllHintId} className="sr-only">
+                {selectAllDisabledReason}
+              </span>
+            </span>
+          </Tooltip>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Checkbox id={selectAllId} checked={selectAllState} onCheckedChange={toggleAll} />
+            <Label htmlFor={selectAllId} className="cursor-pointer text-sm">
+              {fill(s("Select all ({count})"), { count: countText(selectable.length) })}
+            </Label>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {applyDisabledReason ? (
             <>

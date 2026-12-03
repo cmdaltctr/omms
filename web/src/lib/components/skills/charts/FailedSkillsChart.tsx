@@ -11,6 +11,7 @@ import { useSettingsText } from "$lib/i18n/settings";
 import { failedShareRows, TOP_LOADED } from "$lib/skill-activity";
 import type { TopSkill } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
+import { fillBdi } from "../Callout";
 import { ChartCard } from "./ChartCard";
 
 const ROW = 26;
@@ -56,12 +57,16 @@ export function FailedSkillsChart({
       title={s("Most failed skills")}
       summary={
         top
-          ? fill(s("{name} has the highest failure share at {share}% ({failed} of {uses})."), {
-              name: top.name,
-              share: top.share,
-              failed: top.failed,
-              uses: top.uses,
-            })
+          ? fillBdi(
+              fill(s("{name} has the highest failure share at {share}% ({failed} of {uses})."), {
+                name: "{name}",
+                share: top.share,
+                failed: top.failed,
+                uses: top.uses,
+              }),
+              "{name}",
+              top.name
+            )
           : undefined
       }
       emptyText={data.length === 0 ? s("No skill with 3 or more uses had a failed turn.") : ""}

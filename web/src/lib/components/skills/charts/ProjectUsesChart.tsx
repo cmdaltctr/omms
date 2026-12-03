@@ -5,6 +5,7 @@ import { useSettingsText } from "$lib/i18n/settings";
 import { withSuccess } from "$lib/skill-activity";
 import type { ProjectUse } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
+import { fillBdi } from "../Callout";
 import { ChartCard } from "./ChartCard";
 import { SEGMENT_GAP, UsesLegend, useUseConfig } from "./UseMarks";
 
@@ -38,7 +39,11 @@ export function ProjectUsesChart({
       title={s("Uses by project")}
       summary={
         top
-          ? fill(s("{name} leads with {uses} uses."), { name: top.label, uses: top.uses })
+          ? fillBdi(
+              fill(s("{name} leads with {uses} uses."), { name: "{name}", uses: top.uses }),
+              "{name}",
+              top.label
+            )
           : undefined
       }
       emptyText={data.length === 0 ? s("No project uses in this range.") : ""}

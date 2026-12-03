@@ -101,7 +101,11 @@ function resolveTarget(
   const hasNested = index.entries.some((other) => {
     if (other.path === entry.path) return false;
     const otherRealDir = realPathOrSelf(dirname(other.path));
-    return otherRealDir !== realDir && isUnder(otherRealDir, realDir);
+    const otherFileDir = dirname(realPathOrSelf(other.path));
+    return (
+      (otherRealDir !== realDir && isUnder(otherRealDir, realDir)) ||
+      (otherFileDir !== realDir && isUnder(otherFileDir, realDir))
+    );
   });
   if (hasNested) {
     return { entry, realDir, homeFolder: host.folder, blocked: "nested-skills" };
@@ -413,7 +417,7 @@ export function deleteIndexedSkill(
   if (!existsSync(liveSkillFile)) {
     return { ok: false, code: "not-found", message: blockReasonMessage("not-found") };
   }
-  let liveName = basename(preview.realPath);
+  let liveName = basename(dirname(preview.indexedPath));
   try {
     const fm = readFrontMatter(readFileSync(liveSkillFile, "utf8"));
     if (fm.name) liveName = fm.name;

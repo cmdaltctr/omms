@@ -305,6 +305,9 @@ describe("Group 9: ProposalDecisionDialog, card confirm, and bulk pending toolba
       message: "This proposal has already been decided.",
       reload: true,
     });
+    const { arabicCount } = await import("../src/lib/i18n/arabic-count.ts");
+    expect(arabicCount("Apply {count} proposals?", 2)).toBe("تطبيق مقترحين؟");
+    expect(arabicCount("Reject {count} proposals?", 2)).toBe("رفض مقترحين؟");
   });
 
   it("keeps dialog rows, title and failed selection intact when parent applies onChange in state", async () => {

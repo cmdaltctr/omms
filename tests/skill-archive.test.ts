@@ -407,4 +407,38 @@ describe("skill archive service", () => {
     if (!deleted.ok) expect(deleted.code).toBe("confirm-mismatch");
     expect(existsSync(file)).toBe(true);
   });
+
+  it("blocks parent delete/archive when a nested skill was deduplicated under an external file symlink", async () => {
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const { previewSkillArchive } = await import("../src/services/skill-learning/skill-archive.js");
+
+    const parentFile = addSkill(watchedA, "parent", "parent");
+    const childFile = addSkill(join(watchedA, "parent"), "child", "child");
+    // Lexicographically earlier external alias pointing at parent/child/SKILL.md.
+    mkdirSync(join(watchedA, "a-link"), { recursive: true });
+    symlinkSync(childFile, join(watchedA, "a-link", "SKILL.md"));
+
+    const index = buildSkillIndex([watchedA]);
+    const preview = previewSkillArchive(parentFile, [watchedA], index, tempHome, false);
+    expect(preview.ok).toBe(true);
+    if (preview.ok) expect(preview.preview.blocked).toBe("nested-skills");
+  });
+
+  it("deletes a nameless skill indexed through a differently named folder symlink using its alias name", async () => {
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const { deleteIndexedSkill } = await import("../src/services/skill-learning/skill-archive.js");
+
+    const realDir = join(watchedB, "review");
+    mkdirSync(realDir, { recursive: true });
+    writeFileSync(join(realDir, "SKILL.md"), "# nameless skill\n");
+    symlinkSync(realDir, join(watchedA, "review-alias"));
+
+    const index = buildSkillIndex([watchedA, watchedB]);
+    const aliasFile = join(watchedA, "review-alias", "SKILL.md");
+    const deleted = deleteIndexedSkill(aliasFile, "review-alias", [watchedA, watchedB], index, {
+      home: tempHome,
+    });
+    expect(deleted.ok).toBe(true);
+    expect(existsSync(realDir)).toBe(false);
+  });
 });

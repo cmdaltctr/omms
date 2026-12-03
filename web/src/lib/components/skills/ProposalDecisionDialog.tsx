@@ -10,6 +10,8 @@ import {
   DialogTitle,
 } from "$lib/components/ui/dialog";
 import { ScrollArea } from "$lib/components/ui/scroll-area";
+import { arabicCount } from "$lib/i18n/arabic-count";
+import { useI18n } from "$lib/i18n/index";
 import { useSettingsText } from "$lib/i18n/settings";
 import { firstSummaryLine, markStale, replyProblem } from "$lib/proposal-decisions";
 import { skillsApi, type ProposalSummary } from "$lib/skills-api";
@@ -40,6 +42,7 @@ export function ProposalDecisionDialog({
   onClose: () => void;
 }) {
   const s = useSettingsText();
+  const { language } = useI18n();
   // Snapshot the list on open so parent state updates from `onChange` never remove rows mid-run.
   const [items] = useState<readonly ProposalSummary[]>(() => [...proposals]);
   const [running, setRunning] = useState(false);
@@ -48,14 +51,17 @@ export function ProposalDecisionDialog({
   const [results, setResults] = useState<ReadonlyMap<string, RowResult>>(() => new Map());
 
   const total = items.length;
+  const titleKey = action === "apply" ? "Apply {count} proposals?" : "Reject {count} proposals?";
+  const arabicTitle = language === "ar" ? arabicCount(titleKey, total) : undefined;
   const title =
-    action === "apply"
+    arabicTitle ??
+    (action === "apply"
       ? fill(s(total === 1 ? "Apply 1 proposal?" : "Apply {count} proposals?"), {
           count: countText(total),
         })
       : fill(s(total === 1 ? "Reject 1 proposal?" : "Reject {count} proposals?"), {
           count: countText(total),
-        });
+        }));
   const description =
     action === "apply"
       ? s("OMMS writes each change to its SKILL.md file. You can undo each one later.")

@@ -27,6 +27,7 @@ import {
 import { getSkillIndex } from "../services/skill-learning/skill-index.js";
 import type { SkillStore } from "../services/storage/skills/store.js";
 import { evidence, propose, undo } from "./skill-agent-modes.js";
+import { redactSecrets } from "../utils/redact-secrets.js";
 import { archivedMode, archiveMode, deleteMode, restoreMode } from "./skill-archive-operations.js";
 import { reply, resolveSkillPath, watchedTarget } from "./skill-operation-reply.js";
 
@@ -464,6 +465,7 @@ export async function runSkillOperation(
         return help();
     }
   } catch (error) {
-    return reply(name, false, "error", error instanceof Error ? error.message : String(error));
+    const raw = error instanceof Error ? error.message : String(error);
+    return reply(name, false, "error", redactSecrets(raw));
   }
 }

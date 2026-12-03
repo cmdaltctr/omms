@@ -697,6 +697,10 @@ export const skillText = {
     "اكتب {name} لتأكيد الحذف النهائي.",
   ],
   "Loading archived skills…": ["正在加载已归档技能…", "جارٍ تحميل المهارات المؤرشفة…"],
+  "No pending proposals left to select.": [
+    "没有剩余的待处理提案可供选择。",
+    "لا توجد مقترحات معلّقة متبقية لتحديدها.",
+  ],
   "Preview unavailable.": ["无法加载预览。", "المعاينة غير متاحة."],
   Stale: ["已过期", "قديم"],
   "This proposal has already been decided.": [
