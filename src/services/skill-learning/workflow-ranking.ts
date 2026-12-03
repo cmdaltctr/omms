@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
 import { MIN_WORKFLOW_STEPS } from "../../core/extraction.js";
 import type { SkillProposalRow } from "../storage/skills/proposals.js";
 import type { UserProfileWorkflow } from "../user-profile/types.js";
 import { SKILL_NAME } from "./drafting.js";
+import { cleanSteps, workflowId, type RankableWorkflow } from "../user-profile/workflow-id.js";
 import type { SkillIndex, SkillIndexEntry } from "./skill-index.js";
+
+export { workflowId, type RankableWorkflow };
 
 export const DEFAULT_MIN_WORKFLOW_FREQUENCY = 2;
 const MAX_SKILL_SLUG_LENGTH = 48;
@@ -62,28 +64,6 @@ const STOP_WORDS = new Set([
   "use",
   "with",
 ]);
-
-function cleanSteps(steps: unknown): string[] {
-  if (!Array.isArray(steps)) return [];
-  return steps.map((s) => (typeof s === "string" ? s.trim() : "")).filter((s) => s.length > 0);
-}
-
-function normaliseText(value: string): string {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-/** A profile workflow; `sourceId` is the id of its text before redaction. */
-export type RankableWorkflow = UserProfileWorkflow & { sourceId?: string };
-
-/** Stable deterministic id for a profile workflow, invariant to extra whitespace. */
-export function workflowId(workflow: Pick<UserProfileWorkflow, "description" | "steps">): string {
-  const desc = normaliseText(workflow.description || "");
-  const steps = cleanSteps(workflow.steps).map(normaliseText);
-  const digest = createHash("sha256")
-    .update(`${desc}\0${steps.join("\0")}`)
-    .digest("hex");
-  return `wf_${digest.slice(0, 12)}`;
-}
 
 const TRAILING_CONNECTORS = new Set([
   "a",

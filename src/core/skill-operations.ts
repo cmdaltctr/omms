@@ -112,6 +112,8 @@ export interface SkillOperationsDeps {
   home?: string;
   /** Read-only loader for active profile workflows (`workflows`, `promote-workflow`). */
   loadProfileWorkflows?: () => Promise<UserProfileWorkflow[]>;
+  /** Removes `<private>` text and secrets from model text before it is saved. */
+  redactText?: (text: string) => string;
 }
 
 export interface SkillOperationResult {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { openProfileDb, USER_PROFILES_DB_NAME } from "../storage/profiles/connection.js";
 import { readActiveProfileData } from "../storage/profiles/profiles.js";
 import type { UserProfileData, UserProfileWorkflow } from "../user-profile/types.js";
-import { workflowId, type RankableWorkflow } from "./workflow-ranking.js";
+import { workflowId, type RankableWorkflow } from "../user-profile/workflow-id.js";
 
 export interface ProfileWorkflowLoaderDeps {
   /** Active storage directory that holds `user-profiles.db`. */

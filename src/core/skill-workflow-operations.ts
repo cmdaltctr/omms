@@ -308,8 +308,10 @@ export async function promoteWorkflowMode(
       now: () => now,
     });
     if (!refined.ok) return reply("promote-workflow", false, refined.code, refined.message);
-    content = refined.content;
-    summary = refined.summary;
+    // A model reply can echo private text or secrets; redact before saving.
+    const redact = deps.redactText ?? ((text: string) => text);
+    content = redact(refined.content);
+    summary = redact(refined.summary);
     contract = refined.contract;
     draftedBy = "model";
   }

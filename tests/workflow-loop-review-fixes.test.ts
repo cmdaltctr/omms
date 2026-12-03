@@ -358,3 +358,49 @@ describe("Devin round 3 review fixes", () => {
     expect(out).not.toContain("abc123secret");
   });
 });
+
+describe("Devin round 3 follow-up", () => {
+  it("redacts a refined model reply before saving the proposal", async () => {
+    const { runSkillOperation } = await import("../src/core/skill-operations.js");
+    const { SkillStore, skillsDbPath } = await import("../src/services/storage/skills/store.js");
+    const { generateLoopSkillDeterministic } =
+      await import("../src/services/skill-learning/loop-skill-generator.js");
+    const base = mkdtempSync(join(tmpdir(), "wf-refine-redact-"));
+    const { CONFIG } = await import("../src/config.js");
+    const savedPath = CONFIG.storagePath;
+    CONFIG.storagePath = base;
+    const skills = join(base, "skills");
+    mkdirSync(skills, { recursive: true });
+    const wf = workflow({ description: "Release checklist" });
+    const draft = generateLoopSkillDeterministic({ name: "release-checklist", workflow: wf });
+    const leaky = draft.content.replace(
+      "## Stop gates",
+      "Token sk-leak-123456789012345\n\n## Stop gates"
+    );
+    const model = {
+      ready: true,
+      callTool: async () => ({
+        success: true,
+        data: { content: leaky, summary: "sum sk-leak-123456789012345" },
+      }),
+    } as unknown as SkillModel;
+    const deps = {
+      enabled: false,
+      store: new SkillStore(skillsDbPath(base)),
+      folders: [skills],
+      model,
+      appliedBy: "person" as const,
+      loadProfileWorkflows: async () => [wf],
+      redactText: (t: string) => t.replaceAll("sk-leak-123456789012345", "[REDACTED]"),
+    };
+    const out = await runSkillOperation(
+      "promote-workflow",
+      { workflow: "1", folder: skills, useModel: true },
+      deps as never
+    );
+    expect(out.success).toBe(true);
+    expect(JSON.stringify(out.data)).not.toContain("sk-leak-123456789012345");
+    CONFIG.storagePath = savedPath;
+    await cleanupTursoTestDirectory(base);
+  });
+});

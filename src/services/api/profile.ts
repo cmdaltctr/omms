@@ -3,7 +3,7 @@ import type { UserProfileData } from "../user-profile/types.js";
 import { saveProfile } from "../user-profile/merge-and-save.js";
 import { sortProfileItems, stripProfileVectors } from "../../utils/profile.js";
 import { resolveWebProfileUserId } from "../profile-identity.js";
-import { workflowId } from "../skill-learning/workflow-ranking.js";
+import { workflowId } from "../user-profile/workflow-id.js";
 import { safeToISOString, type ApiConfig, type ApiResponse } from "./shared.js";
 
 export async function handleGetUserProfile(

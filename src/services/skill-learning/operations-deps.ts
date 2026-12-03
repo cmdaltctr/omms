@@ -36,6 +36,7 @@ export function skillOperationsDeps(
     folders: settings.folders,
     model: skillModel(config.CONFIG),
     appliedBy,
+    redactText: (text) => redactWorkflowText(text, settings.secrets),
     loadProfileWorkflows: () =>
       loadProfileWorkflowsFromStorage({
         storagePath: profileStoragePath,
