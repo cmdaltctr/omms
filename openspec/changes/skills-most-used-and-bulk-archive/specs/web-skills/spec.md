@@ -36,6 +36,11 @@ The **Not modified** chip SHALL use the neutral colour of **All**, so blue on th
 
 Each skill row in the ranked list, the **Most used** list and the **Unused** list SHALL show an "i" button beside the skill name. Pressing it SHALL open a short panel with the skill name, its folder and the `description` from its `SKILL.md` frontmatter, without leaving the list. A skill with no description SHALL say that it has no description. Text inside `<private>` tags SHALL NOT show.
 
+#### Scenario: A row that is one button
+
+- **WHEN** the whole row is one button, as in the ranked list
+- **THEN** the "i" button SHALL sit at the end of the row, because a button cannot hold another button
+
 #### Scenario: A described skill
 
 - **WHEN** the reader presses the "i" button beside `cloudflare-workers`, whose frontmatter description is "Deploy and debug Cloudflare Workers"

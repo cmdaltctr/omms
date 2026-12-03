@@ -47,7 +47,7 @@ export function BulkArchiveButtons({
               {s(label)}
             </Button>
           </DisabledHint>
-          <InfoPopover label={t("label-more-info")}>{t(help)}</InfoPopover>
+          <InfoPopover label={`${t("label-more-info")} (${s(label)})`}>{t(help)}</InfoPopover>
         </span>
       ))}
     </div>

@@ -87,7 +87,9 @@ const list = (skills = [row("s-rare", false), row("s-kept", true)]) => (
 );
 type Tree = Awaited<ReturnType<typeof settle>>;
 const info = (tree: Tree) =>
-  byType(tree, "button").filter((b) => b.props["aria-label"] === "What does this do?");
+  byType(tree, "button").filter((b) =>
+    String(b.props["aria-label"] ?? "").startsWith("What does this do?")
+  );
 
 // The "i" panel listens on the document; the other hooks here need no DOM.
 const stubDocument = () =>
@@ -128,6 +130,11 @@ describe("Archive all and Auto archive buttons", () => {
     installFetch(() => ({ body: { success: true, data: {} } }));
     let tree = await settle(list(), own);
     expect(info(tree)).toHaveLength(2);
+    // Two "i" buttons side by side need names a screen reader can tell apart.
+    expect(info(tree).map((b) => b.props["aria-label"])).toEqual([
+      "What does this do? (Archive all)",
+      "What does this do? (Auto archive)",
+    ]);
     (info(tree)[0]!.props.onClick as () => void)();
     tree = await settle(list(), own);
     const first = allText(tree);
@@ -155,8 +162,11 @@ describe("Archive all and Auto archive buttons", () => {
       lang(language);
       const [label, archiveAll, help] = expected[language];
       let tree = await settle(list(), own);
-      const buttons = byType(tree, "button").filter((b) => b.props["aria-label"] === label);
+      const buttons = byType(tree, "button").filter((b) =>
+        String(b.props["aria-label"] ?? "").startsWith(label)
+      );
       expect(buttons).toHaveLength(2);
+      expect(String(buttons[0]!.props["aria-label"])).toContain(archiveAll);
       expect(allText(tree)).toContain(archiveAll);
       (buttons[0]!.props.onClick as () => void)();
       tree = await settle(list(), own);
