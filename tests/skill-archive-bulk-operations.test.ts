@@ -34,7 +34,7 @@ function addSkill(parent: string, name: string, description = `${name} skill`): 
   return path;
 }
 
-function turnUsing(name: string, path: string) {
+function turnUsing(name: string, path: string, at = NOW - 60_000) {
   seq += 1;
   return {
     turnKey: `pi:s1:u${seq}`,
@@ -44,7 +44,7 @@ function turnUsing(name: string, path: string) {
     projectName: null,
     provider: null,
     model: null,
-    createdAt: NOW - 60_000,
+    createdAt: at,
     prompt: "do it",
     replies: ["done"],
     redacted: true,
@@ -72,9 +72,9 @@ async function setup(options: { enabled?: boolean; embed?: Embed } = {}) {
     home: baseDir,
     ...(options.embed ? { embed: options.embed } : {}),
   };
-  const use = async (name: string) => {
+  const use = async (name: string, at?: number) => {
     await store.init();
-    await store.insertTurn(turnUsing(name, join(watched, name, "SKILL.md")));
+    await store.insertTurn(turnUsing(name, join(watched, name, "SKILL.md"), at));
   };
   const lock = async (name: string) => {
     await store.init();
@@ -219,6 +219,56 @@ describe("archive-all", () => {
     expect(names(done.data?.results as Row[])).toEqual(["a-old"]);
     expect(inPlace("b-used")).toBe(true);
     expect(inPlace("c-locked")).toBe(true);
+  });
+
+  it("follows the Activity range: a skill used last month is unused for this month only", async () => {
+    for (const n of ["a-late", "b-fresh", "c-never"]) addSkill(watched, n);
+    const s = await setup();
+    // Five days before NOW is 28 November: inside the last 30 days, outside December 2026.
+    await s.use("a-late", NOW - 5 * 86_400_000);
+    await s.use("b-fresh");
+    const december = { bucket: "day", month: "2026-12" };
+
+    const lastDays = await s.run("archive-all", { days: 30 });
+    expect(names(lastDays.data?.skills as Row[])).toEqual(["c-never"]);
+    const month = await s.run("archive-all", december);
+    expect(names(month.data?.skills as Row[])).toEqual(["a-late", "c-never"]);
+    const auto = await s.run("auto-archive", { ...december, method: "name" });
+    expect(names([...(auto.data?.flat as Row[])])).toEqual(["a-late", "c-never"]);
+
+    const done = await s.run("archive-all", { ...december, confirm: true });
+    expect(done.success).toBe(true);
+    expect(names(done.data?.results as Row[])).toEqual(["a-late", "c-never"]);
+    expect(archivedFlat("a-late")).toBe(true);
+    expect(inPlace("b-fresh")).toBe(true);
+  });
+
+  it("reads a month, a year and every year like the Activity route", async () => {
+    for (const n of ["a-old", "b-used"]) addSkill(watched, n);
+    const s = await setup();
+    await s.use("b-used", Date.UTC(2025, 5, 10));
+    const sets = async (args: Record<string, unknown>) =>
+      names((await s.run("archive-all", args)).data?.skills as Row[]);
+    expect(await sets({ bucket: "month", year: 2025 })).toEqual(["a-old"]);
+    expect(await sets({ bucket: "month", year: 2026 })).toEqual(["a-old", "b-used"]);
+    expect(await sets({ bucket: "year" })).toEqual(["a-old"]);
+  });
+
+  it("refuses a bad month or bucket with invalid-args and the Activity route's words", async () => {
+    addSkill(watched, "a-old");
+    const s = await setup();
+    for (const mode of ["archive-all", "auto-archive"]) {
+      const month = await s.run(mode, { bucket: "day", month: "2026-13" });
+      expect(month.success).toBe(false);
+      expect(month.code).toBe("invalid-args");
+      expect(month.text).toContain("month must be YYYY-MM");
+      const bucket = await s.run(mode, { bucket: "week" });
+      expect(bucket.code).toBe("invalid-args");
+      expect(bucket.text).toContain("bucket must be one of");
+    }
+    const bad = await s.run("archive-all", { month: "1969-12" });
+    expect(bad.code).toBe("invalid-args");
+    expect(inPlace("a-old")).toBe(true);
   });
 
   it("refuses while skill learning is off, since unused is then unknown", async () => {

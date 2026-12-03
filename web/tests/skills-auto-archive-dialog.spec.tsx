@@ -89,7 +89,7 @@ beforeEach(() => {
     );
 });
 
-const scope = { query: "", days: 30 };
+const scope = { query: "", range: { bucket: "day" as const, month: null } };
 const dialog = (onDone = () => {}) => (
   <AutoArchiveDialog scope={scope} onDone={onDone} onClose={() => {}} />
 );

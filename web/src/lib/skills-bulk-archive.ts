@@ -10,7 +10,7 @@ import { archiveReasonText } from "./skills-api";
 export type GroupingMethod = "similarity" | "name";
 
 /** What the Unused list shows now; the server acts on the same scope. */
-export type BulkScope = { folder?: string; query?: string; days: number };
+export type BulkScope = { folder?: string; query?: string; range: ActivityRange };
 
 export type BulkRow = { name: string; path: string; target: string };
 export type BulkRefusal = { name: string; path: string; code: string; message: string };
@@ -36,21 +36,26 @@ export type AutoArchivePreview = {
 };
 export type BulkConfirmed = { results: BulkResult[]; archived: number };
 
-/** The server decides unused by whole days; only the last 30 days can be sent from this page. */
+/** The days of the last 30 days range, the one range the server reads as `days`. */
 const LAST_DAYS = 30;
 
-/** The days the Unused list covers, or null when it covers a month or a year. */
-export function rangeDays(range: ActivityRange): number | null {
-  return range.bucket === "day" && !range.month ? LAST_DAYS : null;
+/**
+ * The request fields that name an Activity range. The server reads them like the Activity
+ * route does, so a bulk request acts on the skills the Unused list shows.
+ */
+export function bulkRangeFields(range: ActivityRange): Record<string, unknown> {
+  if (range.bucket === "year") return { bucket: "year" };
+  if (range.bucket === "month") return { bucket: "month", year: range.year };
+  return range.month ? { bucket: "day", month: range.month } : { days: LAST_DAYS };
 }
 
-/** The scope fields of every bulk request: the folder, the name filter and the days. */
+/** The scope fields of every bulk request: the folder, the name filter and the Activity range. */
 export function bulkScopeBody(scope: BulkScope): Record<string, unknown> {
   const query = scope.query?.trim() ?? "";
   return {
     ...(scope.folder ? { folder: scope.folder } : {}),
     ...(query ? { query } : {}),
-    days: scope.days,
+    ...bulkRangeFields(scope.range),
   };
 }
 

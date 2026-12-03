@@ -7,10 +7,6 @@
 export const skillBulkText = {
   "Archive all": ["全部归档", "أرشفة الكل"],
   "Auto archive": ["自动归档", "الأرشفة التلقائية"],
-  "Show uses by Days and choose Last 30 days to use this button.": [
-    "请将“使用次数显示方式”设为“按天”并选择“最近 30 天”，再使用此按钮。",
-    "اختر «حسب الأيام» ثم «آخر 30 يوماً» في عرض الاستخدامات لاستخدام هذا الزر.",
-  ],
   "Every skill shown is locked. Unlock one to use this button.": [
     "显示的技能都已锁定。请先解锁一个技能，再使用此按钮。",
     "كل المهارات المعروضة مقفلة. افتح قفل إحداها لاستخدام هذا الزر.",

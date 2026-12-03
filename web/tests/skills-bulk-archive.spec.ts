@@ -4,8 +4,8 @@ import {
   autoArchiveConfirmBody,
   bulkReasonText,
   bulkScopeBody,
+  bulkRangeFields,
   groupNameProblem,
-  rangeDays,
   retargetGroup,
   summariseResults,
   type BulkRow,
@@ -18,32 +18,50 @@ const row = (name: string, group?: string): BulkRow => ({
 });
 const same = (text: string) => text;
 
-describe("rangeDays", () => {
-  it("is 30 for the last 30 days and null for a month, a year or all years", () => {
-    expect(rangeDays({ bucket: "day", month: null })).toBe(30);
-    expect(rangeDays({ bucket: "day", month: "2026-09" })).toBeNull();
-    expect(rangeDays({ bucket: "month", year: 2026 })).toBeNull();
-    expect(rangeDays({ bucket: "year" })).toBeNull();
+const LAST_30 = { bucket: "day", month: null } as const;
+
+describe("bulkRangeFields", () => {
+  it("maps every Activity range to the request fields the server reads", () => {
+    expect(bulkRangeFields(LAST_30)).toEqual({ days: 30 });
+    expect(bulkRangeFields({ bucket: "day", month: "2026-09" })).toEqual({
+      bucket: "day",
+      month: "2026-09",
+    });
+    expect(bulkRangeFields({ bucket: "month", year: 2025 })).toEqual({
+      bucket: "month",
+      year: 2025,
+    });
+    expect(bulkRangeFields({ bucket: "year" })).toEqual({ bucket: "year" });
   });
 });
 
 describe("bulkScopeBody", () => {
-  it("carries the folder, the trimmed name filter and the days", () => {
-    expect(bulkScopeBody({ folder: "/f", query: " run ", days: 30 })).toEqual({
+  it("carries the folder, the trimmed name filter and the range fields", () => {
+    expect(bulkScopeBody({ folder: "/f", query: " run ", range: LAST_30 })).toEqual({
       folder: "/f",
       query: "run",
       days: 30,
     });
+    expect(bulkScopeBody({ query: "run", range: { bucket: "day", month: "2026-09" } })).toEqual({
+      query: "run",
+      bucket: "day",
+      month: "2026-09",
+    });
+    expect(bulkScopeBody({ range: { bucket: "month", year: 2025 } })).toEqual({
+      bucket: "month",
+      year: 2025,
+    });
+    expect(bulkScopeBody({ range: { bucket: "year" } })).toEqual({ bucket: "year" });
   });
   it("leaves out an empty folder and an empty name filter", () => {
-    expect(bulkScopeBody({ folder: "", query: "  ", days: 30 })).toEqual({ days: 30 });
+    expect(bulkScopeBody({ folder: "", query: "  ", range: LAST_30 })).toEqual({ days: 30 });
   });
 });
 
 describe("confirm bodies", () => {
   it("archive all sends the scope, confirm and the previewed paths", () => {
     const rows = [row("s-a"), row("s-b")];
-    expect(archiveAllConfirmBody({ query: "s-", days: 30 }, rows)).toEqual({
+    expect(archiveAllConfirmBody({ query: "s-", range: LAST_30 }, rows)).toEqual({
       query: "s-",
       days: 30,
       confirm: true,
@@ -55,7 +73,12 @@ describe("confirm bodies", () => {
     const b = row("cloudflare-workers", "cloudflare");
     const c = row("s-solo");
     expect(
-      autoArchiveConfirmBody({ days: 30 }, "name", [{ name: "cf", skills: [a, b] }], [a, b, c])
+      autoArchiveConfirmBody(
+        { range: LAST_30 },
+        "name",
+        [{ name: "cf", skills: [a, b] }],
+        [a, b, c]
+      )
     ).toEqual({
       days: 30,
       method: "name",

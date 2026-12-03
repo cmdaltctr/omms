@@ -211,6 +211,25 @@ describe("skill archive HTTP routes", () => {
     expect(out.alphaFlat).toBe(true);
   });
 
+  it("passes the Activity range of the body through to the bulk modes", async () => {
+    const out = await scenario(
+      `
+      const month = await call("/api/skills/archive-all", "POST", { bucket: "day", month: "2026-13" });
+      const bucket = await call("/api/skills/auto-archive", "POST", { bucket: "week" });
+      const year = await call("/api/skills/archive-all", "POST", { bucket: "year" });
+      return { month, bucket, year };
+    `,
+      undefined,
+      { skillLearning: true }
+    );
+    expect(out.month.status).toBe(400);
+    expect(out.month.body.code).toBe("invalid-args");
+    expect(out.month.body.error ?? out.month.body.message).toContain("month must be YYYY-MM");
+    expect(out.bucket.body.code).toBe("invalid-args");
+    expect(out.year.status).toBe(200);
+    expect(out.year.body.code).toBe("preview");
+  });
+
   it("refuses Archive all while skill learning is off", async () => {
     const out = await scenario(`return await call("/api/skills/archive-all", "POST", {});`);
     expect(out.status).toBe(409);

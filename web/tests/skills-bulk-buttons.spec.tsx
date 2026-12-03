@@ -72,13 +72,12 @@ const row = (name: string, locked: boolean) => ({
 });
 
 let calls: string[] = [];
-const list = (skills = [row("s-rare", false), row("s-kept", true)], days: number | null = 30) => (
+const list = (skills = [row("s-rare", false), row("s-kept", true)]) => (
   <UnusedSkills
     skills={skills}
     folders={folders}
     period="the last 30 days"
     lastDays
-    days={days}
     onOpen={() => {}}
     onArchive={() => {}}
     onDelete={() => {}}
@@ -175,14 +174,30 @@ describe("Archive all and Auto archive buttons", () => {
     expect(allText(tree)).toContain("Every skill shown is locked. Unlock one to use this button.");
   });
 
-  it("turn off with a reason when the Activity range is not the last 30 days", async () => {
+  it("stay on when the list covers a month, a year or every year", async () => {
     installFetch(() => ({ body: { success: true, data: {} } }));
-    const tree = await settle(list(undefined, null), own);
-    const auto = byType(tree, "button").find((b) => /Auto archive/.test(String(b.props.children)))!;
-    expect(auto.props.disabled).toBe(true);
-    expect(allText(tree)).toContain(
-      "Show uses by Days and choose Last 30 days to use this button."
-    );
+    for (const period of ["September 2026", "2026", "all years"]) {
+      resetRender();
+      const tree = await settle(
+        <UnusedSkills
+          skills={[row("s-rare", false)]}
+          folders={folders}
+          period={period}
+          lastDays={false}
+          onOpen={() => {}}
+          onArchive={() => {}}
+          onDelete={() => {}}
+          onLockChanged={() => {}}
+          onBulk={(kind) => calls.push(kind)}
+        />,
+        own
+      );
+      for (const label of [/Archive all/, /Auto archive/]) {
+        const button = byType(tree, "button").find((b) => label.test(String(b.props.children)))!;
+        expect(button.props.disabled).toBeFalsy();
+      }
+      expect(allText(tree)).not.toContain("choose Last 30 days");
+    }
   });
 });
 
@@ -273,5 +288,37 @@ describe("SkillsSections wiring", () => {
     expect(allText(tree)).toContain("Archived 2 of 2 skills.");
     // The summary stays open after the reload, so the reader can read it.
     expect(byText(tree, "button", "Close").length).toBeGreaterThan(0);
+  });
+
+  it("sends the month, the year or the year bucket of the shown range", async () => {
+    const ranges = [
+      [
+        { bucket: "day", month: "2026-09" },
+        { bucket: "day", month: "2026-09" },
+      ],
+      [
+        { bucket: "month", year: 2025 },
+        { bucket: "month", year: 2025 },
+      ],
+      [{ bucket: "year" }, { bucket: "year" }],
+    ] as const;
+    for (const [shownRange, fields] of ranges) {
+      resetRender();
+      const requests = installFetch(() => ({
+        body: {
+          success: true,
+          code: "preview",
+          data: { skills: [], locked: 0, refused: [] },
+        },
+      }));
+      const el = <SkillsSections {...props} shownRange={shownRange} onReload={() => {}} />;
+      const tree = await settle(el, own);
+      const all = byType(tree, "button").find((b) => /Archive all/.test(String(b.props.children)))!;
+      expect(all.props.disabled).toBeFalsy();
+      (all.props.onClick as () => void)();
+      await settle(el, own);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]!.body).toEqual({ folder: home, query: "run", ...fields });
+    }
   });
 });

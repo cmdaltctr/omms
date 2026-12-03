@@ -20,14 +20,13 @@ const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", UnusedSkillRowData>
  * Watched skills with no recorded use in the chosen Activity range, in the
  * Backups-list row style. Archive is the safe default; Delete is icon-only
  * behind a typed-name confirmation dialog. Lock keeps a skill out of the bulk
- * archive buttons. `days` is the range the list covers, or null for a month or a year.
+ * archive buttons, which act on the range the list covers.
  */
 export function UnusedSkills({
   skills,
   folders,
   period,
   lastDays,
-  days,
   query = "",
   folderFilter = "",
   onOpen,
@@ -40,7 +39,6 @@ export function UnusedSkills({
   folders: FolderRow[];
   period: string;
   lastDays: boolean;
-  days: number | null;
   query?: string;
   folderFilter?: string;
   onOpen: (skill: SkillRow) => void;
@@ -78,7 +76,7 @@ export function UnusedSkills({
             period: lastDays ? s("the last 30 days") : period,
           })}
         </p>
-        <BulkArchiveButtons skills={skills} days={days} onBulk={onBulk} />
+        <BulkArchiveButtons skills={skills} onBulk={onBulk} />
       </div>
       <PagedList
         view={view}

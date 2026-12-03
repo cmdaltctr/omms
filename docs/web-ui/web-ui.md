@@ -285,7 +285,7 @@ Select **Skills** (below **User profile**) or open `http://127.0.0.1:4747/skills
   Above the list:
   - Filter tabs: **All**, **Most used**, **Not modified**, **Modified**, **Suggested** and **Unused**, each with a live count. **Most used** is blue, **Modified** is green, **Unused** is red, and **All** and **Not modified** are neutral, so blue means only **Most used**.
   - **Folder** menu (shown when two or more folders are watched): filters by watched folder, showing paths under your home folder as `~/...` with each folder's skill count. The browser remembers the choice.
-  - **Filter skills by name** box: keeps the skills whose name contains the text, ignoring case. It works in every tab, including **Most used** and **Unused**. The row wraps, so the box stays visible beside the tabs on a narrow window. **Archive all** and **Auto archive** act only on the skills it shows.
+  - **Filter skills by name** box: keeps the skills whose name contains the text, ignoring case. It works in every tab, including **Most used** and **Unused**. The row wraps, so the box stays visible beside the tabs on a narrow window. **Archive all** and **Auto archive** act only on the skills it shows. Both also follow the Activity range, so with a month or a year chosen they act on the skills that are unused in that period.
 
   Every skill row in **All**, **Most used**, **Unused** and the other tabs has an "i" button beside its name. Select it to read the skill's name, its folder and the `description` from its `SKILL.md` front matter. A skill with no description says so. Text inside `<private>` tags does not show.
 

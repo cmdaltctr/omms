@@ -7,6 +7,10 @@ import {
   skillActivity,
   type UnusedSkill,
 } from "../services/skill-learning/activity.js";
+import {
+  parseActivityQuery,
+  type ActivityQuery,
+} from "../services/skill-learning/activity-range.js";
 import { ARCHIVED_FOLDER_NAME } from "../services/skill-learning/archive-rule.js";
 import {
   archiveSkill,
@@ -47,6 +51,14 @@ export interface BulkArchiveArgs {
   query?: string;
   /** Archive all, Auto archive: Activity range in days that decides unused (default 30). */
   days?: number;
+  /**
+   * Archive all, Auto archive: the other Activity ranges, read like the Activity route
+   * reads `bucket`, `month`, `year` and `days`. They win over a bare `days` when `bucket` or
+   * `month` is set.
+   */
+  bucket?: string;
+  month?: string;
+  year?: number | string;
   /** Auto archive: `similarity` (default) or `name`. */
   method?: GroupingMethod;
   /** Auto archive with confirm: the groups the caller accepts, renamed or dropped. */
@@ -113,13 +125,23 @@ export function parseDays(value: unknown): number | null {
   return Math.min(days, ACTIVITY_MAX_DAYS);
 }
 
-/** The index, the skills inside `folder` and `query`, and the unused set for `days`. */
-export async function loadScope(
+/**
+ * The Activity range that decides unused. `bucket` or `month` selects a range the
+ * Activity route's own parser reads; otherwise `days` as before.
+ */
+function activityQueryOf(
   mode: string,
   args: SkillOperationArgs,
-  deps: SkillOperationsDeps,
   now: number
-): Promise<Scope | SkillOperationResult> {
+): ActivityQuery | SkillOperationResult {
+  if (args.bucket !== undefined || args.month !== undefined) {
+    const params = new URLSearchParams();
+    for (const key of ["bucket", "month", "year", "days"] as const) {
+      if (args[key] !== undefined && args[key] !== null) params.set(key, String(args[key]));
+    }
+    const parsed = parseActivityQuery(new URL(`http://omms.invalid/?${params}`), now);
+    return "error" in parsed ? reply(mode, false, "invalid-args", parsed.error) : parsed;
+  }
   const days = parseDays(args.days);
   if (days === null) {
     return reply(
@@ -129,6 +151,18 @@ export async function loadScope(
       `days must be a whole number from 1 to ${ACTIVITY_MAX_DAYS}.`
     );
   }
+  return { bucket: "day", days };
+}
+
+/** The index, the skills inside `folder` and `query`, and the unused set for the Activity range. */
+export async function loadScope(
+  mode: string,
+  args: SkillOperationArgs,
+  deps: SkillOperationsDeps,
+  now: number
+): Promise<Scope | SkillOperationResult> {
+  const activityQuery = activityQueryOf(mode, args, now);
+  if (isReply(activityQuery)) return activityQuery;
   let folder: string | null = null;
   if (args.folder) {
     const target = watchedTarget(mode, deps.folders, args.folder);
@@ -142,7 +176,7 @@ export async function loadScope(
       (folder === null || resolve(expandHome(e.folder)) === folder) &&
       e.name.toLowerCase().includes(query)
   );
-  const activity = await skillActivity(deps.store, index, now, { bucket: "day", days });
+  const activity = await skillActivity(deps.store, index, now, activityQuery);
   const unused = new Map(activity.unused.map((u) => [u.path, u]));
   return { index, entries, unused, homeDir: deps.home ?? homedir() };
 }

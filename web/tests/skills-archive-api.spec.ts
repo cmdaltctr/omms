@@ -48,7 +48,11 @@ const rows = [
 
 it("posts the scope to archive-all as a preview, then with confirm and the previewed paths", async () => {
   const calls = capture();
-  const scope = { folder: "/home/u/.agents/skills", query: "s-", days: 30 };
+  const scope = {
+    folder: "/home/u/.agents/skills",
+    query: "s-",
+    range: { bucket: "day" as const, month: null },
+  };
   await skillsArchiveApi.archiveAllPreview(scope);
   await skillsArchiveApi.archiveAllConfirm(scope, rows);
   expect(calls).toEqual([
@@ -73,7 +77,7 @@ it("posts the scope to archive-all as a preview, then with confirm and the previ
 
 it("posts the method to auto-archive, then the edited groups and every previewed path", async () => {
   const calls = capture();
-  const scope = { days: 30 };
+  const scope = { range: { bucket: "day" as const, month: null } };
   await skillsArchiveApi.autoArchivePreview(scope, "similarity");
   await skillsArchiveApi.autoArchiveConfirm(scope, "name", [{ name: "cf", skills: rows }], rows);
   expect(calls).toEqual([

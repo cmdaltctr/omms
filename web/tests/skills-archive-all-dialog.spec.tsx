@@ -38,7 +38,11 @@ const skill = (name: string) => ({
   path: `/home/u/.agents/skills/${name}/SKILL.md`,
   target: `~/.agents/skills/archived/${name}`,
 });
-const scope = { folder: "/home/u/.agents/skills", query: "run", days: 30 };
+const scope = {
+  folder: "/home/u/.agents/skills",
+  query: "run",
+  range: { bucket: "day" as const, month: null },
+};
 const previewData = {
   skills: [skill("s-run-a"), skill("s-run-b")],
   locked: 1,
