@@ -34,6 +34,8 @@ export type SkillsSectionsProps = {
   activity: SkillActivity | null;
   shownRange?: ActivityRange;
   archived: ArchivedSkillEntry[];
+  archivedLoading?: boolean;
+  archivedError?: string;
   turns: number | null;
   pending: ProposalSummary[];
   recent: ProposalSummary[];
@@ -81,6 +83,8 @@ export function SkillsSections({
   activity,
   shownRange = DEFAULT_RANGE,
   archived,
+  archivedLoading = false,
+  archivedError = "",
   turns,
   pending,
   recent,
@@ -291,6 +295,8 @@ export function SkillsSections({
         <SkillFolders folders={folders} onChanged={onReload} />
         <ArchivedSkills
           entries={archived}
+          loading={archivedLoading}
+          error={archivedError}
           onChanged={onReload}
           focusId={archivedFocus?.id}
           focusSeq={archivedFocus?.seq}

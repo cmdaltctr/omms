@@ -320,4 +320,91 @@ describe("skill archive service", () => {
     expect(existsSync(join(watchedA, "s-xdev"))).toBe(false);
     expect(existsSync(join(watchedA, "archived", "s-xdev", "SKILL.md.archived"))).toBe(true);
   });
+
+  it("refuses file-level SKILL.md symlinks pointing into another folder", async () => {
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const { archiveSkill, deleteIndexedSkill, previewSkillArchive } =
+      await import("../src/services/skill-learning/skill-archive.js");
+
+    mkdirSync(join(watchedA, "shared"), { recursive: true });
+    writeFileSync(join(watchedA, "shared", "prompt.md"), "---\nname: s-demo\n---\n# shared\n");
+    writeFileSync(join(watchedA, "shared", "other.txt"), "keep me");
+    mkdirSync(join(watchedA, "s-demo"), { recursive: true });
+    symlinkSync(join(watchedA, "shared", "prompt.md"), join(watchedA, "s-demo", "SKILL.md"));
+
+    const index = buildSkillIndex([watchedA]);
+    const file = join(watchedA, "s-demo", "SKILL.md");
+
+    const preview = previewSkillArchive(file, [watchedA], index, tempHome, true);
+    expect(preview.ok).toBe(true);
+    if (preview.ok) expect(preview.preview.blocked).toBe("outside-watched");
+
+    const archived = archiveSkill(file, [watchedA], index, { home: tempHome });
+    expect(archived.ok).toBe(false);
+    if (!archived.ok) expect(archived.code).toBe("outside-watched");
+
+    const deleted = deleteIndexedSkill(file, "s-demo", [watchedA], index, { home: tempHome });
+    expect(deleted.ok).toBe(false);
+    if (!deleted.ok) expect(deleted.code).toBe("outside-watched");
+    expect(existsSync(join(watchedA, "shared", "other.txt"))).toBe(true);
+  });
+
+  it("ignores symlinked archived/ directories and never deletes unwatched targets", async () => {
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const { archiveSkill, deleteArchivedSkill, listArchivedSkills } =
+      await import("../src/services/skill-learning/skill-archive.js");
+
+    const unwatched = join(outsideDir, "important");
+    mkdirSync(join(unwatched, "secret"), { recursive: true });
+    writeFileSync(join(unwatched, "secret", "SKILL.md.archived"), "---\nname: secret\n---\n");
+    symlinkSync(unwatched, join(watchedA, "archived"));
+
+    expect(listArchivedSkills([watchedA], tempHome)).toEqual([]);
+
+    const del = deleteArchivedSkill("~/.agents/skills/archived/secret", "secret", [watchedA], {
+      home: tempHome,
+    });
+    expect(del.ok).toBe(false);
+    expect(existsSync(join(unwatched, "secret", "SKILL.md.archived"))).toBe(true);
+
+    const file = addSkill(watchedA, "s-safe");
+    const index = buildSkillIndex([watchedA]);
+    const arch = archiveSkill(file, [watchedA], index, { home: tempHome });
+    expect(arch.ok).toBe(false);
+    if (!arch.ok) expect(arch.code).toBe("outside-watched");
+    expect(existsSync(file)).toBe(true);
+  });
+
+  it("does not overwrite symlinked files when writing the archive sidecar", async () => {
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const { archiveSkill } = await import("../src/services/skill-learning/skill-archive.js");
+
+    const sentinel = join(outsideDir, "host-config.json");
+    writeFileSync(sentinel, '{"safe":true}\n');
+    const file = addSkill(watchedA, "s-trap");
+    symlinkSync(sentinel, join(watchedA, "s-trap", ".omms-archived.json.tmp"));
+    symlinkSync(sentinel, join(watchedA, "s-trap", ".omms-archived.json"));
+
+    const index = buildSkillIndex([watchedA]);
+    const archived = archiveSkill(file, [watchedA], index, { home: tempHome });
+    expect(archived.ok).toBe(true);
+    expect(readFileSync(sentinel, "utf8")).toBe('{"safe":true}\n');
+  });
+
+  it("revalidates live SKILL.md name at deleteIndexedSkill boundary against stale index", async () => {
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const { deleteIndexedSkill } = await import("../src/services/skill-learning/skill-archive.js");
+
+    const file = addSkill(watchedA, "tools", "old-tool");
+    const staleIndex = buildSkillIndex([watchedA]);
+    // Replace SKILL.md on disk after index was built.
+    writeFileSync(file, "---\nname: new-tool\n---\n# new\n");
+
+    const deleted = deleteIndexedSkill(file, "old-tool", [watchedA], staleIndex, {
+      home: tempHome,
+    });
+    expect(deleted.ok).toBe(false);
+    if (!deleted.ok) expect(deleted.code).toBe("confirm-mismatch");
+    expect(existsSync(file)).toBe(true);
+  });
 });

@@ -12,6 +12,12 @@ export function replyProblem(code: string, error: string): { message: string; re
       reload: true,
     };
   }
+  if (code === "not-pending") {
+    return {
+      message: "This proposal has already been decided.",
+      reload: true,
+    };
+  }
   return { message: error, reload: false };
 }
 

@@ -54,3 +54,21 @@ export function Callout({
     </div>
   );
 }
+
+/** Inserts `value` inside `<bdi>` at `token` so mixed-direction names and paths do not reorder in RTL. */
+export function fillBdi(
+  template: string,
+  token: string,
+  value: string,
+  dir?: "ltr" | "auto"
+): ReactNode {
+  const index = template.indexOf(token);
+  if (index < 0) return template;
+  return (
+    <>
+      {template.slice(0, index)}
+      <bdi dir={dir}>{value}</bdi>
+      {template.slice(index + token.length)}
+    </>
+  );
+}

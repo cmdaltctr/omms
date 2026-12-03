@@ -140,4 +140,28 @@ describe("skill archive operations", () => {
     expect(delRefused.success).toBe(false);
     expect(delRefused.code).toBe("outside-watched");
   });
+
+  it("refuses deleting a replaced skill using a cached old name within the index window", async () => {
+    const dir = join(watchedA, "tools");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), "---\nname: old-tool\n---\n# old\n");
+    const { run } = await setup();
+
+    // Warm the 60s skill index cache.
+    const preview = await run("delete", { skill: join(dir, "SKILL.md") });
+    expect(preview.success).toBe(true);
+    expect(preview.code).toBe("preview");
+
+    // Replace the skill at the same path without clearing the cache.
+    writeFileSync(join(dir, "SKILL.md"), "---\nname: new-tool\n---\n# new\n");
+
+    const delByPath = await run("delete", { skill: join(dir, "SKILL.md"), confirm: "old-tool" });
+    expect(delByPath.success).toBe(false);
+    expect(delByPath.code).toBe("confirm-mismatch");
+    expect(existsSync(join(dir, "SKILL.md"))).toBe(true);
+
+    const delByName = await run("delete", { skill: "old-tool", confirm: "old-tool" });
+    expect(delByName.success).toBe(false);
+    expect(existsSync(join(dir, "SKILL.md"))).toBe(true);
+  });
 });

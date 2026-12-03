@@ -1,4 +1,5 @@
 import { Bar, BarChart, LabelList, XAxis, YAxis } from "recharts";
+import { Button } from "$lib/components/ui/button";
 import {
   ChartContainer,
   ChartTooltip,
@@ -77,13 +78,14 @@ export function FailedSkillsChart({
               className="flex h-[26px] items-center justify-end"
             >
               <Tooltip content={skill.name} className="min-w-0 max-w-full">
-                <button
+                <Button
                   type="button"
-                  className="block max-w-full cursor-pointer truncate rounded-sm text-end text-xs hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                  variant="link"
+                  className="block h-auto max-w-full truncate rounded-sm p-0 text-end text-xs font-normal text-foreground"
                   onClick={() => onOpen(skill)}
                 >
                   <bdi>{skill.name}</bdi>
-                </button>
+                </Button>
               </Tooltip>
             </li>
           ))}

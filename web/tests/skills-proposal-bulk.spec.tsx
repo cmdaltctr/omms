@@ -299,6 +299,12 @@ describe("Group 9: ProposalDecisionDialog, card confirm, and bulk pending toolba
     (closeBtn.props.onClick as () => void)();
     tree = await settle(el, own);
     expect(allText(tree)).toContain("Apply selected (1)");
+
+    const { replyProblem } = await import("../src/lib/proposal-decisions.ts");
+    expect(replyProblem("not-pending", "Proposal p1 is applied.")).toEqual({
+      message: "This proposal has already been decided.",
+      reload: true,
+    });
   });
 
   it("keeps dialog rows, title and failed selection intact when parent applies onChange in state", async () => {

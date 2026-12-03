@@ -180,6 +180,23 @@ describe("SkillsSearch and ProposalList focusId (Group 10.2)", () => {
     expect(allText(listTree)).toContain("s-page-two");
     expect(allText(listTree)).not.toContain("s-one");
     expect(allText(listTree)).toContain("Showing 4 to 4 of 4 results");
+
+    // Proposal with empty summary renders its translated fallback state ("Rejected", not raw "rejected").
+    resetRender();
+    const stateData = {
+      skills: [],
+      pending: [],
+      recent: [mkProposal("r-empty", "s-no-summary", "rejected", 10, "")],
+      folders: [],
+      archived: [],
+    };
+    const stateEl = <SkillsSearch data={stateData} onChoose={() => {}} />;
+    let stateTree = await settle(stateEl, own);
+    (byType(stateTree, "input")[0]!.props.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: "no-summary" },
+    });
+    stateTree = await settle(stateEl, own);
+    expect(allText(stateTree)).toContain("Rejected");
   });
 
   it("allows skill-proposal-, skill-folder- and skill-archived- in revealPageAnchor", async () => {

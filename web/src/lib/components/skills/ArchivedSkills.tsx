@@ -15,7 +15,7 @@ import { formatDateOnly } from "$lib/format";
 import { useSettingsText } from "$lib/i18n/settings";
 import { archiveReasonText, skillsApi, type ArchivedSkillEntry } from "$lib/skills-api";
 import { countText, fill } from "$lib/skills-model";
-import { Callout } from "./Callout";
+import { Callout, fillBdi } from "./Callout";
 import { SkillDeleteDialog } from "./SkillDeleteDialog";
 
 const ARCHIVED_SORTS: readonly SortOption<"archivedAt" | "name", ArchivedSkillEntry>[] = [
@@ -64,13 +64,13 @@ export function RestoreSkillDialog({
     <Dialog open onOpenChange={(open) => (open || running ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{fill(s("Restore {name}?"), { name: entry.name })}</DialogTitle>
+          <DialogTitle>{fillBdi(s("Restore {name}?"), "{name}", entry.name)}</DialogTitle>
           <DialogDescription>
-            {fill(
+            {fillBdi(
               s("OMMS moves the folder back to {path} and renames SKILL.md.archived to SKILL.md."),
-              {
-                path: entry.originalDisplay,
-              }
+              "{path}",
+              entry.originalDisplay,
+              "ltr"
             )}
           </DialogDescription>
         </DialogHeader>
@@ -105,11 +105,15 @@ export function RestoreSkillDialog({
  */
 export function ArchivedSkills({
   entries,
+  loading = false,
+  error = "",
   onChanged,
   focusId,
   focusSeq,
 }: {
   entries: ArchivedSkillEntry[];
+  loading?: boolean;
+  error?: string;
   onChanged: () => void;
   focusId?: string | null;
   focusSeq?: number;
@@ -137,9 +141,19 @@ export function ArchivedSkills({
   return (
     <section className="space-y-3" aria-label={s("Archived skills")}>
       <h3 className="text-subsection-title font-semibold">{s("Archived skills")}</h3>
-      {entries.length === 0 ? (
+      {error ? (
+        <Callout tone="danger">
+          <p role="alert">{error}</p>
+        </Callout>
+      ) : null}
+      {loading && entries.length === 0 ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader className="size-4 animate-spin" aria-hidden="true" />
+          {s("Loading archived skills…")}
+        </p>
+      ) : entries.length === 0 && !error ? (
         <p className="text-sm text-muted-foreground">{s("No archived skills.")}</p>
-      ) : (
+      ) : entries.length > 0 ? (
         <PagedList
           view={view}
           totalLabel={fill(s(view.total === 1 ? "{count} skill" : "{count} skills"), {
@@ -201,7 +215,7 @@ export function ArchivedSkills({
             })}
           </ul>
         </PagedList>
-      )}
+      ) : null}
       {restoring ? (
         <RestoreSkillDialog
           entry={restoring}

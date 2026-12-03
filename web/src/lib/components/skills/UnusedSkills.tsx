@@ -89,13 +89,14 @@ export function UnusedSkills({
                 className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 space-y-1">
-                  <button
+                  <Button
                     type="button"
-                    className="block max-w-full cursor-pointer break-words text-start text-sm font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                    variant="link"
+                    className="h-auto max-w-full justify-start whitespace-normal break-words p-0 text-start text-sm font-semibold text-foreground"
                     onClick={() => onOpen(skill)}
                   >
                     <bdi>{skill.name}</bdi>
-                  </button>
+                  </Button>
                   <p className="text-xs text-muted-foreground">
                     {display ? (
                       <>

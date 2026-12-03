@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
-import { keywordHue } from "$lib/components/explorer/KeywordBadge";
 import { Button } from "$lib/components/ui/button";
 import { Input } from "$lib/components/ui/input";
 import { useSettingsText } from "$lib/i18n/settings";
@@ -10,6 +9,7 @@ import {
   type SkillsSearchKind,
   type SkillsSearchResult,
 } from "$lib/skills-search";
+import { HuePill } from "./HuePill";
 
 const KIND_LABELS: Record<SkillsSearchKind, string> = {
   skill: "Skill",
@@ -19,20 +19,23 @@ const KIND_LABELS: Record<SkillsSearchKind, string> = {
   archived: "Archived skill",
 };
 
-function kindPill(label: string, colourKey: string) {
-  const hue = keywordHue(colourKey);
-  return (
-    <span
-      className="inline-flex min-h-5 items-center rounded-[7px] border px-2 text-xs [color:oklch(0.42_0.13_var(--keyword-hue))] dark:[color:oklch(0.8_0.13_var(--keyword-hue))]"
-      style={{
-        backgroundColor: `oklch(0.72 0.14 ${hue} / 0.18)`,
-        borderColor: `oklch(0.72 0.14 ${hue} / 0.45)`,
-        ["--keyword-hue" as string]: String(hue),
-      }}
-    >
-      {label}
-    </span>
-  );
+const PROPOSAL_STATE_LABELS: Record<string, string> = {
+  pending: "Pending",
+  applied: "Applied",
+  rejected: "Rejected",
+  undone: "Undone",
+  stale: "Stale",
+};
+
+function detailText(result: SkillsSearchResult, s: (text: string) => string): string {
+  if (result.kind === "skill" && result.detail === "Not in a watched folder") {
+    return s(result.detail);
+  }
+  if ((result.kind === "pending" || result.kind === "recent") && !result.detail) {
+    const label = PROPOSAL_STATE_LABELS[result.proposal.state];
+    return label ? s(label) : result.proposal.state;
+  }
+  return result.detail;
 }
 
 /**
@@ -81,10 +84,14 @@ export function SkillsSearch({
                   <span className="break-words font-medium">
                     <bdi>{result.title}</bdi>
                   </span>
-                  {kindPill(s(KIND_LABELS[result.kind]), result.kind)}
+                  <HuePill
+                    label={s(KIND_LABELS[result.kind])}
+                    colourKey={result.kind}
+                    className="min-h-5"
+                  />
                 </span>
                 <span className="break-all text-xs font-normal text-muted-foreground" dir="auto">
-                  {result.detail === "Not in a watched folder" ? s(result.detail) : result.detail}
+                  {detailText(result, s)}
                 </span>
               </Button>
             </li>

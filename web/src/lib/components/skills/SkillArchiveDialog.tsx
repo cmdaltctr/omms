@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Loader } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import {
@@ -9,10 +9,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "$lib/components/ui/dialog";
+import { Tooltip } from "$lib/components/ui/tooltip";
 import { useSettingsText } from "$lib/i18n/settings";
 import { archiveReasonText, skillsApi, type SkillArchivePreview } from "$lib/skills-api";
 import { countText, fill } from "$lib/skills-model";
-import { Callout } from "./Callout";
+import { Callout, fillBdi } from "./Callout";
 
 /**
  * Loads the archive preview for a watched skill, names the real path, target
@@ -31,20 +32,21 @@ export function SkillArchiveDialog({
   onClose: () => void;
 }) {
   const s = useSettingsText();
+  const reasonId = useId();
   const [preview, setPreview] = useState<SkillArchivePreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setError("");
+    setError(null);
     void skillsApi.archivePreview({ path: skill.path, action: "archive" }).then((reply) => {
       if (!live) return;
       setLoading(false);
       if (!reply.ok) {
-        setError(reply.error);
+        setError({ code: reply.code, message: reply.error });
         return;
       }
       setPreview(reply.data.preview);
@@ -56,24 +58,41 @@ export function SkillArchiveDialog({
 
   async function confirm() {
     setRunning(true);
-    setError("");
+    setError(null);
     const reply = await skillsApi.archiveSkill(skill.path);
     setRunning(false);
     if (reply.ok) {
       onDone();
       onClose();
     } else {
-      setError(archiveReasonText(reply.code, reply.error, s));
+      setError({ code: reply.code, message: reply.error });
     }
   }
 
   const blocked = Boolean(preview?.blocked);
+  const errorText = error ? archiveReasonText(error.code, error.message, s) : "";
+  const blockedText = preview?.blocked
+    ? archiveReasonText(
+        preview.blocked,
+        preview.blockedMessage ?? s("This skill cannot be archived."),
+        s
+      )
+    : "";
+  const disabledReason = running
+    ? ""
+    : loading
+      ? s("Loading preview…")
+      : blocked
+        ? blockedText
+        : !preview
+          ? errorText || s("Preview unavailable.")
+          : "";
 
   return (
     <Dialog open onOpenChange={(open) => (open || running ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{fill(s("Archive {name}?"), { name: skill.name })}</DialogTitle>
+          <DialogTitle>{fillBdi(s("Archive {name}?"), "{name}", skill.name)}</DialogTitle>
           <DialogDescription>
             {s(
               "OMMS moves the skill folder into archived/ and renames SKILL.md so no host loads it. You can restore it later."
@@ -149,21 +168,15 @@ export function SkillArchiveDialog({
 
             {preview.blocked ? (
               <Callout tone="danger">
-                <p>
-                  {archiveReasonText(
-                    preview.blocked,
-                    preview.blockedMessage ?? s("This skill cannot be archived."),
-                    s
-                  )}
-                </p>
+                <p>{blockedText}</p>
               </Callout>
             ) : null}
           </div>
         ) : null}
 
-        {error ? (
+        {errorText ? (
           <Callout tone="danger">
-            <p role="alert">{error}</p>
+            <p role="alert">{errorText}</p>
           </Callout>
         ) : null}
 
@@ -178,13 +191,22 @@ export function SkillArchiveDialog({
           <Button type="button" variant="outline" disabled={running} onClick={onClose}>
             {s("Cancel")}
           </Button>
-          <Button
-            type="button"
-            disabled={loading || running || blocked || !preview}
-            onClick={() => void confirm()}
-          >
-            {s("Archive")}
-          </Button>
+          {disabledReason ? (
+            <Tooltip content={disabledReason}>
+              <span tabIndex={0} className="inline-flex">
+                <Button type="button" disabled aria-describedby={reasonId}>
+                  {s("Archive")}
+                </Button>
+                <span id={reasonId} className="sr-only">
+                  {disabledReason}
+                </span>
+              </span>
+            </Tooltip>
+          ) : (
+            <Button type="button" disabled={running} onClick={() => void confirm()}>
+              {s("Archive")}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

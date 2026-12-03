@@ -11,7 +11,7 @@ import {
   type ArchivedSkillEntry,
   type SkillArchivePreview,
 } from "../services/skill-learning/skill-archive.js";
-import { getSkillIndex } from "../services/skill-learning/skill-index.js";
+import { buildSkillIndex } from "../services/skill-learning/skill-index.js";
 import { reply, resolveSkillPath } from "./skill-operation-reply.js";
 import type {
   SkillOperationArgs,
@@ -106,7 +106,7 @@ export function archiveMode(
   const skill = args.skill?.trim();
   if (!skill) return reply("archive", false, "invalid-args", "Give skill (name or SKILL.md path).");
   const home = deps.home ?? homedir();
-  const index = getSkillIndex(deps.folders, now);
+  const index = buildSkillIndex(deps.folders);
   const found = resolveSkillPath("archive", skill, index);
   if (isReply(found)) return found;
 
@@ -211,8 +211,7 @@ function deleteArchivedTarget(
 
 export function deleteMode(
   args: SkillOperationArgs,
-  deps: SkillOperationsDeps,
-  now: number
+  deps: SkillOperationsDeps
 ): SkillOperationResult {
   const home = deps.home ?? homedir();
   const id = args.id?.trim();
@@ -232,7 +231,7 @@ export function deleteMode(
     return deleteArchivedTarget(maybeArchived, args.confirm, deps, home);
   }
 
-  const index = getSkillIndex(deps.folders, now);
+  const index = buildSkillIndex(deps.folders);
   const found = resolveSkillPath("delete", skill!, index);
   if (isReply(found)) return found;
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Loader } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import {
@@ -10,10 +10,11 @@ import {
   DialogTitle,
 } from "$lib/components/ui/dialog";
 import { Input } from "$lib/components/ui/input";
+import { Tooltip } from "$lib/components/ui/tooltip";
 import { useSettingsText } from "$lib/i18n/settings";
 import { archiveReasonText, skillsApi, type SkillArchivePreview } from "$lib/skills-api";
 import { countText, fill } from "$lib/skills-model";
-import { Callout } from "./Callout";
+import { Callout, fillBdi } from "./Callout";
 
 export type DeleteSkillTarget =
   { kind: "skill"; name: string; path: string } | { kind: "archived"; name: string; id: string };
@@ -37,11 +38,12 @@ export function SkillDeleteDialog({
   onClose: () => void;
 }) {
   const s = useSettingsText();
+  const reasonId = useId();
   const [preview, setPreview] = useState<SkillArchivePreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [typed, setTyped] = useState("");
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
   const targetKind = target.kind;
   const targetPath = target.kind === "skill" ? target.path : undefined;
@@ -50,7 +52,7 @@ export function SkillDeleteDialog({
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setError("");
+    setError(null);
     const req =
       targetKind === "archived"
         ? { id: targetId, action: "delete" as const }
@@ -59,7 +61,7 @@ export function SkillDeleteDialog({
       if (!live) return;
       setLoading(false);
       if (!reply.ok) {
-        setError(archiveReasonText(reply.code, reply.error, s));
+        setError({ code: reply.code, message: reply.error });
         return;
       }
       setPreview(reply.data.preview);
@@ -67,11 +69,11 @@ export function SkillDeleteDialog({
     return () => {
       live = false;
     };
-  }, [targetKind, targetPath, targetId, s]);
+  }, [targetKind, targetPath, targetId]);
 
   async function confirm() {
     setRunning(true);
-    setError("");
+    setError(null);
     const req =
       target.kind === "archived"
         ? { id: target.id, confirm: typed }
@@ -82,19 +84,40 @@ export function SkillDeleteDialog({
       onDone();
       onClose();
     } else {
-      setError(archiveReasonText(reply.code, reply.error, s));
+      setError({ code: reply.code, message: reply.error });
     }
   }
 
   const expectedName = preview?.name ?? target.name;
   const blocked = Boolean(preview?.blocked);
   const matches = typed === expectedName;
+  const errorText = error ? archiveReasonText(error.code, error.message, s) : "";
+  const blockedText = preview?.blocked
+    ? archiveReasonText(
+        preview.blocked,
+        preview.blockedMessage ?? s("This skill cannot be deleted."),
+        s
+      )
+    : "";
+  const disabledReason = running
+    ? ""
+    : loading
+      ? s("Loading preview…")
+      : blocked
+        ? blockedText
+        : !preview
+          ? errorText || s("Preview unavailable.")
+          : !matches
+            ? fill(s("Type {name} to confirm permanent deletion."), { name: expectedName })
+            : "";
 
   return (
     <Dialog open onOpenChange={(open) => (open || running ? undefined : onClose())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{fill(s("Delete {name} permanently?"), { name: expectedName })}</DialogTitle>
+          <DialogTitle>
+            {fillBdi(s("Delete {name} permanently?"), "{name}", expectedName)}
+          </DialogTitle>
           <DialogDescription>
             {s("This removes the skill folder and its files for good. This cannot be undone.")}
           </DialogDescription>
@@ -156,18 +179,12 @@ export function SkillDeleteDialog({
 
             {preview.blocked ? (
               <Callout tone="danger">
-                <p>
-                  {archiveReasonText(
-                    preview.blocked,
-                    preview.blockedMessage ?? s("This skill cannot be deleted."),
-                    s
-                  )}
-                </p>
+                <p>{blockedText}</p>
               </Callout>
             ) : (
               <div className="space-y-1.5">
                 <p className="text-xs text-muted-foreground">
-                  {fill(s("Type {name} to confirm permanent deletion."), { name: expectedName })}
+                  {fillBdi(s("Type {name} to confirm permanent deletion."), "{name}", expectedName)}
                 </p>
                 <Input
                   value={typed}
@@ -182,9 +199,9 @@ export function SkillDeleteDialog({
           </div>
         ) : null}
 
-        {error ? (
+        {errorText ? (
           <Callout tone="danger">
-            <p role="alert">{error}</p>
+            <p role="alert">{errorText}</p>
           </Callout>
         ) : null}
 
@@ -204,14 +221,27 @@ export function SkillDeleteDialog({
           <Button type="button" variant="outline" disabled={running} onClick={onClose}>
             {s("Cancel")}
           </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={loading || running || blocked || !preview || !matches}
-            onClick={() => void confirm()}
-          >
-            {s("Delete for good")}
-          </Button>
+          {disabledReason ? (
+            <Tooltip content={disabledReason}>
+              <span tabIndex={0} className="inline-flex">
+                <Button type="button" variant="destructive" disabled aria-describedby={reasonId}>
+                  {s("Delete for good")}
+                </Button>
+                <span id={reasonId} className="sr-only">
+                  {disabledReason}
+                </span>
+              </span>
+            </Tooltip>
+          ) : (
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={running}
+              onClick={() => void confirm()}
+            >
+              {s("Delete for good")}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

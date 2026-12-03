@@ -76,6 +76,12 @@ export function archivedExclusions(
   for (const folder of folders) {
     const archivedDir = resolve(folder, ARCHIVED_FOLDER_NAME);
     if (!isArchivedFolder(archivedDir, folder, exists) || !exists(archivedDir)) continue;
+    try {
+      const dirStat = lstatSync(archivedDir);
+      if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) continue;
+    } catch {
+      continue;
+    }
     let children: string[];
     try {
       children = readdirSync(archivedDir);

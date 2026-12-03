@@ -72,7 +72,7 @@ export function searchSkillsPage(query: string, data: SkillsSearchData): SkillsS
       kind: "pending",
       key: `pending:${proposal.id}`,
       title: proposal.skillName,
-      detail: firstSummaryLine(proposal.summary) || "Pending",
+      detail: firstSummaryLine(proposal.summary),
       proposal,
     }));
 
@@ -83,7 +83,7 @@ export function searchSkillsPage(query: string, data: SkillsSearchData): SkillsS
       kind: "recent",
       key: `recent:${proposal.id}`,
       title: proposal.skillName,
-      detail: firstSummaryLine(proposal.summary) || proposal.state,
+      detail: firstSummaryLine(proposal.summary),
       proposal,
     }));
 

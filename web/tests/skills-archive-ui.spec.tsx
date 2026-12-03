@@ -159,6 +159,18 @@ describe("Group 8: folders, unused skills, archive and delete UI", () => {
 
     const empty = renderToStaticMarkup(<ArchivedSkills entries={[]} onChanged={() => {}} />);
     expect(empty).toContain("No archived skills.");
+
+    const loadingHtml = renderToStaticMarkup(
+      <ArchivedSkills entries={[]} loading onChanged={() => {}} />
+    );
+    expect(loadingHtml).toContain("Loading archived skills");
+    expect(loadingHtml).not.toContain("No archived skills.");
+
+    const errHtml = renderToStaticMarkup(
+      <ArchivedSkills entries={[]} error="Server down" onChanged={() => {}} />
+    );
+    expect(errHtml).toContain("Server down");
+    expect(errHtml).not.toContain("No archived skills.");
   });
 
   it("exports SkillArchiveDialog and SkillDeleteDialog and shows all-time lastUsedAt from activity.unused", async () => {

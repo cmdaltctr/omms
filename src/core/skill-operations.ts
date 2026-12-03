@@ -459,7 +459,7 @@ export async function runSkillOperation(
       case "restore":
         return restoreMode(args, deps);
       case "delete":
-        return deleteMode(args, deps, now);
+        return deleteMode(args, deps);
       case "help":
         return help();
     }

@@ -118,7 +118,7 @@ describe("SkillArchiveDialog", () => {
     expect(allText(tree)).toContain("Disk full");
     expect(reqs.some((r) => r.path === "/api/skills/archive")).toBe(true);
 
-    // Blocked preview disables Archive and shows the reason.
+    // Blocked preview disables Archive, exposes an accessible reason, and wraps skill name in <bdi>.
     resetRender();
     previewData = {
       ...basePreview,
@@ -128,7 +128,32 @@ describe("SkillArchiveDialog", () => {
     };
     tree = await settle(el, own);
     expect(allText(tree)).toContain("A skill named archived already uses this folder.");
-    expect(byText(tree, "button", "Archive")[0]!.props.disabled).toBe(true);
+    const blockedBtn = byText(tree, "button", "Archive")[0]!;
+    expect(blockedBtn.props.disabled).toBe(true);
+    expect(typeof blockedBtn.props["aria-describedby"]).toBe("string");
+    expect(byType(tree, "bdi").some((node) => allText([node]) === "s-old")).toBe(true);
+  });
+
+  it("translates preview error codes such as not-indexed", async () => {
+    installFetch((req) => {
+      if (req.path.startsWith("/api/skills/archive/preview")) {
+        return {
+          status: 409,
+          body: { success: false, code: "not-indexed", error: "Raw server text" },
+        };
+      }
+      return { status: 404, body: { success: false, error: "not found" } };
+    });
+    const el = (
+      <SkillArchiveDialog
+        skill={{ name: "s-old", path: basePreview.indexedPath }}
+        pendingCount={0}
+        onDone={() => {}}
+        onClose={() => {}}
+      />
+    );
+    const tree = await settle(el, own);
+    expect(allText(tree)).toContain("This path is not a skill in the current skill index.");
   });
 });
 
@@ -184,6 +209,44 @@ describe("SkillDeleteDialog", () => {
     const switchBtn = byText(tree, "button", "Archive instead")[0]!;
     (switchBtn.props.onClick as () => void)();
     expect(switched).toBe(1);
+
+    // Preview must be fetched only once across renders and typing.
+    expect(reqs.filter((r) => r.path.startsWith("/api/skills/archive/preview"))).toHaveLength(1);
+    expect(byType(tree, "bdi").some((node) => allText([node]) === "s-old")).toBe(true);
+  });
+
+  it("does not refetch preview or clear the error after a failed delete", async () => {
+    const reqs = installFetch((req) => {
+      if (req.path.startsWith("/api/skills/archive/preview")) {
+        return { body: { success: true, code: "preview", data: { preview: basePreview } } };
+      }
+      if (req.path === "/api/skills/delete-skill") {
+        return { status: 500, body: { success: false, code: "error", error: "Permission denied" } };
+      }
+      return { status: 404, body: { success: false, error: "not found" } };
+    });
+
+    const el = (
+      <SkillDeleteDialog
+        target={{ kind: "skill", name: "s-old", path: basePreview.indexedPath }}
+        onDone={() => {}}
+        onClose={() => {}}
+      />
+    );
+    let tree = await settle(el, own);
+    const disabledBtn = byText(tree, "button", "Delete for good")[0]!;
+    expect(disabledBtn.props.disabled).toBe(true);
+    expect(typeof disabledBtn.props["aria-describedby"]).toBe("string");
+
+    (byType(tree, "input")[0]!.props.onChange as (e: { target: { value: string } }) => void)({
+      target: { value: "s-old" },
+    });
+    tree = await settle(el, own);
+    await (byText(tree, "button", "Delete for good")[0]!.props.onClick as () => Promise<void>)();
+    tree = await settle(el, own);
+
+    expect(allText(tree)).toContain("Permission denied");
+    expect(reqs.filter((r) => r.path.startsWith("/api/skills/archive/preview"))).toHaveLength(1);
   });
 });
 
@@ -226,7 +289,8 @@ describe("ArchivedSkills restore and delete dialogs", () => {
     const openBtn = byText(tree, "button", "Restore")[0]!;
     (openBtn.props.onClick as () => void)();
     tree = await settle(el, own);
-    expect(allText(tree)).toContain("Restore s-old?");
+    expect(allText(tree)).toContain("Restore");
+    expect(byType(tree, "bdi").some((node) => allText([node]) === "s-old")).toBe(true);
 
     // Confirm restore; server returns target-exists.
     const confirmBtns = byText(tree, "button", "Restore");

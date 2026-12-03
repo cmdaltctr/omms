@@ -50,6 +50,10 @@ type PageProps = {
   selectedSection?: SkillsChipSectionId;
   /** Archived skills across watched folders. */
   archived?: ArchivedSkillEntry[];
+  /** True before the first archive fetch completes. */
+  archivedLoading?: boolean;
+  /** Server error from loading archived skills. */
+  archivedError?: string;
   /** Lifted activity state when rendered by `SkillsView`. */
   activityState?: SkillActivityState;
   /** Bumped after each reload, so the Activity charts load again. */
@@ -76,6 +80,8 @@ export function SkillsPage({
   modifiedFilter = "all",
   selectedSection = "skills-section-ranked",
   archived = [],
+  archivedLoading = false,
+  archivedError = "",
   activityState,
   reloadKey = 0,
   onSelectSection = () => {},
@@ -217,6 +223,8 @@ export function SkillsPage({
           activity={activityState?.activity ?? null}
           shownRange={activityState?.shownRange}
           archived={archived}
+          archivedLoading={archivedLoading}
+          archivedError={archivedError}
           turns={turns}
           pending={pending}
           recent={recent}
@@ -247,6 +255,8 @@ export function SkillsView() {
   const [pending, setPending] = useState<ProposalSummary[]>([]);
   const [recent, setRecent] = useState<ProposalSummary[]>([]);
   const [archived, setArchived] = useState<ArchivedSkillEntry[]>([]);
+  const [archivedLoading, setArchivedLoading] = useState(true);
+  const [archivedError, setArchivedError] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState("");
@@ -293,8 +303,13 @@ export function SkillsView() {
       setPending(all.filter((p) => p.state === "pending"));
       setRecent(recentProposals(all));
     }
-    if (arch.ok) setArchived(arch.data.archived);
-    else setArchived([]);
+    if (arch.ok) {
+      setArchived(arch.data.archived);
+      setArchivedError("");
+    } else {
+      setArchivedError(arch.error);
+    }
+    setArchivedLoading(false);
   }, []);
   useEffect(() => {
     void load();
@@ -336,6 +351,8 @@ export function SkillsView() {
         pending,
         recent,
         archived,
+        archivedLoading,
+        archivedError,
         error,
         query,
         folderFilter,

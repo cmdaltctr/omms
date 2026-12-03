@@ -17,15 +17,30 @@ import {
   isArchivedFolder,
 } from "./archive-rule.js";
 import {
+  blockReasonMessage,
   countTree,
   displayWithRealHome,
   findLinksTo,
+  isSymlinkPath,
   isUnder,
   makeArchiveId,
   moveDirectory,
   pickUniqueTarget,
   writeJsonAtomic,
+  type ArchiveBlockCode,
+  type ArchivedSkillEntry,
+  type ArchiveOpCode,
+  type ArchiveOptions,
+  type SkillArchivePreview,
 } from "./skill-archive-fs.js";
+export {
+  blockReasonMessage,
+  type ArchiveBlockCode,
+  type ArchivedSkillEntry,
+  type ArchiveOpCode,
+  type ArchiveOptions,
+  type SkillArchivePreview,
+};
 import { realPathOrSelf } from "./skill-folders.js";
 import {
   clearSkillIndexCache,
@@ -40,56 +55,6 @@ import {
  * skill index. Logs reason codes and counts only.
  */
 
-export type ArchiveBlockCode =
-  | "not-indexed"
-  | "not-found"
-  | "folder-root"
-  | "nested-skills"
-  | "outside-watched"
-  | "archive-folder-taken";
-
-export type ArchiveOpCode =
-  ArchiveBlockCode | "target-exists" | "parent-missing" | "confirm-mismatch";
-
-export interface SkillArchivePreview {
-  name: string;
-  indexedPath: string;
-  realPath: string;
-  display: string;
-  homeFolder: string | null;
-  homeDisplay: string | null;
-  targetDisplay: string | null;
-  files: number;
-  bytes: number;
-  links: string[];
-  linkDisplays: string[];
-  blocked: ArchiveBlockCode | null;
-  blockedMessage: string | null;
-}
-
-export interface ArchivedSkillEntry {
-  id: string;
-  name: string;
-  originalPath: string;
-  originalDisplay: string;
-  archivePath: string;
-  archiveDisplay: string;
-  homeFolder: string;
-  homeDisplay: string;
-  archivedAt: number | null;
-  files: number;
-  bytes: number;
-  links: string[];
-  linkDisplays: string[];
-  byHand: boolean;
-}
-
-export interface ArchiveOptions {
-  home?: string;
-  now?: number;
-  renameDir?: (from: string, to: string) => void;
-}
-
 interface ArchiveSidecar {
   version: 1;
   name: string;
@@ -98,31 +63,6 @@ interface ArchiveSidecar {
   archivedAt: number;
   files: number;
   links: string[];
-}
-
-export function blockReasonMessage(code: ArchiveOpCode, name?: string): string {
-  switch (code) {
-    case "not-indexed":
-      return "This path is not a skill in the current skill index.";
-    case "not-found":
-      return "The skill folder could not be found.";
-    case "folder-root":
-      return "SKILL.md sits directly in a watched folder, so the skill folder is the watched folder itself.";
-    case "nested-skills":
-      return "Another indexed skill sits inside this skill's folder.";
-    case "outside-watched":
-      return "The real skill folder sits outside every watched folder. Remove the link by hand instead.";
-    case "archive-folder-taken":
-      return "A skill named archived already uses this folder. Rename that skill, then archive again.";
-    case "target-exists":
-      return "A folder already exists at the original location.";
-    case "parent-missing":
-      return "The parent folder for this skill no longer exists.";
-    case "confirm-mismatch":
-      return name
-        ? `Confirm the skill name by passing "${name}" exactly.`
-        : "The confirmation text does not match the skill name.";
-  }
 }
 
 interface ResolvedTarget {
@@ -143,10 +83,14 @@ function resolveTarget(
   const indexedDir = dirname(entry.path);
   if (!existsSync(entry.path) || !existsSync(indexedDir)) return { error: "not-found" };
 
+  const realDir = realPathOrSelf(indexedDir);
   const realSkillFile = realPathOrSelf(entry.path);
-  const realDir = dirname(realSkillFile);
   const watchedReal = folders.map((folder) => ({ folder, real: realPathOrSelf(folder) }));
 
+  // Refuse file-level SKILL.md symlinks that escape the skill's own folder.
+  if (resolve(dirname(realSkillFile)) !== resolve(realDir)) {
+    return { entry, realDir, homeFolder: null, blocked: "outside-watched" };
+  }
   if (watchedReal.some((w) => w.real === realDir)) {
     return { entry, realDir, homeFolder: null, blocked: "folder-root" };
   }
@@ -156,13 +100,17 @@ function resolveTarget(
   }
   const hasNested = index.entries.some((other) => {
     if (other.path === entry.path) return false;
-    const otherRealDir = dirname(realPathOrSelf(other.path));
+    const otherRealDir = realPathOrSelf(dirname(other.path));
     return otherRealDir !== realDir && isUnder(otherRealDir, realDir);
   });
   if (hasNested) {
     return { entry, realDir, homeFolder: host.folder, blocked: "nested-skills" };
   }
-  if (forArchive && existsSync(join(host.folder, ARCHIVED_FOLDER_NAME, "SKILL.md"))) {
+  const archivedDir = join(host.folder, ARCHIVED_FOLDER_NAME);
+  if (forArchive && isSymlinkPath(archivedDir)) {
+    return { entry, realDir, homeFolder: host.folder, blocked: "outside-watched" };
+  }
+  if (forArchive && existsSync(join(archivedDir, "SKILL.md"))) {
     return { entry, realDir, homeFolder: host.folder, blocked: "archive-folder-taken" };
   }
   return { entry, realDir, homeFolder: host.folder, blocked: null };
@@ -314,6 +262,12 @@ export function listArchivedSkills(
   for (const folder of folders) {
     const archivedRoot = join(folder, ARCHIVED_FOLDER_NAME);
     if (!isArchivedFolder(archivedRoot, folder) || !existsSync(archivedRoot)) continue;
+    try {
+      const rootStat = lstatSync(archivedRoot);
+      if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) continue;
+    } catch {
+      continue;
+    }
     let names: string[];
     try {
       names = readdirSync(archivedRoot);
@@ -455,11 +409,22 @@ export function deleteIndexedSkill(
   if (preview.blocked) {
     return { ok: false, code: preview.blocked, message: blockReasonMessage(preview.blocked) };
   }
-  if (confirm !== preview.name) {
+  const liveSkillFile = join(preview.realPath, "SKILL.md");
+  if (!existsSync(liveSkillFile)) {
+    return { ok: false, code: "not-found", message: blockReasonMessage("not-found") };
+  }
+  let liveName = basename(preview.realPath);
+  try {
+    const fm = readFrontMatter(readFileSync(liveSkillFile, "utf8"));
+    if (fm.name) liveName = fm.name;
+  } catch {
+    return { ok: false, code: "not-found", message: blockReasonMessage("not-found") };
+  }
+  if (confirm !== liveName || confirm !== preview.name) {
     return {
       ok: false,
       code: "confirm-mismatch",
-      message: blockReasonMessage("confirm-mismatch", preview.name),
+      message: blockReasonMessage("confirm-mismatch", liveName),
     };
   }
   rmSync(preview.realPath, { recursive: true });
@@ -485,9 +450,17 @@ export function deleteArchivedSkill(
       message: blockReasonMessage("confirm-mismatch", entry.name),
     };
   }
+  const archivedRoot = join(entry.homeFolder, ARCHIVED_FOLDER_NAME);
+  if (isSymlinkPath(archivedRoot) || isSymlinkPath(entry.archivePath)) {
+    return { ok: false, code: "outside-watched", message: blockReasonMessage("outside-watched") };
+  }
   const realArchive = realPathOrSelf(entry.archivePath);
-  const realExpectedParent = realPathOrSelf(join(entry.homeFolder, ARCHIVED_FOLDER_NAME));
-  if (resolve(dirname(realArchive)) !== resolve(realExpectedParent)) {
+  const realExpectedParent = realPathOrSelf(archivedRoot);
+  const realWatched = realPathOrSelf(entry.homeFolder);
+  if (
+    resolve(dirname(realArchive)) !== resolve(realExpectedParent) ||
+    !isUnder(realArchive, realWatched)
+  ) {
     return { ok: false, code: "outside-watched", message: blockReasonMessage("outside-watched") };
   }
   rmSync(entry.archivePath, { recursive: true });
