@@ -2,7 +2,7 @@
 
 ### Requirement: The archived folder is skipped everywhere
 
-OMMS SHALL skip the folder named `archived` directly inside each watched folder, unless that folder itself holds a `SKILL.md`. A folder directly inside `archived` that holds no `SKILL.md`, `SKILL.md.archived` or archive record SHALL be read as a group folder, whose direct subfolders are archived skills. OMMS SHALL read no deeper than that. A skill inside it SHALL NOT be listed, ranked, counted as unused, matched to a recorded use, drafted or offered to the agent `skills` tool. Archive SHALL rename the moved `SKILL.md` to `SKILL.md.archived`, so a host that searches deeper folders for `SKILL.md` does not load it.
+OMMS SHALL skip the folder named `archived` directly inside each watched folder, unless that folder itself holds a `SKILL.md`. A folder directly inside `archived` that holds no `SKILL.md`, `SKILL.md.archived` or archive record SHALL be read as a group folder, whose direct subfolders are archived skills. OMMS SHALL read no deeper than that. A skill inside it SHALL NOT be listed, ranked, counted as unused, matched to a recorded use, drafted or offered to the agent `skills` tool.
 
 #### Scenario: An archived skill is not listed
 
@@ -13,6 +13,7 @@ OMMS SHALL skip the folder named `archived` directly inside each watched folder,
 
 - **WHEN** OMMS archives `s-old`
 - **THEN** no file named `SKILL.md` SHALL exist anywhere under `~/.agents/skills/archived/s-old`
+- **AND** the moved file SHALL be named `SKILL.md.archived`, so a host that searches deeper folders for `SKILL.md` does not load it
 
 #### Scenario: A folder archived by hand
 
@@ -38,7 +39,7 @@ OMMS SHALL skip the folder named `archived` directly inside each watched folder,
 
 ### Requirement: Archive, restore and delete share one code path
 
-The web page, `om-memory-system skills` and the agent `skills` tool SHALL archive, archive all, auto archive, lock, unlock, restore, list archived skills and delete through the same skill operations, with the same refusals and results. Archive all and auto archive without a confirmation SHALL return a preview and change nothing, and with a confirmation SHALL check again that each skill is unused and unlocked before it moves. Archive and delete without a confirmation SHALL return a preview and change nothing. Delete SHALL run only when the confirmation equals the skill name.
+The web page, `om-memory-system skills` and the agent `skills` tool SHALL archive, archive all, auto archive, lock, unlock, restore, list archived skills and delete through the same skill operations, with the same refusals and results. Archive, archive all, auto archive and delete without a confirmation SHALL return a preview and change nothing. With a confirmation, archive all and auto archive SHALL check again that each skill is unused and unlocked before it moves.
 
 #### Scenario: Preview from the terminal
 
@@ -55,6 +56,7 @@ The web page, `om-memory-system skills` and the agent `skills` tool SHALL archiv
 
 - **WHEN** an agent calls `skills` with mode `delete` and skill `s-old` and no `confirm`
 - **THEN** the tool SHALL return the preview and SHALL NOT delete anything
+- **AND** delete SHALL run only when `confirm` equals the skill name `s-old`
 
 #### Scenario: Same refusal everywhere
 

@@ -152,7 +152,7 @@ The Auto archive preview SHALL let the reader rename a group and remove a group,
 
 ### Requirement: The Skills section lists unused skills
 
-The Skills section SHALL offer an **Unused** filter with its count. It SHALL list the watched skills with no use in the chosen Activity range, which is the last 30 days by default, and SHALL say which range it uses. Each row SHALL show the skill name, an info button, its folder and its last use, and SHALL offer **Lock**, **Archive** and **Delete**. The **Unused** chip SHALL be red. Selecting **Unused skills** in the count strip SHALL select this filter. The activity reply SHALL list these skills as `unused`.
+The Skills section SHALL offer an **Unused** filter with its count. It SHALL list the watched skills with no use in the chosen Activity range, which is the last 30 days by default, and SHALL say which range it uses. Each row SHALL show the skill name, an info button, its folder and its last use, and SHALL offer **Lock**, **Archive** and **Delete**. Selecting **Unused skills** in the count strip SHALL select this filter. The activity reply SHALL list these skills as `unused`.
 
 #### Scenario: One skill unused for 30 days
 
@@ -171,7 +171,7 @@ The Skills section SHALL offer an **Unused** filter with its count. It SHALL lis
 
 ### Requirement: An archived skill can be restored
 
-The Watched folders section SHALL list archived skills with their name, former folder, archive date and file count, each with **Restore** and **Delete permanently**. A folder the owner put in `archived` by hand SHALL show as archived by hand. A skill archived into a group folder SHALL show its group, and SHALL restore and delete like any other archived skill. **Restore** SHALL confirm first and SHALL move the folder back to where it came from. When something already exists at that place, or its parent folder is gone, restore SHALL change nothing and SHALL say why.
+The Watched folders section SHALL list archived skills with their name, former folder, archive date and file count, each with **Restore** and **Delete permanently**. A skill archived into a group folder SHALL show its group, and SHALL restore and delete like any other archived skill. **Restore** SHALL confirm first and SHALL move the folder back to where it came from. When something already exists at that place, or its parent folder is gone, restore SHALL change nothing and SHALL say why.
 
 #### Scenario: Restore
 
@@ -188,3 +188,8 @@ The Watched folders section SHALL list archived skills with their name, former f
 - **WHEN** `cloudflare-workers` was archived to `~/.agents/skills/archived/cloudflare/cloudflare-workers` and the reader restores it
 - **THEN** `~/.agents/skills/cloudflare-workers/SKILL.md` SHALL exist again
 - **AND** when `archived/cloudflare` is then empty, it SHALL be removed
+
+#### Scenario: Archived by hand
+
+- **WHEN** the owner put `s-hand` in `~/.agents/skills/archived` by hand
+- **THEN** the archived list SHALL show `s-hand` as archived by hand

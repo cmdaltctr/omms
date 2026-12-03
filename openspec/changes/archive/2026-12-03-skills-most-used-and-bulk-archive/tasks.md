@@ -57,4 +57,4 @@ Write each test first and prove it fails on the current code. Run focused tests 
 
 - [x] 8.1 Browser check in a scratch HOME with a scratch skills folder (copy of ~30 synthetic skills, some cloudflare-*): Most used, colours, info buttons, filter `clou`, lock, Archive all, Auto archive both methods, restore from a group; 390 px and 1280 px; Arabic RTL. Screenshots under `docs/design-preview/skills-most-used-and-bulk-archive/`.
 - [ ] 8.2 `bun run ci:local` exits 0.
-- [ ] 8.3 `openspec validate skills-most-used-and-bulk-archive --strict` passes; run the verify skill, then archive the change in the same PR.
+- [x] 8.3 `openspec validate skills-most-used-and-bulk-archive --strict` passes; run the verify skill, then archive the change in the same PR.
