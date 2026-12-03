@@ -29,6 +29,9 @@ Modes:
   restore <id>              Restore an archived skill to its original folder
   delete <skill|id> [--confirm <name>]
                             Preview or permanently delete a skill (--confirm <name> required)
+  workflows                 List active profile workflows ranked for promotion into loop skills
+  promote-workflow [<wf>]   Promote a profile workflow into a pending 4-part loop SKILL.md proposal
+                            (--workflow, --folder, --name, --max-retries, --use-model, --dry-run)
   help                      List the modes
   record-past [--yes]       Record past turns from every set-up host's history; no model call
   delete-turns [--yes]      Delete every recorded turn; proposals and saved skill versions stay
@@ -49,6 +52,14 @@ Options for the modes from list to help:
   --id <id>                 Proposal id (show, apply, reject, undo) or archive id (restore, delete)
   --yes                     Confirm archiving (archive)
   --confirm <name>          Exact skill name to confirm permanent deletion (delete)
+  --workflow <id|n|text>    Profile workflow id, 1-based rank index or description (promote-workflow)
+  --name <skill-name>       Custom kebab-case skill name (promote-workflow)
+  --max-retries <1-10>      Bounded verify-and-retry cap; default 3 (promote-workflow)
+  --min-frequency <n>       Minimum workflow frequency threshold; default 2 (workflows)
+  --include-ineligible      Include ineligible workflows with reasons (workflows)
+  --include-unvalidated     Allow promoting a pendingValidation workflow (promote-workflow)
+  --use-model               Refine the deterministic draft with the external API (promote-workflow)
+  --dry-run                 Preview generated SKILL.md without saving a proposal (promote-workflow)
   --directory <path>        Project folder (default: the working folder)
   --json                   Print the result as one JSON document
 
@@ -72,10 +83,12 @@ const OPERATION_MODES = new Set([
   "archive",
   "restore",
   "delete",
+  "workflows",
+  "promote-workflow",
   "help",
 ]);
 
-const POSITIONAL_MODES = new Set(["archive", "restore", "delete"]);
+const POSITIONAL_MODES = new Set(["archive", "restore", "delete", "promote-workflow"]);
 
 const VALUE_FLAGS = new Set([
   "--skill",
@@ -93,6 +106,10 @@ const VALUE_FLAGS = new Set([
   "--summary",
   "--evidence",
   "--confirm",
+  "--workflow",
+  "--name",
+  "--max-retries",
+  "--min-frequency",
   // Hidden: the Claude Code tool passes `--applied-by agent`.
   "--applied-by",
 ]);
@@ -112,6 +129,10 @@ export function parseOperationArgs(
   const values: Record<string, string> = {};
   let json = false;
   let yes = false;
+  let includeIneligible = false;
+  let includeUnvalidated = false;
+  let useModel = false;
+  let dryRun = false;
   let positional: string | undefined;
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]!;
@@ -121,6 +142,22 @@ export function parseOperationArgs(
     }
     if (token === "--yes") {
       yes = true;
+      continue;
+    }
+    if (token === "--include-ineligible") {
+      includeIneligible = true;
+      continue;
+    }
+    if (token === "--include-unvalidated") {
+      includeUnvalidated = true;
+      continue;
+    }
+    if (token === "--use-model") {
+      useModel = true;
+      continue;
+    }
+    if (token === "--dry-run") {
+      dryRun = true;
       continue;
     }
     const equals = token.indexOf("=");
@@ -156,9 +193,18 @@ export function parseOperationArgs(
     limit: values["--limit"],
     summary: values["--summary"],
     evidence: values["--evidence"],
+    workflow: values["--workflow"],
+    name: values["--name"],
+    maxRetries: values["--max-retries"],
+    minFrequency: values["--min-frequency"],
+    ...(includeIneligible ? { includeIneligible: true } : {}),
+    ...(includeUnvalidated ? { includeUnvalidated: true } : {}),
+    ...(useModel ? { useModel: true } : {}),
+    ...(dryRun ? { dryRun: true } : {}),
   };
   if (positional !== undefined) {
     if (mode === "restore" && !args.id) args.id = positional;
+    else if (mode === "promote-workflow" && !args.workflow) args.workflow = positional;
     else if (!args.skill && !args.id) args.skill = positional;
   }
   if (values["--confirm"] !== undefined) {

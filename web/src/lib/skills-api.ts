@@ -49,6 +49,7 @@ export type Proposal = {
   evidenceTurnIds: number[];
   state: ProposalState;
   appliedBy: "person" | "agent" | "automatic" | null;
+  draftedBy?: "model" | "agent" | "workflow";
   createdAt: number;
   updatedAt: number;
   /** Lists only: false when a newer applied change superseded this one. Absent after apply. */
@@ -174,6 +175,62 @@ export type SkillIdea = {
   description: string;
   reason: string;
   evidenceTurnIds: number[];
+};
+export type WorkflowIneligibleReason = "pending-validation" | "too-few-steps" | "low-frequency";
+export type PromotableWorkflow = {
+  id: string;
+  description: string;
+  steps: string[];
+  frequency: number;
+  confidence: number;
+  lastSeen: number;
+  pendingValidation: boolean;
+  eligible: boolean;
+  ineligibleReasons: WorkflowIneligibleReason[];
+  readinessScore: number;
+  suggestedName: string;
+  matchedSkills: string[];
+  existingProposalId: string | null;
+};
+export type WorkflowContractStatus = {
+  valid: boolean;
+  parts: {
+    frontmatterAndTriggers: boolean;
+    orderedSteps: boolean;
+    verifyAndRetryLoop: boolean;
+    stopGates: boolean;
+  };
+  missing: string[];
+};
+export type WorkflowsListData = {
+  workflows: PromotableWorkflow[];
+  total: number;
+  eligibleCount: number;
+  folders: string[];
+};
+export type WorkflowPreviewData = {
+  content: string;
+  summary: string;
+  skillName: string;
+  skillPath: string;
+  maxRetries: number;
+  workflow: PromotableWorkflow;
+  contract: WorkflowContractStatus;
+  existingProposalId: string | null;
+};
+export type WorkflowPromoteRequest = {
+  workflow: string;
+  folder?: string;
+  name?: string;
+  maxRetries?: number;
+  useModel?: boolean;
+  includeUnvalidated?: boolean;
+};
+export type WorkflowPromoteData = {
+  proposal: Proposal;
+  workflow: PromotableWorkflow;
+  contract: WorkflowContractStatus;
+  path: string;
 };
 export type SkillStats = { turns: number; fileSize: number; recording: boolean; redact: boolean };
 /** One failed tool call, with the input the server sent (cut at 20000 characters). */
@@ -352,4 +409,15 @@ export const skillsApi = {
       "/api/skills/delete-skill",
       target
     ),
+  workflows: (options: { includeIneligible?: boolean; minFrequency?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (options.includeIneligible) query.set("includeIneligible", "true");
+    if (options.minFrequency !== undefined) query.set("minFrequency", String(options.minFrequency));
+    const suffix = query.toString() ? `?${query}` : "";
+    return skillsCall<WorkflowsListData>(`/api/skills/workflows${suffix}`);
+  },
+  previewWorkflow: (request: Omit<WorkflowPromoteRequest, "useModel">) =>
+    skillsCall<WorkflowPreviewData>("/api/skills/workflows/preview", request),
+  promoteWorkflow: (request: WorkflowPromoteRequest) =>
+    skillsCall<WorkflowPromoteData>("/api/skills/workflows/promote", request),
 };

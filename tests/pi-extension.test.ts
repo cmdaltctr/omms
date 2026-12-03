@@ -698,6 +698,8 @@ captured = {
         "archive",
         "restore",
         "delete",
+        "workflows",
+        "promote-workflow",
         "help",
       ]);
       expect(output.captured.reply).toEqual({

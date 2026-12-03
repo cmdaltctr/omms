@@ -1,0 +1,419 @@
+import { useEffect, useId, useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Loader,
+  Sparkles,
+  Workflow,
+} from "lucide-react";
+import { Button } from "$lib/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "$lib/components/ui/dialog";
+import { Input } from "$lib/components/ui/input";
+import { Label } from "$lib/components/ui/label";
+import { Select } from "$lib/components/ui/select";
+import { useSettingsText } from "$lib/i18n/settings";
+import { ROUTES } from "$lib/routes";
+import {
+  folderDisplay,
+  skillsApi,
+  type FolderRow,
+  type PromotableWorkflow,
+  type Proposal,
+  type WorkflowPreviewData,
+} from "$lib/skills-api";
+import { fill } from "$lib/skills-model";
+import { Callout } from "./Callout";
+import { HuePill } from "./HuePill";
+
+const SKILL_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export interface PromoteWorkflowDialogProps {
+  workflow: PromotableWorkflow;
+  folders: readonly FolderRow[];
+  onPromoted: (proposal: Proposal) => void;
+  onOpenPending: (proposalId: string) => void;
+  onOpenFolders?: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Shared preview-and-confirm dialog for promoting a profile workflow into a
+ * pending 4-part loop-ready SKILL.md proposal (ADR-061, ADR-062, ADR-063).
+ */
+export function PromoteWorkflowDialog({
+  workflow,
+  folders,
+  onPromoted,
+  onOpenPending,
+  onOpenFolders,
+  onClose,
+}: PromoteWorkflowDialogProps) {
+  const s = useSettingsText();
+  const nameId = useId();
+  const folderId = useId();
+  const retriesId = useId();
+  const modeId = useId();
+
+  const [name, setName] = useState(workflow.suggestedName);
+  const [folder, setFolder] = useState(folders[0]?.path ?? "");
+  const [maxRetries, setMaxRetries] = useState(3);
+  const [mode, setMode] = useState<"offline" | "model">("offline");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [preview, setPreview] = useState<WorkflowPreviewData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [created, setCreated] = useState<Proposal | null>(null);
+
+  const trimmedName = name.trim();
+  const nameValid = SKILL_NAME_PATTERN.test(trimmedName);
+  const retriesValid = Number.isInteger(maxRetries) && maxRetries >= 1 && maxRetries <= 10;
+  const hasFolder = Boolean(folder);
+
+  useEffect(() => {
+    if (!folder && folders[0]?.path) setFolder(folders[0].path);
+  }, [folder, folders]);
+
+  useEffect(() => {
+    if (!nameValid || !retriesValid || !hasFolder) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError("");
+    void skillsApi
+      .previewWorkflow({
+        workflow: workflow.id,
+        folder,
+        name: trimmedName,
+        maxRetries,
+      })
+      .then((reply) => {
+        if (cancelled) return;
+        setPreviewLoading(false);
+        if (reply.ok) {
+          setPreview(reply.data);
+          setPreviewError("");
+        } else {
+          setPreview(null);
+          setPreviewError(reply.error);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workflow.id, folder, trimmedName, maxRetries, nameValid, retriesValid, hasFolder]);
+
+  async function confirmPromote() {
+    if (!nameValid || !retriesValid || !hasFolder) return;
+    setSubmitting(true);
+    setSubmitError("");
+    const reply = await skillsApi.promoteWorkflow({
+      workflow: workflow.id,
+      folder,
+      name: trimmedName,
+      maxRetries,
+      useModel: mode === "model",
+    });
+    setSubmitting(false);
+    if (reply.ok) {
+      setCreated(reply.data.proposal);
+      onPromoted(reply.data.proposal);
+    } else {
+      setSubmitError(reply.error);
+    }
+  }
+
+  const contract = preview?.contract;
+  const contractItems = [
+    { key: "Frontmatter and triggers", ok: contract?.parts.frontmatterAndTriggers ?? true },
+    { key: "Ordered workflow steps", ok: contract?.parts.orderedSteps ?? true },
+    { key: "Verify-and-retry loop", ok: contract?.parts.verifyAndRetryLoop ?? true },
+    { key: "Explicit stop gates", ok: contract?.parts.stopGates ?? true },
+  ];
+
+  const canSubmit = !submitting && !created && nameValid && retriesValid && hasFolder;
+  const Chevron = previewOpen ? ChevronUp : ChevronDown;
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !submitting) onClose();
+      }}
+    >
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Workflow className="size-4 shrink-0" aria-hidden="true" />
+            <span>{s("Promote to loop skill")}</span>
+          </DialogTitle>
+          <DialogDescription>
+            {s(
+              "Create a pending 4-part loop-ready SKILL.md proposal. No file is written until you apply it in Pending proposals."
+            )}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="space-y-2 rounded-lg border border-border bg-muted p-3">
+            <p className="break-words text-sm font-medium" dir="auto">
+              <bdi>{workflow.description}</bdi>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {fill(
+                s("{runs} runs · {steps} steps · {confidence}% confidence · readiness {score}"),
+                {
+                  runs: workflow.frequency,
+                  steps: workflow.steps.length,
+                  confidence: Math.round(workflow.confidence * 100),
+                  score: workflow.readinessScore.toFixed(2),
+                }
+              )}
+            </p>
+            {workflow.matchedSkills.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground">{s("Matched skills")}:</span>
+                {workflow.matchedSkills.map((skill) => (
+                  <HuePill key={skill} label={skill} colourKey={skill} />
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {folders.length === 0 ? (
+            <Callout tone="warning">
+              <p>{s("Add a watched folder in Watched folders before promoting a workflow.")}</p>
+              {onOpenFolders ? (
+                <a
+                  href={`${ROUTES.skills}#skills-section-folders`}
+                  className="underline"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onClose();
+                    onOpenFolders();
+                  }}
+                >
+                  {s("Open Watched folders")}
+                </a>
+              ) : null}
+            </Callout>
+          ) : null}
+
+          {!created ? (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor={nameId}>{s("Skill name")}</Label>
+                  <Input
+                    id={nameId}
+                    dir="ltr"
+                    value={name}
+                    disabled={submitting}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                  {!nameValid ? (
+                    <p role="alert" className="text-xs text-destructive-label">
+                      {s("Lower-case letters, digits and single hyphens only.")}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor={folderId}>{s("Folder for the new skill")}</Label>
+                  <div dir="ltr">
+                    <Select
+                      id={folderId}
+                      value={folder}
+                      disabled={submitting || folders.length === 0}
+                      onChange={(event) => setFolder(event.target.value)}
+                      className="w-full"
+                    >
+                      {folders.map((item) => (
+                        <option key={item.path} value={item.path}>
+                          {folderDisplay(item)}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor={retriesId}>{s("Max retries")}</Label>
+                  <Input
+                    id={retriesId}
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={String(maxRetries)}
+                    disabled={submitting}
+                    onChange={(event) => setMaxRetries(Number(event.target.value))}
+                  />
+                </div>
+
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor={modeId}>{s("Generation mode")}</Label>
+                  <Select
+                    id={modeId}
+                    value={mode}
+                    disabled={submitting}
+                    onChange={(event) =>
+                      setMode(event.target.value === "model" ? "model" : "offline")
+                    }
+                    className="w-full"
+                  >
+                    <option value="offline">{s("Deterministic (offline, no model call)")}</option>
+                    <option value="model">{s("Refine with External API")}</option>
+                  </Select>
+                </div>
+              </div>
+
+              {mode === "offline" ? (
+                <p className="text-xs text-muted-foreground">
+                  {s("No model call. Saves a pending proposal only.")}
+                </p>
+              ) : (
+                <Callout tone="info">
+                  <p>
+                    {s(
+                      "Workflow details will be sent to the configured External API model and may incur cost before saving the pending proposal."
+                    )}
+                  </p>
+                </Callout>
+              )}
+
+              <div className="space-y-2 rounded-lg border border-border bg-card p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">{s("4-part loop contract")}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={!preview}
+                    aria-expanded={previewOpen}
+                    onClick={() => setPreviewOpen((open) => !open)}
+                  >
+                    <Chevron aria-hidden="true" />
+                    {s(previewOpen ? "Hide preview" : "Show preview")}
+                  </Button>
+                </div>
+                <ul className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+                  {contractItems.map((item) => (
+                    <li key={item.key} className="flex items-center gap-1.5">
+                      <Check
+                        className={
+                          item.ok
+                            ? "size-3.5 shrink-0 text-status-success"
+                            : "size-3.5 shrink-0 text-destructive-label"
+                        }
+                        aria-hidden="true"
+                      />
+                      <span>{s(item.key)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {previewLoading ? (
+                  <p
+                    role="status"
+                    className="flex items-center gap-2 text-xs text-muted-foreground"
+                  >
+                    <Loader className="size-3.5 animate-spin" aria-hidden="true" />
+                    {s("Loading preview…")}
+                  </p>
+                ) : null}
+                {previewError ? (
+                  <p role="alert" className="text-xs text-destructive-label">
+                    {previewError}
+                  </p>
+                ) : null}
+                {previewOpen && preview ? (
+                  <pre
+                    dir="ltr"
+                    className="max-h-64 overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs whitespace-pre-wrap break-words"
+                  >
+                    {preview.content}
+                  </pre>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <Callout tone="info">
+              <p role="status">
+                {fill(s("Saved pending proposal {id} for {name}. No file changed yet."), {
+                  id: created.id,
+                  name: created.skillName,
+                })}
+              </p>
+            </Callout>
+          )}
+
+          {submitting ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader className="size-4 animate-spin" aria-hidden="true" />
+              {s(mode === "model" ? "Refining with External API…" : "Creating pending proposal…")}
+            </p>
+          ) : null}
+
+          {submitError ? (
+            <p role="alert" className="text-sm text-destructive-label">
+              {submitError}
+            </p>
+          ) : null}
+        </div>
+
+        <DialogFooter className="flex flex-wrap gap-2">
+          {created ? (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                {s("Close")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  onOpenPending(created.id);
+                }}
+              >
+                <ArrowRight aria-hidden="true" />
+                {s("Review in Pending proposals")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={submitting}
+                onClick={onClose}
+              >
+                {s("Cancel")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!canSubmit}
+                onClick={() => void confirmPromote()}
+              >
+                <Sparkles aria-hidden="true" />
+                {s("Create pending proposal")}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

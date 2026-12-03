@@ -13,8 +13,8 @@ type Row = Record<string, unknown>;
 export type SkillProposalKind = "improve" | "new";
 export type SkillProposalState = "pending" | "applied" | "stale" | "rejected" | "undone";
 export type SkillAppliedBy = "person" | "agent" | "automatic";
-/** `model`: the external API drafted it. `agent`: the coding agent wrote it through `propose`. */
-export type SkillDraftedBy = "model" | "agent";
+/** `model`: external API drafted it. `agent`: coding agent wrote it. `workflow`: offline workflow generator. */
+export type SkillDraftedBy = "model" | "agent" | "workflow";
 export type SkillMode = "manual" | "automatic";
 
 export interface SkillProposal {
@@ -88,6 +88,12 @@ export function parseEvidenceIds(raw: unknown): number[] {
   return [];
 }
 
+function parseDraftedBy(value: unknown): SkillDraftedBy {
+  if (value === "agent") return "agent";
+  if (value === "workflow") return "workflow";
+  return "model";
+}
+
 function toProposal(row: Row): SkillProposal {
   const evidence = parseEvidenceIds(row.evidence_turn_ids);
   return {
@@ -102,7 +108,7 @@ function toProposal(row: Row): SkillProposal {
     evidenceTurnIds: evidence,
     state: String(row.state) as SkillProposalState,
     appliedBy: text(row.applied_by) as SkillAppliedBy | null,
-    draftedBy: row.drafted_by === "agent" ? "agent" : "model",
+    draftedBy: parseDraftedBy(row.drafted_by),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };
@@ -210,7 +216,7 @@ function toRow(row: Row): SkillProposalRow {
     skillPath: text(row.skill_path),
     state: String(row.state) as SkillProposalState,
     appliedBy: text(row.applied_by) as SkillAppliedBy | null,
-    draftedBy: row.drafted_by === "agent" ? "agent" : "model",
+    draftedBy: parseDraftedBy(row.drafted_by),
     summary: text(row.summary),
     evidenceTurnIds: parseEvidenceIds(row.evidence_turn_ids),
     createdAt: Number(row.created_at),

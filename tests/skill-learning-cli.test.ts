@@ -249,6 +249,41 @@ describe("skills archive, restore, delete and archived", () => {
     expect(existsSync(skillPath)).toBe(true);
   });
 
+  it("parses workflows and promote-workflow flags cleanly", () => {
+    const wfParsed = parseOperationArgs(
+      ["--include-ineligible", "--min-frequency", "5", "--json"],
+      "workflows"
+    );
+    expect(wfParsed.args.includeIneligible).toBe(true);
+    expect(wfParsed.args.minFrequency).toBe("5");
+
+    const promoteParsed = parseOperationArgs(
+      [
+        "1",
+        "--folder",
+        "/skills",
+        "--name",
+        "openspec-loop",
+        "--max-retries",
+        "4",
+        "--use-model",
+        "--include-unvalidated",
+        "--dry-run",
+        "--json",
+      ],
+      "promote-workflow"
+    );
+    expect(promoteParsed.args).toMatchObject({
+      workflow: "1",
+      folder: "/skills",
+      name: "openspec-loop",
+      maxRetries: "4",
+      useModel: true,
+      includeUnvalidated: true,
+      dryRun: true,
+    });
+  });
+
   it("previews delete without --confirm, refuses --yes alone, and deletes with --confirm <name>", async () => {
     const preview = await command(["delete", "s-web-search"]);
     expect(preview.code).toBe(0);

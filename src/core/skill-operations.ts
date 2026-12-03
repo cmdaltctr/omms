@@ -29,7 +29,13 @@ import type { SkillStore } from "../services/storage/skills/store.js";
 import { evidence, propose, undo } from "./skill-agent-modes.js";
 import { redactSecrets } from "../utils/redact-secrets.js";
 import { archivedMode, archiveMode, deleteMode, restoreMode } from "./skill-archive-operations.js";
+import {
+  promoteWorkflowMode,
+  workflowsMode,
+  type WorkflowOperationArgs,
+} from "./skill-workflow-operations.js";
 import { reply, resolveSkillPath, watchedTarget } from "./skill-operation-reply.js";
+import type { UserProfileWorkflow } from "../services/user-profile/types.js";
 
 /**
  * The `skills` tool and the `om-memory-system skills` command share these
@@ -52,6 +58,8 @@ export const SKILL_OPERATION_MODES = [
   "archive",
   "restore",
   "delete",
+  "workflows",
+  "promote-workflow",
   "help",
 ] as const;
 
@@ -65,7 +73,7 @@ const PROPOSAL_STATES: readonly SkillProposalState[] = [
   "undone",
 ];
 
-export interface SkillOperationArgs {
+export interface SkillOperationArgs extends WorkflowOperationArgs {
   /** Draft: a skill name, or the full path of its `SKILL.md`. */
   skill?: string;
   /** Draft a new skill: an idea from `ideas`. Needs `folder`. */
@@ -102,6 +110,8 @@ export interface SkillOperationsDeps {
   now?: () => number;
   /** Home folder used for `~/...` archive ids and display paths (defaults to `homedir()`). */
   home?: string;
+  /** Read-only loader for active profile workflows (`workflows`, `promote-workflow`). */
+  loadProfileWorkflows?: () => Promise<UserProfileWorkflow[]>;
 }
 
 export interface SkillOperationResult {
@@ -157,6 +167,16 @@ const HELP: Array<{ mode: SkillOperationMode; args: string; description: string 
     args: "skill | id, confirm?",
     description: "Preview or permanently delete a skill (confirm must equal the exact skill name)",
   },
+  {
+    mode: "workflows",
+    args: "includeIneligible?, minFrequency?",
+    description: "List active profile workflows ranked for promotion into loop-ready skills",
+  },
+  {
+    mode: "promote-workflow",
+    args: "workflow, folder?, name?, maxRetries?, useModel?, dryRun?",
+    description: "Promote a profile workflow into a pending 4-part loop-ready SKILL.md proposal",
+  },
   { mode: "help", args: "", description: "This list" },
 ];
 
@@ -189,6 +209,8 @@ function proposalLine(p: SkillProposalRow): string {
 
 function stateNote(p: SkillProposal): string | null {
   if (p.state === "pending" && p.draftedBy === "agent") return "Written by the agent";
+  if (p.state === "pending" && p.draftedBy === "workflow")
+    return "Generated from a profile workflow";
   if (p.state === "stale") return "Stale: the file changed since this draft";
   if (p.state === "applied" && p.appliedBy === "automatic") return "Applied automatically";
   if (p.state === "applied" && p.appliedBy) return `Applied by ${p.appliedBy}`;
@@ -461,6 +483,10 @@ export async function runSkillOperation(
         return restoreMode(args, deps);
       case "delete":
         return deleteMode(args, deps);
+      case "workflows":
+        return await workflowsMode(args, deps, now);
+      case "promote-workflow":
+        return await promoteWorkflowMode(args, deps, now);
       case "help":
         return help();
     }

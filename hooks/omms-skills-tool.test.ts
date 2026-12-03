@@ -77,6 +77,8 @@ describe("registration", () => {
       "archive",
       "restore",
       "delete",
+      "workflows",
+      "promote-workflow",
       "help",
     ]);
     // The agent path: evidence, then propose, with no external API call.
@@ -302,7 +304,7 @@ describe("calls", () => {
       const reason = textOf(await $.tool.call({ tool: FULL as any, mode }));
       expect(reason).toContain(`Unknown mode "${mode}"`);
       expect(reason).toContain(
-        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, restore, delete, help"
+        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, restore, delete, workflows, promote-workflow, help"
       );
     }
     expect(runs).toHaveLength(0);
@@ -355,6 +357,51 @@ describe("calls", () => {
     const out = textOf(await $.tool.call({ tool: FULL as any, mode: "list" }));
     expect(out.startsWith("skills failed:")).toBe(true);
     expect(out).toContain("node not found");
+  });
+
+  test("passes workflows and promote-workflow with flags and model timeout", async ($, on) => {
+    const { runs } = await start($, on);
+    await $.tool.call({
+      tool: FULL as any,
+      mode: "workflows",
+      includeIneligible: true,
+      minFrequency: 3,
+    });
+    await $.tool.call({
+      tool: FULL as any,
+      mode: "promote-workflow",
+      workflow: "wf_123456789abc",
+      folder: "/skills",
+      name: "openspec-loop",
+      maxRetries: 4,
+      dryRun: true,
+    });
+    await $.tool.call({
+      tool: FULL as any,
+      mode: "promote-workflow",
+      workflow: "1",
+      useModel: true,
+    });
+    expect(runs.map(skillsArgs)).toEqual([
+      ["skills", "workflows", "--include-ineligible", "--min-frequency", "3", "--json"],
+      [
+        "skills",
+        "promote-workflow",
+        "--workflow",
+        "wf_123456789abc",
+        "--folder",
+        "/skills",
+        "--name",
+        "openspec-loop",
+        "--max-retries",
+        "4",
+        "--dry-run",
+        "--json",
+      ],
+      ["skills", "promote-workflow", "--workflow", "1", "--use-model", "--json"],
+    ]);
+    expect(runs[1].timeoutMs).toBe(60_000);
+    expect(runs[2].timeoutMs).toBe(180_000);
   });
 
   test("leaves every other tool to the engine", async ($, on) => {

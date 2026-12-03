@@ -217,6 +217,32 @@ export async function readNewestActiveProfileData(
   );
 }
 
+/**
+ * Read-only lookup of the active profile's raw JSON for `userId`, falling back
+ * to the newest active profile when `userId` is null or unmatched. Creates no
+ * table when `user_profiles` does not exist.
+ */
+export async function readActiveProfileData(
+  db: ProfileDb,
+  userId: string | null
+): Promise<string | null> {
+  const table = await db.get(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_profiles'`
+  );
+  if (!table) return null;
+  if (userId) {
+    const row = await db.get(
+      `SELECT profile_data FROM user_profiles WHERE user_id = ? AND is_active = 1 LIMIT 1`,
+      [userId]
+    );
+    if (row && typeof row.profile_data === "string") return row.profile_data;
+  }
+  const newest = await db.get(
+    `SELECT profile_data FROM user_profiles WHERE is_active = 1 ORDER BY last_analyzed_at DESC LIMIT 1`
+  );
+  return newest && typeof newest.profile_data === "string" ? newest.profile_data : null;
+}
+
 function rowToProfile(row: any): UserProfile {
   return {
     id: row.id,

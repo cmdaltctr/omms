@@ -31,6 +31,7 @@ export function selectedSkillsSection(
 ): SkillsChipSectionId {
   const hash = path.includes("#") ? path.slice(path.indexOf("#") + 1) : "";
   if (hash === "skills-section-activity") return last;
+  if (hash.startsWith("skill-proposal-")) return "skills-section-pending";
   return selectedSection(path, SKILLS_CHIP_SECTIONS, "skills-section-ranked");
 }
 

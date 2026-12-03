@@ -32,6 +32,8 @@ const MODES = [
   "archive",
   "restore",
   "delete",
+  "workflows",
+  "promote-workflow",
   "help",
 ];
 
@@ -44,6 +46,7 @@ export const DESCRIPTION = [
   '"proposals" (state), "show" (id): review proposals and their diffs.',
   '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id).',
   '"archived": list archived skills. "archive" (skill, confirm), "restore" (id), "delete" (skill or id, confirm): archive, restore and delete only when the user asks; call without confirm first and show the user the preview; archive needs confirm: true; delete needs confirm set to the exact skill name.',
+  '"workflows" (includeIneligible, minFrequency): list active profile workflows ranked for promotion into loop-ready skills. "promote-workflow" (workflow, folder, name, maxRetries, useModel, includeUnvalidated, dryRun): create a pending 4-part loop-ready SKILL.md proposal (offline deterministic by default; External API with useModel: true); apply still waits for the user.',
   '"help".',
 ].join(" ");
 
@@ -95,6 +98,38 @@ export const INPUT_SCHEMA = {
       anyOf: [{ type: "boolean" }, { type: "string" }],
       description:
         "Confirm archiving (true) or permanent deletion (exact skill name). Omit to preview.",
+    },
+    workflow: {
+      type: "string",
+      description: "Profile workflow id, 1-based rank index or description (promote-workflow).",
+    },
+    name: {
+      type: "string",
+      description: "Optional custom kebab-case skill name (promote-workflow).",
+    },
+    maxRetries: {
+      type: "number",
+      description: "Bounded verify-and-retry cap, 1 to 10; default 3 (promote-workflow).",
+    },
+    useModel: {
+      type: "boolean",
+      description: "Refine deterministic loop skill with External API (promote-workflow).",
+    },
+    includeIneligible: {
+      type: "boolean",
+      description: "Include ineligible workflows with reasons (workflows).",
+    },
+    includeUnvalidated: {
+      type: "boolean",
+      description: "Allow promoting a pendingValidation workflow (promote-workflow).",
+    },
+    minFrequency: {
+      type: "number",
+      description: "Minimum workflow frequency threshold; default 2 (workflows).",
+    },
+    dryRun: {
+      type: "boolean",
+      description: "Return preview without saving a proposal (promote-workflow).",
     },
   },
 };
@@ -170,10 +205,27 @@ function skillsArgs(input) {
       flag("confirm", input.confirm.trim());
     }
   }
+  if (mode === "workflows") {
+    if (input.includeIneligible === true) args.push("--include-ineligible");
+    if (input.minFrequency !== undefined) flag("min-frequency", String(input.minFrequency));
+  }
+  if (mode === "promote-workflow") {
+    const wf = text(input.workflow);
+    if (!wf) return { error: "promote-workflow needs a workflow." };
+    flag("workflow", wf);
+    flag("folder", text(input.folder));
+    flag("name", text(input.name));
+    if (input.maxRetries !== undefined) flag("max-retries", String(input.maxRetries));
+    if (input.useModel === true) args.push("--use-model");
+    if (input.includeUnvalidated === true) args.push("--include-unvalidated");
+    if (input.dryRun === true) args.push("--dry-run");
+  }
   // The agent applied it, so the command records agent, as on Pi and OpenCode.
   if (mode === "apply") args.push("--applied-by", "agent");
   args.push("--json");
-  const timeoutMs = MODEL_MODES.includes(mode) ? MODEL_TIMEOUT_MS : LAUNCHER_TIMEOUT_MS;
+  const usesModel =
+    MODEL_MODES.includes(mode) || (mode === "promote-workflow" && input.useModel === true);
+  const timeoutMs = usesModel ? MODEL_TIMEOUT_MS : LAUNCHER_TIMEOUT_MS;
   return { args, timeoutMs, stdin };
 }
 

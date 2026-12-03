@@ -19,6 +19,7 @@ import { keywordHue } from "./KeywordBadge";
 import { ProfileEvidenceButton } from "./ProfileEvidenceButton";
 import { ProfileEvidenceDialog } from "./ProfileEvidenceDialog";
 import { ProfileItemDialog } from "./ProfileItemDialog";
+import { WorkflowPromoteAction } from "./WorkflowPromoteAction";
 import { Badge } from "$lib/components/ui/badge";
 import { Button } from "$lib/components/ui/button";
 import { InfoPopover } from "$lib/components/ui/info-popover";
@@ -175,25 +176,32 @@ function ProfileItemCard({
           </ol>
         ) : null}
       </div>
-      {item.evidence || item.frequency ? (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span
-            className="inline-flex items-center gap-1"
-            title={t("label-evidence-tooltip", { count: item.frequency || 1 })}
-          >
-            <Target className="size-3" />
-            {item.frequency || 1}
-          </span>
-          {evidenceItems(item).length > 0 ? (
+      {item.evidence || item.frequency || type === "workflows" ? (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          {item.evidence || item.frequency ? (
             <>
-              <span>·</span>
-              <ProfileEvidenceButton
-                item={item}
-                focusKey={`${type}-${idx}`}
-                onOpen={() => onOpenEvidence({ item, section: type, focusKey: `${type}-${idx}` })}
-              />
+              <span
+                className="inline-flex items-center gap-1"
+                title={t("label-evidence-tooltip", { count: item.frequency || 1 })}
+              >
+                <Target className="size-3" />
+                {item.frequency || 1}
+              </span>
+              {evidenceItems(item).length > 0 ? (
+                <>
+                  <span>·</span>
+                  <ProfileEvidenceButton
+                    item={item}
+                    focusKey={`${type}-${idx}`}
+                    onOpen={() =>
+                      onOpenEvidence({ item, section: type, focusKey: `${type}-${idx}` })
+                    }
+                  />
+                </>
+              ) : null}
             </>
           ) : null}
+          {type === "workflows" ? <WorkflowPromoteAction item={item} /> : null}
         </div>
       ) : null}
     </div>
