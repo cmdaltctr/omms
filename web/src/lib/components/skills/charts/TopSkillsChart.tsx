@@ -71,6 +71,7 @@ export function TopSkillsChartView({
       {/* A scrolling box clips each name's popover above its row, so the box
           starts with room for the popover of the first row. */}
       <div
+        dir="ltr"
         className={cn(
           "flex gap-2",
           data.length > SCROLL_ROWS && "overflow-y-auto overscroll-contain pt-8"
@@ -118,6 +119,7 @@ export function TopSkillsChartView({
                 stackId="uses"
                 fill="var(--color-succeeded)"
                 cursor="pointer"
+                isAnimationActive={false}
                 onClick={open}
                 {...SEGMENT_GAP}
               />
@@ -127,6 +129,7 @@ export function TopSkillsChartView({
                 fill="var(--color-failed)"
                 radius={[0, 2, 2, 0]}
                 cursor="pointer"
+                isAnimationActive={false}
                 onClick={open}
                 {...SEGMENT_GAP}
               />

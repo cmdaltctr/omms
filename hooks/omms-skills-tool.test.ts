@@ -73,6 +73,10 @@ describe("registration", () => {
       "apply",
       "reject",
       "undo",
+      "archived",
+      "archive",
+      "restore",
+      "delete",
       "help",
     ]);
     // The agent path: evidence, then propose, with no external API call.
@@ -298,10 +302,32 @@ describe("calls", () => {
       const reason = textOf(await $.tool.call({ tool: FULL as any, mode }));
       expect(reason).toContain(`Unknown mode "${mode}"`);
       expect(reason).toContain(
-        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, help"
+        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, restore, delete, help"
       );
     }
     expect(runs).toHaveLength(0);
+  });
+
+  test("passes archived, archive, restore and delete with confirm", async ($, on) => {
+    const { runs } = await start($, on);
+    await $.tool.call({ tool: FULL as any, mode: "archived" });
+    await $.tool.call({ tool: FULL as any, mode: "archive", skill: "s-old" });
+    await $.tool.call({ tool: FULL as any, mode: "archive", skill: "s-old", confirm: true });
+    await $.tool.call({
+      tool: FULL as any,
+      mode: "restore",
+      id: "~/.agents/skills/archived/s-old",
+    });
+    await $.tool.call({ tool: FULL as any, mode: "delete", skill: "s-old" });
+    await $.tool.call({ tool: FULL as any, mode: "delete", skill: "s-old", confirm: "s-old" });
+    expect(runs.map(skillsArgs)).toEqual([
+      ["skills", "archived", "--json"],
+      ["skills", "archive", "--skill", "s-old", "--json"],
+      ["skills", "archive", "--skill", "s-old", "--yes", "--json"],
+      ["skills", "restore", "--id", "~/.agents/skills/archived/s-old", "--json"],
+      ["skills", "delete", "--skill", "s-old", "--json"],
+      ["skills", "delete", "--skill", "s-old", "--confirm", "s-old", "--json"],
+    ]);
   });
 
   test("success false is an error that gives the command's text", async ($, on) => {

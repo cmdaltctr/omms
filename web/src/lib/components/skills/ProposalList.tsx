@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { PagedList, usePagedList } from "$lib/components/paged-list";
 import { useSettingsText } from "$lib/i18n/settings";
 import type { ProposalSummary } from "$lib/skills-api";
@@ -28,20 +29,36 @@ export function ProposalList({
   storageKey,
   proposals,
   onChange,
+  selection,
+  focusId,
+  focusSeq,
 }: {
   /** localStorage key for this list's page size and sort. */
   storageKey: string;
   proposals: readonly ProposalSummary[];
   onChange: (next: ProposalSummary) => void;
+  selection?: { isSelected: (id: string) => boolean; toggle: (id: string) => void };
+  /** When set, jumps to the page that holds this proposal id. */
+  focusId?: string | null;
+  focusSeq?: number;
 }) {
   const s = useSettingsText();
-  const { view, pageItems } = usePagedList({
+  const { view, pageItems, sorted } = usePagedList({
     storageKey,
     legacyKey: LEGACY_LIST_KEY[storageKey],
     items: proposals,
     sorts: PROPOSAL_SORTS,
     defaultPerPage: PROPOSAL_PAGE_SIZE,
   });
+
+  useEffect(() => {
+    if (!focusId) return;
+    const index = sorted.findIndex((item) => item.id === focusId);
+    if (index < 0) return;
+    const targetPage = Math.floor(index / view.perPage) + 1;
+    if (view.page !== targetPage) view.setPage(targetPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, focusSeq]);
   return (
     <PagedList
       view={view}
@@ -51,7 +68,19 @@ export function ProposalList({
     >
       <div className="space-y-3">
         {pageItems.map((proposal) => (
-          <ProposalCard key={proposal.id} proposal={proposal} onChange={onChange} />
+          <ProposalCard
+            key={proposal.id}
+            proposal={proposal}
+            onChange={onChange}
+            selection={
+              selection
+                ? {
+                    checked: selection.isSelected(proposal.id),
+                    onToggle: () => selection.toggle(proposal.id),
+                  }
+                : undefined
+            }
+          />
         ))}
       </div>
     </PagedList>

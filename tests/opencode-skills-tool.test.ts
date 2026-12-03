@@ -94,9 +94,14 @@ it("registers the skills tool beside memory and runs the shared operations as th
     "apply",
     "reject",
     "undo",
+    "archived",
+    "archive",
+    "restore",
+    "delete",
     "help",
   ]);
   expect(out.argNames).toEqual([
+    "confirm",
     "content",
     "evidence",
     "folder",

@@ -181,7 +181,7 @@ export function SkillLearningCard(props: SkillLearningCardProps) {
 }
 
 /** Skill learning settings: recording, redaction, the store size and a delete. */
-export function SkillLearningSection() {
+export function SkillLearningSection({ onSaved }: { onSaved?: () => void } = {}) {
   const s = useSettingsText();
   const { ask, dialog } = useSettingsConfirm();
   const { changes, name } = useSettingsChanges();
@@ -213,7 +213,10 @@ export function SkillLearningSection() {
     setConfirm(null);
     const error = await save(edits);
     if (error) setFailure(error);
-    else setMessage(s("Saved."));
+    else {
+      setMessage(s("Saved."));
+      onSaved?.();
+    }
     await loadStats();
     return error;
   }
@@ -282,6 +285,7 @@ export function SkillLearningSection() {
       setMessage(
         fill(s("Deleted {count} recorded turns."), { count: countText(reply.data.deleted) })
       );
+      onSaved?.();
     } else setFailure(reply.error);
     await loadStats();
   }
@@ -302,7 +306,10 @@ export function SkillLearningSection() {
         onRedact={(on) => turnRedact(on)}
         onConfirm={setConfirm}
         onDeleteTurns={() => void deleteTurns()}
-        onRecordPastEnd={() => void loadStats()}
+        onRecordPastEnd={() => {
+          void loadStats();
+          onSaved?.();
+        }}
       />
       {dialog}
     </>

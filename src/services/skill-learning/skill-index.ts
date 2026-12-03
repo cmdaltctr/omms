@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isArchivedFolder } from "./archive-rule.js";
 import { realPathOrSelf } from "./skill-folders.js";
 
 /** How many folder levels below a watched folder are searched for `SKILL.md`. */
@@ -92,6 +93,7 @@ function walk(dir: string, depth: number, folder: string, out: SkillIndexEntry[]
   for (const name of names.sort()) {
     if (SKIP_FOLDERS.has(name)) continue;
     const child = join(dir, name);
+    if (isArchivedFolder(child, folder)) continue;
     if (isDirectory(child)) walk(child, depth + 1, folder, out);
   }
 }

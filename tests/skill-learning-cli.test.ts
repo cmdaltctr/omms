@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { initConfig } from "../src/config.js";
@@ -215,5 +215,57 @@ describe("skills options from the Claude Code tool", () => {
       reason: "Seen often",
       evidenceTurnIds: [12, 14],
     });
+  });
+});
+
+describe("skills archive, restore, delete and archived", () => {
+  it("lists the four archive modes in help text", async () => {
+    const run = await command(["--help"]);
+    expect(run.code).toBe(0);
+    expect(run.text).toContain("archived");
+    expect(run.text).toContain("archive");
+    expect(run.text).toContain("restore");
+    expect(run.text).toContain("delete");
+    expect(run.text).toContain("--confirm");
+  });
+
+  it("previews archive without --yes, archives with --yes, lists archived and restores", async () => {
+    const preview = await command(["archive", "s-web-search"]);
+    expect(preview.code).toBe(0);
+    expect(preview.text).toContain("s-web-search");
+    expect(existsSync(skillPath)).toBe(true);
+
+    const archived = await command(["archive", "s-web-search", "--yes", "--json"]);
+    expect(archived.code).toBe(0);
+    const entry = JSON.parse(archived.text).data.entry;
+    expect(existsSync(skillPath)).toBe(false);
+
+    const listed = await command(["archived", "--json"]);
+    expect(listed.code).toBe(0);
+    expect(JSON.parse(listed.text).data.archived).toHaveLength(1);
+
+    const restored = await command(["restore", entry.id, "--json"]);
+    expect(restored.code).toBe(0);
+    expect(existsSync(skillPath)).toBe(true);
+  });
+
+  it("previews delete without --confirm, refuses --yes alone, and deletes with --confirm <name>", async () => {
+    const preview = await command(["delete", "s-web-search"]);
+    expect(preview.code).toBe(0);
+    expect(preview.text).toContain("s-web-search");
+    expect(existsSync(skillPath)).toBe(true);
+
+    const withYes = await command(["delete", "s-web-search", "--yes"]);
+    expect(withYes.code).toBe(1);
+    expect(withYes.errors).toContain("--confirm");
+    expect(existsSync(skillPath)).toBe(true);
+
+    const wrong = await command(["delete", "s-web-search", "--confirm", "wrong"]);
+    expect(wrong.code).toBe(1);
+    expect(existsSync(skillPath)).toBe(true);
+
+    const deleted = await command(["delete", "s-web-search", "--confirm", "s-web-search"]);
+    expect(deleted.code).toBe(0);
+    expect(existsSync(skillPath)).toBe(false);
   });
 });

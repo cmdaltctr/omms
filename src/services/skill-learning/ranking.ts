@@ -5,6 +5,7 @@ import {
   type SkillsDb,
 } from "../storage/skills/turn-queries.js";
 import type { SkillMode } from "../storage/skills/proposals.js";
+import { indexPayloadJson } from "./archive-rule.js";
 import type { SkillIndex } from "./skill-index.js";
 import type { SkillStore } from "../storage/skills/store.js";
 
@@ -85,12 +86,12 @@ export async function rankSkills(
   order: SkillOrder = "uses"
 ): Promise<SkillRanking[]> {
   const db = await store.existingDb();
-  const entries = index.entries.map((e) => ({ name: e.name, path: e.path }));
+  const payload = indexPayloadJson(index);
   const rankings: SkillRanking[] = [];
   const seen = new Set<string>();
   const appliedAt = db ? await appliedTimes(db) : () => null;
   if (db) {
-    const rows = await rankingRows(db, JSON.stringify(entries), now - RANKING_WINDOW_MS);
+    const rows = await rankingRows(db, payload, now - RANKING_WINDOW_MS);
     for (const row of rows) {
       const path = row.path == null ? null : String(row.path);
       const uses = Number(row.uses);

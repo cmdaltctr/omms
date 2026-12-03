@@ -3,7 +3,14 @@ import { Lightbulb, Sparkles } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import { Select } from "$lib/components/ui/select";
 import { useSettingsText } from "$lib/i18n/settings";
-import { skillsApi, type FolderRow, type ProposalSummary, type SkillIdea } from "$lib/skills-api";
+import { ROUTES } from "$lib/routes";
+import {
+  folderDisplay,
+  skillsApi,
+  type FolderRow,
+  type ProposalSummary,
+  type SkillIdea,
+} from "$lib/skills-api";
 import { summaryOf } from "$lib/skills-model";
 import { DraftNotice, useDraftNotice } from "./DraftNotice";
 import { ProposalCard } from "./ProposalCard";
@@ -70,7 +77,7 @@ function IdeaCard({
             >
               {folders.map((item) => (
                 <option key={item.path} value={item.path}>
-                  {item.path}
+                  {folderDisplay(item)}
                 </option>
               ))}
             </Select>
@@ -89,15 +96,20 @@ function IdeaCard({
 /** Find new skill ideas from recorded turns, then draft one into a watched folder. */
 export function SkillIdeas({
   folders,
+  recording = true,
   onDrafted,
+  onOpenRecording,
 }: {
   folders: FolderRow[];
+  recording?: boolean;
   onDrafted: () => void;
+  onOpenRecording?: () => void;
 }) {
   const s = useSettingsText();
   const [ideas, setIdeas] = useState<SkillIdea[] | null>(null);
   const [busy, setBusy] = useState(false);
   const notice = useDraftNotice();
+  const recordingHref = `${ROUTES.skills}#skills-section-recording`;
 
   async function find() {
     setBusy(true);
@@ -109,33 +121,53 @@ export function SkillIdeas({
   }
 
   return (
-    <section className="space-y-3" aria-label={s("New skill ideas")}>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => void find()}
-        >
-          <Lightbulb aria-hidden="true" />
-          {s("Find new skill ideas")}
-        </Button>
-        {busy ? <span className="text-sm text-muted-foreground">{s("Looking…")}</span> : null}
-      </div>
-      <DraftNotice notice={notice.value} />
-      {ideas && ideas.length === 0 ? (
+    <section className="space-y-3" aria-label={s("Ideas")}>
+      <h2 className="text-section-title font-semibold">{s("Ideas")}</h2>
+      {!recording ? (
         <p className="text-sm text-muted-foreground">
-          {s("No new skill ideas in the recorded turns.")}
+          {s("Skill ideas come from recorded turns. Turn on recording to find new ideas.")}{" "}
+          <a
+            className="underline"
+            href={recordingHref}
+            onClick={(event) => {
+              if (!onOpenRecording) return;
+              event.preventDefault();
+              onOpenRecording();
+            }}
+          >
+            {s("Open Recording")}
+          </a>
         </p>
-      ) : null}
-      {ideas && ideas.length > 0 ? (
-        <ul className="space-y-3">
-          {ideas.map((idea) => (
-            <IdeaCard key={idea.name} idea={idea} folders={folders} onDrafted={onDrafted} />
-          ))}
-        </ul>
-      ) : null}
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => void find()}
+            >
+              <Lightbulb aria-hidden="true" />
+              {s("Find new skill ideas")}
+            </Button>
+            {busy ? <span className="text-sm text-muted-foreground">{s("Looking…")}</span> : null}
+          </div>
+          <DraftNotice notice={notice.value} />
+          {ideas && ideas.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {s("No new skill ideas in the recorded turns.")}
+            </p>
+          ) : null}
+          {ideas && ideas.length > 0 ? (
+            <ul className="space-y-3">
+              {ideas.map((idea) => (
+                <IdeaCard key={idea.name} idea={idea} folders={folders} onDrafted={onDrafted} />
+              ))}
+            </ul>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

@@ -68,7 +68,7 @@ it("shows the Suggested badge, counts and mode on a ranked row", () => {
   expect(html).toContain("Uses 12");
   expect(html).toContain("Failed turns 3");
   expect(html).toContain("Manual");
-  expect(html).toContain("/home/u/.agents/skills");
+  expect(html).not.toContain("/home/u/.agents/skills");
   const plain = renderToStaticMarkup(
     <SkillList skills={[skill()]} folders={folders} onOpen={() => {}} />
   );
@@ -194,10 +194,10 @@ const page = (o: SkillsOverview | null, turns: number | null, recent: ProposalSu
     />
   );
 
-it("explains an off recording with a link to the settings card, and keeps folders and skills", () => {
+it("explains an off recording with a link to the Recording section, and keeps folders and skills", () => {
   const html = page(overview(false), 0);
   expect(html).toContain("Nothing is recorded yet");
-  expect(html).toContain('href="/settings#settings-section-skill-learning"');
+  expect(html).toContain('href="/skills#skills-section-recording"');
   expect(html).toContain("Watched folders");
   expect(html).toContain("s-web-search");
   expect(html).not.toContain("Record past turns");

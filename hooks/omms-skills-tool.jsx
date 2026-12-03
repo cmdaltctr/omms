@@ -28,6 +28,10 @@ const MODES = [
   "apply",
   "reject",
   "undo",
+  "archived",
+  "archive",
+  "restore",
+  "delete",
   "help",
 ];
 
@@ -38,7 +42,9 @@ export const DESCRIPTION = [
   'To fix a skill yourself: call "evidence" (skill, limit) for its SKILL.md and recorded turns, write the fixed SKILL.md, then call "propose" (skill, or idea with folder; content, summary, evidence turn ids). Show the user the diff.',
   "This path makes no external API call, but the recorded turn text enters this session.",
   '"proposals" (state), "show" (id): review proposals and their diffs.',
-  '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id), "help".',
+  '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id).',
+  '"archived": list archived skills. "archive" (skill, confirm), "restore" (id), "delete" (skill or id, confirm): archive, restore and delete only when the user asks; call without confirm first and show the user the preview; archive needs confirm: true; delete needs confirm set to the exact skill name.',
+  '"help".',
 ].join(" ");
 
 export const INPUT_SCHEMA = {
@@ -84,6 +90,11 @@ export const INPUT_SCHEMA = {
       type: "array",
       items: { type: "number" },
       description: "Ids of the recorded turns that show the need (propose).",
+    },
+    confirm: {
+      anyOf: [{ type: "boolean" }, { type: "string" }],
+      description:
+        "Confirm archiving (true) or permanent deletion (exact skill name). Omit to preview.",
     },
   },
 };
@@ -138,10 +149,26 @@ function skillsArgs(input) {
   }
   if (mode === "list") flag("order", text(input.order));
   if (mode === "proposals") flag("state", text(input.state));
-  if (["show", "apply", "reject", "undo"].includes(mode)) {
+  if (["show", "apply", "reject", "undo", "restore"].includes(mode)) {
     const id = text(input.id);
     if (!id) return { error: `${mode} needs an id.` };
     flag("id", id);
+  }
+  if (mode === "archive") {
+    const skill = text(input.skill);
+    if (!skill) return { error: "archive needs a skill." };
+    flag("skill", skill);
+    if (input.confirm === true) args.push("--yes");
+  }
+  if (mode === "delete") {
+    const skill = text(input.skill);
+    const id = text(input.id);
+    if (!skill && !id) return { error: "delete needs a skill or an id." };
+    if (skill) flag("skill", skill);
+    if (id) flag("id", id);
+    if (typeof input.confirm === "string" && input.confirm.trim()) {
+      flag("confirm", input.confirm.trim());
+    }
   }
   // The agent applied it, so the command records agent, as on Pi and OpenCode.
   if (mode === "apply") args.push("--applied-by", "agent");

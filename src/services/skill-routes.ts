@@ -1,4 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname } from "node:path";
 import {
   RECORDING_OFF_TEXT,
   runSkillOperation,
@@ -13,6 +15,8 @@ import { undoProposal } from "./skill-learning/apply.js";
 import { turnFailures, skillFailureGroups } from "./skill-learning/failures.js";
 import { explainFailures } from "./skill-learning/failure-explain.js";
 import { skillHistory, withCanUndo } from "./skill-learning/history.js";
+import { homeRelative } from "./skill-learning/home-path.js";
+import { routeSkillArchive } from "./skill-archive-routes.js";
 import { skillOperationsDeps } from "./skill-learning/operations-deps.js";
 import { JsonBodyError } from "./web-server/route-policy.js";
 import {
@@ -79,6 +83,14 @@ const STATUS_BY_CODE: Record<string, number> = {
   "read-only": 409,
   "not-configured": 409,
   busy: 409,
+  "not-indexed": 409,
+  "folder-root": 409,
+  "nested-skills": 409,
+  "outside-watched": 409,
+  "archive-folder-taken": 409,
+  "target-exists": 409,
+  "parent-missing": 409,
+  "confirm-mismatch": 409,
   "import-error": 400,
   timeout: 502,
   "no-tool-call": 502,
@@ -112,12 +124,26 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function isRealSkillFolder(skillPath: string): boolean {
+  try {
+    return !lstatSync(dirname(skillPath)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 function folderCounts(index: SkillIndex, exists: (folder: string) => boolean) {
-  return index.folders.map((folder) => ({
-    path: folder,
-    skills: index.entries.filter((e) => e.folder === folder).length,
-    exists: exists(folder),
-  }));
+  const home = homedir();
+  return index.folders.map((folder) => {
+    const entries = index.entries.filter((e) => e.folder === folder);
+    return {
+      path: folder,
+      display: homeRelative(folder, home),
+      skills: entries.length,
+      realSkills: entries.filter((e) => isRealSkillFolder(e.path)).length,
+      exists: exists(folder),
+    };
+  });
 }
 
 /**
@@ -163,6 +189,17 @@ async function dispatch(
   const store = new SkillStore(skillsDbPath(settings.storagePath));
   const now = Date.now();
   const index = () => getSkillIndex(settings.folders, now);
+
+  const runOp = (mode: string, args: SkillOperationArgs) =>
+    runSkillOperation(mode, args, skillOperationsDeps(ctx.cwd, "person", ctx.configModule));
+
+  const archivedRoute = await routeSkillArchive(path, method, url, readBody, {
+    run: runOp,
+    fromOperation,
+    fail,
+    text,
+  });
+  if (archivedRoute) return archivedRoute;
 
   if (method === "GET") {
     if (path === "/api/skills") {
@@ -234,9 +271,7 @@ async function dispatch(
 
   if (method !== "POST") return undefined;
   const operation = (mode: string, args: SkillOperationArgs) =>
-    runSkillOperation(mode, args, skillOperationsDeps(ctx.cwd, "person", ctx.configModule)).then(
-      fromOperation
-    );
+    runOp(mode, args).then(fromOperation);
 
   switch (path) {
     case "/api/skills/draft": {

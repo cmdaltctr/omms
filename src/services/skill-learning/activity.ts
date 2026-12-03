@@ -1,4 +1,10 @@
 import {
+  hostUseRows,
+  lastUsedByPathRows,
+  methodUseRows,
+  projectUseRows,
+} from "../storage/skills/breakdown-queries.js";
+import {
   bucketUseRows,
   dailyUseRows,
   skillUseRows,
@@ -8,12 +14,14 @@ import {
 import {
   ACTIVITY_DEFAULT_TOP,
   activityWindow,
+  previousWindow,
   utcYear,
   type ActivityBucket,
   type ActivityQuery,
 } from "./activity-range.js";
+import { indexPayloadJson } from "./archive-rule.js";
 import type { SkillIndex } from "./skill-index.js";
-import type { SkillStore } from "../storage/skills/store.js";
+import type { SkillStore, SkillUseMethod } from "../storage/skills/store.js";
 
 /** The per-skill chart always shows this many days. */
 export const SKILL_DAILY_DAYS = 30;
@@ -35,6 +43,41 @@ export interface PeriodUses {
   failed: number;
 }
 
+export const ACTIVITY_MAX_PROJECTS = 8;
+
+export interface HostUses {
+  host: string;
+  uses: number;
+  failed: number;
+}
+
+export interface ProjectUses {
+  project: string | null;
+  uses: number;
+  failed: number;
+}
+
+export interface MethodUses {
+  method: SkillUseMethod;
+  uses: number;
+  failed: number;
+}
+
+export interface PreviousTotals {
+  uses: number;
+  failed: number;
+  activeSkills: number;
+  start: number;
+  end: number;
+}
+
+export interface UnusedSkill {
+  name: string;
+  path: string;
+  /** All-time most recent recorded use timestamp, or `null` if never used. */
+  lastUsedAt: number | null;
+}
+
 export interface SkillActivity {
   bucket: ActivityBucket;
   /** One entry per period of the window, oldest first, zero-filled. */
@@ -44,6 +87,13 @@ export interface SkillActivity {
   topSkills: { name: string; path: string | null; uses: number; failed: number }[];
   /** Distinct skills used in the window, so a list of the top skills knows when to stop. */
   topTotal: number;
+  hosts: HostUses[];
+  projects: ProjectUses[];
+  /** Distinct projects with a use in the window; `null` counts as one. */
+  projectTotal: number;
+  methods: MethodUses[];
+  previous: PreviousTotals | null;
+  unused: UnusedSkill[];
   totals: { uses: number; failed: number; activeSkills: number };
   /** Months with a use, and years with a use plus this year, newest first. */
   available: { months: string[]; years: number[] };
@@ -60,8 +110,7 @@ function fillKeys(keys: string[], rows: Record<string, unknown>[]): PeriodUses[]
 const asDays = (series: PeriodUses[]): DailyUses[] =>
   series.map(({ key, uses, failed }) => ({ day: key, uses, failed }));
 
-const entriesJson = (index: SkillIndex) =>
-  JSON.stringify(index.entries.map((e) => ({ name: e.name, path: e.path })));
+const entriesJson = (index: SkillIndex) => indexPayloadJson(index);
 
 /**
  * One skill's uses and failed turns for each of the last 30 UTC days, oldest
@@ -109,12 +158,61 @@ export async function skillActivity(
   const available = await availablePeriods(db, json, now);
   const oldest = available.months.at(-1);
   const window = activityWindow(query, now, oldest ? Number(oldest.slice(0, 4)) : null);
+  const prev = previousWindow(query, window);
   const keyRows = db ? await bucketUseRows(db, query.bucket, json, window.start, window.end) : [];
   const skillRows = db ? await skillUseRows(db, json, window.start, window.end) : [];
+  const [hostRows, projectRows, methodRows, prevRows, lastUsedRows] = db
+    ? await Promise.all([
+        hostUseRows(db, json, window.start, window.end),
+        projectUseRows(db, json, window.start, window.end),
+        methodUseRows(db, json, window.start, window.end),
+        prev ? skillUseRows(db, json, prev.start, prev.end) : Promise.resolve([]),
+        lastUsedByPathRows(db, json),
+      ])
+    : [[], [], [], [], []];
+  const lastUsedByPath = new Map<string, number>();
+  for (const r of lastUsedRows) {
+    if (r.path != null && r.last_used_at != null) {
+      lastUsedByPath.set(String(r.path), Number(r.last_used_at));
+    }
+  }
   const series = fillKeys(window.keys, keyRows);
   const skills = skillRows.map((r) => ({
     name: String(r.name),
     path: r.path == null ? null : String(r.path),
+    uses: Number(r.uses),
+    failed: Number(r.failed),
+  }));
+  const usedPaths = new Set(skills.map((s) => s.path).filter((p): p is string => p !== null));
+  const unused: UnusedSkill[] = index.entries
+    .filter((entry) => !usedPaths.has(entry.path))
+    .map((entry) => ({
+      name: entry.name,
+      path: entry.path,
+      lastUsedAt: lastUsedByPath.get(entry.path) ?? null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+  const previous: PreviousTotals | null = prev
+    ? {
+        uses: prevRows.reduce((n, r) => n + Number(r.uses), 0),
+        failed: prevRows.reduce((n, r) => n + Number(r.failed), 0),
+        activeSkills: prevRows.length,
+        start: prev.start,
+        end: prev.end,
+      }
+    : null;
+  const hosts: HostUses[] = hostRows.map((r) => ({
+    host: String(r.host),
+    uses: Number(r.uses),
+    failed: Number(r.failed),
+  }));
+  const allProjects: ProjectUses[] = projectRows.map((r) => ({
+    project: r.project == null ? null : String(r.project),
+    uses: Number(r.uses),
+    failed: Number(r.failed),
+  }));
+  const methods: MethodUses[] = methodRows.map((r) => ({
+    method: String(r.method) as SkillUseMethod,
     uses: Number(r.uses),
     failed: Number(r.failed),
   }));
@@ -124,6 +222,12 @@ export async function skillActivity(
     days: query.bucket === "day" ? asDays(series) : [],
     topSkills: skills.slice(0, top),
     topTotal: skills.length,
+    hosts,
+    projects: allProjects.slice(0, ACTIVITY_MAX_PROJECTS),
+    projectTotal: allProjects.length,
+    methods,
+    previous,
+    unused,
     totals: {
       uses: series.reduce((n, d) => n + d.uses, 0),
       failed: series.reduce((n, d) => n + d.failed, 0),

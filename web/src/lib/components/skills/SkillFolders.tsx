@@ -3,9 +3,13 @@ import { FolderPlus, RotateCcw, X } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import { Input } from "$lib/components/ui/input";
 import { useSettingsText } from "$lib/i18n/settings";
-import type { FolderRow } from "$lib/skills-api";
+import { folderDisplay, type FolderRow } from "$lib/skills-api";
 import { fill, withFolder, withoutFolder } from "$lib/skills-model";
+import { Callout } from "./Callout";
 import { useSkillSettings } from "./use-skill-settings";
+
+const HOME_FOLDER_GUIDE =
+  "https://github.com/cmdaltctr/omms/blob/main/docs/skill-learning.md#unused-skills-and-the-archive";
 
 /** The watched folders. Every change saves `skillFolders` through the Settings save flow. */
 export function SkillFolders({
@@ -22,6 +26,7 @@ export function SkillFolders({
   const paths = folders.map((folder) => folder.path);
   // Reset needs the key in the file; without it the default folders already apply.
   const canReset = snapshot?.settings.skillFolders?.source === "global";
+  const showHomeCallout = folders.filter((folder) => (folder.realSkills ?? 0) > 0).length >= 2;
 
   async function apply(next: string[] | null) {
     setError("");
@@ -34,11 +39,7 @@ export function SkillFolders({
   }
 
   return (
-    <section
-      id="skills-section-folders"
-      className="scroll-mt-4 space-y-3"
-      aria-label={s("Watched folders")}
-    >
+    <section className="space-y-3" aria-label={s("Watched folders")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-section-title font-semibold">{s("Watched folders")}</h2>
         {canReset ? (
@@ -54,18 +55,31 @@ export function SkillFolders({
           </Button>
         ) : null}
       </div>
+      {showHomeCallout ? (
+        <Callout tone="info">
+          <p>
+            {s(
+              "Keep your skills in one home folder, such as ~/.agents/skills, and link it into each tool's skills folder. Archive then works in one place."
+            )}{" "}
+            <a className="underline" href={HOME_FOLDER_GUIDE} target="_blank" rel="noreferrer">
+              {s("Read the guide")}
+            </a>
+          </p>
+        </Callout>
+      ) : null}
       {folders.length === 0 ? (
         <p className="text-sm text-muted-foreground">{s("No folders are watched.")}</p>
       ) : (
         <ul className="space-y-3">
-          {folders.map((folder) => (
+          {folders.map((folder, index) => (
             <li
               key={folder.path}
-              className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
+              id={`skill-folder-${index}`}
+              className="flex min-w-0 scroll-mt-4 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5"
             >
               <div className="min-w-0 flex-1">
-                <p dir="ltr" className="break-all font-mono text-xs text-start">
-                  {folder.path}
+                <p dir="ltr" title={folder.path} className="break-all font-mono text-xs text-start">
+                  <bdi>{folderDisplay(folder)}</bdi>
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {folder.exists
@@ -80,7 +94,7 @@ export function SkillFolders({
                 variant="ghost"
                 size="icon-sm"
                 disabled={busy}
-                aria-label={fill(s("Remove folder {path}"), { path: folder.path })}
+                aria-label={fill(s("Remove folder {path}"), { path: folderDisplay(folder) })}
                 title={s("Remove folder")}
                 onClick={() => void apply(withoutFolder(paths, folder.path))}
               >

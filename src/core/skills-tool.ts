@@ -17,6 +17,10 @@ export const SKILLS_TOOL_MODES = [
   "apply",
   "reject",
   "undo",
+  "archived",
+  "archive",
+  "restore",
+  "delete",
   "help",
 ] as const;
 
@@ -27,7 +31,9 @@ export const SKILLS_TOOL_DESCRIPTION = [
   'To fix a skill yourself: call "evidence" (skill, limit) for its SKILL.md and recorded turns, write the fixed SKILL.md, then call "propose" (skill, or idea with folder; content, summary, evidence turn ids). Show the user the diff.',
   "This path makes no external API call, but the recorded turn text enters this session.",
   '"proposals" (state): list proposals as summaries, with line counts and no content or diff. "show" (id): one proposal with its diff and content.',
-  '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id), "help".',
+  '"apply" (id): write a pending proposal to its SKILL.md, only when the user asks. "reject" (id), "undo" (id).',
+  '"archived": list archived skills. "archive" (skill, confirm), "restore" (id), "delete" (skill or id, confirm): archive, restore and delete only when the user asks; call without confirm first and show the user the preview; archive needs confirm: true; delete needs confirm set to the exact skill name.',
+  '"help".',
 ].join(" ");
 
 /** JSON Schema for the tool input; the V2 adapter passes it as is. */
@@ -53,6 +59,7 @@ export const SKILLS_TOOL_INPUT_SCHEMA = {
     content: { type: "string" },
     summary: { type: "string" },
     evidence: { type: "array", items: { type: "number" } },
+    confirm: { anyOf: [{ type: "boolean" }, { type: "string" }] },
   },
   additionalProperties: false,
 } as const;
@@ -69,6 +76,7 @@ export interface SkillsToolArgs {
   content?: string;
   summary?: string;
   evidence?: number[];
+  confirm?: boolean | string;
 }
 
 /** Run one `skills` tool call for the project in `directory`; returns the result as JSON. */

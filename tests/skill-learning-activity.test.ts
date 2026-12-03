@@ -416,3 +416,271 @@ describe("query parameter clamping", () => {
     expect(intParam(url("n=Infinity"), "n", 1, 200, 20)).toBe(20);
   });
 });
+
+describe("activity breakdowns by host, project and method", () => {
+  const TODAY = Date.UTC(2026, 9, 20, 12);
+  const at = (y: number, m: number, d: number, h = 12) => Date.UTC(y, m - 1, d, h);
+
+  function customTurn(opts: {
+    host: string;
+    projectName: string | null;
+    createdAt: number;
+    failed?: boolean;
+    skillUses: {
+      name: string;
+      path: string | null;
+      method: "tool" | "read" | "command";
+      position: number | null;
+    }[];
+  }) {
+    seq += 1;
+    return {
+      turnKey: `${opts.host}:s1:u${seq}`,
+      host: opts.host,
+      sessionId: "s1",
+      projectTag: opts.projectName ? `proj:${opts.projectName}` : null,
+      projectName: opts.projectName,
+      provider: null,
+      model: null,
+      createdAt: opts.createdAt,
+      prompt: `prompt ${seq}`,
+      replies: ["reply"],
+      redacted: true,
+      toolCalls: [
+        { name: "Read", input: "x", outcome: "ok" as const, error: null },
+        { name: "Skill", input: "s", outcome: "ok" as const, error: null },
+        { name: "Read", input: "r", outcome: "ok" as const, error: null },
+        { name: "Read", input: "r2", outcome: "ok" as const, error: null },
+        ...(opts.failed
+          ? [{ name: "Bash", input: "y", outcome: "error" as const, error: "exit 1" }]
+          : []),
+      ],
+      skillUses: opts.skillUses,
+    };
+  }
+
+  it("reports hosts, projects, projectTotal and methods across days, months and years", async () => {
+    const alpha = addSkill("alpha");
+    const beta = addSkill("beta");
+    const s = await setup();
+
+    // 1. claude-code, proj-a, failed: alpha via tool@1 and read@3 -> counts once as tool.
+    await s.store.insertTurn(
+      customTurn({
+        host: "claude-code",
+        projectName: "proj-a",
+        createdAt: at(2026, 10, 18),
+        failed: true,
+        skillUses: [
+          { name: "alpha", path: alpha, method: "read", position: 3 },
+          { name: "alpha", path: alpha, method: "tool", position: 1 },
+        ],
+      })
+    );
+    // 2. claude-code, proj-a, ok: two skills in one turn -> counts once for each (command & read).
+    await s.store.insertTurn(
+      customTurn({
+        host: "claude-code",
+        projectName: "proj-a",
+        createdAt: at(2026, 10, 19),
+        skillUses: [
+          { name: "alpha", path: alpha, method: "command", position: -1 },
+          { name: "beta", path: beta, method: "read", position: 0 },
+        ],
+      })
+    );
+    // 3. pi, null project, ok: beta via tool@0 (tie at position 0 with read -> read < tool).
+    await s.store.insertTurn(
+      customTurn({
+        host: "pi",
+        projectName: null,
+        createdAt: at(2026, 10, 15),
+        skillUses: [
+          { name: "beta", path: beta, method: "tool", position: 0 },
+          { name: "beta", path: beta, method: "read", position: 0 },
+        ],
+      })
+    );
+    // 4. pi, proj-b, earlier in 2026 (outside 30 days, inside month 2026 and year).
+    await s.store.insertTurn(
+      customTurn({
+        host: "pi",
+        projectName: "proj-b",
+        createdAt: at(2026, 4, 10),
+        failed: true,
+        skillUses: [{ name: "alpha", path: alpha, method: "command", position: -1 }],
+      })
+    );
+    // 5. opencode, proj-c, in 2025 (inside years only).
+    await s.store.insertTurn(
+      customTurn({
+        host: "opencode",
+        projectName: "proj-c",
+        createdAt: at(2025, 6, 1),
+        skillUses: [{ name: "alpha", path: alpha, method: "tool", position: 0 }],
+      })
+    );
+
+    const days = await s.skillActivity(s.store, s.index, TODAY, 30);
+    expect(days.totals).toEqual({ uses: 4, failed: 1, activeSkills: 2 });
+    expect(days.hosts).toEqual([
+      { host: "claude-code", uses: 3, failed: 1 },
+      { host: "pi", uses: 1, failed: 0 },
+    ]);
+    expect(days.projects).toEqual([
+      { project: "proj-a", uses: 3, failed: 1 },
+      { project: null, uses: 1, failed: 0 },
+    ]);
+    expect(days.projectTotal).toBe(2);
+    expect(days.methods).toEqual([
+      { method: "read", uses: 2, failed: 0 },
+      { method: "command", uses: 1, failed: 0 },
+      { method: "tool", uses: 1, failed: 1 },
+    ]);
+    expect(days.hosts.reduce((n, r) => n + r.uses, 0)).toBe(days.totals.uses);
+    expect(days.methods.reduce((n, r) => n + r.uses, 0)).toBe(days.totals.uses);
+
+    const months = await s.skillActivity(s.store, s.index, TODAY, { bucket: "month", year: 2026 });
+    expect(months.totals).toEqual({ uses: 5, failed: 2, activeSkills: 2 });
+    expect(months.hosts).toEqual([
+      { host: "claude-code", uses: 3, failed: 1 },
+      { host: "pi", uses: 2, failed: 1 },
+    ]);
+    expect(months.projects).toEqual([
+      { project: "proj-a", uses: 3, failed: 1 },
+      { project: "proj-b", uses: 1, failed: 1 },
+      { project: null, uses: 1, failed: 0 },
+    ]);
+    expect(months.projectTotal).toBe(3);
+    expect(months.methods).toEqual([
+      { method: "command", uses: 2, failed: 1 },
+      { method: "read", uses: 2, failed: 0 },
+      { method: "tool", uses: 1, failed: 1 },
+    ]);
+    expect(months.hosts.reduce((n, r) => n + r.uses, 0)).toBe(months.totals.uses);
+    expect(months.methods.reduce((n, r) => n + r.uses, 0)).toBe(months.totals.uses);
+
+    const years = await s.skillActivity(s.store, s.index, TODAY, { bucket: "year" });
+    expect(years.totals).toEqual({ uses: 6, failed: 2, activeSkills: 2 });
+    expect(years.hosts).toEqual([
+      { host: "claude-code", uses: 3, failed: 1 },
+      { host: "pi", uses: 2, failed: 1 },
+      { host: "opencode", uses: 1, failed: 0 },
+    ]);
+    expect(years.projectTotal).toBe(4);
+    expect(years.hosts.reduce((n, r) => n + r.uses, 0)).toBe(years.totals.uses);
+    expect(years.methods.reduce((n, r) => n + r.uses, 0)).toBe(years.totals.uses);
+  });
+
+  it("caps projects to 8 while projectTotal counts every distinct project including null", async () => {
+    const alpha = addSkill("alpha");
+    const s = await setup();
+    for (let i = 1; i <= 9; i++) {
+      await s.store.insertTurn(
+        customTurn({
+          host: "pi",
+          projectName: `proj-${String(i).padStart(2, "0")}`,
+          createdAt: at(2026, 10, 15),
+          skillUses: [{ name: "alpha", path: alpha, method: "tool", position: 0 }],
+        })
+      );
+    }
+    await s.store.insertTurn(
+      customTurn({
+        host: "pi",
+        projectName: null,
+        createdAt: at(2026, 10, 15),
+        skillUses: [{ name: "alpha", path: alpha, method: "tool", position: 0 }],
+      })
+    );
+
+    const result = await s.skillActivity(s.store, s.index, TODAY, 30);
+    expect(result.projects).toHaveLength(8);
+    expect(result.projectTotal).toBe(10);
+  });
+});
+
+describe("previous period and unused skills", () => {
+  const TODAY = Date.UTC(2026, 9, 20, 12);
+  const at = (y: number, m: number, d: number, h = 12) => Date.UTC(y, m - 1, d, h);
+
+  it("computes previousWindow for days, one month, 12 months and null for years", async () => {
+    const range = await import("../src/services/skill-learning/activity-range.js");
+    const daysQ = { bucket: "day" as const, days: 30 };
+    const daysW = range.activityWindow(daysQ, TODAY, null);
+    expect(range.previousWindow(daysQ, daysW)).toEqual({
+      start: daysW.start - 30 * DAY,
+      end: daysW.start,
+    });
+
+    const janQ = { bucket: "day" as const, month: "2026-01" };
+    const janW = range.activityWindow(janQ, TODAY, null);
+    expect(range.previousWindow(janQ, janW)).toEqual({
+      start: Date.UTC(2025, 11, 1),
+      end: Date.UTC(2026, 0, 1),
+    });
+
+    const marLeapQ = { bucket: "day" as const, month: "2024-03" };
+    const marLeapW = range.activityWindow(marLeapQ, TODAY, null);
+    expect(range.previousWindow(marLeapQ, marLeapW)).toEqual({
+      start: Date.UTC(2024, 1, 1),
+      end: Date.UTC(2024, 2, 1),
+    });
+
+    const monthsQ = { bucket: "month" as const, year: 2026 };
+    const monthsW = range.activityWindow(monthsQ, TODAY, null);
+    expect(range.previousWindow(monthsQ, monthsW)).toEqual({
+      start: Date.UTC(2025, 0, 1),
+      end: Date.UTC(2026, 0, 1),
+    });
+
+    const yearsQ = { bucket: "year" as const };
+    const yearsW = range.activityWindow(yearsQ, TODAY, 2024);
+    expect(range.previousWindow(yearsQ, yearsW)).toBeNull();
+  });
+
+  it("returns previous totals and unused watched skills for the chosen window", async () => {
+    const alpha = addSkill("alpha");
+    const beta = addSkill("beta");
+    const gamma = addSkill("gamma");
+    const s = await setup();
+
+    // alpha: used in current 30-day window and previous 30-day window.
+    await s.store.insertTurn(turn("alpha", alpha, at(2026, 10, 10)));
+    await s.store.insertTurn(turn("alpha", alpha, at(2026, 9, 10), true));
+    // beta: used only in the previous 30-day window (so unused in last 30 days).
+    await s.store.insertTurn(turn("beta", beta, at(2026, 9, 5)));
+    // gamma: never used.
+    // ghost: recorded outside watched folders in the previous window; never listed as unused.
+    await s.store.insertTurn(turn("ghost", "/outside/ghost/SKILL.md", at(2026, 9, 8)));
+
+    const days = await s.skillActivity(s.store, s.index, TODAY, 30);
+    expect(days.previous).toEqual({
+      uses: 3,
+      failed: 1,
+      activeSkills: 3,
+      start: Date.UTC(2026, 7, 22),
+      end: Date.UTC(2026, 8, 21),
+    });
+    expect(days.unused).toEqual([
+      { name: "beta", path: beta, lastUsedAt: at(2026, 9, 5) },
+      { name: "gamma", path: gamma, lastUsedAt: null },
+    ]);
+
+    // Over 2026 months, beta was used so only gamma is unused.
+    const months = await s.skillActivity(s.store, s.index, TODAY, { bucket: "month", year: 2026 });
+    expect(months.previous).toEqual({
+      uses: 0,
+      failed: 0,
+      activeSkills: 0,
+      start: Date.UTC(2025, 0, 1),
+      end: Date.UTC(2026, 0, 1),
+    });
+    expect(months.unused).toEqual([{ name: "gamma", path: gamma, lastUsedAt: null }]);
+
+    // Years has previous === null.
+    const years = await s.skillActivity(s.store, s.index, TODAY, { bucket: "year" });
+    expect(years.previous).toBeNull();
+    expect(years.unused).toEqual([{ name: "gamma", path: gamma, lastUsedAt: null }]);
+  });
+});

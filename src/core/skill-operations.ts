@@ -27,6 +27,7 @@ import {
 import { getSkillIndex } from "../services/skill-learning/skill-index.js";
 import type { SkillStore } from "../services/storage/skills/store.js";
 import { evidence, propose, undo } from "./skill-agent-modes.js";
+import { archivedMode, archiveMode, deleteMode, restoreMode } from "./skill-archive-operations.js";
 import { reply, resolveSkillPath, watchedTarget } from "./skill-operation-reply.js";
 
 /**
@@ -46,6 +47,10 @@ export const SKILL_OPERATION_MODES = [
   "apply",
   "reject",
   "undo",
+  "archived",
+  "archive",
+  "restore",
+  "delete",
   "help",
 ] as const;
 
@@ -80,6 +85,8 @@ export interface SkillOperationArgs {
   summary?: string;
   /** Propose: the turn ids that show the need, as numbers, `T12` labels or `12,14`. */
   evidence?: Array<number | string> | string;
+  /** Archive (`true`) or delete (exact skill name). Without it, both return a preview. */
+  confirm?: boolean | string;
 }
 
 export interface SkillOperationsDeps {
@@ -92,6 +99,8 @@ export interface SkillOperationsDeps {
   /** Recorded on apply: `agent` for the host tools, `person` for the terminal. */
   appliedBy: "person" | "agent";
   now?: () => number;
+  /** Home folder used for `~/...` archive ids and display paths (defaults to `homedir()`). */
+  home?: string;
 }
 
 export interface SkillOperationResult {
@@ -135,6 +144,18 @@ const HELP: Array<{ mode: SkillOperationMode; args: string; description: string 
   { mode: "apply", args: "id", description: "Write a pending proposal to its SKILL.md" },
   { mode: "reject", args: "id", description: "Reject a pending proposal" },
   { mode: "undo", args: "id", description: "Restore the file an applied proposal changed" },
+  { mode: "archived", args: "", description: "List archived skills across watched folders" },
+  {
+    mode: "archive",
+    args: "skill, confirm?",
+    description: "Preview or archive a skill into <watched>/archived/ (confirm: true to archive)",
+  },
+  { mode: "restore", args: "id", description: "Restore an archived skill to its original folder" },
+  {
+    mode: "delete",
+    args: "skill | id, confirm?",
+    description: "Preview or permanently delete a skill (confirm must equal the exact skill name)",
+  },
   { mode: "help", args: "", description: "This list" },
 ];
 
@@ -431,6 +452,14 @@ export async function runSkillOperation(
         return await apply(args, deps, now);
       case "reject":
         return await reject(args, deps, now);
+      case "archived":
+        return archivedMode(deps);
+      case "archive":
+        return archiveMode(args, deps, now);
+      case "restore":
+        return restoreMode(args, deps);
+      case "delete":
+        return deleteMode(args, deps, now);
       case "help":
         return help();
     }

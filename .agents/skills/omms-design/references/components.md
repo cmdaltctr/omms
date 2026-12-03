@@ -4,27 +4,31 @@ Read [visual foundations](foundations.md) before applying target styles. The pat
 
 ## Owners
 
-| UI element                    | OMMS file                                                                                |
-| ----------------------------- | ---------------------------------------------------------------------------------------- |
-| Button and variants           | `web/src/lib/components/ui/button.tsx`                                                   |
-| Input / textarea              | `web/src/lib/components/ui/input.tsx`, `textarea.tsx` in the same directory              |
-| Select                        | `web/src/lib/components/ui/select.tsx`                                                   |
-| Label / checkbox              | `web/src/lib/components/ui/label.tsx`, `checkbox.tsx` in the same directory              |
-| Dialog                        | `web/src/lib/components/ui/dialog.tsx`                                                   |
-| Badge / tooltip               | `web/src/lib/components/ui/badge.tsx`, `tooltip.tsx` in the same directory               |
-| Sidebar                       | `web/src/lib/components/explorer/AppSidebar.tsx`                                         |
-| Memory row/card               | `web/src/lib/components/explorer/MemoryCard.tsx`, `MemoryList.tsx` in the same directory |
-| Edit dialog                   | `web/src/lib/components/explorer/EditMemoryDialog.tsx`                                   |
-| Settings composition          | `web/src/lib/components/settings/SettingsView.tsx`                                       |
-| Settings sections and anchors | `web/src/lib/settings-sections.ts`                                                       |
-| App layout                    | `web/src/App.tsx`                                                                        |
-| Paged list                    | `web/src/lib/components/paged-list/` (`index.ts` exports the API)                        |
-| Chart primitives and cards    | `web/src/lib/components/ui/chart.tsx`, `web/src/lib/components/skills/charts/`           |
-| History timeline              | `web/src/lib/components/skills/SkillHistory.tsx`, `HistoryEntry.tsx`                     |
+| UI element                     | OMMS file                                                                                |
+| ------------------------------ | ---------------------------------------------------------------------------------------- |
+| Button and variants            | `web/src/lib/components/ui/button.tsx`                                                   |
+| Input / textarea               | `web/src/lib/components/ui/input.tsx`, `textarea.tsx` in the same directory              |
+| Select                         | `web/src/lib/components/ui/select.tsx`                                                   |
+| Label / checkbox               | `web/src/lib/components/ui/label.tsx`, `checkbox.tsx` in the same directory              |
+| Dialog                         | `web/src/lib/components/ui/dialog.tsx`                                                   |
+| Badge / tooltip                | `web/src/lib/components/ui/badge.tsx`, `tooltip.tsx` in the same directory               |
+| Sidebar                        | `web/src/lib/components/explorer/AppSidebar.tsx`                                         |
+| Memory row/card                | `web/src/lib/components/explorer/MemoryCard.tsx`, `MemoryList.tsx` in the same directory |
+| Edit dialog                    | `web/src/lib/components/explorer/EditMemoryDialog.tsx`                                   |
+| Settings composition           | `web/src/lib/components/settings/SettingsView.tsx`                                       |
+| Section chips                  | `web/src/lib/components/SectionChips.tsx`, `web/src/lib/page-sections.ts`                |
+| Settings sections and anchors  | `web/src/lib/settings-sections.ts`                                                       |
+| Skills sections and search     | `web/src/lib/skills-sections.ts`, `web/src/lib/components/skills/SkillsSearch.tsx`       |
+| Proposal confirm & bulk bar    | `web/src/lib/components/skills/ProposalDecisionDialog.tsx`, `PendingProposals.tsx`       |
+| Skill archive & delete dialogs | `web/src/lib/components/skills/SkillArchiveDialog.tsx`, `SkillDeleteDialog.tsx`          |
+| App layout                     | `web/src/App.tsx`                                                                        |
+| Paged list                     | `web/src/lib/components/paged-list/` (`index.ts` exports the API)                        |
+| Chart primitives and cards     | `web/src/lib/components/ui/chart.tsx`, `web/src/lib/components/skills/charts/`           |
+| History timeline               | `web/src/lib/components/skills/SkillHistory.tsx`, `HistoryEntry.tsx`                     |
 
 ## Buttons
 
-Use `$lib/components/ui/button`. Current variants are `default`, `outline`, `secondary`, `ghost`, `destructive`, `link`, and `chip`. Sizes are `default`, `xs`, `sm`, `lg`, `icon`, `icon-xs`, `icon-sm`, and `icon-lg`. The `chip` variant is a bordered, transparent toggle for a row of section choices: it sets `aria-pressed` on the selected chip and shows it with `bg-selection`. Put chips in a `role="group"` with a translated label and `flex flex-wrap gap-2`. The Settings page uses it.
+Use `$lib/components/ui/button`. Current variants are `default`, `outline`, `secondary`, `ghost`, `destructive`, `link`, and `chip`. Sizes are `default`, `xs`, `sm`, `lg`, `icon`, `icon-xs`, `icon-sm`, and `icon-lg`. The `chip` variant is a bordered, transparent toggle for a row of section choices: it sets `aria-pressed` on the selected chip and shows it with `bg-selection`. Mount `SectionChips` (`web/src/lib/components/SectionChips.tsx`) inside a `role="group"` with a translated label and `flex flex-wrap gap-2`. Both the Settings page (`SettingsView.tsx`) and the Skills list page (`SkillsView.tsx`) use `SectionChips` with URL-hash selection (`web/src/lib/page-sections.ts`).
 
 Keep the current variant API in the first pass. Apply the tinted primary treatment and target dimensions in the shared `buttonVariants`. Avoid local wrappers or repeated height overrides. The current default is `h-8`; the proposed default is `h-9`. Check toolbars and dialogs when this changes.
 
@@ -219,12 +223,12 @@ Rules:
 
 ## Long pages: sticky table of contents
 
-A view or page with several titled sections offers a table of contents so no section needs a long scroll to reach: the skill view (with the way back) and the Skills list page. Both mount one shared component, `web/src/lib/components/PageToc.tsx`, which carries the whole pattern; a new long page mounts it rather than copying it.
+A view or page with several titled sections offers a table of contents so no section needs a long scroll to reach, such as the single-skill view (`SkillDetail.tsx` with `SkillToc.tsx`). Pages with section chips (`SettingsView.tsx` and the Skills list page `SkillsView.tsx`) mount `SectionChips` instead of `PageToc`. Long views that need a floating table of contents mount `web/src/lib/components/PageToc.tsx` rather than copying it.
 
 - The sections of one skill's view come from `web/src/lib/skill-detail-sections.ts`, in page order: Uses, Mode, Proposals, History, Recent turns, Failures. Failures reads last, after Recent turns. A skill with no file in a watched folder has no Mode section, so its contents leave the Mode entry out. The table of contents, the order test and the docs read that one module; do not hard-code the order anywhere else.
 - The ToC floats at the top end of the screen (`fixed top-16 end-3 z-20`, `md:top-3`; `top-16` clears the mobile header bar), out of the page flow, so the top of the view keeps all its space. The view's back link stays in the flow on its own first line. Logical end alignment, so Arabic flips the side.
-- The list starts with the way back (**All skills**), which navigates rather than scrolls, set apart from the section links under it with a rule. Only a view inside a page carries the back entry; a top-level page (Skills list) omits it. Every long-view ToC carries the way back as well as the sections.
-- Each page passes its own sections module list (`skill-detail-sections.ts`, `skills-sections.ts`) and its own `storageKey`, so the expanded choice persists per page. A long list caps the nav height (`max-h-[70vh] overflow-y-auto`) instead of running past the screen.
+- The list starts with the way back (**All skills**), which navigates rather than scrolls, set apart from the section links under it with a rule. Only a view inside a page carries the back entry. Every long-view ToC carries the way back as well as the sections.
+- Each view passes its own sections module list (`skill-detail-sections.ts`) and its own `storageKey`, so the expanded choice persists per view. A long list caps the nav height (`max-h-[70vh] overflow-y-auto`) instead of running past the screen.
 - One icon button (shared `Button`, `List` icon) expands the list and minimises it again. It carries `aria-expanded`, `aria-controls` on the nav, and a translated accessible name ("Show contents" / "Hide contents"). The choice persists in `localStorage` in a `try`/`catch`.
 - Each link scrolls at once with `scrollIntoView(JUMP)` and outlines its target for a moment with `flashAnchor`, both from `web/src/lib/settings-navigation.ts`. The target section carries the section's `id` and `scroll-mt-4`.
 - Section ids use the `skill-section-*` prefix, which `revealPageAnchor` ignores; page-level anchors stay `skills-section-*`.
@@ -257,8 +261,14 @@ Draw charts with the shadcn chart primitives in `web/src/lib/components/ui/chart
 - Give an empty chart `emptyText`. Say when data will appear, for example "Bars appear after OMMS records turns."
 - Lay chart cards in a grid: 1 column on mobile, 2 columns on wide screens (`lg`), `gap-3`, `items-start`. A time series takes the whole row (`lg:col-span-2`).
 - Give a time series one range control in its section header, shared by every chart in the section: a Days | Months | Years radio group, then one menu (last 30 days or a month; a year; none for Years). Remember the choice per browser and keep the old chart, dimmed, until the new data arrives.
+- Give a dense chart band a **Hide charts** / **Show charts** toggle (`SkillActivity.tsx`, `aria-expanded`, `aria-controls`, persisted under `omms-skills-charts-open`) that folds the chart grid (`ActivityGrid.tsx`) while keeping the count strip and its period comparison line visible. Express period deltas with translated words (`up {percent}%`, `down {percent}%`, `no change`, `new`) alongside directional icons (`periodChange` in `web/src/lib/skill-activity.ts`) so colour is never the sole cue.
 - Crop a long category name at the end with an ellipsis. Show the full name in the shared `Tooltip` on hover and on keyboard focus. Put focusable labels outside the hidden drawing (`ChartCard interactive`).
 - A chart that opens something on click needs a keyboard path to the same place, such as the list below it.
+
+## Bulk actions and destructive confirmations on Skills
+
+- **Pending proposals bulk toolbar and decision dialog** (`web/src/lib/components/skills/PendingProposals.tsx`, `ProposalDecisionDialog.tsx`): keep the toolbar in flow above the paged list with a tri-state `Checkbox` ("Select all (n)"), **Apply selected (n)** (`default`, `Check`) and **Reject selected (n)** (`destructive`, `X`). Keep disabled buttons visible and explain why through a `Tooltip` wrapping a focusable `span` plus an `sr-only` `aria-describedby` line (for example when two selected proposals belong to one skill). Both single-card **Apply**/**Reject** (`ProposalCard.tsx`) and bulk actions open `ProposalDecisionDialog`, which lists every chosen proposal in a bounded `ScrollArea` (`max-h-64`), runs requests sequentially in list order with a `role="status"` progress counter, prints per-row outcomes, closes on full success, and stays open on partial failure with failed items still selected.
+- **Typed-name permanent deletion with reversible alternative** (`web/src/lib/components/skills/SkillDeleteDialog.tsx`, `SkillArchiveDialog.tsx`, `ArchivedSkills.tsx`): show a preview naming the real folder (`~/...`), file count, any watched symlinks and pending proposals, and warn when links exist that other tools lose the skill too. Require the user to type the exact skill name before **Delete for good** enables, and offer **Archive instead** for active skills so the reversible path stays one click away.
 
 ## History timelines
 

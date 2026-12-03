@@ -90,12 +90,19 @@ export function UsesChart({
             cursor={{ fill: "var(--interactive-hover)" }}
             content={<ChartTooltipContent labelFormatter={label} />}
           />
-          <Bar dataKey="succeeded" stackId="uses" fill="var(--color-succeeded)" {...SEGMENT_GAP} />
+          <Bar
+            dataKey="succeeded"
+            stackId="uses"
+            fill="var(--color-succeeded)"
+            isAnimationActive={false}
+            {...SEGMENT_GAP}
+          />
           <Bar
             dataKey="failed"
             stackId="uses"
             fill="var(--color-failed)"
             radius={[2, 2, 0, 0]}
+            isAnimationActive={false}
             {...SEGMENT_GAP}
           />
         </BarChart>
