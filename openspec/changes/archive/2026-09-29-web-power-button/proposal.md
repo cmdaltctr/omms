@@ -44,6 +44,6 @@ This change makes one standalone web app that every host shares, and adds a powe
 - **Lost for OpenCode users:** the web page can no longer start an import, a backfill, or a model test with OpenCode's signed-in models, and **Retry now** cannot retry OpenCode's queued turns. Most users already lose these today, because the login item (on by default) holds the port before OpenCode starts. Live capture, profile learning, daily cleanup, automatic backfill, terminal imports, and `/import` in OpenCode keep working. Profile learning and cleanup now run in every OpenCode window, not only in the first one. A later change can add a standalone OpenCode import reader, like the existing model-list reader.
 - **Mixed versions:** an OpenCode session with an older plugin still runs its own server. `web install` can ask it to step aside (`web-version-handover`), so that code path stays.
 - **Compatibility:** OMMS 3.5.0 and earlier have no power button.
-- **Docs:** ADR-014, `docs/web-ui.md`, `docs/web-ui-settings.md`, `docs/opencode-adapter.md`, `docs/pi-adapter.md`, `docs/claude-code-adapter.md`, and `docs/cli.md`.
+- **Docs:** ADR-014, `docs/web-ui/web-ui.md`, `docs/web-ui/web-ui-settings.md`, `docs/hosts/opencode-adapter.md`, `docs/hosts/pi-adapter.md`, `docs/hosts/claude-code-adapter.md`, and `docs/features/cli.md`.
 - **CI:** `bun run ci:local` also runs the web page specs in `web/tests/`, which it skipped before.
 - **Release:** hold the release-please PR until this change merges, so it ships with `web-version-handover`.

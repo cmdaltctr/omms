@@ -19,8 +19,8 @@
 
 ## 4. Docs
 
-- [x] 4.1 Update `docs/upgrading.md`: Pi and OpenCode install updates by themselves, then ask for a restart; pinned and local installs do not; `OMMS_DISABLE_UPDATE_CHECK=1` turns it off.
-- [x] 4.2 Update `UPDATES.md` to match.
+- [x] 4.1 Update `docs/start/upgrading.md`: Pi and OpenCode install updates by themselves, then ask for a restart; pinned and local installs do not; `OMMS_DISABLE_UPDATE_CHECK=1` turns it off.
+- [x] 4.2 Update `docs/start/updates.md` to match.
 - [x] 4.3 Check `README.md` and `docs/` for text that says Pi or OpenCode never update by themselves, and fix each hit.
 
 ## 5. Verify

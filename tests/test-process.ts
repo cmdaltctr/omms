@@ -9,7 +9,7 @@ export const TEST_PARENT_TIMEOUT_MS = 60_000;
 /**
  * True for tests that start child Bun processes or seed many database rows and
  * time out when a Windows runner stalls. They run on every other platform. See
- * TDR-037 and "Tests skipped on Windows" in docs/ci.md.
+ * TDR-037 and "Tests skipped on Windows" in docs/development/ci.md.
  */
 export const SKIP_ON_SLOW_WINDOWS = process.platform === "win32";
 

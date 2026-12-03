@@ -43,6 +43,6 @@ None.
 
 - Server: a new store `src/services/storage/profiles/ai-checked.ts` (one table in `user-profiles.db`), a key and verdict module `src/services/user-profile/ai-cleanup-checked.ts`, changes to `ai-cleanup-batches.ts`, `ai-cleanup-job.ts`, `ai-cleanup-apply.ts`'s caller in `src/services/ai-cleanup-handlers.ts`, and one new route `GET /api/user-profile/ai-cleanup/checked` in `src/services/profile-cleanup-routes.ts`.
 - Web: `AiCleanupDialog.tsx` (split into select and review parts), `CleanupSelectShortcuts.tsx`, `cleanup-selection.ts`, `web/src/lib/api.ts`, `useAiCleanupJob.ts` or a new hook for the marks, translations in `en`, `zh` and `ar`.
-- Docs: the AI Cleanup section of `docs/web-ui.md`, a new ADR.
+- Docs: the AI Cleanup section of `docs/web-ui/web-ui.md`, a new ADR.
 - Hosts: the web app is the only place the dialog runs, so Pi and OpenCode have the same capability. The automatic cleanup (ADR-030) shares the batch runner and ignores the marks in this change.
 - No change to the profile item shape, the profile version or the changelog.

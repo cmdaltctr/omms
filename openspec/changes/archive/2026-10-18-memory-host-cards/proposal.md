@@ -37,5 +37,5 @@ The Memory page puts every host's state in seven long sections. A user who asks 
 
 - Web: `web/src/lib/components/memory/*` (view split, new overview, host view, shared view and avatar components), `web/src/lib/routes.ts`, `router.ts`, `memory-sections.ts`, `AppSidebar.tsx`, the i18n tables (`en`, `zh`, `ar`). `ImportSection.tsx` (454 lines) and `DirectoryMapsSection.tsx` (432 lines) are split to stay under the 500-line ceiling.
 - Server: host appearance endpoints and storage under `~/.omms/host-appearance/`, a write-health endpoint that reuses the existing embedding and store checks, and unresolved-directory recording from All projects session listings.
-- Docs: `docs/web-ui-memory.md`, `docs/web-ui.md`.
+- Docs: `docs/web-ui/web-ui-memory.md`, `docs/web-ui/web-ui.md`.
 - No new dependency. Same behaviour for every host. The log page belongs to the separate `add-log-levels` change.

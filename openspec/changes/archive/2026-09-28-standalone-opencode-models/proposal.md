@@ -35,4 +35,4 @@ None.
 - **Dependencies:** none. The installed `@opencode-ai/sdk` 1.18 cannot start or query an OpenCode v2 server, so OMMS uses `node:child_process` and `fetch`.
 - **Security:** the provider API keys in OpenCode's reply must not reach logs, errors, the cache, or the browser.
 - **Not in scope:** Health checks, test calls, and history imports in the standalone web app still need an OpenCode session. They keep their current reasons.
-- **Docs:** `docs/web-ui-settings.md` and a TDR about the OpenCode v2 server API.
+- **Docs:** `docs/web-ui/web-ui-settings.md` and a TDR about the OpenCode v2 server API.

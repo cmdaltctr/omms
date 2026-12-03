@@ -43,7 +43,7 @@ A live check also showed that a Pi auto-capture fails when the model answers "sk
   - a host-neutral profile analyser moved out of the Pi adapter
   - `src/core/extraction.ts` for the capture fix
 - **Tests:** OpenCode reader and resolution fixtures (small SQLite fixture DBs), ledger idempotency, profile steps, the CLI in dry-run, and the skip-parse regression.
-- **Docs:** README, `docs/pi-history-import.md`, and a new `docs/opencode-history-import.md`.
+- **Docs:** README, `docs/import/pi-history-import.md`, and a new `docs/import/opencode-history-import.md`.
 - **Decision records (kept local, not committed):** ADR-002 for the built-in importer; ADR-003 for the npm name `om-memory-system` and the fixed plugin id; ADR-004 for the release pipeline; TDR-001 for reading OpenCode's live database; TDR-002 for the capture skip fix. `docs/tdr/` is added to `.gitignore`, as `docs/adr/` already is.
 - **Runtime:** the CLI runs under Node 22.14 or later from the installed npm package. It reads `opencode.db` read-only and in immutable mode, so OpenCode can stay running. It makes one model call per non-skipped exchange, plus one per profile batch.
 

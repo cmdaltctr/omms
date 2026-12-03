@@ -32,7 +32,7 @@
 
 ## 6. Docs and verification
 
-- [x] 6.1 Update `docs/configuration.md` (new key and the `reranker suggest-cutoff` command), `docs/web-ui-memory.md` (Reranker card), and `docs/web-ui-settings.md` (token totals). Verify with Prettier on the changed files.
+- [x] 6.1 Update `docs/start/configuration.md` (new key and the `reranker suggest-cutoff` command), `docs/web-ui/web-ui-memory.md` (Reranker card), and `docs/web-ui/web-ui-settings.md` (token totals). Verify with Prettier on the changed files.
 - [x] 6.2 Run `bun run ci:local` and read the real exit line; confirm `tests/file-size-ceiling.test.ts` and `tests/modularity-ratchets.test.ts` pass.
 - [x] 6.3 Run `openspec validate recall-cutoff-and-capture-usage --strict` and the `openspec-verify-change` skill; fix every finding.
 

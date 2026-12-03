@@ -54,6 +54,6 @@
 
 ## 9. Docs and checks
 
-- [x] 9.1 Update `docs/web-ui-memory.md` and `docs/web-ui.md`: overview, host views, Shared view, avatars, the write-health check and its small embedding cost, Ignore all.
+- [x] 9.1 Update `docs/web-ui/web-ui-memory.md` and `docs/web-ui/web-ui.md`: overview, host views, Shared view, avatars, the write-health check and its small embedding cost, Ignore all.
 - [x] 9.2 Run `bun run ci:local` and confirm it passes.
 - [x] 9.3 Run `openspec validate memory-host-cards --strict` and fix every finding.

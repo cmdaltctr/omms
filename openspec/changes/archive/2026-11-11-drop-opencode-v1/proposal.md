@@ -50,4 +50,4 @@ None.
 - Package: `package.json` `exports` loses `./server`; `dependencies` loses `@opencode-ai/plugin` and `@opencode-ai/sdk`. Run `bun run check:package`.
 - Tests: about 20 test files change. Five V1-only test files are deleted. See tasks group 1.
 - Users: an OpenCode V1 install stops loading OMMS after the upgrade. Old `chatMessage` keys stay in config files and do nothing. The next OpenCode import or backfill picks up the V2-only sessions.
-- Docs: `docs/configuration.md`, `docs/opencode-history-import.md`, `docs/shared-core.md`, `docs/developers.md`, `docs/opencode-adapter.md`, `docs/web-ui-memory.md`, `README.md`, `AGENTS.md`, ADR 048, TDR 078.
+- Docs: `docs/start/configuration.md`, `docs/import/opencode-history-import.md`, `docs/development/shared-core.md`, `docs/development/developers.md`, `docs/hosts/opencode-adapter.md`, `docs/web-ui/web-ui-memory.md`, `README.md`, `AGENTS.md`, ADR 048, TDR 078.

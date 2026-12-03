@@ -102,7 +102,7 @@ The Profile learning card of the Memory page (`memory-section-profile`) gets an 
 - [A host process ends in the middle of a run] → Nothing is saved before the end, so the profile stays as it was. The next multiple of the interval tries again.
 - [Cost: about 24 calls every 500 prompts, and a rate-limited key may fail them] → A failed batch changes nothing. The default interval is 500, because each run is paid for. The run can be turned off, and the interval changed, on the Memory page. A later change can narrow the scope.
 - [Two hosts cross the same multiple at once] → The shared counter makes this rare. The version check and the identity match make the second run skip what the first one already changed.
-- [A reasoning model takes more than 60 seconds a batch] → The batch fails and nothing changes. `docs/web-ui.md` already says how to turn reasoning off.
+- [A reasoning model takes more than 60 seconds a batch] → The batch fails and nothing changes. `docs/web-ui/web-ui.md` already says how to turn reasoning off.
 - [Default on changes Pi and Claude Code for existing users] → Stated in the proposal and the release note. The setting is `userProfileAutoCleanupEnabled`.
 
 ## Open Questions

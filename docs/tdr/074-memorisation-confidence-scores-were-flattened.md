@@ -74,6 +74,6 @@ Regression test: `tests/memorisation-recall-confidence.test.ts`. It stores three
 ## References
 
 - [ADR-047](../adr/047-memorisations-are-a-record-kind-in-the-memory-store.md)
-- [TDR-073](./073-text-recall-missed-memorisations-behind-the-ann-candidates.md)
+- [TDR-073](073-text-recall-missed-memorisations-behind-the-ann-candidates.md)
 - `src/services/turso/vector-search.ts`, `src/core/memorisation.ts` (`pickRecallMatches`)
 - `tests/memorisation-recall-confidence.test.ts`

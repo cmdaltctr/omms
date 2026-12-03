@@ -39,5 +39,5 @@ Not in this change: a status line, fold rows for recalled memories, subagent mem
 - Plugin files: `.antigravity-plugin/plugin.json` and a root `hooks.json`; `package.json` `files` and `scripts/verify-package.mjs`.
 - Web app: the 9 per-host records under `web/src/lib/`, host cards, the avatar and the i18n tables.
 - Tests: `tests/host-registry.test.ts`, the boundary tests, and new reader, hook client and hook API tests.
-- Docs: new `docs/antigravity-adapter.md` and `docs/antigravity-history-import.md`, `docs/README.md`, `docs/shared-core.md`, `README.md`, `CLAUDE.md` and `CONTRIBUTING.md` (three hosts becomes four).
+- Docs: new `docs/hosts/antigravity-adapter.md` and `docs/import/antigravity-history-import.md`, `docs/README.md`, `docs/development/shared-core.md`, `README.md`, `CLAUDE.md` and `CONTRIBUTING.md` (three hosts becomes four).
 - No new dependency. No Antigravity SDK. Antigravity files are read only; OMMS never writes to `~/.gemini/antigravity*/`.

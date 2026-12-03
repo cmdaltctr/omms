@@ -74,7 +74,7 @@ Backup: `~/.omms/backups/user-profiles-before-normalise-apply-20261009-200320.db
 
 ## References
 
-- [Category rules](../using-memory.md#how-profile-categories-are-matched)
-- [Repair command](../cli.md#normalise-profile-categories)
+- [Category rules](../start/using-memory.md#how-profile-categories-are-matched)
+- [Repair command](../features/cli.md#normalise-profile-categories)
 - `openspec/changes/normalise-profile-categories/live-category-preview.md`
 - `tests/profile-category.test.ts`

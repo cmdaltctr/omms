@@ -18,7 +18,7 @@
 
 ## 3. Docs and design rules
 
-- [x] 3.1 Update `docs/web-ui.md`: the Settings page paragraph (chips in place of the floating contents) and the sidebar header paragraph (title style). Verify: no mention of the Settings table of contents or of `#678D6C` for the name stays.
+- [x] 3.1 Update `docs/web-ui/web-ui.md`: the Settings page paragraph (chips in place of the floating contents) and the sidebar header paragraph (title style). Verify: no mention of the Settings table of contents or of `#678D6C` for the name stays.
 - [x] 3.2 Update `.agents/skills/omms-design/references/components.md` where it lists the Settings `PageToc` mount, and add the `chip` variant. Verify: the text matches the code.
 
 ## 4. Verification

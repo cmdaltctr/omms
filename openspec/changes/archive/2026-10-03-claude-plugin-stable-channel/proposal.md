@@ -26,10 +26,10 @@ None.
 
 ## Impact
 
-- Changed: `.claude-plugin/marketplace.json`, `tests/claude-plugin-assets.test.ts`, `docs/claude-code-adapter.md`, `docs/ci.md`, `docs/upgrading.md`, `UPDATES.md`.
+- Changed: `.claude-plugin/marketplace.json`, `tests/claude-plugin-assets.test.ts`, `docs/hosts/claude-code-adapter.md`, `docs/development/ci.md`, `docs/start/upgrading.md`, `docs/start/updates.md`.
 - New: `.github/workflows/claude-plugin-channel.yml`, `scripts/sync-claude-plugin-channel.sh`, `tests/claude-plugin-channel.test.ts`, an ADR.
 - New git branch `stable`, written only by the workflow. It must exist before the marketplace change reaches `main`, or Claude Code cannot install the plugin.
 - The workflow needs `contents: write` to push `stable`. It pushes no other ref.
 - Pi, OpenCode, and the npm package do not change. They already install from npm.
 - No new dependencies.
-- Post-merge workflow and installed-plugin checks remain in the separate rollout checklist in `docs/ci.md`. The maintainer approved this split so the verified implementation can archive before its pull request.
+- Post-merge workflow and installed-plugin checks remain in the separate rollout checklist in `docs/development/ci.md`. The maintainer approved this split so the verified implementation can archive before its pull request.

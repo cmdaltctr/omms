@@ -42,7 +42,7 @@ Target: `web-server.ts` and `active-space-access.ts` keep their import (D5a). Th
 - [x] 3.1 Slice the 52 `CONFIG` importers in `src/core/` and `src/services/`, leaf modules first.
 - [x] 3.2 For each slice, change functions to take a `Pick<typeof CONFIG, ...>` argument and pass `CONFIG` at the edge (D5). Lower the `CONFIG import` baseline.
 - [x] 3.3 Remove each `mock.module("../src/config.js")` stub whose test no longer needs it. Do not weaken any assertion.
-- [x] 3.4 When the baseline reaches 0 for `src/core/` and `src/services/`, record it in `docs/shared-core.md`.
+- [x] 3.4 When the baseline reaches 0 for `src/core/` and `src/services/`, record it in `docs/development/shared-core.md`.
 
 ## 4. Storage port (part 1)
 
@@ -52,7 +52,7 @@ Decision D6a. Slices, one store each, in waves: 1 S0 foundation; 2 S1 capture at
 - [x] 4.2 For each store (memory, prompt, profile, import ledger, skills, chat, capture attempts), add characterisation tests for reads, writes, space switch and `resettable()`.
 - [x] 4.3 Move the store's SQL and libSQL imports behind typed functions, one store per pull request. Lower the `storage import` and `raw SQL` baselines each time.
 - [x] 4.4 Run a live check against a scratch HOME with a real-shaped store copy after each store moves. Confirm that the row counts and a search result match those from before the move.
-- [x] 4.5 Update `docs/shared-core.md` and the architecture table in `CLAUDE.md`.
+- [x] 4.5 Update `docs/development/shared-core.md` and the architecture table in `CLAUDE.md`.
 
 ## 5. Close
 

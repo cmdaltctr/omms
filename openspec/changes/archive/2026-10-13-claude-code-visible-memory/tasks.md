@@ -2,7 +2,7 @@
 
 ## 1. Version floor and module entry
 
-- [x] 1.1 Check the minimum version. If Claude Code 2.1.287 can be installed in a scratch folder, run the prototype's tests there with `claude plugin test`, and record whether `tool.register`, `session.append` with door `hook-context`, and `ui.render` for `AssistantMessage` exist. If any is missing, raise the minimum to the lowest version that has them, in `docs/claude-code-adapter.md`, `README.md` and the status requirement text. Verify: the outcome is written in design.md Decision 8.
+- [x] 1.1 Check the minimum version. If Claude Code 2.1.287 can be installed in a scratch folder, run the prototype's tests there with `claude plugin test`, and record whether `tool.register`, `session.append` with door `hook-context`, and `ui.render` for `AssistantMessage` exist. If any is missing, raise the minimum to the lowest version that has them, in `docs/hosts/claude-code-adapter.md`, `README.md` and the status requirement text. Verify: the outcome is written in design.md Decision 8.
 - [x] 1.2 Add `hooks/omms.jsx` that calls `registerStatus` from `hooks/omms-status.jsx`. Change `omms-status.jsx` to export `registerStatus` with no behaviour change. Point `hooks/hooks.json` `modules` at `./omms.jsx`. Verify: update `tests/claude-plugin-assets.test.ts` to expect `["./omms.jsx"]` and every imported file to exist, and `hooks/omms-status.test.ts` still passes.
 - [x] 1.3 Change `scripts/test-claude-mod.sh` to copy every `hooks/*.jsx`, `hooks/*.js` and `hooks/*.test.ts` file, and to write `modules: ["./omms.jsx"]`. Verify: `bash scripts/test-claude-mod.sh` runs the status tests and the new test files.
 
@@ -35,7 +35,7 @@
 
   Verify: the test from 6.1 passes. Load the skill with `/omms:omms-memory` in the live check (7.1) and read it on screen.
 
-- [x] 6.3 Add a "Memory tool and recall rows" section to `docs/claude-code-adapter.md`. It covers what the user sees, the modes and refused modes, the launcher route, the new-session note, and the upgrade note to remove the prototype mod from `CLAUDE_CODE_PLUGIN_DIRS`. Note in `docs/using-memory.md` that injected memories now show their ids. Verify: `bun run check` passes its Markdown format check.
+- [x] 6.3 Add a "Memory tool and recall rows" section to `docs/hosts/claude-code-adapter.md`. It covers what the user sees, the modes and refused modes, the launcher route, the new-session note, and the upgrade note to remove the prototype mod from `CLAUDE_CODE_PLUGIN_DIRS`. Note in `docs/start/using-memory.md` that injected memories now show their ids. Verify: `bun run check` passes its Markdown format check.
 - [x] 6.4 Write `docs/adr/026-claude-code-memory-tool-from-plugin-module.md`. It records why Claude Code gets a tool from a plugin module rather than an MCP server or the Bash-only route, and how this narrows ADR-016. Add it to `docs/adr/ADR_README.md`. Verify: the index lists it.
 - [x] 6.5 Write `docs/tdr/045-claude-code-module-loading-and-tool-placement.md` from `docs/tdr/TEMPLATE.md`. It records three findings:
   - a mod folder in `~/.claude/mods` loads only when listed in `CLAUDE_CODE_PLUGIN_DIRS`, while a plugin's own `modules` entry needs no setting;
@@ -44,7 +44,7 @@
 
   Add it to `docs/tdr/README.md`. Verify: the index lists it.
 
-- [x] 6.6 Check `docs/configuration.md`, `README.md` and `CONTRIBUTING.md` for text that says Claude Code has no `memory` tool or must use Bash, and correct it. Verify: `grep -rn "no memory tool\|has no .memory. tool" docs README.md CONTRIBUTING.md skills` returns nothing stale.
+- [x] 6.6 Check `docs/start/configuration.md`, `README.md` and `CONTRIBUTING.md` for text that says Claude Code has no `memory` tool or must use Bash, and correct it. Verify: `grep -rn "no memory tool\|has no .memory. tool" docs README.md CONTRIBUTING.md skills` returns nothing stale.
 
 ## 7. Live check and gate
 

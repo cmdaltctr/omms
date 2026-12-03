@@ -32,7 +32,7 @@ None.
 - Explorer owners: `MemoryCard.tsx`, `KeywordBadge.tsx`, and existing badge and tooltip primitives.
 - Existing API: `PATCH /api/settings` with `importPathMaps` and a revision. No new endpoint, dependency, or storage schema is planned.
 - Regression tests: directory-map helpers, rendered settings interactions, memory badge appearance, tooltip behaviour, and label stability.
-- Documentation: `docs/web-ui-settings.md` and `docs/web-ui.md`.
+- Documentation: `docs/web-ui/web-ui-settings.md` and `docs/web-ui/web-ui.md`.
 
 ### Scope boundary
 

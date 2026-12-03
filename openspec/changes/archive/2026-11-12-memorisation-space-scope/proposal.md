@@ -31,5 +31,5 @@ None.
 - Code: `src/core/memorisation-operations.ts`, `src/core/memorisation.ts`, `src/core/memorisation-settings.ts`, `src/services/memorisation-store.ts`, `src/services/memorisation-routes.ts`, `src/services/reranker.ts`, `src/services/linked-search.ts`, two small edits in `src/services/client.ts`, one call line each in `src/core/memory-operations.ts` and `src/services/web-route-modules.ts`, `src/config.ts`, `src/config-template.ts`, `src/services/global-config-writer.ts`, `src/services/settings-snapshot.ts`.
 - Web: `web/src/lib/components/memorisation/MemorisationSettings.tsx`, a new rerank switch component, `web/src/hooks/useMemorisationSettings.ts`, translations in English, Chinese and Arabic.
 - Hosts: OpenCode V2, Pi, Claude Code and the CLI all call the shared `runMemorise` and `runRecall`, so all four change together with no adapter edits.
-- Docs: `docs/using-memory.md`, `docs/web-ui-memory.md`, `docs/configuration.md`, a new ADR-049 that replaces decisions 5 and 12 of ADR-047.
+- Docs: `docs/start/using-memory.md`, `docs/web-ui/web-ui-memory.md`, `docs/start/configuration.md`, a new ADR-049 that replaces decisions 5 and 12 of ADR-047.
 - Data: no schema change and no row rewrite. Memorisations saved before this change keep their labels and gain no project label.

@@ -72,7 +72,7 @@ Owns: `web/src/lib/components/memory/ImportSection.tsx`, new `use-import-job.ts`
 
 ## 7. Documentation
 
-Owns: `docs/web-ui-memory.md`.
+Owns: `docs/web-ui/web-ui-memory.md`.
 
 - [x] 7.1 Rewrite "Import chat history", "Review and start", "Models and pinned history", "Advanced options" and "Group progress, cancellation and retry" for the new flow: status line, Off state, checklist, one button, dialog, summary, Retry failed, Customise, the removed map text box (use saved maps or `--map`), All projects default, OpenCode titles; verify every UI label in the guide matches the English strings in the three new tables
 - [x] 7.2 State in the guide what each host has outside the web page (terminal commands, `/memory-import-pi-history`, `/memory-import-opencode-history`, none for Claude Code); verify by grep that no `/import in OpenCode` or **Run now** remains in `docs/` and `README.md`

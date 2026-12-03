@@ -21,7 +21,7 @@
 
 ## 4. Documentation
 
-- [x] 4.1 Add `web update` to the command table and the web app section of `docs/cli.md`, and to `docs/upgrading.md` as the one command that updates the global install and the web app. Verify: `bun run check` passes (Prettier on Markdown).
+- [x] 4.1 Add `web update` to the command table and the web app section of `docs/features/cli.md`, and to `docs/start/upgrading.md` as the one command that updates the global install and the web app. Verify: `bun run check` passes (Prettier on Markdown).
 
 ## 5. Integration check
 

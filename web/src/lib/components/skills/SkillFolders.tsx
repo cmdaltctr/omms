@@ -9,7 +9,7 @@ import { Callout } from "./Callout";
 import { useSkillSettings } from "./use-skill-settings";
 
 const HOME_FOLDER_GUIDE =
-  "https://github.com/cmdaltctr/omms/blob/main/docs/skill-learning.md#unused-skills-and-the-archive";
+  "https://github.com/cmdaltctr/omms/blob/main/docs/features/skill-learning.md#unused-skills-and-the-archive";
 
 /** The watched folders. Every change saves `skillFolders` through the Settings save flow. */
 export function SkillFolders({

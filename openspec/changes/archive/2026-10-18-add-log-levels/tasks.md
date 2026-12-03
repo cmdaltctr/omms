@@ -26,6 +26,6 @@
 
 ## 5. Docs and checks
 
-- [x] 5.1 Update the Log section of `docs/web-ui-settings.md`: level chips, badges, guessed levels, Pause and Resume, copy actions, and the new line format.
+- [x] 5.1 Update the Log section of `docs/web-ui/web-ui-settings.md`: level chips, badges, guessed levels, Pause and Resume, copy actions, and the new line format.
 - [x] 5.2 Run `bun run ci:local` and confirm it passes.
 - [x] 5.3 Run `openspec validate add-log-levels --strict` and fix every finding.

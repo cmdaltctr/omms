@@ -44,7 +44,7 @@ Implementation baseline: `features-fixes` at `1997c05`, already merged into this
 
 ## 6. Documentation and final verification
 
-- [x] 6.1 Update `docs/configuration.md` and `docs/web-ui-settings.md` with the table, file-only example, nested key, ranges, host effects, estimate, and next-operation behaviour. Verify every documented default against config tests.
+- [x] 6.1 Update `docs/start/configuration.md` and `docs/web-ui/web-ui-settings.md` with the table, file-only example, nested key, ranges, host effects, estimate, and next-operation behaviour. Verify every documented default against config tests.
 - [x] 6.2 Record the OpenCode character-versus-byte correction in the next available TDR (033 at this baseline; 032 records the release cache fix) and add it to the folder index. Verify the record names the regression test and includes its execution evidence.
 - [x] 6.3 Run formatting, `bun run check`, strict OpenSpec validation, and the focused backend/UI/host tests in this worktree. Include `web/tests/import-status-navigation.spec.tsx`, `automatic-import-navigation.spec.tsx`, `directory-map-controls.spec.tsx`, `heading-hierarchy.spec.tsx`, and `sidebar-settings-tree.spec.tsx`, each in its own process with the web tsconfig override, plus `bun test tests/release-approve.test.ts`. Verify each command passes and record its result.
 - [x] 6.4 Obtain approval for the full suite, then run `bun run ci:local` in this worktree. Verify the full gate passes without using one-process `bun test` for the suite.

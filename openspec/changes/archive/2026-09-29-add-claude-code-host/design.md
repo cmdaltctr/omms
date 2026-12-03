@@ -33,7 +33,7 @@ Constraints from `CLAUDE.md`: adapters stay thin, shared behaviour lives in `src
 
 ### 1. Hooks call the installed `om-memory-system` binary, not `${CLAUDE_PLUGIN_ROOT}`
 
-The hook file uses the shell form `om-memory-system claude-hook <event>`. The plugin then has no code and no `node_modules`; it is just `hooks/hooks.json`, a skill, and the manifest. `docs/cli.md` already recommends a global install.
+The hook file uses the shell form `om-memory-system claude-hook <event>`. The plugin then has no code and no `node_modules`; it is just `hooks/hooks.json`, a skill, and the manifest. `docs/features/cli.md` already recommends a global install.
 
 Alternative: `node "${CLAUDE_PLUGIN_ROOT}/dist/cli/index.js"` with the npm package as the plugin source. Rejected because I could not confirm that Claude Code installs the package's dependencies for an npm-sourced plugin, and the package needs libSQL and the embedding runtime. A missing binary is handled: shell form fails, the hook returns nothing, Claude continues.
 

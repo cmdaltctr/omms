@@ -14,6 +14,6 @@
 
 ## 3. Documentation and gate
 
-- [x] 3.1 In `docs/using-memory.md` and `docs/cli.md`, add that a new preview reuses earlier model answers, retries only unchecked groups, and keeps them 30 days. Replace the "about 27 minutes in all" sentence with "the first preview; later previews only check new groups". Verify with `grep -n "27 minutes" docs/cli.md`.
+- [x] 3.1 In `docs/start/using-memory.md` and `docs/features/cli.md`, add that a new preview reuses earlier model answers, retries only unchecked groups, and keeps them 30 days. Replace the "about 27 minutes in all" sentence with "the first preview; later previews only check new groups". Verify with `grep -n "27 minutes" docs/features/cli.md`.
 - [x] 3.2 Write TDR-048 in `docs/tdr/` (symptom, the group-id key, why prompt text was rejected) and add it to `docs/tdr/README.md`.
 - [x] 3.3 Run `openspec validate resumable-category-cleanup-preview --strict`, then `bun run ci:local` in the worktree. Both must pass.

@@ -9,7 +9,7 @@
 
 - [x] 2.1 Replace the cycling sidebar action with a compact code trigger and upward menu; verify the focused menu tests pass.
 - [x] 2.2 Connect menu selection to `setLanguage` and existing data refresh, with accessible selection and dismissal; verify the focused interaction tests pass.
-- [x] 2.3 Update `docs/web-ui.md` with the language menu instructions; verify the instructions match the UI.
+- [x] 2.3 Update `docs/web-ui/web-ui.md` with the language menu instructions; verify the instructions match the UI.
 
 ## 3. Verification
 

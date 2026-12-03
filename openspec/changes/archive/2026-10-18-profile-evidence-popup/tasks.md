@@ -15,7 +15,7 @@
 
 - [x] 3.1 Write a failing spec: a card with evidence renders a button with the translated label, and a card without evidence renders none. Verify: the spec fails before 3.2.
 - [x] 3.2 In `ProfileView.tsx`, replace the evidence `<span>` and its `title` tooltip with the button, open `ProfileEvidenceDialog` for that item, and remove `evidenceTitle()` and `evidenceCount()`. Verify: the 3.1 spec passes, and `ProfileView.tsx` stays at 500 lines or fewer (`tests/file-size-ceiling.test.ts`).
-- [x] 3.3 Update the "User profile page" section of `docs/web-ui.md` to describe the evidence dialog and say that evidence is model-written. Verify: Prettier passes on the changed docs.
+- [x] 3.3 Update the "User profile page" section of `docs/web-ui/web-ui.md` to describe the evidence dialog and say that evidence is model-written. Verify: Prettier passes on the changed docs.
 
 ## 4. Check
 

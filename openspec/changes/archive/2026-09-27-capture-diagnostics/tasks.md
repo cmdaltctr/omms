@@ -35,7 +35,7 @@
 
 ## 6. Docs and rules
 
-- [x] 6.1 Document the diagnostics record, reason codes, `captureTrace`, `captureTraceRetentionDays`, the project rule, the trace location, and the warning that traces can contain conversation content in `docs/configuration.md`, with short links from `docs/pi-adapter.md` and `docs/opencode-adapter.md`; verify with `bun run check`
+- [x] 6.1 Document the diagnostics record, reason codes, `captureTrace`, `captureTraceRetentionDays`, the project rule, the trace location, and the warning that traces can contain conversation content in `docs/start/configuration.md`, with short links from `docs/hosts/pi-adapter.md` and `docs/hosts/opencode-adapter.md`; verify with `bun run check`
 - [x] 6.2 Update the Security section of `AGENTS.md` (which `CLAUDE.md` links to) and matching text in `CONTRIBUTING.md` to "always log metadata; log prompts and replies only when the user turns on `captureTrace`"; verify by reading the diff
 - [x] 6.3 Add a TDR in `docs/tdr/` for the two-tier logging decision and add it to `docs/tdr/README.md`; verify with `bun run check`
 

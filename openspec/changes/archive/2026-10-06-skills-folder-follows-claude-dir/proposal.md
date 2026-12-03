@@ -22,4 +22,4 @@ None.
 
 - `src/importer/map-suggestions.ts` (rule 1 and `directoryMapsView`), using `resolveClaudeFolder` from `src/services/claude-folder.ts`.
 - `tests/map-suggestions.test.ts`.
-- `docs/web-ui-settings.md` (Suggestions list).
+- `docs/web-ui/web-ui-settings.md` (Suggestions list).

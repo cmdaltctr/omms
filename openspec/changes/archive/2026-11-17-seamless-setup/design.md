@@ -18,7 +18,7 @@ Facts checked in the code on 2026-11-16 (worktree at `8da0072f`):
 Audit findings that were wrong or need care:
 
 - The audit said `opencode plugin add` might write `cli.json`. It does not (checked above).
-- `docs/web-ui.md:12` is wrong as the audit says, and the fix must name the config key: `om-memory-system web uninstall` alone does not keep the login item off, because the next OpenCode or Pi start reinstalls it while `webServerAutoStart` is `true`.
+- `docs/web-ui/web-ui.md:12` is wrong as the audit says, and the fix must name the config key: `om-memory-system web uninstall` alone does not keep the login item off, because the next OpenCode or Pi start reinstalls it while `webServerAutoStart` is `true`.
 - The audit's hook-stdout issue (first-run "Created config template" from the hook) is scored 2 × 1 = 2 and stays out, as the audit proposed.
 
 ## Goals / Non-Goals
@@ -67,7 +67,7 @@ Audit findings that were wrong or need care:
 | Claude Code      | `src/adapters/claude-code/setup.ts` (new), `src/adapters/claude-code/hook-client.ts`, `src/importer/claude-hook-api.ts`, `src/importer/claude-hook-notices.ts` (new: the `SessionStart` user lines), `src/importer/claude-hook-request.ts` (new: request parsing moved out so `claude-hook-api.ts` shrinks), `hooks/omms.jsx`, `hooks/omms-status.jsx`, `hooks/omms-status-glyphs.js`, `src/services/status-glyphs.ts` |
 | Health           | `src/importer/settings-health.ts` (`host`, `fix`), `src/services/web-server.ts` (health body to helper; shrinks), `src/services/health-body.ts` (new)                                                                                                                                                                                                                                                                  |
 | Web              | `web/src/lib/components/explorer/WelcomePanel.tsx` (new), `web/src/lib/components/explorer/MemoryList.tsx`, `web/src/App.tsx` (one line: `activeTag`), `web/src/lib/i18n/welcome.ts` (new), `web/src/lib/i18n/translations.ts`                                                                                                                                                                                         |
-| Docs             | `README.md`, `UPDATES.md`, `package.json` (description), `docs/cli.md`, `docs/claude-code-adapter.md`, `docs/opencode-adapter.md`, `docs/pi-adapter.md`, `docs/web-ui.md`, `docs/web-ui-memory.md`, `docs/configuration.md`                                                                                                                                                                                            |
+| Docs             | `README.md`, `docs/start/updates.md`, `package.json` (description), `docs/features/cli.md`, `docs/hosts/claude-code-adapter.md`, `docs/hosts/opencode-adapter.md`, `docs/hosts/pi-adapter.md`, `docs/web-ui/web-ui.md`, `docs/web-ui/web-ui-memory.md`, `docs/start/configuration.md`                                                                                                                                  |
 
 ## Host coverage
 

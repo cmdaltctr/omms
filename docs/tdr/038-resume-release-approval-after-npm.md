@@ -28,7 +28,7 @@ Possible causes of the stop, none confirmed: npm took longer than the 150-second
 - When the release is on npm and `stable` is already at its tag, print that nothing is left to do and exit 0.
 - When npm does not show the version after the approval, or the channel run does not start, tell the maintainer to run `bun run release:approve` again. Remove the promise of the hourly run.
 - Keep the 150-second wait, the stage ID lookup and the final check that `stable` is at the tag.
-- Describe the schedule in `docs/ci.md` as a backstop with the observed gaps.
+- Describe the schedule in `docs/development/ci.md` as a backstop with the observed gaps.
 
 ## Consequences
 

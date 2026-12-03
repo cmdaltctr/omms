@@ -18,7 +18,7 @@ This change builds on `newest-copy-runtime` (merged in #79). The hooks now run t
 - A new subcommand, `om-memory-system claude-hook status`, prints JSON with the web app's health URL, the running version, and npm's `latest` version. It reuses the OpenCode footer's version and npm logic. `OMMS_DISABLE_UPDATE_CHECK=1` turns off the npm lookup.
 - The mod runs the subcommand through the launcher: `node <plugin root>/bin/omms-launch.mjs --at-least-own-version claude-hook status`. It finds the plugin root with `$.plugin.root`.
 - The mod checks the health URL every 30 seconds and runs the subcommand at session start and every 6 hours, the same timing as the OpenCode footer.
-- Docs: `docs/claude-code-adapter.md`, `UPDATES.md`, and `docs/upgrading.md` describe the status line and the notice.
+- Docs: `docs/hosts/claude-code-adapter.md`, `docs/start/updates.md`, and `docs/start/upgrading.md` describe the status line and the notice.
 
 ## Capabilities
 

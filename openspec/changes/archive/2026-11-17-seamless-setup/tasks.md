@@ -68,15 +68,15 @@ Owns: `web/src/lib/components/explorer/WelcomePanel.tsx`, `web/src/lib/component
 
 ## 7. Docs
 
-Owns: `README.md`, `UPDATES.md`, `package.json` (description only), `docs/cli.md`, `docs/claude-code-adapter.md`, `docs/opencode-adapter.md`, `docs/pi-adapter.md`, `docs/web-ui.md`, `docs/web-ui-memory.md`, `docs/configuration.md`.
+Owns: `README.md`, `docs/start/updates.md`, `package.json` (description only), `docs/features/cli.md`, `docs/hosts/claude-code-adapter.md`, `docs/hosts/opencode-adapter.md`, `docs/hosts/pi-adapter.md`, `docs/web-ui/web-ui.md`, `docs/web-ui/web-ui-memory.md`, `docs/start/configuration.md`.
 
 - [x] 7.1 README: `npx om-memory-system@latest setup` first; then per-host install with minimum versions (Node 22.14, OpenCode 2.0.22, Claude Code 2.1.295, Pi 0.86.1); a "check it works" step with `npx om-memory-system@latest doctor`.
-- [x] 7.2 `docs/cli.md`: `setup` and `doctor` sections, flags, exit codes; `npx` forms.
-- [x] 7.3 `docs/claude-code-adapter.md`: `capture off` label, setup line, `port-busy` row, `server-unreachable` advice, `npx` forms at the lines the audit lists (269, 410, 650, 652), and the reload step (the `memory` tool needs a new session).
-- [x] 7.4 `docs/opencode-adapter.md`: `cli.json` merge rule and why `setup` never creates the file; uninstall section (`opencode plugin remove om-memory-system`, the `cli.json` entry, `"webServerAutoStart": false` then `npx om-memory-system@latest web uninstall`).
-- [x] 7.5 `docs/pi-adapter.md`: web-start notice; uninstall section (`pi remove npm:om-memory-system`, then the login item as above). Check the Pi remove command name against `pi --help` output recorded in the docs or Pi's README before writing it.
-- [x] 7.6 `docs/web-ui.md:12`: the login item is on by default for OpenCode and Pi; turn it off with `"webServerAutoStart": false`. `docs/web-ui-memory.md`: the welcome panel. `docs/configuration.md:59-60`: comment out the `opencodeProvider` and `opencodeModel` example lines.
-- [x] 7.7 `UPDATES.md`: Claude Code row says OMMS updates the plugin at session start, label `omms: ✔`. `package.json` description names Claude Code.
+- [x] 7.2 `docs/features/cli.md`: `setup` and `doctor` sections, flags, exit codes; `npx` forms.
+- [x] 7.3 `docs/hosts/claude-code-adapter.md`: `capture off` label, setup line, `port-busy` row, `server-unreachable` advice, `npx` forms at the lines the audit lists (269, 410, 650, 652), and the reload step (the `memory` tool needs a new session).
+- [x] 7.4 `docs/hosts/opencode-adapter.md`: `cli.json` merge rule and why `setup` never creates the file; uninstall section (`opencode plugin remove om-memory-system`, the `cli.json` entry, `"webServerAutoStart": false` then `npx om-memory-system@latest web uninstall`).
+- [x] 7.5 `docs/hosts/pi-adapter.md`: web-start notice; uninstall section (`pi remove npm:om-memory-system`, then the login item as above). Check the Pi remove command name against `pi --help` output recorded in the docs or Pi's README before writing it.
+- [x] 7.6 `docs/web-ui/web-ui.md:12`: the login item is on by default for OpenCode and Pi; turn it off with `"webServerAutoStart": false`. `docs/web-ui/web-ui-memory.md`: the welcome panel. `docs/start/configuration.md:59-60`: comment out the `opencodeProvider` and `opencodeModel` example lines.
+- [x] 7.7 `docs/start/updates.md`: Claude Code row says OMMS updates the plugin at session start, label `omms: ✔`. `package.json` description names Claude Code.
 - [x] 7.8 Measure the embedding model download size once in a scratch home and state it in the first-run notice docs.
 
 ## 8. Verification

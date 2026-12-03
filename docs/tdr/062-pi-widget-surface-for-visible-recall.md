@@ -116,5 +116,5 @@ The spike above checked `pi.appendEntry` only as a place to keep fold state. It 
 
 - `openspec/changes/add-pi-visible-recall/design.md`
 - `src/adapters/pi/recall-rows.ts`
-- [TDR-060](./060-opencode-tui-plugin-surface-for-visible-recall.md)
+- [TDR-060](060-opencode-tui-plugin-surface-for-visible-recall.md)
 - Pi 1.4.0 `docs/extensions.md` "State", `docs/session-format.md` "CustomEntry"

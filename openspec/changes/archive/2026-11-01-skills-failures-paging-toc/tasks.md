@@ -20,7 +20,7 @@
 ## 4. Design skill and docs
 
 - [x] 4.1 Update the omms-design references (repository canonical copy and the installed copy): every list that can grow past 5 rows, including the failure groups, uses the shared pager at the default size; the skill-view section order; the sticky ToC pattern
-- [x] 4.2 Update `docs/skill-learning.md` and `docs/web-ui.md`: Failures after Recent turns, the paged toolbar, the ToC
+- [x] 4.2 Update `docs/features/skill-learning.md` and `docs/web-ui/web-ui.md`: Failures after Recent turns, the paged toolbar, the ToC
 
 ## 5. Checks
 
@@ -35,6 +35,6 @@
 - [x] 6.1 Extract the floating shell into the shared `PageToc` (`web/src/lib/components/PageToc.tsx`); the skill view keeps its own back entry and storage key
 - [x] 6.2 Mount `PageToc` on the Settings page (`omms-settings-toc-open`, the settings sections, no back entry) and give the list a height cap
 - [x] 6.3 Mount `PageToc` on the Skills list view (`omms-skills-toc-open`, the page sections, only while no skill is open)
-- [x] 6.4 Add the web-settings spec delta and the Skills-page requirement; update omms-design and `docs/web-ui.md`
+- [x] 6.4 Add the web-settings spec delta and the Skills-page requirement; update omms-design and `docs/web-ui/web-ui.md`
 - [x] 6.5 `bun run check`, the focused tests and `bun run ci:local`
 - [x] 6.6 Browser check of both new mounts in Orca at 1280 px and 390 px, including Arabic

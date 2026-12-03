@@ -66,6 +66,6 @@ With `opencodeModel: "inherit"`, OpenCode capture and profile learning logged `o
 
 ## References
 
-- [TDR-014](./014-read-opencode-v2-models-over-http.md)
+- [TDR-014](014-read-opencode-v2-models-over-http.md)
 - `src/adapters/opencode/opencode-provider.ts`
 - `tests/opencode-late-provider-list.test.ts`

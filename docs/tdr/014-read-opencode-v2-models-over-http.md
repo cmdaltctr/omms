@@ -78,4 +78,4 @@ Never print a raw `/api/model` reply. It holds provider keys.
 - `openspec/changes/standalone-opencode-models/`
 - `src/importer/opencode-standalone-models.ts`
 - `src/v2/legacy-client.ts` (the in-session path)
-- [Settings page: Model lists](../web-ui-settings.md#model-lists)
+- [Settings page: Model lists](../web-ui/web-ui-settings.md#model-lists)

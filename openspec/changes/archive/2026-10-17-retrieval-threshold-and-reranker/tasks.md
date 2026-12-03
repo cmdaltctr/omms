@@ -49,7 +49,7 @@ Work in the `omms-feat-retrieval-threshold-reranker` worktree. Install first: `b
 
 ## 7. Documents
 
-- [x] 7.1 Update `docs/configuration.md` (the embedder-dependent default, the five reranker keys, the endpoint contract, an example `llama-server --reranking` command for Qwen3-Reranker-0.6B), `docs/web-ui-settings.md`, `docs/web-ui-memory.md` (Reset to default, the marker) and `docs/using-memory.md` if it names the threshold. Grep `docs/` and `README.md` for `0.6` and fix every hit that names the threshold.
+- [x] 7.1 Update `docs/start/configuration.md` (the embedder-dependent default, the five reranker keys, the endpoint contract, an example `llama-server --reranking` command for Qwen3-Reranker-0.6B), `docs/web-ui/web-ui-settings.md`, `docs/web-ui/web-ui-memory.md` (Reset to default, the marker) and `docs/start/using-memory.md` if it names the threshold. Grep `docs/` and `README.md` for `0.6` and fix every hit that names the threshold.
 - [x] 7.2 State in the docs that 0.5 comes from tests with `qwen3-embedding:0.6b` only, that other embedders keep 0.6, and that an existing file with `0.6` is not changed and can be reset in the card.
 - [x] 7.3 Add `docs/adr/031-opt-in-memory-reranker.md` and its entry in the ADR index. Link the Experiment 24 to 26 reports.
 - [x] 7.4 Update the `experiments/` reports only if a number in them changed. Do not edit their results. (No number changed; no edit needed.)

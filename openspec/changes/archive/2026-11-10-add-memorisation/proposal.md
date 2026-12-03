@@ -37,6 +37,6 @@ Agents lose track of where work stopped between sessions. Today the only way to 
 - Config: `src/config.ts`, `config-template.ts`, `global-config-writer.ts`, `settings-snapshot.ts`.
 - Web: `web/src/lib/routes.ts`, sidebar nav, `App.tsx`, a new page, i18n tables, new API routes in `src/services/memorisation-routes.ts`, registered in `src/services/web-route-modules.ts`.
 - Skills: new `skills/omms-remember/`, an update to `skills/omms-memory/SKILL.md`, OpenCode skill registration in `package-skills.ts`.
-- Docs: `docs/using-memory.md`, `docs/cli.md`, `docs/configuration.md`, `docs/web-ui-memory.md`, `docs/README.md`.
+- Docs: `docs/start/using-memory.md`, `docs/features/cli.md`, `docs/start/configuration.md`, `docs/web-ui/web-ui-memory.md`, `docs/README.md`.
 - No new dependency. No schema migration: the existing `type` column and `tags` carry the marker.
 - Release: `feat:` (minor).

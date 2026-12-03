@@ -45,10 +45,10 @@
 
 ## 7. Documentation
 
-- [x] 7.1 Rewrite `docs/cli.md` with a complete command reference: every terminal command, subcommand, and option, `--version`, and both hosts' slash commands; verify by comparing it against `src/cli/index.ts` and both adapters' command registrations
-- [x] 7.2 Document global install as optional but highly recommended (`npm i -g om-memory-system` or `bun add -g om-memory-system`, upgrading, `om-memory-system --version`, the mismatch warning) in `docs/web-ui.md`, `README.md` setup, and `docs/upgrading.md`; verify the commands run
-- [x] 7.3 Add the terminal proxy note (for example Orca's `*.orca.localhost` addresses differ from the printed `127.0.0.1` URL) to `docs/web-ui.md`
-- [x] 7.4 Document the External API card, key sources, `external` model values, `importPathMaps`, progress, and Run now/Pause/Resume in `docs/configuration.md`, `docs/web-ui.md`, and both history import guides; verify with `bun run check`
+- [x] 7.1 Rewrite `docs/features/cli.md` with a complete command reference: every terminal command, subcommand, and option, `--version`, and both hosts' slash commands; verify by comparing it against `src/cli/index.ts` and both adapters' command registrations
+- [x] 7.2 Document global install as optional but highly recommended (`npm i -g om-memory-system` or `bun add -g om-memory-system`, upgrading, `om-memory-system --version`, the mismatch warning) in `docs/web-ui/web-ui.md`, `README.md` setup, and `docs/start/upgrading.md`; verify the commands run
+- [x] 7.3 Add the terminal proxy note (for example Orca's `*.orca.localhost` addresses differ from the printed `127.0.0.1` URL) to `docs/web-ui/web-ui.md`
+- [x] 7.4 Document the External API card, key sources, `external` model values, `importPathMaps`, progress, and Run now/Pause/Resume in `docs/start/configuration.md`, `docs/web-ui/web-ui.md`, and both history import guides; verify with `bun run check`
 - [x] 7.5 Record the key-file decision in `docs/adr/` and add it to the index
 
 ## 8. Verification

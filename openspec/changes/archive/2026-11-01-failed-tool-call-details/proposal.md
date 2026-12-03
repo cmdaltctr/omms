@@ -31,4 +31,4 @@ None.
 - Data: no schema change. Reads `tool_calls` in `skills.db`.
 - Privacy: the dialog shows text already stored after `<private>` removal and secret redaction. **Explain failures** sends that stored text, cut to a fixed size, to the external API model, as drafting already does. Nothing new is stored. Logs hold fixed reason codes only.
 - Hosts: the web UI is shared by Pi, OpenCode and Claude Code. The agent `skills evidence` mode already returns failed calls first, so no host change is needed.
-- Docs: `docs/skill-learning.md` and `docs/web-ui.md`.
+- Docs: `docs/features/skill-learning.md` and `docs/web-ui/web-ui.md`.

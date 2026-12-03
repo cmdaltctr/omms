@@ -9,9 +9,9 @@
 In Claude Code, OMMS worked, but the user could not see it.
 
 - Recall went into hidden context. The chat showed nothing.
-- Claude Code had no `memory` tool. The `omms-memory` skill told Claude to run `om-memory-system memory` through Bash ([ADR-016](./016-one-memory-skill-for-every-host.md)). The chat showed "Ran 3 shell commands". In OpenCode and Pi, each memory search is a tool row that the user can unfold.
-- The plugin already loads one module for the status line ([ADR-019](./019-claude-code-status-line-through-a-plugin-module.md)). A module can register a tool with `$.tool.register`. Claude sees it as `mcp__<plugin>__<name>`.
-- The plugin has no MCP server ([ADR-013](./013-claude-code-host-through-hooks-and-web-app.md)). A global install is optional. The hooks run the plugin launcher ([ADR-018](./018-newest-copy-runtime.md)).
+- Claude Code had no `memory` tool. The `omms-memory` skill told Claude to run `om-memory-system memory` through Bash ([ADR-016](016-one-memory-skill-for-every-host.md)). The chat showed "Ran 3 shell commands". In OpenCode and Pi, each memory search is a tool row that the user can unfold.
+- The plugin already loads one module for the status line ([ADR-019](019-claude-code-status-line-through-a-plugin-module.md)). A module can register a tool with `$.tool.register`. Claude sees it as `mcp__<plugin>__<name>`.
+- The plugin has no MCP server ([ADR-013](013-claude-code-host-through-hooks-and-web-app.md)). A global install is optional. The hooks run the plugin launcher ([ADR-018](018-newest-copy-runtime.md)).
 - A prototype mod on Claude Code 2.1.296 showed two facts. A tool behind tool search lost to the skill's Bash route. With `isDeferred: false` and a description that says "use this instead of Bash", Claude called the tool ([TDR-045](../tdr/045-claude-code-module-loading-and-tool-placement.md)).
 
 ## Decision
@@ -60,6 +60,6 @@ In Claude Code, OMMS worked, but the user could not see it.
 
 - OpenSpec change: `openspec/changes/archive/2026-10-13-claude-code-visible-memory/`
 - `hooks/omms.jsx`, `hooks/omms-memory-tool.jsx`, `hooks/omms-recall.jsx`, `hooks/omms-recall-parse.js`
-- [Claude Code adapter: Memory tool and recall rows](../claude-code-adapter.md#memory-tool-and-recall-rows)
-- [ADR-013](./013-claude-code-host-through-hooks-and-web-app.md), [ADR-016](./016-one-memory-skill-for-every-host.md), [ADR-019](./019-claude-code-status-line-through-a-plugin-module.md)
+- [Claude Code adapter: Memory tool and recall rows](../hosts/claude-code-adapter.md#memory-tool-and-recall-rows)
+- [ADR-013](013-claude-code-host-through-hooks-and-web-app.md), [ADR-016](016-one-memory-skill-for-every-host.md), [ADR-019](019-claude-code-status-line-through-a-plugin-module.md)
 - [TDR-045](../tdr/045-claude-code-module-loading-and-tool-placement.md)

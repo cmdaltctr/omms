@@ -13,7 +13,7 @@ Antigravity CLI (`agy`) users currently get no visual indicator in the terminal 
   - When `settings.json` already has a non-OMMS `statusLine`, `setup` leaves the file unchanged and prints a one-line snippet showing how to include OMMS output from the user's own script; `doctor` reports a warning with that same snippet.
   - When `settings.json` does not exist yet or cannot be parsed as a JSON object, `setup` never creates or repairs it and prints the manual step.
 - Generalise the `setup` plan line for `SetupFileCheck` so each host file check supplies its own plan wording instead of hardcoding OpenCode's `"om-memory-system"` line.
-- Update `docs/antigravity-adapter.md` and `docs/cli.md` to document the Antigravity CLI status line, `setup` wiring, and the snippet for users who already run a custom `statusLine` script.
+- Update `docs/hosts/antigravity-adapter.md` and `docs/features/cli.md` to document the Antigravity CLI status line, `setup` wiring, and the snippet for users who already run a custom `statusLine` script.
 
 ## Capabilities
 
@@ -32,4 +32,4 @@ _(none)_
 - `src/core/host-setup.ts`, `src/cli/setup-command.ts`, `src/cli/doctor-rows.ts`, `src/cli/index.ts`: optional `planLine` (and custom-config state) on `SetupFileCheck`, CLI dispatch and help text for `antigravity-statusline`.
 - `src/services/atomic-file.ts` (or shared helper): optionally share atomic JSONC file write logic with `src/adapters/opencode/setup.ts` only if clean and minimal, without breaking module boundaries.
 - `tests/`: new unit and integration tests for `antigravity-statusline`, Antigravity `settings.json` merging/symlinks/custom-script preservation, `setup` plan output, and `doctor` rows; update `tests/antigravity-setup.test.ts` where needed.
-- `docs/antigravity-adapter.md` and `docs/cli.md`: document the status line and remove the outdated "No status line" limitation.
+- `docs/hosts/antigravity-adapter.md` and `docs/features/cli.md`: document the status line and remove the outdated "No status line" limitation.

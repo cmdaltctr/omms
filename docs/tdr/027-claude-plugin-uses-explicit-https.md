@@ -89,6 +89,6 @@ Recheck this choice if Claude changes URL-source handling or catalogue updates.
 
 - [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference)
 - [Stable-channel decision](../adr/021-claude-plugin-stable-channel.md)
-- [Claude Code adapter](../claude-code-adapter.md)
+- [Claude Code adapter](../hosts/claude-code-adapter.md)
 - [Marketplace](../../.claude-plugin/marketplace.json)
 - [Asset tests](../../tests/claude-plugin-assets.test.ts)

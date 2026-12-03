@@ -39,12 +39,12 @@ needs internet access once.
 3. If you change a feature for one host (OpenCode, Pi, Claude Code or Antigravity),
    change it for the other hosts too. All hosts must offer the same
    capabilities. A difference that must stay needs a row with its reason in
-   [Host differences](docs/using-memory.md#host-differences).
+   [Host differences](docs/start/using-memory.md#host-differences).
 4. Add or update tests. Every bug fix needs a test that fails without the fix.
 5. Update the matching guide in `docs/` when user-visible behaviour changes.
    Keep `README.md` short; detail belongs in `docs/`.
 
-Read [docs/shared-core.md](docs/shared-core.md) before you move code between
+Read [docs/development/shared-core.md](docs/development/shared-core.md) before you move code between
 `src/core/`, `src/services/`, and the host adapters. Tests enforce those
 boundaries. Shared code reads host facts from the host registry
 (`src/shared/hosts.ts`) and never compares host names. Ratchet tests stop new
@@ -101,7 +101,7 @@ Open the pull request against `main`. Describe what changed and why, and how
 you tested it. GitHub runs the Quality workflow on every pull request, and a
 Windows PR check that gates nothing (read its result before you merge);
 CodeRabbit also reviews it. Reply to each review comment, fix it or explain
-why not, and resolve the thread. [docs/ci.md](docs/ci.md) explains every
+why not, and resolve the thread. [docs/development/ci.md](docs/development/ci.md) explains every
 check and the release process.
 
 ## Using an AI coding agent

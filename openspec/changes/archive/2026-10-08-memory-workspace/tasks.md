@@ -6,7 +6,7 @@
 - [x] 1.2 Add `/memory`, its application view and sidebar tree, and the five-section Memory registry; translate new navigation labels and verify direct load, reload, active state, desktop collapse, and mobile navigation with route/sidebar tests that first fail without the new route.
 - [x] 1.3 Move import, automatic-import, catch-up, memory-limit, and folder-map sections into Memory while retaining Profiles identity controls in Settings; verify each moved section appears once, Settings has no duplicate, existing limit/default/save tests pass, and profile identity visibility remains unchanged.
 - [x] 1.4 Add legacy Settings-anchor redirects and cross-route host folder links; verify every old anchor, unrelated Settings links, Back navigation, focused host disclosures, and preserved in-page folder drafts through behaviour-sensitive navigation tests.
-- [x] 1.5 Document the new page and section ownership in `docs/web-ui.md`, `docs/web-ui-settings.md`, a focused `docs/web-ui-memory.md` guide, and `docs/README.md`; verify all route and section links resolve to the tested destinations.
+- [x] 1.5 Document the new page and section ownership in `docs/web-ui/web-ui.md`, `docs/web-ui/web-ui-settings.md`, a focused `docs/web-ui/web-ui-memory.md` guide, and `docs/README.md`; verify all route and section links resolve to the tested destinations.
 
 ## 2. Server-owned grouped imports
 
@@ -16,7 +16,7 @@
 - [x] 2.4 Add safe group cancellation, queued-source revalidation, and cleanup; verify cancellation before work and during profile learning, competing per-host claims, stale queued sources, retained completed results, suppressed later hosts, and snapshot cleanup without changing the other process's claim.
 - [x] 2.5 Add per-host and combined preview counts and profile analysis estimates; verify privacy/trivial filtering, overlapping prompt identities, shared backlog counted once, separate memory/profile units, and no model or memory-store writes during preview.
 - [x] 2.6 Reuse existing ledgers and forced profile replay identities for retries; verify a partially finished group skips completed work, retries failed/waiting work, keeps same-text session IDs separate across hosts, and does not automatically restart queued work after a server restart.
-- [x] 2.7 Document the additive grouped web contract and failure/retry behaviour in the Memory guide and `docs/developers.md`; add the next available ADR for Memory page ownership and sequential batches, update the ADR index, and verify examples match request/response tests.
+- [x] 2.7 Document the additive grouped web contract and failure/retry behaviour in the Memory guide and `docs/development/developers.md`; add the next available ADR for Memory page ownership and sequential batches, update the ADR index, and verify examples match request/response tests.
 
 ## 3. Digestible import controls and progress
 
@@ -31,7 +31,7 @@
 - [x] 4.1 Rename Catch up profile to Analyse waiting prompts with an explanation of stored waiting prompts and analysis-call estimates; translate the copy and verify confirmation, existing lease/takeover, pause/resume, trivial filtering, and failure/retry behaviour with focused catch-up tests.
 - [x] 4.2 Add Re-analyse chat history as a forced profile-only import preset; verify it opens the reviewed import flow without starting paid work, allows selected hosts/scope, leaves project memories unchanged, preserves the current profile, and honours once-per-prompt replay through UI and profile-import tests.
 - [x] 4.3 Explain Automatic import's two outputs and fixed cutoff, Memory limits' unchanged five settings, and Resolve missing project folders' global mappings; translate visible/accessibility text and verify existing automatic-import disclosures, safe limit saves, revision refresh across pages, override notes, and folder-review behaviour remain intact.
-- [x] 4.4 Update `docs/using-memory.md` and the Memory/Settings guides for backlog analysis versus history re-analysis, identity rules, call-estimate limits, memory limits, and folder mappings; verify examples and labels match the implemented actions and avoid promising additional workflows.
+- [x] 4.4 Update `docs/start/using-memory.md` and the Memory/Settings guides for backlog analysis versus history re-analysis, identity rules, call-estimate limits, memory limits, and folder mappings; verify examples and labels match the implemented actions and avoid promising additional workflows.
 
 ## 5. Integration and approval gate
 

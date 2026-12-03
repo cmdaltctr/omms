@@ -39,8 +39,8 @@ OMMS serves three hosts: Pi, OpenCode and Claude Code. Before this change, share
 ### Positive
 
 - Shared `src/` code has 0 host-name branches (39 before) and one host type (12 before).
-- A missing registry entry is a compile error. A fourth host edits 4 shared `src/` files: `src/shared/hosts.ts`, `src/importer/host-importers.ts` and `src/services/ai/live-model-choice.ts` (the compiler names all three), and the help text in `src/cli/index.ts`. `docs/shared-core.md` lists them and the extra edits for a host that lends its session model.
-- Every boundary rule in `docs/shared-core.md` has a test, and each test has a guard so an empty scan cannot pass.
+- A missing registry entry is a compile error. A fourth host edits 4 shared `src/` files: `src/shared/hosts.ts`, `src/importer/host-importers.ts` and `src/services/ai/live-model-choice.ts` (the compiler names all three), and the help text in `src/cli/index.ts`. `docs/development/shared-core.md` lists them and the extra edits for a host that lends its session model.
+- Every boundary rule in `docs/development/shared-core.md` has a test, and each test has a guard so an empty scan cannot pass.
 - New `CONFIG` imports, storage imports or SQL outside the storage folder fail a test with the file name.
 
 ### Negative
@@ -57,8 +57,8 @@ OMMS serves three hosts: Pi, OpenCode and Claude Code. Before this change, share
 
 ## References
 
-- [ADR-011: Shared code never imports a host adapter](./011-shared-code-never-imports-adapters.md)
-- [ADR-013: Claude Code host through hooks and the web app](./013-claude-code-host-through-hooks-and-web-app.md)
-- [Shared memory core boundary](../shared-core.md)
+- [ADR-011: Shared code never imports a host adapter](011-shared-code-never-imports-adapters.md)
+- [ADR-013: Claude Code host through hooks and the web app](013-claude-code-host-through-hooks-and-web-app.md)
+- [Shared memory core boundary](../development/shared-core.md)
 - `src/shared/hosts.ts`, `src/importer/host-importers.ts`, `src/utils/backfill-model.ts`, `src/utils/import-path-config.ts`
 - `tests/host-registry.test.ts`, `tests/host-branch-boundary.test.ts`, `tests/module-boundaries.test.ts`, `tests/config-boundary.test.ts`, `tests/modularity-ratchets.test.ts`, `tests/source-imports.ts`

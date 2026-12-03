@@ -42,6 +42,6 @@ Out of scope:
 - Web UI: a new Undo button and confirmation on the Profile page, and the switch and interval in the Profile learning card of the Memory page, with English, Chinese and Arabic text.
 - Config: the default of `userProfileAutoCleanupInterval` changes from 100 to 500. Both keys become page-editable and global only.
 - Storage: one new table in `user-profiles.db`. It is created on first use, as for category cleanup.
-- Docs: `docs/configuration.md`, `docs/web-ui.md`, a new ADR (it supersedes decision 5 of ADR-029), and the host guides.
+- Docs: `docs/start/configuration.md`, `docs/web-ui/web-ui.md`, a new ADR (it supersedes decision 5 of ADR-029), and the host guides.
 - Cost: a run covers the whole profile. On the live profile (about 2,260 items) one run is about 24 model calls, about 6 minutes on `deepseek-flash`, every 500 prompts by default.
 - **BREAKING for Pi and Claude Code users:** the profile now changes without a review. The restore record is the way back.

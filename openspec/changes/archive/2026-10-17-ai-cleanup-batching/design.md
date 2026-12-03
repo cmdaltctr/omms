@@ -102,8 +102,8 @@ A failed batch logs `AI cleanup: batch failed` with the batch number, the item c
 
 ## Risks / Trade-offs
 
-- [A batch of 100 may still take more than 60 seconds on a slow model] → Task 6.3 measures it; the constant is one edit. A failed batch is reported, not lost. Measured: a reasoning model needs 60 to 95 seconds per batch; with reasoning off, `deepseek-flash` needs 13 to 22 seconds. `docs/web-ui.md` tells the user to turn reasoning off with `memoryExtraParams` (TDR-051).
-- [Duplicates across batch boundaries do not merge] → Category packing keeps the likeliest ones together. A second run after Apply catches the rest. `docs/web-ui.md` says so.
+- [A batch of 100 may still take more than 60 seconds on a slow model] → Task 6.3 measures it; the constant is one edit. A failed batch is reported, not lost. Measured: a reasoning model needs 60 to 95 seconds per batch; with reasoning off, `deepseek-flash` needs 13 to 22 seconds. `docs/web-ui/web-ui.md` tells the user to turn reasoning off with `memoryExtraParams` (TDR-051).
+- [Duplicates across batch boundaries do not merge] → Category packing keeps the likeliest ones together. A second run after Apply catches the rest. `docs/web-ui/web-ui.md` says so.
 - [A full-profile run can take 20 minutes or more] → Progress, Stop and reopen make it visible and controllable.
 - [Jobs are lost on restart] → Same as the category job. Nothing is saved before Apply.
 - [A merge target's frequency raised by learning during the run is replaced by the merged item's count] → Small loss on one counter. The merged item already sums the frequencies of its sources.

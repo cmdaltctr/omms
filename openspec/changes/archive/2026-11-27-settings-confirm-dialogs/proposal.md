@@ -16,7 +16,7 @@ So the same kind of click asks first on one card and writes at once on the next.
 - A value that breaks a rule on the page still shows its message on the page, and no dialog opens.
 - The 7 partly covered cards keep their special dialogs. Their ordinary Save also confirms: capture retention, reasoning level, the external API Save (including the empty URL or model that turns it off), OpenRouter routing, memory cleanup (turning it off or raising the days), reranker and profile learning.
 - The inline Callout that asks before turning off "Remove private text and secrets" in Skill learning is replaced by the same shared dialog.
-- Every new string is in English, Chinese and Arabic. `docs/web-ui-settings.md`, `docs/web-ui-memory.md` and `web/AGENTS.md` describe the rule and its exceptions.
+- Every new string is in English, Chinese and Arabic. `docs/web-ui/web-ui-settings.md`, `docs/web-ui/web-ui-memory.md` and `web/AGENTS.md` describe the rule and its exceptions.
 
 No server, API or config change. The same requests are sent with the same bodies, only after the user confirms.
 
@@ -39,5 +39,5 @@ None.
 - Web only, in `web/src/lib/components/settings/`, `web/src/lib/components/memory/` and `web/src/lib/components/skills/use-skill-settings.ts`. These use the existing `web/src/hooks/useSettingsConfirm.tsx` and `web/src/lib/components/settings/SettingsConfirmDialog.tsx`, plus three small shared pieces: the helper `web/src/lib/settings-changes.ts`, its hook `web/src/hooks/useSettingsChanges.ts`, and `web/src/lib/components/settings/SettingsChangeList.tsx`.
 - Translation tables in `web/src/lib/i18n/` (English, Chinese, Arabic).
 - Tests in `web/tests/` for each card: no request before confirm, Cancel sends nothing, confirm sends the same body as today, and a server error stays in the dialog. Existing tests that expect an immediate request are updated to confirm first, without weakening what they check.
-- Docs: `docs/web-ui-settings.md`, `docs/web-ui-memory.md`, `web/AGENTS.md`.
+- Docs: `docs/web-ui/web-ui-settings.md`, `docs/web-ui/web-ui-memory.md`, `web/AGENTS.md`.
 - Users: one more click per settings save.

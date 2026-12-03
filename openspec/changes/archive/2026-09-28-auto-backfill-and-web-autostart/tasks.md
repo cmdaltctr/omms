@@ -50,7 +50,7 @@
 
 ## 8. Docs and release notes
 
-- [x] 8.1 Update `docs/configuration.md` (four settings), `docs/cli.md` (`web` commands), `docs/web-ui.md` (login item, standalone mode, new sections), `docs/pi-history-import.md` and `docs/opencode-history-import.md` (automatic backfill, cutoff, live-capture skip), and `README.md` if its setup text changes; verify by reading each against the specs
+- [x] 8.1 Update `docs/start/configuration.md` (four settings), `docs/features/cli.md` (`web` commands), `docs/web-ui/web-ui.md` (login item, standalone mode, new sections), `docs/import/pi-history-import.md` and `docs/import/opencode-history-import.md` (automatic backfill, cutoff, live-capture skip), and `README.md` if its setup text changes; verify by reading each against the specs
 - [x] 8.2 Add an ADR in `docs/adr/` for default-on automatic backfill and login item, and add it to the ADR index; verify the index links it
 - [x] 8.3 Keep `CONTRIBUTING.md` in step if commands changed; verify with a diff review
 

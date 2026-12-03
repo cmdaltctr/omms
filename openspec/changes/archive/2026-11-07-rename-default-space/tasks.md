@@ -19,7 +19,7 @@
 
 ## 4. Documentation
 
-- [x] 4.1 Update `docs/memory-spaces.md` (registry section: the optional `defaultName` field, the fallback to "Default" when the file is unreadable, rename is web-only) and the pencil-dialog text in `docs/web-ui.md` or the guide that describes it. Verify with `grep -rn "cannot be renamed\|name is fixed" docs README.md` that no old statement remains, and run Prettier on the changed Markdown.
+- [x] 4.1 Update `docs/features/memory-spaces.md` (registry section: the optional `defaultName` field, the fallback to "Default" when the file is unreadable, rename is web-only) and the pencil-dialog text in `docs/web-ui/web-ui.md` or the guide that describes it. Verify with `grep -rn "cannot be renamed\|name is fixed" docs README.md` that no old statement remains, and run Prettier on the changed Markdown.
 
 ## 5. Gate
 

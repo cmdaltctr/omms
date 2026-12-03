@@ -114,10 +114,10 @@ const pieceText = {
     "ابحث في الإعدادات، مثل معيد الترتيب",
   ],
   "Matching settings": ["匹配的设置", "الإعدادات المطابقة"],
-  "No setting matches. Some settings live only in the config file. See the Configuration guide, docs/configuration.md.":
+  "No setting matches. Some settings live only in the config file. See the Configuration guide, docs/start/configuration.md.":
     [
-      "没有匹配的设置。有些设置只能在配置文件中修改。请参阅配置指南 docs/configuration.md。",
-      "لا يوجد إعداد مطابق. بعض الإعدادات موجودة في ملف الإعدادات فقط. راجع دليل الإعدادات (Configuration guide) في docs/configuration.md.",
+      "没有匹配的设置。有些设置只能在配置文件中修改。请参阅配置指南 docs/start/configuration.md。",
+      "لا يوجد إعداد مطابق. بعض الإعدادات موجودة في ملف الإعدادات فقط. راجع دليل الإعدادات (Configuration guide) في docs/start/configuration.md.",
     ],
   // SettingsConfirmDialog.
   Cancel: ["取消", "إلغاء"],

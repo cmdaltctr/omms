@@ -39,6 +39,6 @@ None.
 
 - Code: `src/adapters/pi/extension.ts`, `src/adapters/opencode/tui-status.ts`, `opencode/tui.tsx`, `hooks/omms-status.jsx`. One new pure module in `src/services/` for Pi and OpenCode, and one plain `.js` twin in `hooks/` for the Claude Code module.
 - Tests: `tests/pi-extension.test.ts`, `tests/opencode-tui-status.test.ts`, `hooks/omms-status.test.ts`, plus a new test that keeps the two glyph tables equal.
-- Docs: `docs/pi-adapter.md`, `docs/opencode-adapter.md`, `docs/claude-code-adapter.md`, `docs/upgrading.md`. ADR-017 records history and stays as written.
+- Docs: `docs/hosts/pi-adapter.md`, `docs/hosts/opencode-adapter.md`, `docs/hosts/claude-code-adapter.md`, `docs/start/upgrading.md`. ADR-017 records history and stays as written.
 - No config, API, storage, or dependency change. No new setting.
 - Risk: a terminal font without a glyph shows an empty box. `⧖` has the weakest font coverage. See `design.md`.

@@ -14,5 +14,5 @@
 
 ## 4. Docs and checks
 
-- [x] 4.1 Add `UPDATES.md`; link it from `README.md` and `docs/upgrading.md`; update `docs/opencode-adapter.md` and `docs/web-ui.md`.
+- [x] 4.1 Add `docs/start/updates.md`; link it from `README.md` and `docs/start/upgrading.md`; update `docs/hosts/opencode-adapter.md` and `docs/web-ui/web-ui.md`.
 - [x] 4.2 Run `bun run check`, `bun run check:package`, and `bun run ci:local`.

@@ -28,6 +28,6 @@
 
 ## 5. Docs and checks
 
-- [x] 5.1 Update `docs/web-ui-settings.md` and `docs/configuration.md` with the new field and key. Update `docs/claude-code-adapter.md` and `docs/claude-code-history-import.md`: remove the note that the web app needs the variable, and state the order setting, variable, default. Verify: `bun run format:check`.
+- [x] 5.1 Update `docs/web-ui/web-ui-settings.md` and `docs/start/configuration.md` with the new field and key. Update `docs/hosts/claude-code-adapter.md` and `docs/import/claude-code-history-import.md`: remove the note that the web app needs the variable, and state the order setting, variable, default. Verify: `bun run format:check`.
 - [x] 5.2 Run `bun run ci:local` and confirm it passes. Baseline: 188 test files, 1,224 tests, 0 failures, plus the new tests.
 - [x] 5.3 Run `openspec-verify-change`, then `openspec-archive-change` before the pull request.

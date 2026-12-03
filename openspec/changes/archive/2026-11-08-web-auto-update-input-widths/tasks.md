@@ -21,7 +21,7 @@
 ## 4. Docs
 
 - [x] 4.1 Add `docs/adr/046-*.md` (the web app updates itself: gates, 30-minute backoff, one off switch, relation to ADR-045) and its entry in the ADR index. Verify: the index lists it and the file follows the ADR template.
-- [x] 4.2 Update `UPDATES.md`, `docs/upgrading.md`, and `docs/web-ui.md`: the web app now installs newer releases by itself, the page reloads after the restart, the button stays for manual retry, and the gates and backoff as specified. Verify: `grep -rn "web update" UPDATES.md docs/upgrading.md docs/web-ui.md` shows no stale manual-only wording.
+- [x] 4.2 Update `docs/start/updates.md`, `docs/start/upgrading.md`, and `docs/web-ui/web-ui.md`: the web app now installs newer releases by itself, the page reloads after the restart, the button stays for manual retry, and the gates and backoff as specified. Verify: `grep -rn "web update" docs/start/updates.md docs/start/upgrading.md docs/web-ui/web-ui.md` shows no stale manual-only wording.
 
 ## 5. Integration
 

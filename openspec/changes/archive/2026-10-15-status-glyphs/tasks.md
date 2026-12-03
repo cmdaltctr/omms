@@ -10,20 +10,20 @@
 
 - [x] 2.1 Update the status expectations in `tests/pi-extension.test.ts` (lines near 484 to 557) to `omms: ⧖`, `omms: ✔`, `omms: ↻`, `omms: ✎`, `omms: ✘`. Confirm the tests fail on the old code.
 - [x] 2.2 Replace both `` `omms:${status}` `` templates in `src/adapters/pi/extension.ts` with the shared label function. Confirm `bash scripts/run-tests-isolated.sh tests/pi-extension.test.ts` passes.
-- [x] 2.3 Update the "Footer status" list in `docs/pi-adapter.md` with the glyph for each state. Check that the five states in the doc match the five in the spec.
+- [x] 2.3 Update the "Footer status" list in `docs/hosts/pi-adapter.md` with the glyph for each state. Check that the five states in the doc match the five in the spec.
 
 ## 3. OpenCode footer
 
 - [x] 3.1 Update `tests/opencode-tui-status.test.ts` (lines 31 to 95) to `omms: ✔`, `omms: ✘ web app off`, `omms: ⧖` and `omms: ✔ · 4.3.0 available`. Confirm the tests fail on the old code.
 - [x] 3.2 Change `tuiStatusText` in `src/adapters/opencode/tui-status.ts` to use the shared label function. Change the two literals in `opencode/tui.tsx` to the same labels. Confirm the OpenCode status test and the parity test pass.
-- [x] 3.3 Update `docs/opencode-adapter.md` ("Footer status") and the OpenCode row of `docs/upgrading.md`. Grep `docs/` for `omms:connected`, `omms:warming` and `omms:web app off`, and confirm the only hits left are in `docs/adr/017-opencode-status-and-update-notice.md`.
+- [x] 3.3 Update `docs/hosts/opencode-adapter.md` ("Footer status") and the OpenCode row of `docs/start/upgrading.md`. Grep `docs/` for `omms:connected`, `omms:warming` and `omms:web app off`, and confirm the only hits left are in `docs/adr/017-opencode-status-and-update-notice.md`.
 
 ## 4. Claude Code footer
 
 - [x] 4.1 Update `hooks/omms-status.test.ts` so `last()` finds the label by `omms: ` without the dot, and the expectations read `⧖`, `✔`, `✘ web app off`, `✘ not installed`, and `focus · omms: ✔`. Keep the colour tests and the "never uses the plugin status row" test. Confirm the tests fail on the old module.
 - [x] 4.2 Change `hooks/omms-status.jsx` to import the glyph table from `./omms-status-glyphs.js` and to draw `omms: <glyph>` with no dot. Keep `COLOURS` as it is.
 - [x] 4.3 Run `bash scripts/test-claude-mod.sh` and confirm it passes. This script is outside `ci:local`.
-- [x] 4.4 Update the intro paragraph and status table in `docs/claude-code-adapter.md` (label shape, rows, the "dot and state" wording). Grep the file for `●` and confirm no hit is left.
+- [x] 4.4 Update the intro paragraph and status table in `docs/hosts/claude-code-adapter.md` (label shape, rows, the "dot and state" wording). Grep the file for `●` and confirm no hit is left.
 
 ## 5. Integration
 

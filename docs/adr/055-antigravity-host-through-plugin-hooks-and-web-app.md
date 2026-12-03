@@ -54,7 +54,7 @@ The user needs the `agy` CLI. The App and the IDE are not in scope.
 
 ## Related
 
-- [ADR-013](./013-claude-code-host-through-hooks-and-web-app.md): the Claude Code pattern this host copies.
-- [ADR-050](./050-one-host-registry-and-modularity-ratchets.md): the host registry.
+- [ADR-013](013-claude-code-host-through-hooks-and-web-app.md): the Claude Code pattern this host copies.
+- [ADR-050](050-one-host-registry-and-modularity-ratchets.md): the host registry.
 - [TDR-095](../tdr/095-antigravity-live-check-findings.md): live check findings.
-- [Antigravity adapter](../antigravity-adapter.md) and [Antigravity history import](../antigravity-history-import.md).
+- [Antigravity adapter](../hosts/antigravity-adapter.md) and [Antigravity history import](../import/antigravity-history-import.md).

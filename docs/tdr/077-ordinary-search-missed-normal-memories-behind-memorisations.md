@@ -9,7 +9,7 @@
 
 Ordinary search must return normal memories only. Memorisations are records with `type = 'memorisation'` in the same table. A test with more than 128 memorisations close to the query returned no normal memory, although four matched the project.
 
-This is the mirror image of [TDR-073](./073-text-recall-missed-memorisations-behind-the-ann-candidates.md).
+This is the mirror image of [TDR-073](073-text-recall-missed-memorisations-behind-the-ann-candidates.md).
 
 ### Root Cause Analysis
 
@@ -62,6 +62,6 @@ Regression test: `tests/memorisation-ordinary-search-ann.test.ts`. It inserts 14
 
 ## References
 
-- [TDR-073](./073-text-recall-missed-memorisations-behind-the-ann-candidates.md)
+- [TDR-073](073-text-recall-missed-memorisations-behind-the-ann-candidates.md)
 - `src/services/turso/vector-search.ts`, `src/services/turso/exact-scan.ts`
 - `tests/memorisation-ordinary-search-ann.test.ts`

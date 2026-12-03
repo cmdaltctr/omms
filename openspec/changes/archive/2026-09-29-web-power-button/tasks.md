@@ -45,13 +45,13 @@
 
 ## 8. Documentation
 
-- [x] 8.1 Update `docs/web-ui.md` (one shared web app, which hosts start it, the power button, a stop lasts until the next host start, a restart by hand loses the terminal) and `docs/web-ui-settings.md` (Import and Health behaviour). Verify: `bun run check` passes.
-- [x] 8.2 Update `docs/opencode-adapter.md` (OpenCode no longer runs the page in-process; what that changes), `docs/pi-adapter.md` (Pi starts the web app), `docs/claude-code-adapter.md` (the hook uses the shared start rule; set `webServerEnabled` to `false` to keep the app off), and `docs/cli.md` (how to start the app again). Verify: `bun run check` passes.
-- [x] 8.3 Record the OpenCode profile learning and cleanup decision in `docs/adr/014-one-shared-web-app-for-every-host.md` (Decision, Consequences, Alternatives), and in `docs/opencode-adapter.md` (`session.idle` row and Limitations). Verify: `bun run check` passes.
+- [x] 8.1 Update `docs/web-ui/web-ui.md` (one shared web app, which hosts start it, the power button, a stop lasts until the next host start, a restart by hand loses the terminal) and `docs/web-ui/web-ui-settings.md` (Import and Health behaviour). Verify: `bun run check` passes.
+- [x] 8.2 Update `docs/hosts/opencode-adapter.md` (OpenCode no longer runs the page in-process; what that changes), `docs/hosts/pi-adapter.md` (Pi starts the web app), `docs/hosts/claude-code-adapter.md` (the hook uses the shared start rule; set `webServerEnabled` to `false` to keep the app off), and `docs/features/cli.md` (how to start the app again). Verify: `bun run check` passes.
+- [x] 8.3 Record the OpenCode profile learning and cleanup decision in `docs/adr/014-one-shared-web-app-for-every-host.md` (Decision, Consequences, Alternatives), and in `docs/hosts/opencode-adapter.md` (`session.idle` row and Limitations). Verify: `bun run check` passes.
 
 ## 9. Release check
 
 - [x] 9.1 Run `bun run ci:local`. Verify: passes.
 - [x] 9.2 On macOS in a temp HOME with a spare port: start OpenCode-style, Pi-style, and hook-style callers at once and confirm one web app; press Restart and Stop in the page and confirm a new process, then an exit; start a host again and confirm the app returns. Do not touch the real login item. Verify: record the output in the change notes.
 - [ ] 9.3 Hold the release-please PR until this change merges, and confirm the release notes list both `web-version-handover` and this change for the same version. Verify: both appear.
-- [x] 9.4 Run the web page specs in `web/tests/` from `scripts/run-tests-isolated.sh` with `--tsconfig-override web/tsconfig.app.json`, and describe it in `docs/ci.md` and `CONTRIBUTING.md`. Verify: `bash scripts/run-tests-isolated.sh` runs the four specs, and exits non-zero when a spec fails.
+- [x] 9.4 Run the web page specs in `web/tests/` from `scripts/run-tests-isolated.sh` with `--tsconfig-override web/tsconfig.app.json`, and describe it in `docs/development/ci.md` and `CONTRIBUTING.md`. Verify: `bash scripts/run-tests-isolated.sh` runs the four specs, and exits non-zero when a spec fails.

@@ -13,10 +13,10 @@ import { statusText, type HostState } from "./host-status";
 import type { HostStatuses } from "./use-host-statuses";
 
 const SETUP_GUIDES: Record<WebHost, string> = {
-  pi: "https://github.com/cmdaltctr/omms/blob/main/docs/pi-adapter.md",
-  opencode: "https://github.com/cmdaltctr/omms/blob/main/docs/opencode-adapter.md",
-  "claude-code": "https://github.com/cmdaltctr/omms/blob/main/docs/claude-code-adapter.md",
-  antigravity: "https://github.com/cmdaltctr/omms/blob/main/docs/antigravity-adapter.md",
+  pi: "https://github.com/cmdaltctr/omms/blob/main/docs/hosts/pi-adapter.md",
+  opencode: "https://github.com/cmdaltctr/omms/blob/main/docs/hosts/opencode-adapter.md",
+  "claude-code": "https://github.com/cmdaltctr/omms/blob/main/docs/hosts/claude-code-adapter.md",
+  antigravity: "https://github.com/cmdaltctr/omms/blob/main/docs/hosts/antigravity-adapter.md",
 };
 
 const STATE_LABEL: Record<HostState, string> = {

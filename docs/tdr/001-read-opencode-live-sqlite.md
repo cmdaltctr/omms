@@ -1,7 +1,7 @@
 # TDR-001: Read OpenCode's live SQLite database with immutable node:sqlite
 
 **Date:** 2026-09-25
-**Status:** Superseded by [TDR-003](./003-snapshot-opencode-wal-database.md)
+**Status:** Superseded by [TDR-003](003-snapshot-opencode-wal-database.md)
 **Deciders:** Project maintainer
 **Tags:** sqlite, history-import
 
@@ -52,4 +52,4 @@ Reassess when OpenCode moves to V2 storage, Node changes `node:sqlite` behaviour
 
 - `src/importer/opencode-reader.ts`
 - `tests/opencode-reader.test.ts`
-- `docs/opencode-history-import.md`
+- `docs/import/opencode-history-import.md`

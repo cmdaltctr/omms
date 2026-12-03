@@ -36,6 +36,6 @@ None.
 ## Impact
 
 - Code: `src/services/web-update.ts`, `src/services/web-update-runtime.ts`, `src/cli/web-update-command.ts`, `src/services/runtime-record.ts`, `bin/omms-launch.mjs`, `src/services/web-autostart.ts`, `src/services/web-ensure.ts`, `src/cli/web-power.ts`, `src/cli/web-step-aside.ts`, `src/cli/web-command.ts`, one new module for the install lock and one for the install check. Web UI: the update dialog's failure lines and global command (`UpdateButton.tsx`, `translations.ts`) and the Settings version notice command (`external-api-settings.ts`).
-- Docs: `docs/cli.md`, `docs/web-ui.md`, `docs/upgrading.md` and TDR 086.
+- Docs: `docs/features/cli.md`, `docs/web-ui/web-ui.md`, `docs/start/upgrading.md` and TDR 086.
 - Tests for each requirement. No new dependency and no change to stored memory.
 - Windows: the startup item has no supervisor, so it gets the lock and the install check but not the watchdog.

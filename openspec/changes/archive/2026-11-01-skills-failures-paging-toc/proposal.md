@@ -14,6 +14,6 @@ The Failures section shipped in `failed-tool-call-details` sits above Recent tur
 ### Impact
 
 - `web/src/lib/components/skills/FailureGroups.tsx`, `SkillDetail.tsx`, `web/src/lib/skills-sorts.ts`, a new `SkillToc.tsx` and a new sections module; new strings in `web/src/lib/i18n/skills.ts`.
-- `docs/skill-learning.md` and `docs/web-ui.md` describe the section order and the new controls.
+- `docs/features/skill-learning.md` and `docs/web-ui/web-ui.md` describe the section order and the new controls.
 - `.agents/skills/omms-design/references/` (docs only).
 - No server, store or host changes; the groups route reply stays as it is.

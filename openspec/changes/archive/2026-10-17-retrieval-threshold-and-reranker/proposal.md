@@ -38,5 +38,5 @@ Nothing is **BREAKING**. A file that sets `similarityThreshold`, including every
 - **Size ceiling**: `src/config.ts` is at its 500-line ceiling in `tests/file-size-ceiling.test.ts` (1,207 lines now) and cannot grow. The config template moves to its own module first.
 - **APIs**: new Settings routes for the Reranker card and its test. One outgoing call to a user-chosen URL per search when the switch is on.
 - **Privacy**: with the switch on, the prompt and the 50 candidate memories go to the reranker URL. The documentation says so and recommends a server on the same machine.
-- **Docs**: `docs/configuration.md`, `docs/web-ui-settings.md`, `docs/web-ui-memory.md`, one ADR for the opt-in reranker.
+- **Docs**: `docs/start/configuration.md`, `docs/web-ui/web-ui-settings.md`, `docs/web-ui/web-ui-memory.md`, one ADR for the opt-in reranker.
 - **Evidence limits**: `experiments/24`, `25` and `26` used `qwen3-embedding:0.6b`, one project and AI-made answer keys. Only that embedder gets 0.5. Other embedders keep 0.6 until someone measures them and adds a line to the default table.

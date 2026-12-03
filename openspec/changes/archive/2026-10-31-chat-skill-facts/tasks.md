@@ -53,8 +53,8 @@ Implementation starts after pull request #206 (`feat/skills-modified`) merges in
 
 ## 8. Documentation
 
-- [x] 8.1 Update `docs/web-ui-chat.md`: the `K` letter and legend, how skill sources are chosen, the limit of 6, the gate, the privacy note (what is sent and what is scrubbed), the source view, the "no longer listed" state, and the failure note. Verify that each statement matches the code and that Prettier passes
-- [x] 8.2 Update `docs/web-ui-settings.md` (the warning text) and `docs/skill-learning.md` (line 22 and the privacy section: the chat reads counts and scrubbed summaries while recording is on). Verify that `grep -rn "never read" docs/` has no hit that now contradicts the change
+- [x] 8.1 Update `docs/web-ui/web-ui-chat.md`: the `K` letter and legend, how skill sources are chosen, the limit of 6, the gate, the privacy note (what is sent and what is scrubbed), the source view, the "no longer listed" state, and the failure note. Verify that each statement matches the code and that Prettier passes
+- [x] 8.2 Update `docs/web-ui/web-ui-settings.md` (the warning text) and `docs/features/skill-learning.md` (line 22 and the privacy section: the chat reads counts and scrubbed summaries while recording is on). Verify that `grep -rn "never read" docs/` has no hit that now contradicts the change
 - [x] 8.3 Add a note on the `K` chip colour and the skill source table to the `omms-design` skill in both copies: `.agents/skills/omms-design/SKILL.md` in the repository and `~/.agents/skills/omms-design/SKILL.md`. Verify that both files hold the same note
 
 ## 9. Verification

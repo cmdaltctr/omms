@@ -26,5 +26,5 @@
 
 - [x] 3.1 Confirm each new test fails when its code is broken, then passes
 - [x] 3.2 Check the card in the browser with synthetic data at 1280 px and 390 px: running bar, success dialog, failed dialog, banner, empty list after a finished run, Show handled sessions, dark and light
-- [x] 3.3 Update `docs/web-ui-memory.md`: the bar, the dialog, the banner, the failure wording, and "Show handled sessions" with the per-output rule
+- [x] 3.3 Update `docs/web-ui/web-ui-memory.md`: the bar, the dialog, the banner, the failure wording, and "Show handled sessions" with the per-output rule
 - [x] 3.4 Run `bun run ci:local` and `openspec validate import-completion-feedback --strict`

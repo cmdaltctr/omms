@@ -9,7 +9,7 @@
 - [x] 2.1 Add the install lock using `takeStartLock` (with a stale-time argument) and `nodeLockFs` at `~/.omms/global-install.lock` (stale after 6 minutes or a dead holder, time refreshed before the repair, released on every outcome); verify with tests for two callers, a dead holder, an old lock and release after failure and timeout
 - [x] 2.2 Take the lock in `WebUpdate.install` and in `productionWebUpdateDeps` install, re-read the global version under it and skip npm when it is already the release; verify the automatic caller logs `install-busy` without a failed state, and the button and `web update` report `install-busy` (exit 1)
 - [x] 2.3 Run the install check after npm exits with 0 and the version matches, repair once, then fail with `incomplete-install` and no restart; verify the three scenarios (repaired, still broken, complete with no second npm) and that the log holds only codes and the dependency name
-- [x] 2.4 Document the lock, the codes `install-busy` and `incomplete-install`, and the repair in `docs/cli.md`, `docs/web-ui.md` and the troubleshooting page; verify each documented code appears in the code
+- [x] 2.4 Document the lock, the codes `install-busy` and `incomplete-install`, and the repair in `docs/features/cli.md`, `docs/web-ui/web-ui.md` and the troubleshooting page; verify each documented code appears in the code
 
 ## 3. Login item watchdog
 
@@ -17,7 +17,7 @@
 - [x] 3.2 Add the restart rule to `itemContent` (macOS `KeepAlive` as `SuccessfulExit` false with `ThrottleInterval` 30, Linux `Restart=on-failure` and `RestartSec=30`, Windows unchanged); verify with unit tests on the generated text for each platform
 - [x] 3.3 Add the failed-start counter to the launcher in `--login-item` mode (`~/.omms/web-starts.json`, a failure is a non-zero exit or no valid copy, 5 failures in 10 minutes gives `restart-limit` and exit 0 before the next start, deleted by `web install`); verify with a test that fakes the clock
 - [x] 3.4 Confirm that reconcile rewrites an item written by an earlier version once, without starting a second web app, and fix it if it does not; verify with a test that starts from the old item text on macOS and Linux
-- [x] 3.5 Document the watchdog, its limit and the Windows gap in `docs/cli.md` and `docs/web-ui.md`; verify the numbers match the code
+- [x] 3.5 Document the watchdog, its limit and the Windows gap in `docs/features/cli.md` and `docs/web-ui/web-ui.md`; verify the numbers match the code
 
 ## 4. Live check and gate
 

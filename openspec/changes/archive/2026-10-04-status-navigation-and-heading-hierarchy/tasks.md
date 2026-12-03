@@ -18,6 +18,6 @@
 
 The user waived original tasks 3.2 (synthetic fixtures and browser interactions) and 3.3 (the visual matrix, including mobile and native zoom). These checks are excluded from the execution gate and remain NOT RUN. No product requirement has been removed. Retain the original task numbers for the remaining checks.
 
-- [x] 3.1 Update `docs/web-ui-settings.md`, the matching overview in `docs/web-ui.md`, and the OMMS typography adaptation in `.agents/skills/omms-design/references/foundations.md`; verify they match the navigation and scale while retaining OpenChamber source attribution.
+- [x] 3.1 Update `docs/web-ui/web-ui-settings.md`, the matching overview in `docs/web-ui/web-ui.md`, and the OMMS typography adaptation in `.agents/skills/omms-design/references/foundations.md`; verify they match the navigation and scale while retaining OpenChamber source attribution.
 - [x] 3.4 Run focused tests in separate processes, `(cd web && bun run check)`, Aikido on changed code, and `bun run ci:local` after approval for the full suite; record every command and outcome, including failures and blockers.
 - [x] 3.5 Run `openspec validate status-navigation-and-heading-hierarchy --strict` and OpenSpec verification against every requirement and scenario; record remaining gaps before requesting archive, commit, or PR approval.

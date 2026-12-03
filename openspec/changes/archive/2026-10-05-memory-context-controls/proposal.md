@@ -42,7 +42,7 @@ OMMS limits memory counts and background input sizes, but users cannot see or ch
 - Hosts: existing injection paths in `src/index.ts`, `src/v2/memory-bridge.ts`, `src/adapters/pi/extension.ts`, and `src/importer/claude-hook-api.ts`. Keep the Claude Code hook's existing added-context safety limit.
 - Profile input: the existing limiter in `src/adapters/opencode/profile-learning.ts`; retain current host coverage.
 - UI: a new Memory section component, `SETTINGS_SECTIONS`, Settings composition, translations, and existing table styles. Build on `features-fixes` at `1997c05`, which includes the archived directory-map controls and status-navigation/heading changes plus the release-approval cache fix. Reuse the integrated typography roles and preserve the existing host links and disclosure state.
-- Guides: `docs/configuration.md` and `docs/web-ui-settings.md`.
+- Guides: `docs/start/configuration.md` and `docs/web-ui/web-ui-settings.md`.
 - Tests: config, save API, formatting, Unicode limits, host integration, sidebar navigation, and localisation.
 - No new dependency, store migration, re-embedding, Graphify integration, manual-search truncation, provider output cap, or spending cap.
 

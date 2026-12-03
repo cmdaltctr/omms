@@ -34,5 +34,5 @@ None. The restart that `web-update` starts uses the launcher, and leaves the Res
 - New `src/services/web-update.ts`: npm check schedule, install runner, state.
 - `src/cli/web-power.ts`: a restart that runs the launcher in place of the current copy.
 - Reuses `src/services/update-check.ts`, `src/services/runtime-record.ts` (`launcherPath`, `copyVersion`), and `src/services/global-version.ts`.
-- Docs: `docs/web-ui.md`, `docs/upgrading.md`, `UPDATES.md`.
+- Docs: `docs/web-ui/web-ui.md`, `docs/start/upgrading.md`, `docs/start/updates.md`.
 - Builds on the restart handoff fix on branch `fix/restart-handoff`. That fix should merge first.

@@ -11,7 +11,7 @@ export const CONFIG_TEMPLATE = `{
   
   // Storage location for the vector database. Leave unset to use the
   // default ~/.omms/data (a legacy ~/.opencode-mem/data store is migrated
-  // there automatically on first start; see docs/omms-migration.md).
+  // there automatically on first start; see docs/start/omms-migration.md).
   // "storagePath": "~/.omms/data",
 
   "userEmailOverride": "",

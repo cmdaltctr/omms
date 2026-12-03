@@ -19,7 +19,7 @@
 ## 4. Close out
 
 - [x] 4.1 Confirm the boundary test from 1.1 now passes with no allowances beyond the named importer readers
-- [x] 4.2 Update `docs/shared-core.md`, `docs/opencode-adapter.md`, and CLAUDE.md's architecture table; record the remaining follow-up (one profile learning loop for both hosts) in the change's design and the ADR-011 consequences
+- [x] 4.2 Update `docs/development/shared-core.md`, `docs/hosts/opencode-adapter.md`, and CLAUDE.md's architecture table; record the remaining follow-up (one profile learning loop for both hosts) in the change's design and the ADR-011 consequences
 - [x] 4.3 Run `bun run ci:local` and `bun run check:package`
 - [x] 4.4 Manual check in OpenCode V2 (V1 not checked; V1 removal is a follow-up in ADR-011): one live capture, one profile learning run, and one AI profile cleanup succeed, and the capture attempt log shows the host model
   - Result (2026-09-28): live capture ran on the host model `zai-coding-plan/glm-5.3` (one saved, two skipped) and the attempt log showed the host model. The live profile learning and AI cleanup checks were skipped: learning runs only in the process that owns the web server, and a standalone web UI held port 4747. `tests/profile-model-port.test.ts` and `tests/opencode-profile-model.test.ts` cover that routing.

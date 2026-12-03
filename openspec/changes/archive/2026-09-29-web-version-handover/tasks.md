@@ -25,7 +25,7 @@
 
 ## 5. Docs
 
-- [x] 5.1 Update `docs/cli.md` (`web install` output and handover) and `docs/web-ui.md` (port ownership and step-aside). Verify: `bun run check` passes.
+- [x] 5.1 Update `docs/features/cli.md` (`web install` output and handover) and `docs/web-ui/web-ui.md` (port ownership and step-aside). Verify: `bun run check` passes.
 
 ## 6. End-to-end check
 

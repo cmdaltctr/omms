@@ -82,7 +82,7 @@ See proposal.md for the why. Facts from the code that shape the design:
 
 ## Risks / Trade-offs
 
-- [OpenCode users who relied on automatic deletion lose it after the update] → Breaking, but nothing is lost: memories are kept, not deleted. The card shows a note when the file still has `autoCleanupEnabled: true`, and `docs/upgrading.md` says how to turn deletion on again.
+- [OpenCode users who relied on automatic deletion lose it after the update] → Breaking, but nothing is lost: memories are kept, not deleted. The card shows a note when the file still has `autoCleanupEnabled: true`, and `docs/start/upgrading.md` says how to turn deletion on again.
 - [A test that only checks the default would miss the old-file case] → Tests 2.1 and 3.1 to 3.3 load a file with `"autoCleanupEnabled": true` and no new key on each trigger path, with a mutation step that makes the trigger read the old key and must fail.
 - [Several processes can run the daily job on the same day] → Deletes and prunes are idempotent; this matches today's OpenCode behaviour. A shared run record is a possible follow-up.
 - [Tolerant loading hides a bad value behind its default] → Every host shows the problem, and the Settings page banner names the key and range. A fail-safe key turns its feature off instead.

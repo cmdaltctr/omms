@@ -40,7 +40,7 @@ None.
 
 - Web: `web/src/lib/components/memory/` (import section split into a job hook, quick import, checklist, confirm dialog and summary; host status; overview; host view), three new tables (`web/src/lib/i18n/import-status.ts`, `import-flow.ts`, `import-result.ts`) merged into the settings text, and specs in `web/tests/`.
 - Server: OpenCode session title in the session list (`src/importer/opencode-reader.ts`, `src/importer/import-sessions.ts`), corrected help text in `src/importer/import-readiness.ts`. Every route stays as it is.
-- Docs: `docs/web-ui-memory.md`.
+- Docs: `docs/web-ui/web-ui-memory.md`.
 - Hosts: the change is on the web page, which serves Pi, OpenCode and Claude Code alike. Terminal and in-session commands do not change.
 - No new dependency, no config key, no stored data change.
 

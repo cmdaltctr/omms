@@ -8,7 +8,7 @@ See proposal.md for the motivation. Current state:
 
 - `.github/workflows/release.yml` runs on a `v*` tag push. It calls `platform-smoke.yml` (six platforms: `bun run ci:local`, then `npm pack`, install into a scratch project, and native, libSQL-vector and package smoke scripts). It then typechecks, lints, format-checks and builds, checks that the tag equals the `package.json` version, and runs `npm publish --access public` with `NODE_AUTH_TOKEN: secrets.NPM_TOKEN` before creating a GitHub Release with `softprops/action-gh-release`.
 - `.npmrc` hard-wires `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`.
-- `docs/ci.md` documents a manual SemVer runbook. There are no git tags and no `CHANGELOG.md`, and `package.json` is at `3.0.0`.
+- `docs/development/ci.md` documents a manual SemVer runbook. There are no git tags and no `CHANGELOG.md`, and `package.json` is at `3.0.0`.
 - `npm view omms` returns 404, so the name is free and the package does not exist yet. The local npm CLI is not logged in.
 - `bun run build` produces `dist/` (tsc) and `dist/web/` (vite). `files: ["dist"]` already ships both. `npm pack --dry-run` showed about 484 KB, 319 files, 102 of them `.map`, and 10 under `dist/web`. `scripts/smoke-test.mjs` checks the plugin exports only, not the web UI.
 - Quality runs on pull requests and on pushes to `main`. `main` has required status checks.
@@ -66,7 +66,7 @@ Order `exports` conditions as `types`, then `import`, then `default`. Add `engin
 
 ### D8. Docs
 
-The README gets an "Install and update" section with commands for both hosts, unpinned by default, plus how to pin and how to apply updates (`pi update`, `opencode plugin update`, `opencode plugin check`). `docs/ci.md` replaces the manual runbook with the release-please flow, the one-time first-publish checklist, the trusted-publisher settings and the lockdown steps. `.github/release.yml`, which configures GitHub's generated notes, is removed, since release-please writes the release notes.
+The README gets an "Install and update" section with commands for both hosts, unpinned by default, plus how to pin and how to apply updates (`pi update`, `opencode plugin update`, `opencode plugin check`). `docs/development/ci.md` replaces the manual runbook with the release-please flow, the one-time first-publish checklist, the trusted-publisher settings and the lockdown steps. `.github/release.yml`, which configures GitHub's generated notes, is removed, since release-please writes the release notes.
 
 ## Risks / Trade-offs
 

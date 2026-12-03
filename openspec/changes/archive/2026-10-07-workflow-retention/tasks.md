@@ -16,8 +16,8 @@
 
 ## 3. Documentation
 
-- [x] 3.1 Add `userProfileWorkflowStaleDays` to `docs/configuration.md`.
-- [x] 3.2 Update `--force` in `docs/cli.md`, `docs/opencode-history-import.md`, `docs/pi-history-import.md` and `docs/claude-code-history-import.md`; add the `--force --skip-memories` rebuild example with a dry run first.
+- [x] 3.1 Add `userProfileWorkflowStaleDays` to `docs/start/configuration.md`.
+- [x] 3.2 Update `--force` in `docs/features/cli.md`, `docs/import/opencode-history-import.md`, `docs/import/pi-history-import.md` and `docs/import/claude-code-history-import.md`; add the `--force --skip-memories` rebuild example with a dry run first.
 
 ## 4. Verification
 

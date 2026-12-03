@@ -29,6 +29,6 @@ None.
 
 - Code: `src/services/spaces/registry.ts` (registry shape, `listSpaces`, `renameSpace`, file parsing), `src/services/spaces/active-space.ts`, `src/services/space-routes.ts`, `web/src/lib/components/spaces/SpaceEditDialog.tsx`. `src/config.ts` and `src/services/context.ts` keep "Default" only as a start-up value and a mock fallback; the real name comes from `resolveActiveSpace`.
 - Tests: `tests/spaces-registry.test.ts`, `tests/spaces-active.test.ts`, `tests/web-space-routes.test.ts`, `tests/memory-context-space.test.ts`, `web/tests/space-edit.spec.tsx` (line 262 asserts the old reason).
-- Docs: `docs/memory-spaces.md`, the web UI guide that describes the pencil dialog.
+- Docs: `docs/features/memory-spaces.md`, the web UI guide that describes the pencil dialog.
 - File format: `spaces.json` gains one optional field. No version bump. An older OMMS ignores the field. An older OMMS that rewrites the registry drops the name, so Default shows "Default" again.
 - Overlap: the unmerged `feat/space-transfer` worktree also edits the spaces registry. Whoever merges second rebases.

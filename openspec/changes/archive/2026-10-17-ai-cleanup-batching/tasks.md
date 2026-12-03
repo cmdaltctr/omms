@@ -28,7 +28,7 @@
 
 ## 5. Docs and records
 
-- [x] 5.1 Update `docs/web-ui.md`: batches, progress, Stop, close and reopen, a failed batch, the error and Retry, Apply on a newer profile, kept items keep their wording, and duplicates across batches. Grep `docs/` and `README.md` for other AI Cleanup text and fix each hit that describes one request or the "Profile changed" refusal.
+- [x] 5.1 Update `docs/web-ui/web-ui.md`: batches, progress, Stop, close and reopen, a failed batch, the error and Retry, Apply on a newer profile, kept items keep their wording, and duplicates across batches. Grep `docs/` and `README.md` for other AI Cleanup text and fix each hit that describes one request or the "Profile changed" refusal.
 - [x] 5.2 Write `docs/adr/029-ai-cleanup-runs-as-a-batched-job.md` from `docs/adr/TEMPLATE.md`, covering the job, batching and Apply as edits, with a link to ADR-028. Add it to `docs/adr/README.md`.
 - [x] 5.3 Write `docs/tdr/051-ai-cleanup-timeout-on-large-selections.md` with the log evidence and the measured batch time from 6.3. Add it to `docs/tdr/README.md`.
 - [x] 5.4 Run `openspec validate ai-cleanup-batching --strict` and confirm it passes.

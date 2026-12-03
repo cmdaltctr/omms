@@ -65,7 +65,7 @@
 
 ## 5. Documentation and ADR
 
-- [x] 5.1 Update `docs/using-memory.md` (the memorisation section) and `docs/web-ui-memory.md` (the Memorisation page). Describe the note shape, the Markdown view, the length presets, the preset editor and its three settings, and the `help` output. Run Prettier on both files.
+- [x] 5.1 Update `docs/start/using-memory.md` (the memorisation section) and `docs/web-ui/web-ui-memory.md` (the Memorisation page). Describe the note shape, the Markdown view, the length presets, the preset editor and its three settings, and the `help` output. Run Prettier on both files.
 - [x] 5.2 Set ADR-054 (`docs/adr/054-memorisations-are-markdown-notes-of-a-chosen-length.md`) to Accepted after the user approves. Confirm that the ADR index row matches.
 
 ## 6. Verification

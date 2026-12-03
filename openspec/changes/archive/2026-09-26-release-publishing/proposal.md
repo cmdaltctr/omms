@@ -13,7 +13,7 @@ omms has never been published, so nobody can install it the way Pi and OpenCode 
 - **Web UI is guaranteed in every release.** A pre-publish check refuses to publish without the built plugin and web UI, and the package smoke test asserts the installed tarball contains the web UI and serves it.
 - **Package metadata cleanup** for publishing: `engines`, `exports` conditions ordered types-first with a `default`, no source maps pointing at unshipped `src/`, correct `repository`, `homepage`, `bugs` and `author`.
 - **`next` channel:** every push to `main` that passes checks publishes a prerelease under the npm `next` dist-tag, without approval, so the maintainer can try each merge before a full release. The default `latest` tag is never moved by this channel.
-- **Docs:** README install and update instructions for Pi and OpenCode v2 (install unpinned; run `pi update` / `opencode plugin update` when notified), and `docs/ci.md` replaces the manual runbook with the release-please flow and the first-publish steps.
+- **Docs:** README install and update instructions for Pi and OpenCode v2 (install unpinned; run `pi update` / `opencode plugin update` when notified), and `docs/development/ci.md` replaces the manual runbook with the release-please flow and the first-publish steps.
 
 ## Capabilities
 
@@ -29,6 +29,6 @@ omms has never been published, so nobody can install it the way Pi and OpenCode 
 
 - CI: `.github/workflows/release.yml` (rewritten around release-please and OIDC), a new `.github/workflows/publish-next.yml` (optional channel), `release-please-config.json`, `.release-please-manifest.json`, and `.github/release.yml` (superseded by release-please notes).
 - Package: `package.json` (metadata, `exports`, `engines`, `prepublishOnly` guard), `tsconfig.json` (`declarationMap`), `.npmrc` (token line removed), `scripts/smoke-test.mjs` (web UI assertions), a new `scripts/verify-package.mjs`, and a new `CHANGELOG.md` (managed by release-please).
-- Docs: `README.md` and `docs/ci.md`.
+- Docs: `README.md` and `docs/development/ci.md`.
 - External settings, done by the maintainer: the npm account (first publish, trusted publisher, token lockdown), and in GitHub the removed `NPM_TOKEN` secret, an optional `npm-publish` environment, and release-please permission to open pull requests.
 - Depends on PR #9 (`feat/opencode-v2-native`), which this branch is based on.

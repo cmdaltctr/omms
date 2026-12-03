@@ -18,8 +18,8 @@
 
 ## 4. Docs and release steps
 
-- [x] 4.1 Update `docs/claude-code-adapter.md`, `UPDATES.md` and `docs/upgrading.md`: Claude Code installs only versions approved on npm, through the `stable` branch, within an hour of approval or at once after dispatch. Local plugin testing uses `claude --plugin-dir`. Verify: `bun run check` passes.
-- [x] 4.2 Update `docs/ci.md`: the new workflow in the overview table and the workflow list, and a step in the release runbook after approval: `gh workflow run claude-plugin-channel.yml`. Verify: `bun run check` passes.
+- [x] 4.1 Update `docs/hosts/claude-code-adapter.md`, `docs/start/updates.md` and `docs/start/upgrading.md`: Claude Code installs only versions approved on npm, through the `stable` branch, within an hour of approval or at once after dispatch. Local plugin testing uses `claude --plugin-dir`. Verify: `bun run check` passes.
+- [x] 4.2 Update `docs/development/ci.md`: the new workflow in the overview table and the workflow list, and a step in the release runbook after approval: `gh workflow run claude-plugin-channel.yml`. Verify: `bun run check` passes.
 - [x] 4.3 Add an ADR for the decision and its index row. Add the post-approval dispatch to step 6 of the `s-omms-npm-release` skill (`~/.agents/skills/s-omms-npm-release/SKILL.md`). Verify: the ADR index lists it, and the skill names the command.
 
 ## 5. Gate and rollout
@@ -31,7 +31,7 @@
 ## Post-merge follow-up
 
 With maintainer approval, former task 5.3 moved to the separate
-[post-merge rollout checklist](../../../../docs/ci.md#claude-plugin-channel-rollout-checklist).
+[post-merge rollout checklist](../../../../docs/development/ci.md#claude-plugin-channel-rollout-checklist).
 Those checks remain pending until the pull request merges. This lets the
 verified implementation archive before its pull request, as the repository
 requires. All 11 implementation tasks above are complete.

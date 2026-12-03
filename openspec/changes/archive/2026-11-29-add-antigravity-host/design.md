@@ -92,7 +92,7 @@ Antigravity hooks can add text only to the model's context, or show it as an err
 
 ## Risks / Trade-offs
 
-- [Antigravity is new and its hook payload and transcript format may change] → The reader ignores unknown step types and logs one metadata record per unreadable line. `docs/antigravity-adapter.md` records the tested `agy` version. A format test uses a scrubbed fixture.
+- [Antigravity is new and its hook payload and transcript format may change] → The reader ignores unknown step types and logs one metadata record per unreadable line. `docs/hosts/antigravity-adapter.md` records the tested `agy` version. A format test uses a scrubbed fixture.
 - [Some conversations have no transcript file (3 of 11 CLI folders here; older App conversations)] → History import reports them as skipped with a count. Live capture still works, because the hook payload names the transcript path that Antigravity writes for the live session.
 - [Five hooks a turn on long tool loops] → `PreInvocation` answers from the in-memory map with no store work when the prompt is unchanged. Its timeout is 10 s.
 - [A plugin install from GitHub follows the default branch] → The hook command passes `--at-least-own-version`, the same guard the Claude Code plugin uses.
