@@ -51,8 +51,8 @@
 
 ## 8. Docs and records
 
-- [x] 8.1 Write `docs/claude-code-adapter.md` (install, hooks block for a hand edit, external API requirement, `memory` command, the Claude Code version the reader targets) and `docs/claude-code-history-import.md`. Verify: `bun run check` passes on the Markdown.
-- [x] 8.2 Update `docs/cli.md`, `docs/configuration.md`, `docs/shared-core.md`, `docs/web-ui-settings.md`, `README.md`, and `CONTRIBUTING.md` for the new commands, routes, and host. Verify: each doc names `claude-code` where it lists hosts.
+- [x] 8.1 Write `docs/hosts/claude-code-adapter.md` (install, hooks block for a hand edit, external API requirement, `memory` command, the Claude Code version the reader targets) and `docs/import/claude-code-history-import.md`. Verify: `bun run check` passes on the Markdown.
+- [x] 8.2 Update `docs/features/cli.md`, `docs/start/configuration.md`, `docs/development/shared-core.md`, `docs/web-ui/web-ui-settings.md`, `README.md`, and `CONTRIBUTING.md` for the new commands, routes, and host. Verify: each doc names `claude-code` where it lists hosts.
 - [x] 8.3 Add ADR 013 for the hooks-plus-web-app shape and the external-API-only rule, and add it to `docs/adr/ADR_README.md`. Verify: the index row and file exist.
 
 ## 9. Gate

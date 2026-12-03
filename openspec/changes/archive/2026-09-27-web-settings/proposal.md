@@ -38,4 +38,4 @@ Everything beyond browsing memories needs a config file edit or a terminal comma
 - Storage: a new `capture_attempts` table.
 - Pi: the Pi model list is read through the Pi SDK peer dependency when it is installed.
 - The web UI is served only by the OpenCode plugin, as today. Settings made there apply to both hosts because they share the config file.
-- Docs: `docs/web-ui.md`, `docs/configuration.md`, `docs/cli.md` (link to the page), and an ADR for editing config from the web UI.
+- Docs: `docs/web-ui/web-ui.md`, `docs/start/configuration.md`, `docs/features/cli.md` (link to the page), and an ADR for editing config from the web UI.

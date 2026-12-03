@@ -29,7 +29,7 @@ import { log } from "./logger.js";
  * 4. A marker file records source, destination, backup path, file count, and
  *    timestamp. Reruns with a marker present are no-ops (including failed
  *    markers: retry is an explicit operator action, documented in
- *    docs/omms-migration.md).
+ *    docs/start/omms-migration.md).
  * 5. Fresh installs (no legacy directory) start directly at the new paths.
  *
  * The opencode_ container tag prefix is untouched: it stays the on-disk
@@ -348,7 +348,7 @@ export function runLegacyStoreMigration(home: string = homedir()): LegacyMigrati
   if (existsSync(paths.ommsDataDir)) {
     // A destination that exists without a marker is not overwritten; storage
     // resolution keeps the legacy layout (marker absent). Recovery is manual:
-    // docs/omms-migration.md.
+    // docs/start/omms-migration.md.
     return { kind: "destination-exists" };
   }
 

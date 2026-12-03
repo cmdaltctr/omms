@@ -62,9 +62,9 @@ This replaces decision 5 (recall by ID limited to the current project) and decis
 
 ## References
 
-- [ADR-041: A memory space is a storage folder](./041-a-memory-space-is-a-storage-folder.md)
-- [ADR-042: A space-bound store and linked read-only spaces](./042-a-space-bound-store-and-linked-read-only-spaces.md)
-- [ADR-047: Memorisations are a record kind in the memory store](./047-memorisations-are-a-record-kind-in-the-memory-store.md)
-- [Configuration: Memorisation](../configuration.md#memorisation)
+- [ADR-041: A memory space is a storage folder](041-a-memory-space-is-a-storage-folder.md)
+- [ADR-042: A space-bound store and linked read-only spaces](042-a-space-bound-store-and-linked-read-only-spaces.md)
+- [ADR-047: Memorisations are a record kind in the memory store](047-memorisations-are-a-record-kind-in-the-memory-store.md)
+- [Configuration: Memorisation](../start/configuration.md#memorisation)
 - `src/core/memorisation.ts`, `src/core/memorisation-settings.ts`, `src/services/reranker.ts`, `src/services/client.ts`, `src/services/linked-search.ts`
 - `tests/memorisation-settings.test.ts`, `tests/reranker-settings.test.ts`, `web/tests/memorisation-view.spec.tsx`

@@ -110,12 +110,12 @@ Task 1.1 runs the module tests and a live check on 2.1.287 if that build can be 
 | 2.1.295     | 31   | 0    | None.                                                                                    |
 | 2.1.296     | 31   | 0    | None.                                                                                    |
 
-The tool tests (`tool.register`, `tool.call`, `process.run`) pass on every version from 2.1.287. The recall rows need 2.1.295. The minimum therefore rises to **2.1.295** in `docs/claude-code-adapter.md`, `docs/upgrading.md`, `UPDATES.md`, `AGENTS.md` and the status requirement. `README.md` names no Claude Code version, so it does not change. The live check (task 7.1) runs on 2.1.296. No live session was run on 2.1.295.
+The tool tests (`tool.register`, `tool.call`, `process.run`) pass on every version from 2.1.287. The recall rows need 2.1.295. The minimum therefore rises to **2.1.295** in `docs/hosts/claude-code-adapter.md`, `docs/start/upgrading.md`, `docs/start/updates.md`, `AGENTS.md` and the status requirement. `README.md` names no Claude Code version, so it does not change. The live check (task 7.1) runs on 2.1.296. No live session was run on 2.1.295.
 
 ## Risks / Trade-offs
 
 - [The module API is early access and can change between Claude Code releases] → The module tests pin the shapes used. The docs name the tested version. A refused registration writes one transcript line, and the hooks keep working.
-- [Two tools and duplicate cards for users who kept the prototype mod] → The upgrade note in `docs/claude-code-adapter.md` says to remove `~/.claude/mods/omms-visible` from `CLAUDE_CODE_PLUGIN_DIRS`.
+- [Two tools and duplicate cards for users who kept the prototype mod] → The upgrade note in `docs/hosts/claude-code-adapter.md` says to remove `~/.claude/mods/omms-visible` from `CLAUDE_CODE_PLUGIN_DIRS`.
 - [The ids make each injected memory about 30 bytes longer] → The packer counts them. A full section holds slightly fewer memories, as the spec states.
 - [Recall rows show the user's prompt and memory headlines on screen] → They are already in the session's context and are drawn only locally. Nothing new is sent or logged. The debug line holds counts and a reply id only.
 - [A tool call through `npx` on first use can take more than 60 seconds] → The tool returns `memory failed:` with the reason, and the next call uses the copy that `npx` cached.

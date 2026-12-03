@@ -30,5 +30,5 @@ None.
 - `src/importer/ledger.ts`: a read-only per-session handled lookup, split by output.
 - `src/importer/import-sessions.ts`: a `handled` flag on each listed row, the outputs and `includeHandled` in `validateSessionListRequest`, and the same filter in `resolveImportSelection`.
 - `src/services/web-server.ts`: pass the new list fields through.
-- `docs/web-ui-memory.md`: describe the bar, the dialog, the banner, and "Show handled sessions".
+- `docs/web-ui/web-ui-memory.md`: describe the bar, the dialog, the banner, and "Show handled sessions".
 - HTTP API: additive optional fields only. The session-list request gains the ticked outputs and `includeHandled`. Each row gains `handled`, and the page gains `hiddenHandled`. An "all" selection gains `includeHandled`. Existing callers keep working. No change to the ledger tables or model calls.

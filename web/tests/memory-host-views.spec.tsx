@@ -166,7 +166,7 @@ it("replaces the sessions and settings with a setup note for a host that is not 
   );
   expect(html).toContain("This host is not set up on this machine.");
   expect(html).toContain("How to set up");
-  expect(html).toContain("docs/pi-adapter.md");
+  expect(html).toContain("docs/hosts/pi-adapter.md");
   expect(html).toContain("did not find this host");
   expect(html).not.toContain('id="host-unresolved"');
   expect(html).not.toContain("Pi settings");

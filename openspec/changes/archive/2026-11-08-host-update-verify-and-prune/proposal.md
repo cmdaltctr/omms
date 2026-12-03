@@ -28,5 +28,5 @@ None.
 - New `src/services/host-copies.ts`: list the installed copies and remove old OpenCode copies.
 - `src/adapters/pi/self-update.ts`, `src/adapters/opencode/tui-status.ts`: use the confirmed status.
 - `src/v2/plugin.ts`: start the clean-up in the background service, without waiting for it.
-- Tests for each part. `docs/upgrading.md`, `docs/opencode-adapter.md`, `UPDATES.md`, one ADR and one TDR.
+- Tests for each part. `docs/start/upgrading.md`, `docs/hosts/opencode-adapter.md`, `docs/start/updates.md`, one ADR and one TDR.
 - No new dependencies. No network calls.

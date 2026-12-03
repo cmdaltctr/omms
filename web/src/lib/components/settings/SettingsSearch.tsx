@@ -99,7 +99,7 @@ export function SettingsSearch({
       ) : query.trim() ? (
         <p role="status" className="text-sm text-muted-foreground">
           {t(
-            "No setting matches. Some settings live only in the config file. See the Configuration guide, docs/configuration.md."
+            "No setting matches. Some settings live only in the config file. See the Configuration guide, docs/start/configuration.md."
           )}
         </p>
       ) : null}

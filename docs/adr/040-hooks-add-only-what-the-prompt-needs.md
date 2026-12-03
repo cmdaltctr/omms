@@ -25,7 +25,7 @@ Other gaps made the hosts behave differently:
 5. **Restore after compaction and after resume works on all three hosts**, controlled by the existing `compaction.enabled` and `compaction.memoryLimit`. A project config can turn it on or off. Only the session's own memories from the same host come back, as a short reminder. Pi's own compaction summary is not replaced.
 6. **Rows say what the section is.** Row modes are `search`, `opening` and `restore` on every host. Claude Code draws no `mode=recent` row.
 7. **Claude Code honours `visibleRecall` with a marker.** The hook command can reach the recall module only through the injected text. While rows are off, each injected section carries the line `<!--omms:rows-off-->` (21 bytes) right after the opening tag. The opening section carries `<!--omms:opening query="...">` when rows are on.
-8. **The host differences that stay are written down with a reason.** The single home is [Using memory: Host differences](../using-memory.md#host-differences). A new difference needs a row with its reason there.
+8. **The host differences that stay are written down with a reason.** The single home is [Using memory: Host differences](../start/using-memory.md#host-differences). A new difference needs a row with its reason there.
 9. **OpenCode work is V2 only.** OpenCode V1 still adds its recent list to the first message and ignores the new settings.
 10. **Project config rule.** A project config can turn `openingContext` and `subagentMemory` off, never on. A project query is ignored. `compaction.enabled` keeps its existing rule: a project config can set it on or off.
 

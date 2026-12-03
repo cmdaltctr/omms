@@ -9,7 +9,7 @@
 
 - [x] 2.1 Add rendered interaction regression tests and implement the review dialog, host callbacks, and explicit Confirm save in the settings owners; show the old action fails the modal assertion, then verify separate-process focused tests cover all hosts, Cancel and Escape, no maps, manual edits, saved-map refresh, and no import request.
 - [x] 2.2 Add test-first coverage and implement retained unrelated drafts, pending removals, shared-source updates, duplicate-submission prevention, rejected saves, revision-conflict review, and refresh-only recovery after a successful save; verify the interaction tests pass after proving each new assertion detects the broken behaviour.
-- [x] 2.3 Translate dialog text, counts, actions, errors, and save results in English, Chinese, and Arabic; update `docs/web-ui-settings.md` for review and confirmation while preserving manual Save maps, and verify translation tests plus a guide-to-controls review pass.
+- [x] 2.3 Translate dialog text, counts, actions, errors, and save results in English, Chinese, and Arabic; update `docs/web-ui/web-ui-settings.md` for review and confirmation while preserving manual Save maps, and verify translation tests plus a guide-to-controls review pass.
 - [x] 2.4 Extend the existing synthetic directory-map fixtures and browser checks for long lists, long paths, missing targets, save failures, and retained drafts; verify focus trapping and return, host navigation, 320px width, 200% zoom, and the affected settings theme/language matrix without using the shared backend.
 
 ## 3. Memory type, tag, and link badges
@@ -17,7 +17,7 @@
 - [x] 3.1 Add rendered regression tests and implement stable coloured outline memory types without coloured fills at both type-badge call sites; cover `analysis`, `bug-fix`, unknown types, repeated renders, and no storage writes, record failures against the current neutral pills, and verify the focused badge tests pass.
 - [x] 3.2 Add regression coverage and implement the Memory type and Tags tooltips using the existing primitive, including keyboard access, trigger description forwarding, unchanged tag colours, and keyword-filter clicks; translate both role texts into all supported languages and verify the tests fail when tooltip wiring or the filter callback is removed, then pass when restored.
 - [x] 3.3 Add rendered regression coverage and colour existing memory and prompt LINKED pills green with semantic success colours; verify linked and unlinked cases, unchanged icons and labels, and unchanged relationships, with a failing assertion before implementation and a passing focused check afterwards.
-- [x] 3.4 Update `docs/web-ui.md` to distinguish memory types, keyword tags, and LINKED status; extend synthetic badge fixtures and verify both themes, repeated colour identity, role tooltips, hover and focus, contrast, Arabic and Chinese wrapping, narrow widths, and 200% zoom against the documented behaviour.
+- [x] 3.4 Update `docs/web-ui/web-ui.md` to distinguish memory types, keyword tags, and LINKED status; extend synthetic badge fixtures and verify both themes, repeated colour identity, role tooltips, hover and focus, contrast, Arabic and Chinese wrapping, narrow widths, and 200% zoom against the documented behaviour.
 
 ## 4. Integration and OpenSpec verification
 

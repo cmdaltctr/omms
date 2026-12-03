@@ -28,7 +28,7 @@
 
 ## 4. Docs and checks
 
-- [x] 4.1 Update `docs/skill-learning.md` and `docs/web-ui.md` with the dialog, the Failures section and Explain failures (what is sent, to where, and the warning)
+- [x] 4.1 Update `docs/features/skill-learning.md` and `docs/web-ui/web-ui.md` with the dialog, the Failures section and Explain failures (what is sent, to where, and the warning)
 - [x] 4.2 Run `openspec validate failed-tool-call-details --strict`
 - [x] 4.3 Run `bun run ci:local`
 - [x] 4.4 Browser check at 1280 px and 390 px on a separate preview app (own port and store, never the 4747 app): open a turn dialog, open a group, check long input, check the no-error-text case, check RTL (Arabic), open the first-use confirmation and the "i" popover, run an explanation against a stub model

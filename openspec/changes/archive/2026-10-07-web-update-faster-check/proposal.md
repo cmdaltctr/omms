@@ -20,5 +20,5 @@ None.
 
 ## Impact
 
-- `src/services/web-update.ts`, `tests/web-update-check.test.ts`, `docs/web-ui.md`.
+- `src/services/web-update.ts`, `tests/web-update-check.test.ts`, `docs/web-ui/web-ui.md`.
 - About 6 npm registry requests an hour in the background, plus at most one a minute while a page is open. `OMMS_DISABLE_UPDATE_CHECK=1` still stops all of them.

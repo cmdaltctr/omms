@@ -32,5 +32,5 @@ None.
 - Web: `web/src/lib/skills-api.ts`, `web/src/lib/skills-model.ts`, `web/src/lib/components/skills/ProposalCard.tsx`, `SkillsView.tsx`, `SkillDetail.tsx`, `ProposalList.tsx`, `web/src/lib/i18n/skills.ts`.
 - Hosts: Pi, OpenCode and Claude Code share the `skills` tool through `src/core/`, so all three change together.
 - No schema change. No new dependency.
-- Docs: `docs/skill-learning.md` (API table), `docs/web-ui.md` (proposal cards), `docs/cli.md` (`proposals` data).
+- Docs: `docs/features/skill-learning.md` (API table), `docs/web-ui/web-ui.md` (proposal cards), `docs/features/cli.md` (`proposals` data).
 - The memory chat calls `skillHistory` for up to 6 skills. It gets the faster reads with no change to chat code.

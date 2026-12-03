@@ -53,3 +53,7 @@ experiments/**/.venv/
 experiments/**/.pytest_cache/
 experiments/**/__pycache__/
 experiments/**/*.ipynb
+
+# impeccable design skill working files (local only)
+PRODUCT.md
+.impeccable/

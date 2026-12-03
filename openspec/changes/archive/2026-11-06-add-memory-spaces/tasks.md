@@ -29,7 +29,7 @@
 
 - [x] 5.1 Add `om-memory-system space list | status | create | archive | unarchive | use` in `src/cli/`, with no delete. Verify with CLI tests, including a refused switch to an archived or unknown space that lists the valid spaces, and a refused archive of the active space.
 - [x] 5.2 Add the `space` mode (`list`, `status`, `create`, `archive`, `unarchive`, `use`) to `src/core/memory-operations.ts`, with no delete (D11). Verify that a delete action is refused with the web app message. Verify with operation tests, and check that the Pi tool, the OpenCode V2 tool and the Claude Code plugin tool (`hooks/omms-memory-tool.jsx`) accept the mode, through their existing tool tests and `bash scripts/test-claude-mod.sh`.
-- [x] 5.3 Document spaces in a new `docs/memory-spaces.md` guide, add it to `docs/README.md`, update `docs/cli.md` and `docs/configuration.md` (`storagePath` and `spaces.json`), and add the `space` mode to the `omms-memory` skill. Verify that Prettier passes and that each documented command runs as written in a scratch HOME.
+- [x] 5.3 Document spaces in a new `docs/features/memory-spaces.md` guide, add it to `docs/README.md`, update `docs/features/cli.md` and `docs/start/configuration.md` (`storagePath` and `spaces.json`), and add the `space` mode to the `omms-memory` skill. Verify that Prettier passes and that each documented command runs as written in a scratch HOME.
 
 ## 6. Web API
 
@@ -46,14 +46,14 @@
 - [x] 7.5 Add the pencil on each card with the Change icon dialog (display name, upload, search icons, reset) shared with the host cards, show the avatar on the card and in the tree, and use the Boxes icon for the Spaces item. Verify with component tests for rename and icon save, the fixed Default name, and the avatar in the tree.
 - [x] 7.6 Add the Archive child (layers icon, last in the tree) and the `/spaces/archive` page: a list of archived spaces in the style of the Backups list (paged toolbar, newest archived first, one card each) with avatar and name, archived and created dates ("not recorded" when absent), size, and Restore (confirmed), Back up and Delete; an empty state; and show only non-archived spaces as cards on the Spaces page. Verify with component tests for the scenarios in the `web-memory-spaces` spec and for the `archivedAt` date.
 - [x] 7.3 Add every new string in `en`, `zh` and `ar`. Verify with the existing translation completeness test.
-- [x] 7.4 Update `docs/web-ui.md` with the Spaces sidebar tree, the cards, the pencil dialog and the view toggle.
+- [x] 7.4 Update `docs/web-ui/web-ui.md` with the Spaces sidebar tree, the cards, the pencil dialog and the view toggle.
 
 ## 8. Decision records, docs and README
 
 - [x] 8.1 Write ADR-041 "A memory space is a storage folder" in `docs/adr/`. Record D1 (folder, not tag), D3 (`spaces.json` outside `omms.jsonc`), D7 (restore creates a new space) and D11 (agent and CLI cannot delete). List the rejected options. Add it to `docs/adr/ADR_README.md`. Verify that every link in the record resolves.
 - [x] 8.2 Write one TDR in `docs/tdr/` (next free number, 063 at planning time) for each workaround or debugging finding met during the build. Examples are a store handle that the switch did not close, or a `VACUUM INTO` limit. Add each TDR to `docs/tdr/README.md`. If there were none, record that in the pull request description. Verify that the index links resolve.
-- [x] 8.3 Check the docs that groups 5 and 7 changed against the final behaviour: `docs/memory-spaces.md`, `docs/cli.md`, `docs/configuration.md`, `docs/web-ui.md`, `docs/README.md` and the `omms-memory` skill. Grep `docs/` for `storagePath` and `~/.omms/data`, and update each hit that assumes one store. Verify with Prettier and by running each documented command in a scratch HOME.
-- [x] 8.4 Add one line on spaces to `README.md` under "Inside OMMS", with a link to `docs/memory-spaces.md` in the Documentation list. Keep the README short. Verify with Prettier and that the link resolves.
+- [x] 8.3 Check the docs that groups 5 and 7 changed against the final behaviour: `docs/features/memory-spaces.md`, `docs/features/cli.md`, `docs/start/configuration.md`, `docs/web-ui/web-ui.md`, `docs/README.md` and the `omms-memory` skill. Grep `docs/` for `storagePath` and `~/.omms/data`, and update each hit that assumes one store. Verify with Prettier and by running each documented command in a scratch HOME.
+- [x] 8.4 Add one line on spaces to `README.md` under "Inside OMMS", with a link to `docs/features/memory-spaces.md` in the Documentation list. Keep the README short. Verify with Prettier and that the link resolves.
 - [x] 8.5 Update `CONTRIBUTING.md` and `CLAUDE.md` only if a command or a store-path rule changed (for example, the rule that every store file sits under `storagePath`). Verify with Prettier, or record "no change needed" in the pull request description.
 
 ## 9. Integration checks

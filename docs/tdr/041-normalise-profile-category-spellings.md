@@ -69,8 +69,8 @@ The 2026-10-13 preview changes 36 items and removes 16 preference and 13 pattern
 
 ## References
 
-- [Profile categories](../using-memory.md#how-profile-categories-are-matched)
-- [Repair command](../cli.md#normalise-profile-categories)
+- [Profile categories](../start/using-memory.md#how-profile-categories-are-matched)
+- [Repair command](../features/cli.md#normalise-profile-categories)
 - [TDR-040: Workflow merging](040-workflows-collapse-into-one-entry.md)
 - `src/services/user-profile/profile-category.ts`
 - `openspec/changes/normalise-profile-categories/`

@@ -40,11 +40,11 @@ Run a focused test with `bash scripts/run-tests-isolated.sh tests/<file>.test.ts
 
 ## 6. Docs and records
 
-- [x] 6.1 Update `docs/configuration.md` for `userProfileAutoCleanupEnabled` and `userProfileAutoCleanupInterval`, `docs/web-ui.md` for the Undo button and the confirmation, and the Pi, OpenCode and Claude Code guides for the automatic cleanup. Grep `docs/` and `README.md` for other text about cleanup that this change makes wrong, and fix each hit.
+- [x] 6.1 Update `docs/start/configuration.md` for `userProfileAutoCleanupEnabled` and `userProfileAutoCleanupInterval`, `docs/web-ui/web-ui.md` for the Undo button and the confirmation, and the Pi, OpenCode and Claude Code guides for the automatic cleanup. Grep `docs/` and `README.md` for other text about cleanup that this change makes wrong, and fix each hit.
 - [x] 6.2 Write `docs/adr/030-profile-cleanup-runs-on-every-host.md` from `docs/adr/TEMPLATE.md`. It covers the shared run, the restore record, the size limit and the supersession of decision 5 of ADR-029. Add it to `docs/adr/ADR_README.md`. Add a line to the status of ADR-029 that decision 5 is superseded.
 - [x] 6.3 Run `openspec validate auto-profile-cleanup-all-hosts --strict` and confirm it passes.
 
-- [x] 6.4 After group 7, update `docs/web-ui-memory.md`, `docs/configuration.md`, `docs/using-memory.md` and ADR-030 for the 500 default and the Memory page controls. Write `docs/tdr/052-profile-item-category-spelling-breaks-matching.md` for the category-spelling finding and add it to `docs/tdr/README.md`.
+- [x] 6.4 After group 7, update `docs/web-ui/web-ui-memory.md`, `docs/start/configuration.md`, `docs/start/using-memory.md` and ADR-030 for the 500 default and the Memory page controls. Write `docs/tdr/052-profile-item-category-spelling-breaks-matching.md` for the category-spelling finding and add it to `docs/tdr/README.md`.
 
 ## 7. Memory page switch and interval
 

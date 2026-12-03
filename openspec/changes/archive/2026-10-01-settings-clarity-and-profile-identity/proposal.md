@@ -37,5 +37,5 @@ The User Profile page showed "No profile found" while the store held a profile w
 - Server: `src/services/tags.ts` (trust check, global email fallback), `src/services/api-handlers.ts` (profile payload, profile list and merge), `src/services/web-server.ts` (new routes), capture diagnostics aggregation, backfill state for unresolved directories.
 - Web: Settings sections for keys, diagnostics, import, automatic import, directory maps, and a new Profiles card; `ProfileView` edit path; i18n strings for every language file.
 - Config: no new keys. The Profiles card writes the existing `userEmailOverride`.
-- Docs: `docs/web-ui-settings.md`, `docs/web-ui.md`, `docs/configuration.md`.
+- Docs: `docs/web-ui/web-ui-settings.md`, `docs/web-ui/web-ui.md`, `docs/start/configuration.md`.
 - Pi: the login web app could not load Pi's SDK, so every Pi backfill from it failed. OMMS now loads the SDK from Pi's own install when its folder has none (TDR-021).

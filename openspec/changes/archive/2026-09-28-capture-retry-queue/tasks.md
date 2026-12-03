@@ -27,7 +27,7 @@
 - [x] 4.3 Verify the boundary tests still pass: `tests/host-neutral-capture-boundary.test.ts`, `tests/pi-adapter-boundary.test.ts` and `tests/plugin-bundle-boundary.test.ts`.
 - [x] 4.4 Verify that a history import skips a turn saved by a retry with reason `live-captured`.
 - [x] 4.5 Pi: make up to `autoCaptureMaxRetries` quick tries (2 s and 4 s waits) before queueing, the same as OpenCode (D11). Verify with a Pi capture test that a failure followed by a success saves the turn and queues nothing.
-- [x] 4.6 Document the Pi quick retries in `docs/using-memory.md` and in the `autoCaptureMaxRetries` entry of the docs.
+- [x] 4.6 Document the Pi quick retries in `docs/start/using-memory.md` and in the `autoCaptureMaxRetries` entry of the docs.
 
 ## 5. Web UI
 
@@ -41,8 +41,8 @@
 
 - [x] 6.1 Add an ADR in `docs/adr/` for storing cleaned failed turns for a limited time, and add it to `ADR_README.md`.
 - [x] 6.2 Update the Security section of `CLAUDE.md` to name the retry queue as the one exception, with its cleaning and retention rules. Keep `CONTRIBUTING.md` in step if it repeats that rule.
-- [x] 6.3 Update `docs/web-ui-settings.md` Capture diagnostics section: the retry retention field in hours, its default of 72, 0 to turn the queue off, the queued count, the **Retry now** button with its `scheduled` message, and that queued turns can hold cleaned conversation text.
-- [x] 6.4 Update `docs/configuration.md` (new key in hours, 0 means off, global only, Web UI editable list) and `docs/using-memory.md` (what happens when capture fails and when to run a manual import).
+- [x] 6.3 Update `docs/web-ui/web-ui-settings.md` Capture diagnostics section: the retry retention field in hours, its default of 72, 0 to turn the queue off, the queued count, the **Retry now** button with its `scheduled` message, and that queued turns can hold cleaned conversation text.
+- [x] 6.4 Update `docs/start/configuration.md` (new key in hours, 0 means off, global only, Web UI editable list) and `docs/start/using-memory.md` (what happens when capture fails and when to run a manual import).
 
 ## 7. Verification
 

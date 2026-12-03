@@ -43,7 +43,7 @@ Publish development builds directly to npm's `next` tag after Quality succeeds o
 ## References
 
 - [PR #10](https://github.com/cmdaltctr/omms/pull/10)
-- `docs/ci.md`
+- `docs/development/ci.md`
 - `.github/workflows/release.yml`
 - `.github/workflows/publish-next.yml`
 - `.github/workflows/platform-smoke.yml`

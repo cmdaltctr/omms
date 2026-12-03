@@ -15,6 +15,6 @@
 
 ## 3. Documentation and gate
 
-- [x] 3.1 In `docs/using-memory.md` and `docs/cli.md`, state that Apply works on the current profile even when learning ran during the preview. Check with `grep -n "preview" docs/using-memory.md docs/cli.md` that no text still says the profile must be unchanged.
+- [x] 3.1 In `docs/start/using-memory.md` and `docs/features/cli.md`, state that Apply works on the current profile even when learning ran during the preview. Check with `grep -n "preview" docs/start/using-memory.md docs/features/cli.md` that no text still says the profile must be unchanged.
 - [x] 3.2 Write TDR-047 in `docs/tdr/` (symptom, cause: 30 minute preview against 5 minute learning, fix) and add it to `docs/tdr/README.md`.
 - [x] 3.3 Run `openspec validate fix-cleanup-apply-after-learning --strict`, then `bun run ci:local` in the worktree. Both must pass.

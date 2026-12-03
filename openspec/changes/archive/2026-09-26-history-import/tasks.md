@@ -44,8 +44,8 @@
 
 ## 6. Docs
 
-- [x] 6.1 Write `docs/opencode-history-import.md`: quick start (dry-run first), flags, how projects resolve, cost, a cheaper-model example, the old-script mapping (3 scripts → 3 steps), rerun/recovery, undo; verify with `bun run format:check`
-- [x] 6.2 Update the README (a short "Import past history" section linking both importers) and `docs/pi-history-import.md` (profile steps, `--model`); verify with `bun run format:check`
+- [x] 6.1 Write `docs/import/opencode-history-import.md`: quick start (dry-run first), flags, how projects resolve, cost, a cheaper-model example, the old-script mapping (3 scripts → 3 steps), rerun/recovery, undo; verify with `bun run format:check`
+- [x] 6.2 Update the README (a short "Import past history" section linking both importers) and `docs/import/pi-history-import.md` (profile steps, `--model`); verify with `bun run format:check`
 
 ## 7. Decision records (local only, not committed)
 
@@ -70,7 +70,7 @@
   - CODEOWNERS/required review skipped for a single maintainer
   - npm's token deprecation (the 2026-07-08 changelog) as context
 
-  Alternatives: stored `NPM_TOKEN`, a PAT, tag-push publishing, installing from GitHub, direct publish without staging. References: PR #10, `docs/ci.md`. Add the index row; verify the file and the row
+  Alternatives: stored `NPM_TOKEN`, a PAT, tag-push publishing, installing from GitHub, direct publish without staging. References: PR #10, `docs/development/ci.md`. Add the index row; verify the file and the row
 
 - [x] 7.4 Bootstrap `docs/tdr/` (`README.md` index and `TEMPLATE.md` from the s-tdr bootstrap templates), and add `docs/tdr/` to `.gitignore` next to `docs/adr/`; verify with `git check-ignore docs/tdr/README.md` and inspect only decision-record paths with `git status --short -- .gitignore docs/adr docs/tdr` to confirm `.gitignore` is the only tracked change in that scope
 - [x] 7.5 Write TDR-001 "Read OpenCode's live SQLite database with node:sqlite immutable read-only mode" (why libSQL cannot, WAL/-shm behaviour, Node ≥ 22.13, ExperimentalWarning handling, how to recognise a broken read, revisit triggers such as OpenCode moving to V2 storage) and TDR-002 "Capture accepts bare skip replies and logs unparseable ones" (root cause from the live `zai/glm-5.3` failure, schema change, 500-char log, how to diagnose from `~/.omms/omms.log`); add both to `docs/tdr/README.md`; verify both follow the template sections

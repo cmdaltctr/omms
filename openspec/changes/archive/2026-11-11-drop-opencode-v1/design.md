@@ -171,11 +171,11 @@ After decisions 3 and 6, no source file imports `@opencode-ai/sdk`: the lazy run
 
 ## Risks / Trade-offs
 
-- [A V1 user upgrades and loses memory in OpenCode] → `feat!:` makes a major release. ADR 048, the changelog and `docs/opencode-adapter.md` say how to move to V2.
+- [A V1 user upgrades and loses memory in OpenCode] → `feat!:` makes a major release. ADR 048, the changelog and `docs/hosts/opencode-adapter.md` say how to move to V2.
 - [The startup move changes the order of startup steps on V2] → Keep the order of `OmmsPlugin` (`index.ts:268-465`). Port the existing startup tests before the move, and check that they pass against the old code first.
 - [`@opencode/plugin` 2.0.16 types differ from OpenCode 2.2.6 at run time] → Use only APIs the adapter already calls today, and check them in the live test.
 - [The prefix ledger match hides a unit that gained new turns after its import] → OpenCode adds new turns as new user messages, which get new keys. A unit grows only when an old prompt gets more answers later, which is rare. Accept.
-- [An old project config sets only `chatMessage.maxMemories`] → The project object still replaces the global one, so `enabled` falls back to its default `true`. This is today's behaviour. Document it in `docs/configuration.md`.
+- [An old project config sets only `chatMessage.maxMemories`] → The project object still replaces the global one, so `enabled` falls back to its default `true`. This is today's behaviour. Document it in `docs/start/configuration.md`.
 - [`index.ts` deletion breaks tests that import it] → Task group 1 lists each one and ports it first.
 
 ## Migration Plan

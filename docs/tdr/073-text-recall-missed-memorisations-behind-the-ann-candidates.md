@@ -60,6 +60,6 @@ Regression test: `tests/memorisation-recall-ann.test.ts`. It inserts 140 normal 
 ## References
 
 - [ADR-047](../adr/047-memorisations-are-a-record-kind-in-the-memory-store.md)
-- [TDR-074](./074-memorisation-confidence-scores-were-flattened.md)
+- [TDR-074](074-memorisation-confidence-scores-were-flattened.md)
 - `src/services/turso/vector-search.ts`, `src/services/turso/exact-scan.ts`
 - `tests/memorisation-recall-ann.test.ts`

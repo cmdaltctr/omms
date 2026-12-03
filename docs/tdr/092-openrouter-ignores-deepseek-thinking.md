@@ -7,7 +7,7 @@
 
 ## Context
 
-AI Cleanup sends each batch to the external API with a 60 second limit (see [TDR-051](./051-ai-cleanup-timeout-on-large-selections.md)). On 2026-11-20, 15 of 16 batches timed out. The saved config sent the calls to OpenRouter.
+AI Cleanup sends each batch to the external API with a 60 second limit (see [TDR-051](051-ai-cleanup-timeout-on-large-selections.md)). On 2026-11-20, 15 of 16 batches timed out. The saved config sent the calls to OpenRouter.
 
 ### Root Cause Analysis
 
@@ -66,7 +66,7 @@ Default sends no field. The fix does not change the model's own reasoning. The u
 
 ## References
 
-- [TDR-051](./051-ai-cleanup-timeout-on-large-selections.md)
+- [TDR-051](051-ai-cleanup-timeout-on-large-selections.md)
 - `openspec/changes/model-reasoning-level/`
 - `src/shared/model-reasoning.ts`
 - `tests/model-reasoning.test.ts`, `tests/model-reasoning-route.test.ts`

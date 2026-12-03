@@ -52,5 +52,5 @@ Published comparisons favour a cheap keyword index joined to vector search. Mode
 
 ## References
 
-- [ADR-032](./032-chat-history-lives-in-chats-db.md)
+- [ADR-032](032-chat-history-lives-in-chats-db.md)
 - `src/services/chat/chat-plan.ts`, `src/services/chat/chat-answer.ts`, `src/core/retrieval.ts`

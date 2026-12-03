@@ -16,7 +16,7 @@ A host update (OpenCode, Pi, Claude Code) can leave the global `om-memory-system
 - Let a loopback caller with the local API token replace a web app of the same version. Today a step-aside request is refused unless the caller is newer.
 - Make a standalone web app that waits for the port exit when `web update` asks every web app started before it to retire.
 - Share the npm install steps (timeout, failure codes, version check) between the web app's update button and the new command.
-- Add `update` to the `web` usage line, the `--help` text, and `docs/cli.md` and `docs/upgrading.md`.
+- Add `update` to the `web` usage line, the `--help` text, and `docs/features/cli.md` and `docs/start/upgrading.md`.
 
 ## Capabilities
 
@@ -34,6 +34,6 @@ None.
 - New module for the update flow under `src/cli/` (npm step, replace step, start step, wait step), with injected dependencies for tests.
 - `src/services/web-update.ts`: the npm install runner moves out of the `WebUpdate` class into a shared function. The update button keeps its behaviour.
 - `src/services/web-server.ts`: the step-aside route accepts a forced replace; the waiting loop reads a retire marker in `~/.omms`.
-- `docs/cli.md`, `docs/upgrading.md`.
+- `docs/features/cli.md`, `docs/start/upgrading.md`.
 - No new dependency. No change to OpenCode, Pi, or Claude Code adapters: the command is host-neutral.
 - Out of scope: `runtime.json` can name a copy in the `~/.npm/_npx` cache, which npm can delete. This change does not move the record to the global install when the versions are equal.

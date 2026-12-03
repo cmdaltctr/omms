@@ -101,8 +101,8 @@ The order is: recorded `directory` if it exists, then `--map`, then `project.wor
 
 ### D8. Replacing the scripts
 
-- `docs/opencode-history-import.md` covers usage, flags, cost, the old-script mapping (the three scripts map to the three steps) and troubleshooting.
-- README and `docs/pi-history-import.md` get the new profile and `--model` options.
+- `docs/import/opencode-history-import.md` covers usage, flags, cost, the old-script mapping (the three scripts map to the three steps) and troubleshooting.
+- README and `docs/import/pi-history-import.md` get the new profile and `--model` options.
 - The old scripts are not changed. The docs say they are superseded and do not work with omms.
 
 ## Risks / Trade-offs

@@ -15,7 +15,7 @@
 ## 3. Verify and document
 
 - [x] 3.1 Resolve the open question: `autoBackfill: false` is left as a follow-up. The spec has no scenario for it, and this change does not alter that case.
-- [x] 3.2 Update the guides that name **Run now**: `docs/web-ui-memory.md`, `docs/web-ui.md`, `docs/web-ui-settings.md`, and the three history-import guides. Check `docs/README.md` needs no change.
+- [x] 3.2 Update the guides that name **Run now**: `docs/web-ui/web-ui-memory.md`, `docs/web-ui/web-ui.md`, `docs/web-ui/web-ui-settings.md`, and the three history-import guides. Check `docs/README.md` needs no change.
 - [x] 3.3 Run `bun run ci:local` and `openspec validate auto-import-live-state --strict`.
 - [x] 3.4 Browser check at 1280 px and 390 px: Running with Pause, pause then Resume on an idle host, reload after an import finished shows no results panel.
 

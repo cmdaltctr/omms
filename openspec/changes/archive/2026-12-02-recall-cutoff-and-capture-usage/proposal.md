@@ -32,5 +32,5 @@ None.
 - Capture: `src/core/host.ts` (`CaptureAttemptDiagnostics`), `src/services/capture-diagnostics.ts`, `src/services/ai/providers/*` and `base-provider.ts` (`ToolCallResult`), `src/adapters/pi/provider.ts` (`PiAssistantReply`), `src/adapters/opencode/opencode-provider.ts` and `auto-capture-summary.ts`.
 - Storage: `src/services/storage/capture-attempts.ts` gains four nullable columns in `user-prompts.db`, added on open.
 - Web: `web/src/lib/components/memory/RerankerSection.tsx`, `web/src/lib/reranker-controls.ts`, `web/src/lib/settings-catalogue-memory.ts`, `web/src/lib/components/settings/DiagnosticsSection.tsx`, and translations.
-- Docs: `docs/configuration.md`, `docs/web-ui-memory.md`, `docs/web-ui-settings.md`.
+- Docs: `docs/start/configuration.md`, `docs/web-ui/web-ui-memory.md`, `docs/web-ui/web-ui-settings.md`.
 - No new dependency. Nothing is sent to any new server.

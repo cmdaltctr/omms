@@ -37,5 +37,5 @@ None.
 - Web: `web/src/lib/components/memorisation/MemorisationRow.tsx` (title and full-text panel), `web/src/lib/memorisation-model.ts` (`memorisationTitle`, preset helpers), `SizeCapForm.tsx` (preset choice), a new preset editor component next to it, the i18n tables (English, Chinese, Arabic), and the existing `web/src/lib/markdown.ts`. No new dependency.
 - Skill: `skills/omms-remember/SKILL.md`, the only copy, loaded by all three hosts.
 - Tests: `tests/memorisation-core.test.ts`, `tests/memory-operations-memorise.test.ts`, `tests/cli-memory.test.ts`, `tests/memorisation-routes.test.ts`, `tests/claude-plugin-assets.test.ts`, `web/tests/memorisation-view.spec.tsx`, `web/tests/memorisation-routes.spec.ts`, a help-mode test, and a Size cap form test.
-- Docs: `docs/using-memory.md`, `docs/web-ui-memory.md`, `docs/adr/054-memorisations-are-markdown-notes-of-a-chosen-length.md` and the ADR index.
+- Docs: `docs/start/using-memory.md`, `docs/web-ui/web-ui-memory.md`, `docs/adr/054-memorisations-are-markdown-notes-of-a-chosen-length.md` and the ADR index.
 - Size cap: Markdown symbols count towards `memorisationMaxSize`. A snapshot uses a few more characters than before.

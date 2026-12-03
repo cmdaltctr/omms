@@ -31,5 +31,5 @@ None.
 - `web/src/lib/components/ui/button.tsx`: a `chip` variant, copied from OMRS.
 - `web/src/lib/components/explorer/SidebarBrand.tsx`: title and version classes.
 - Tests: `web/tests/sidebar-header.spec.tsx` (it asserts `text-brand-label`), the Settings ToC test, and new tests for chip selection.
-- Docs: `docs/web-ui.md` (Settings page and sidebar header paragraphs), and the `omms-design` skill if it describes the Settings contents or the brand colour.
+- Docs: `docs/web-ui/web-ui.md` (Settings page and sidebar header paragraphs), and the `omms-design` skill if it describes the Settings contents or the brand colour.
 - No server, API, config or storage change. OpenCode, Pi and Claude Code hosts are not affected.

@@ -47,7 +47,7 @@ Neutral:
 
 ## References
 
-- [ADR-045](./045-hosts-update-omms-with-their-own-command.md)
-- [Updating and upgrading](../upgrading.md#updating-omms)
-- [Web UI: Update button](../web-ui.md#update-button)
+- [ADR-045](045-hosts-update-omms-with-their-own-command.md)
+- [Updating and upgrading](../start/upgrading.md#updating-omms)
+- [Web UI: Update button](../web-ui/web-ui.md#update-button)
 - `src/services/web-update.ts`, `web/src/lib/web-status.ts`

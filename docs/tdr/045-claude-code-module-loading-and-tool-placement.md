@@ -71,4 +71,4 @@ A personal mod prototype, `~/.claude/mods/omms-visible`, added a `memory` tool a
 
 - OpenSpec change: `openspec/changes/archive/2026-10-13-claude-code-visible-memory/` (design.md Decisions 1 and 8)
 - `hooks/omms.jsx`, `hooks/omms-memory-tool.jsx`, `scripts/test-claude-mod.sh`
-- [ADR-026](../adr/026-claude-code-memory-tool-from-plugin-module.md), [TDR-025](./025-claude-plugin-test-runs-whole-folder.md)
+- [ADR-026](../adr/026-claude-code-memory-tool-from-plugin-module.md), [TDR-025](025-claude-plugin-test-runs-whole-folder.md)

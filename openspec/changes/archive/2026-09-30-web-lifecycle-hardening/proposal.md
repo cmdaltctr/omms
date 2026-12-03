@@ -31,6 +31,6 @@ None.
 
 - Code: `src/services/web-ensure.ts` (lock takeover, new `LockFs` operations), `src/cli/web-power.ts` (restart order, handoff watch), `src/cli/web-command.ts` (resume callback), `src/services/web-server.ts` (`instance` in status, docstrings), `web/src/lib/power.ts` and `PowerButton.tsx` (instance check, failure message), locale strings for the new message.
 - Tests: `tests/web-ensure.test.ts`, `tests/web-ensure-real-process.test.ts`, `tests/web-power-action.test.ts`, `tests/web-power-restart.test.ts`, `tests/web-power-control.test.ts`, `web/tests/power-api.spec.ts`, `web/tests/power-button.spec.tsx`.
-- Docs: `docs/web-ui.md` (Restart behaviour and the time it takes).
+- Docs: `docs/web-ui/web-ui.md` (Restart behaviour and the time it takes).
 - Restart takes up to about 6 seconds longer, because the copy takes the port through the 5-second takeover loop. The page already waits 20 seconds.
 - No config, data, or dependency changes.

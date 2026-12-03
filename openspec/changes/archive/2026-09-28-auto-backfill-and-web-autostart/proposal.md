@@ -36,4 +36,4 @@ OMMS only learns from chats it sees live. Past Pi and OpenCode chats become memo
 - Config (`src/config.ts`, `global-config-writer.ts`, `settings-snapshot.ts`): four new keys with validation and defaults.
 - Web (`web/`): two new Settings sections and i18n strings for every supported language.
 - Tests must never register a real login item or start a real backfill; `.env.test` sets kill switches for both.
-- Docs: `docs/configuration.md`, `docs/cli.md`, `docs/web-ui.md`, both history-import guides, and a new ADR.
+- Docs: `docs/start/configuration.md`, `docs/features/cli.md`, `docs/web-ui/web-ui.md`, both history-import guides, and a new ADR.

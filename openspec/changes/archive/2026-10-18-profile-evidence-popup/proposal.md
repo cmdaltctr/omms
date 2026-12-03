@@ -26,5 +26,5 @@ None.
 
 - Web UI: `web/src/lib/components/explorer/ProfileView.tsx` (evidence footer), a new dialog component in the same folder, `web/src/lib/i18n/translations.ts`.
 - Tests: a new spec under `web/tests/`.
-- Docs: the "User profile page" section of `docs/web-ui.md`.
+- Docs: the "User profile page" section of `docs/web-ui/web-ui.md`.
 - Depends on the `fix/tag-match-private-prompts` fix. That fix stops OpenCode `<private>` text from reaching new evidence. Merge it first, because the dialog makes evidence easier to read.

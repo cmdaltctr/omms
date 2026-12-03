@@ -2,7 +2,7 @@
 
 - [x] 1.1 Add `countLabels` to `src/core/memorisation.ts` with unit tests in `tests/memorisation-core.test.ts` (case merge, first spelling kept, `memorisation` tag dropped, count then name order, empty input); verify the tests fail without the function and pass with it
 - [x] 1.2 Add `listMemorisationLabels` to `src/services/memorisation-store.ts` and route `GET /api/memorisations/labels` in `src/services/memorisation-routes.ts`; verify with a route test that counts match the three scenarios of "Label list route" and that linked-space records are counted
-- [x] 1.3 Document the route in `docs/web-ui-memory.md` and verify the table row matches the route
+- [x] 1.3 Document the route in `docs/web-ui/web-ui-memory.md` and verify the table row matches the route
 
 ## 2. Picker logic
 
@@ -17,7 +17,7 @@
 
 ## 4. Docs and live check
 
-- [x] 4.1 Update `docs/web-ui-memory.md` and `docs/using-memory.md` to describe the picker next to the typed syntax; verify the pages state that CLI and `memory` tool use the same groups
+- [x] 4.1 Update `docs/web-ui/web-ui-memory.md` and `docs/start/using-memory.md` to describe the picker next to the typed syntax; verify the pages state that CLI and `memory` tool use the same groups
 - [x] 4.2 Live check in a scratch HOME with the Orca browser at 1280, 820 and 390 px in English and Arabic: open, tick, add a group, Apply, Cancel, error state; verify no sideways scroll and the address, bar and list agree
 - [x] 4.3 Run `bun run ci:local` and `openspec validate memorisation-label-picker --strict`; verify both exit 0
 

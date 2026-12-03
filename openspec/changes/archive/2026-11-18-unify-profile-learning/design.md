@@ -165,8 +165,8 @@ Assertions that change by the user's decision (each listed again in `tasks.md`):
 Scores are Likelihood × Impact, 1 to 10 each.
 
 - **Double analysis of one batch (L2 × I3 = 6).** A live pass and a catch-up run, or two host processes, take the same waiting prompts. Each item gains evidence twice and one paid call is wasted. → D5 claims. Fixed in this change because the score is 4 or more.
-- **Profile under `unknown` (L3 × I2 = 6).** A user with no git email gets a profile named `unknown`, and a later email starts a second profile. → The Profiles card already merges profiles. `docs/using-memory.md` says how. The `skip` option stays available.
-- **Pi prompts in `user-prompts.db` (L10 × I1 = 10).** Pi prompt text is now stored on disk, as it already is for OpenCode and Claude Code. → `<private>` removal before the save, fully private prompts never saved, the store stays in the storage path, and `deleteOldPrompts` applies. Document in `docs/pi-adapter.md`.
+- **Profile under `unknown` (L3 × I2 = 6).** A user with no git email gets a profile named `unknown`, and a later email starts a second profile. → The Profiles card already merges profiles. `docs/start/using-memory.md` says how. The `skip` option stays available.
+- **Pi prompts in `user-prompts.db` (L10 × I1 = 10).** Pi prompt text is now stored on disk, as it already is for OpenCode and Claude Code. → `<private>` removal before the save, fully private prompts never saved, the store stays in the storage path, and `deleteOldPrompts` applies. Document in `docs/hosts/pi-adapter.md`.
 - **Model input grows for Pi and Claude Code (L8 × I2 = 16).** The full input adds the profile summary and about 3 KB of guidance to each call. Cost per call rises. → The byte cut caps it at `userProfileMaxContextBytes` (32 KB). `prompts-only` is one click away. Fixed by design; no further action.
 - **Behaviour change for OpenCode users (L9 × I2 = 18).** Decay stops by default. Old items no longer fade at learning time. → The daily auto cleanup and the stale rules still remove weak items. Decay stays one setting away. Record the change in the ADR and the release notes.
 - **Claude Code line shows in another session (L4 × I1 = 4).** The pending line goes to the next hook from any Claude Code session. → Accepted; the text names no session.
@@ -182,12 +182,12 @@ Scores are Likelihood × Impact, 1 to 10 each.
 
 Update in the same change:
 
-- `docs/using-memory.md`: "How profile learning behaves", the six settings, the log lines.
-- `docs/configuration.md`: the four new keys, and the two keys that become global only.
-- `docs/web-ui-memory.md`: the Profile learning table and **Reset to default**.
-- `docs/pi-adapter.md`: remove the "not ported" limitation (line 262), add prompt recording.
-- `docs/opencode-adapter.md` and `docs/claude-code-adapter.md`: the shared pass, the fallback notice, the Claude Code notice line.
-- `docs/shared-core.md`: the new `src/core/profile-learning/` folder and its ports.
+- `docs/start/using-memory.md`: "How profile learning behaves", the six settings, the log lines.
+- `docs/start/configuration.md`: the four new keys, and the two keys that become global only.
+- `docs/web-ui/web-ui-memory.md`: the Profile learning table and **Reset to default**.
+- `docs/hosts/pi-adapter.md`: remove the "not ported" limitation (line 262), add prompt recording.
+- `docs/hosts/opencode-adapter.md` and `docs/hosts/claude-code-adapter.md`: the shared pass, the fallback notice, the Claude Code notice line.
+- `docs/development/shared-core.md`: the new `src/core/profile-learning/` folder and its ports.
 - New ADR `docs/adr/052-one-profile-learning-pass-for-every-host.md`, added to `docs/adr/ADR_README.md`.
 
 ## Open Questions

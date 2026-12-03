@@ -274,7 +274,7 @@ Keep redacted raw results, manifests, candidate lists, checkpoints and reports i
 - [Experiment index](../EXP_README.md)
 - [Label experiment](../01-label-decisions-2026-10-07/protocol.md)
 - [Memory context requirements](../../openspec/specs/memory-context-controls/spec.md)
-- [Shared core guide](../../docs/shared-core.md)
+- [Shared core guide](../../docs/development/shared-core.md)
 - [TypeSafe Noul](https://docs.typesafe.ai/primitives/noul)
 - [TypeSafe reranking example](https://docs.typesafe.ai/cookbooks/rerank_typesafe)
 - [TypeSafe confidence](https://docs.typesafe.ai/confidence)

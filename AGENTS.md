@@ -35,23 +35,23 @@ The main checkout is the folder you cloned the repository into, wherever it is o
 
 ## Architecture
 
-| Path                                   | Responsibility                                                                                                    |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `src/core/`                            | Host ports (`host.ts`), capture pipeline, extraction schema, retrieval, `memory` tool operations                  |
-| `src/services/`                        | Storage (Turso/libSQL), embeddings, privacy, deduplication, project tags, profiles, web backend                   |
-| `src/services/storage/`                | Storage port: one module per store, typed functions, the store's SQL. Other code imports this folder              |
-| `src/services/turso/`                  | Storage engine: libSQL connections, shards, vector search. Only the port imports it                               |
-| `src/services/spaces/`                 | Memory spaces: registry, active space, backup, restore, delete, store-handle reset (`docs/memory-spaces.md`)      |
-| `src/services/ai/live-model-choice.ts` | The live-model rule for every host. Pure functions; callers pass `CONFIG`.                                        |
-| `src/importer/`                        | History import: shared option parser (`import-args.ts`), runner (`run-import.ts`), ledger, readers                |
-| `src/adapters/opencode/`               | OpenCode model code, host port (`opencode-host.ts`), prompt-model recording, profile learning, import command     |
-| `src/v2/`                              | OpenCode V2 plugin: `setup`, startup (`startup.ts`), tools, session events, session hooks (`adapter.ts`)          |
-| `src/adapters/pi/`                     | Pi extension, Pi model bridge, Pi import command                                                                  |
-| `src/adapters/claude-code/`            | Claude Code hook client (`claude-hook <event>`). The web app does the memory work                                 |
-| `src/adapters/antigravity/`            | Antigravity hook client (`antigravity-hook <event>`), plugin self-update, setup. The web app does the memory work |
-| `src/cli/`                             | `om-memory-system` terminal command for every host, and the `memory` command                                      |
-| `src/shared/`                          | Host registry (`hosts.ts`) and API types. Imports nothing outside itself; the web app reads it as `$shared`       |
-| `web/`                                 | Web UI (Vite). It has its own `package.json`.                                                                     |
+| Path                                   | Responsibility                                                                                                        |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `src/core/`                            | Host ports (`host.ts`), capture pipeline, extraction schema, retrieval, `memory` tool operations                      |
+| `src/services/`                        | Storage (Turso/libSQL), embeddings, privacy, deduplication, project tags, profiles, web backend                       |
+| `src/services/storage/`                | Storage port: one module per store, typed functions, the store's SQL. Other code imports this folder                  |
+| `src/services/turso/`                  | Storage engine: libSQL connections, shards, vector search. Only the port imports it                                   |
+| `src/services/spaces/`                 | Memory spaces: registry, active space, backup, restore, delete, store-handle reset (`docs/features/memory-spaces.md`) |
+| `src/services/ai/live-model-choice.ts` | The live-model rule for every host. Pure functions; callers pass `CONFIG`.                                            |
+| `src/importer/`                        | History import: shared option parser (`import-args.ts`), runner (`run-import.ts`), ledger, readers                    |
+| `src/adapters/opencode/`               | OpenCode model code, host port (`opencode-host.ts`), prompt-model recording, profile learning, import command         |
+| `src/v2/`                              | OpenCode V2 plugin: `setup`, startup (`startup.ts`), tools, session events, session hooks (`adapter.ts`)              |
+| `src/adapters/pi/`                     | Pi extension, Pi model bridge, Pi import command                                                                      |
+| `src/adapters/claude-code/`            | Claude Code hook client (`claude-hook <event>`). The web app does the memory work                                     |
+| `src/adapters/antigravity/`            | Antigravity hook client (`antigravity-hook <event>`), plugin self-update, setup. The web app does the memory work     |
+| `src/cli/`                             | `om-memory-system` terminal command for every host, and the `memory` command                                          |
+| `src/shared/`                          | Host registry (`hosts.ts`) and API types. Imports nothing outside itself; the web app reads it as `$shared`           |
+| `web/`                                 | Web UI (Vite). It has its own `package.json`.                                                                         |
 
 Keep these boundaries:
 
@@ -64,7 +64,7 @@ Keep these boundaries:
 - Load host SDKs and heavy modules with dynamic `import()`. `tests/plugin-bundle-boundary.test.ts` checks the plugin bundle.
 - The `claude-hook` and status commands in `src/adapters/claude-code/`, and the `antigravity-hook` command in `src/adapters/antigravity/`, print one JSON result to stdout. Send logs and warnings to stderr. `status.ts` redirects `console.log` for this reason.
 
-Read `docs/shared-core.md` before you change a port or move code between layers.
+Read `docs/development/shared-core.md` before you change a port or move code between layers.
 
 ## Host parity
 
@@ -84,7 +84,7 @@ Pi and OpenCode must have the same user capabilities.
 - In-session history imports use the session model, or `--model provider/id`. Only the CLI uses `--provider`, `--api-url`, and `--api-key-env`.
 - Host facts live in the host registry (ADR-050): `src/shared/hosts.ts` (`HOSTS`, `MemoryHost`, `isMemoryHost`, `HOST_INFO`) and `src/importer/host-importers.ts` (`HOST_IMPORTERS`: source paths, session listing, import run, reader check). A host difference is a field in one of them.
 - New shared code must not compare host names, switch on them, or list them. Use `isMemoryHost`, `HOSTS`, `HOST_INFO` or `HOST_IMPORTERS`. `tests/host-branch-boundary.test.ts` enforces this outside `src/adapters/`, `src/v2/`, `src/plugin.ts`, the two registry files and `live-model-choice.ts`.
-- A fifth host edits 4 shared `src/` files (`src/shared/hosts.ts`, `src/importer/host-importers.ts`, `src/services/ai/live-model-choice.ts`, and the help text in `src/cli/index.ts`) and the web app. `docs/shared-core.md` lists them and the extra edits, for example for a host that lends its session model or that has its own `setup` rules and environment variable (`HOST_INFO.commandEnv`). Propose a new host as an OpenSpec change.
+- A fifth host edits 4 shared `src/` files (`src/shared/hosts.ts`, `src/importer/host-importers.ts`, `src/services/ai/live-model-choice.ts`, and the help text in `src/cli/index.ts`) and the web app. `docs/development/shared-core.md` lists them and the extra edits, for example for a host that lends its session model or that has its own `setup` rules and environment variable (`HOST_INFO.commandEnv`). Propose a new host as an OpenSpec change.
 
 ## OpenSpec workflow
 
@@ -153,7 +153,7 @@ bun run ci:local   # check, build, Antigravity plugin check, then every test fil
 - The pre-commit hook runs `bun run typecheck` and `lint-staged`. The pre-push hook runs `bun run check`.
 - Match the comment density and naming of the surrounding code.
 - Keep each `.ts` and `.tsx` file in `src/` and `web/src/` at 500 lines or fewer. `tests/file-size-ceiling.test.ts` enforces it. 15 older files are over the limit and listed in that test. They may shrink but not grow. When you split one, remove its entry. Translation tables in `web/src/lib/i18n/` are exempt.
-- Do not add a `CONFIG` import in `src/core/` or `src/services/`, a storage-engine import (`@libsql/client`, `src/services/turso/*`) or SQL outside the storage port (`src/services/storage/`) and the engine (`src/services/turso/`). Importing the port is not debt. The one exception is `src/importer/opencode-reader.ts` and `src/importer/opencode-v2-units.ts`: they hold SQL because they read OpenCode's own database. `tests/modularity-ratchets.test.ts` holds a baseline for each. A listed file may shrink but not grow. When it reaches 0, remove its entry. The `CONFIG` baseline keeps two files by design (`web-server.ts`, `active-space-access.ts`); see `docs/shared-core.md`.
+- Do not add a `CONFIG` import in `src/core/` or `src/services/`, a storage-engine import (`@libsql/client`, `src/services/turso/*`) or SQL outside the storage port (`src/services/storage/`) and the engine (`src/services/turso/`). Importing the port is not debt. The one exception is `src/importer/opencode-reader.ts` and `src/importer/opencode-v2-units.ts`: they hold SQL because they read OpenCode's own database. `tests/modularity-ratchets.test.ts` holds a baseline for each. A listed file may shrink but not grow. When it reaches 0, remove its entry. The `CONFIG` baseline keeps two files by design (`web-server.ts`, `active-space-access.ts`); see `docs/development/shared-core.md`.
 - Use British English in documentation, comments, and commit messages. Code identifiers keep their existing spelling.
 
 ## Error handling
@@ -181,4 +181,4 @@ bun run ci:local   # check, build, Antigravity plugin check, then every test fil
 - `docs/README.md` indexes the guides. Add each new guide to it.
 - Record architectural decisions in `docs/adr/` and implementation fixes in `docs/tdr/`. Add each new record to the folder's index file.
 - Keep `CONTRIBUTING.md` in step with the commands and workflow in this file.
-- Read `docs/ci.md` before you change a workflow, hook, test runner, or release step.
+- Read `docs/development/ci.md` before you change a workflow, hook, test runner, or release step.

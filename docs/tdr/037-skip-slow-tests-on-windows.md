@@ -25,7 +25,7 @@ Other recent Windows failures were different: `nodeLockFs.replace`, the start lo
 
 - Skip the four tests on Windows only, with `it.skipIf(SKIP_ON_SLOW_WINDOWS)`. `SKIP_ON_SLOW_WINDOWS` lives in `tests/test-process.ts`.
 - In `profile-catch-up-lease-cleanup`, skip only the `user-prompt-learning-order` case. The `profile-catch-up-lease` case checks the same database client cleanup with four clients and keeps running.
-- List the skipped tests in `docs/ci.md`.
+- List the skipped tests in `docs/development/ci.md`.
 - Keep every assertion, timeout, and production file unchanged. Keep the lock and race tests running on Windows.
 
 ## Consequences

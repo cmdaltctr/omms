@@ -38,5 +38,5 @@ OpenCode V2 now shows each OMMS recall as a fold row (`▸ ● memory [mode=sear
 - Changed: `src/adapters/pi/extension.ts` (about 10 lines: record after retrieval, clear on `session_shutdown`, register the command).
 - Tests: a new `tests/pi-recall-rows.test.ts`, and additions to `tests/pi-extension.test.ts`.
 - Live check: a sandboxed Pi run with a scratch `HOME` and store, no model credentials (see tasks 5.2).
-- Docs: `docs/pi-adapter.md`, `docs/opencode-adapter.md`, `docs/configuration.md`, `CONTRIBUTING.md`, `AGENTS.md`.
+- Docs: `docs/hosts/pi-adapter.md`, `docs/hosts/opencode-adapter.md`, `docs/start/configuration.md`, `CONTRIBUTING.md`, `AGENTS.md`.
 - No new dependency, no `package.json` change, no new export.

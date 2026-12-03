@@ -29,5 +29,5 @@ None.
 - `src/cli/profile-cleanup-categories-command.ts`
 - `web/src/lib/components/explorer/CategoryCleanupDialog.tsx`
 - `tests/category-cleanup-api.test.ts`, `tests/category-cleanup-service.test.ts`
-- `docs/using-memory.md`, `docs/cli.md`, a new TDR
+- `docs/start/using-memory.md`, `docs/features/cli.md`, a new TDR
 - Both hosts share this code, so Pi, OpenCode and Claude Code behave the same. No config or storage change.

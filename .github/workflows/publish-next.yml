@@ -3,7 +3,7 @@ name: Publish next
 # Publishes every main commit that passed Quality as a prerelease under the
 # npm `next` dist-tag, so the maintainer can try it (`om-memory-system@next`) before a full
 # release. Never moves `latest`. Switched on by the repository variable
-# NPM_NEXT_ENABLED once the npm trusted publisher exists (see docs/ci.md).
+# NPM_NEXT_ENABLED once the npm trusted publisher exists (see docs/development/ci.md).
 on:
   workflow_run:
     workflows: [Quality]

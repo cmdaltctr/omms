@@ -62,7 +62,7 @@ Review this record if profile input moves to a shared pipeline or the UTF-8 util
 
 ## References
 
-- [Memory limits](../configuration.md#memory-limits)
+- [Memory limits](../start/configuration.md#memory-limits)
 - `src/adapters/opencode/profile-learning.ts`: `buildUserAnalysisContext`
 - `src/utils/context-limit.ts`: `truncateToMaxBytes`
 - `tests/opencode-profile-learning-bytes.test.ts`

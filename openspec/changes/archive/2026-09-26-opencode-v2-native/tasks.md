@@ -53,7 +53,7 @@
 ## 8. Docs
 
 - [x] 8.1 Update `README.md` for OpenCode v2 (`"plugins": ["omms"]`, per-prompt retrieval behaviour, V1 `injectOn` scoped to the V1 entry, new config, marker and header names with their legacy fallbacks) and verify that `bun run format:check` passes
-- [x] 8.2 Update `docs/pi-adapter.md` (`<omms-retrieval>`, `.opencode/omms.jsonc`) and the other `docs/*.md` mentions; verify that no non-legacy `opencode-mem` references remain, using `grep -rn opencode-mem docs README.md`
+- [x] 8.2 Update `docs/hosts/pi-adapter.md` (`<omms-retrieval>`, `.opencode/omms.jsonc`) and the other `docs/*.md` mentions; verify that no non-legacy `opencode-mem` references remain, using `grep -rn opencode-mem docs README.md`
 
 ## 9. Verification
 

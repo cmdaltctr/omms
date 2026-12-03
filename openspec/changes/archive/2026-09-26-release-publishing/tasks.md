@@ -22,12 +22,12 @@
   - Verified 2026-09-26: the first `next` publish was `3.1.0-next.3` with `latest` still `3.0.0` (the workflow checks this too).
   - Pi notifies: in Pi 0.86.1 (`core/package-manager.js`), `@next` is not an exact version, so the source is unpinned; `checkForAvailableUpdates` runs `npm view om-memory-system@next version` (which returns `3.2.0-next.8`) and reports it when it is newer than the installed version.
   - OpenCode 2.0.14 was not verified: `opencode plugin check` in an isolated home timed out starting its background service, and the live install was left untouched.
-  - Pi notifies, so `docs/upgrading.md` now documents the `next` channel for Pi and says the OpenCode behaviour is unverified.
+  - Pi notifies, so `docs/start/upgrading.md` now documents the `next` channel for Pi and says the OpenCode behaviour is unverified.
 
 ## 4. Docs
 
 - [x] 4.1 README: add an "Install and update" section (Pi: `pi install npm:om-memory-system`, `pi update`; OpenCode v2: `opencode plugin add om-memory-system`, `opencode plugin check`, `opencode plugin update`; pinning with `@x.y.z`; the web UI address); verify with `bun run format:check` and a read-through against the spec scenarios
-- [x] 4.2 `docs/ci.md`: replace the manual runbook with the release-please flow, the first-publish checklist (D4), trusted-publisher settings (repo `cmdaltctr/omms`, workflows `release.yml` and `publish-next.yml`, environment `npm-publish`), lockdown steps, and the failed-smoke recovery path; verify the event/job tables match the new workflows
+- [x] 4.2 `docs/development/ci.md`: replace the manual runbook with the release-please flow, the first-publish checklist (D4), trusted-publisher settings (repo `cmdaltctr/omms`, workflows `release.yml` and `publish-next.yml`, environment `npm-publish`), lockdown steps, and the failed-smoke recovery path; verify the event/job tables match the new workflows
 
 ## 5. Verification before merge
 

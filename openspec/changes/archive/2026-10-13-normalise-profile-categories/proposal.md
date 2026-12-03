@@ -39,7 +39,7 @@ None.
 - `src/services/user-profile/user-profile-manager.ts`: category comparisons in `mergeItems`, and the save path in `createProfile` and `updateProfile`.
 - `src/cli/index.ts` and a new `src/cli/profile-normalise-categories-command.ts`: the repair command.
 - Tests for the pure functions, the merge, the save path, the prompt list, and the command.
-- `docs/using-memory.md`, `docs/cli.md`, and a new TDR.
+- `docs/start/using-memory.md`, `docs/features/cli.md`, and a new TDR.
 - Hosts: the profile code is shared, so Pi, OpenCode, and Claude Code behave the same. The web UI needs no change: the pill colour already ignores case, so one key keeps one colour.
 - Existing stored profiles keep their old spellings until the next save or the repair command (see `tasks.md`, group 7).
 - Meaning-level merging ("Communication" against "Communication style") is out of scope. The experiment `evaluate-memory-decision-models` (worktree `omms-feat-evaluate-memory-decision-models`) decides whether embeddings or a decision model such as Jev should do it. Its `L0-normalise` arm is the key rule in this change. A passing result leads to a later proposal.

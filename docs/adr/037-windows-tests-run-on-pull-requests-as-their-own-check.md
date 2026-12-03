@@ -3,11 +3,11 @@
 **Date:** 2026-10-31
 **Status:** Proposed
 **Deciders:** OMMS maintainer
-**Supersedes in part:** [ADR-024](./024-windows-tests-before-release-only.md), the rule that pull requests run no Windows tests. Windows still gates npm in the release smoke.
+**Supersedes in part:** [ADR-024](024-windows-tests-before-release-only.md), the rule that pull requests run no Windows tests. Windows still gates npm in the release smoke.
 
 ## Context
 
-[ADR-024](./024-windows-tests-before-release-only.md) took Windows tests off pull requests. Stalls on the Windows runner had failed whole Quality runs, and a failed Quality run stops the release pull request from merging itself ([ADR-023](./023-automate-release-except-npm-approval.md)).
+[ADR-024](024-windows-tests-before-release-only.md) took Windows tests off pull requests. Stalls on the Windows runner had failed whole Quality runs, and a failed Quality run stops the release pull request from merging itself ([ADR-023](023-automate-release-except-npm-approval.md)).
 
 That left one Windows run before the release: the `test-windows` job on a push to `main`. The Quality workflow cancels a running push when the next push arrives (`cancel-in-progress: true`). Merges often land close together, so the Windows run is often cancelled before it ends.
 
@@ -60,5 +60,5 @@ This hid a Windows-only break. A test built a path with `URL.pathname`, which gi
 
 - `.github/workflows/windows-pr.yml`, `.github/workflows/quality.yml`, `.github/workflows/release-auto-merge.yml`
 - `scripts/run-tests-isolated.sh`
-- [CI](../ci.md), [ADR-020](./020-pull-requests-test-on-windows.md), [ADR-023](./023-automate-release-except-npm-approval.md), [ADR-024](./024-windows-tests-before-release-only.md)
+- [CI](../development/ci.md), [ADR-020](020-pull-requests-test-on-windows.md), [ADR-023](023-automate-release-except-npm-approval.md), [ADR-024](024-windows-tests-before-release-only.md)
 - Runs `41246451175` (release smoke) and `41246057579` (cancelled `main` run)

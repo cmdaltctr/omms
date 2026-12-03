@@ -3,11 +3,11 @@
 **Date:** 2026-10-03
 **Status:** Proposed
 **Deciders:** OMMS maintainers
-**Supersedes in part:** [ADR-001](./001-local-macos-and-github-ci.md), the decision not to run routine Windows checks
+**Supersedes in part:** [ADR-001](001-local-macos-and-github-ci.md), the decision not to run routine Windows checks
 
 ## Context
 
-[ADR-001](./001-local-macos-and-github-ci.md) kept routine checks on macOS and ran Windows only in the release and weekly smoke. It named the risk: Windows regressions can go undetected.
+[ADR-001](001-local-macos-and-github-ci.md) kept routine checks on macOS and ran Windows only in the release and weekly smoke. It named the risk: Windows regressions can go undetected.
 
 That happened in 4.4.0. Tests added after 4.3.3 assumed POSIX behaviour: Linux-style install folders, `/` separators, a shell-script `npx`, and a symlink on `PATH`. They passed on macOS in pull request CI and failed in the Windows release smoke, so `publish` was skipped and the version was lost. The test runner also stopped at the first failing file, so it took five smoke runs to find every failure. See [TDR-026](../tdr/026-windows-test-failures-reached-the-release.md).
 
@@ -52,4 +52,4 @@ That happened in 4.4.0. Tests added after 4.3.3 assumed POSIX behaviour: Linux-s
 ## References
 
 - `.github/workflows/quality.yml`, `scripts/run-tests-isolated.sh`
-- [CI](../ci.md), [ADR-001](./001-local-macos-and-github-ci.md), [TDR-026](../tdr/026-windows-test-failures-reached-the-release.md)
+- [CI](../development/ci.md), [ADR-001](001-local-macos-and-github-ci.md), [TDR-026](../tdr/026-windows-test-failures-reached-the-release.md)

@@ -7,7 +7,7 @@
 
 ## Context
 
-[ADR-033](./033-chat-uses-the-model-to-plan-search-hooks-do-not.md) kept model calls out of the hooks and promised a separate change for better hook search. Before this change, retrieval scored each memory as 0.6 × content similarity + 0.4 × tag similarity. A prompt that named an exact word, such as `ADR-023` or a tool name, found it only when the vectors happened to agree. The profile block was the same for every prompt.
+[ADR-033](033-chat-uses-the-model-to-plan-search-hooks-do-not.md) kept model calls out of the hooks and promised a separate change for better hook search. Before this change, retrieval scored each memory as 0.6 × content similarity + 0.4 × tag similarity. A prompt that named an exact word, such as `ADR-023` or a tool name, found it only when the vectors happened to agree. The profile block was the same for every prompt.
 
 The hooks run on every prompt in three hosts with a 10-second limit. They cannot spend a model call or a second embedding.
 
@@ -42,7 +42,7 @@ The hooks run on every prompt in three hosts with a 10-second limit. They cannot
 
 | Option                                          | Rejected because                                                                                                                                                |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Model keyword extraction in the hooks           | Adds a model call to every prompt ([ADR-033](./033-chat-uses-the-model-to-plan-search-hooks-do-not.md))                                                         |
+| Model keyword extraction in the hooks           | Adds a model call to every prompt ([ADR-033](033-chat-uses-the-model-to-plan-search-hooks-do-not.md))                                                           |
 | Reciprocal rank fusion (RRF) as the default     | RRF scores have no absolute scale, so the threshold would need redesign. Experiment 27 did not show a gain worth a default. It ships as an experimental option. |
 | `trigram` tokenizer                             | About 8 times slower to build, an index about 7 times larger, and no match for two-letter words such as `ui`                                                    |
 | Choose all profile slots by relevance           | Loses stable preferences such as language and package manager                                                                                                   |
@@ -56,7 +56,7 @@ The hooks run on every prompt in three hosts with a 10-second limit. They cannot
 
 ## References
 
-- [ADR-033](./033-chat-uses-the-model-to-plan-search-hooks-do-not.md)
+- [ADR-033](033-chat-uses-the-model-to-plan-search-hooks-do-not.md)
 - [TDR-057](../tdr/057-count-on-an-external-content-fts-table-reads-the-content-table.md)
 - `src/services/turso/keyword-search.ts`, `src/services/turso/vector-search.ts`, `src/services/user-profile/profile-relevance.ts`, `src/utils/keyword-boost.ts`
-- [Configuration: Keyword matching](../configuration.md#keyword-matching)
+- [Configuration: Keyword matching](../start/configuration.md#keyword-matching)

@@ -9,7 +9,7 @@
 | Coherence    | Script, workflow, marketplace and guides follow the design.                                  |
 
 The implementation was verified and archived. The maintainer approved tracking
-post-merge checks separately in the rollout checklist in `docs/ci.md`.
+post-merge checks separately in the rollout checklist in `docs/development/ci.md`.
 Live deployment remains unverified.
 
 ## Checks run
@@ -65,7 +65,7 @@ The new workflow is unmerged, so its live behaviour remains unverified.
 ### Resolved: archive and pull request order
 
 The maintainer approved moving former task 5.3 into the separate post-merge
-rollout checklist in `docs/ci.md`. The proposal, design and tasks now record
+rollout checklist in `docs/development/ci.md`. The proposal, design and tasks now record
 that split. The behaviour requirement and its six scenarios remain unchanged.
 All implementation tasks are complete; deployment checks remain unchecked.
 No critical implementation findings remain.

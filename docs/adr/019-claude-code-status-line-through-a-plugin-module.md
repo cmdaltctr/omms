@@ -6,10 +6,10 @@
 
 ## Context
 
-OpenCode and Pi show OMMS state and a newer-release notice ([ADR-017](./017-opencode-status-and-update-notice.md)). Claude Code showed nothing. A Claude Code user could not see that the web app was off, or that the OMMS copy behind the hooks was older than the npm release.
+OpenCode and Pi show OMMS state and a newer-release notice ([ADR-017](017-opencode-status-and-update-notice.md)). Claude Code showed nothing. A Claude Code user could not see that the web app was off, or that the OMMS copy behind the hooks was older than the npm release.
 
 - Claude Code 2.1.287 added plugin modules. A module is plain JavaScript that can draw a status line and a toast. It has no Node.js APIs. It reaches the outside only through `$.http.fetch`, `$.process.run`, `$.clock.every`, `$.ui.status`, and `$.ui.toast`.
-- The hooks already run the plugin launcher, `bin/omms-launch.mjs` ([ADR-018](./018-newest-copy-runtime.md)). A global install is optional, so a bare `om-memory-system` on `PATH` is not a safe way to ask OMMS anything.
+- The hooks already run the plugin launcher, `bin/omms-launch.mjs` ([ADR-018](018-newest-copy-runtime.md)). A global install is optional, so a bare `om-memory-system` on `PATH` is not a safe way to ask OMMS anything.
 - Claude Code allows one `statusLine` setting, and the user may already own it.
 - The host parity rule asks for the same user capabilities on every host.
 
@@ -57,5 +57,5 @@ OpenCode and Pi show OMMS state and a newer-release notice ([ADR-017](./017-open
 
 - OpenSpec change: `openspec/changes/archive/2026-10-03-claude-code-status-line/`
 - `hooks/omms-status.js`, `src/adapters/claude-code/status.ts`, `src/services/update-check.ts`
-- [Claude Code adapter: Status line](../claude-code-adapter.md#status-line)
-- [ADR-017](./017-opencode-status-and-update-notice.md), [ADR-018](./018-newest-copy-runtime.md)
+- [Claude Code adapter: Status line](../hosts/claude-code-adapter.md#status-line)
+- [ADR-017](017-opencode-status-and-update-notice.md), [ADR-018](018-newest-copy-runtime.md)

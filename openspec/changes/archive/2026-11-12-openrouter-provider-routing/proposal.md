@@ -23,7 +23,7 @@ OpenRouter publishes both facts without an API key:
 - The block saves to `memoryExtraParams.provider` in the global config, as OpenRouter's `provider` request object. Other `memoryExtraParams` keys stay unchanged. Every memory-model call already copies `memoryExtraParams` into its request, so capture, profile learning, cleanup, tagging, chat and the Test button all follow the choice. No new config key.
 - A new web route reads the two OpenRouter lists on the server and returns one list for a model, with labels. It caches the ZDR list for one hour. If OpenRouter cannot be reached, the card says so and keeps the manual slug field and the switches.
 - Routing saves only once the OpenRouter URL is saved. If a `provider` object is saved and the URL is later changed to another API, the card warns and offers **Remove OpenRouter routing**, because other APIs may reject the field.
-- Docs: `docs/web-ui-settings.md` (External API section) and `docs/configuration.md` (`memoryExtraParams.provider` example).
+- Docs: `docs/web-ui/web-ui-settings.md` (External API section) and `docs/start/configuration.md` (`memoryExtraParams.provider` example).
 
 ## Capabilities
 

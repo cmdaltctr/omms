@@ -178,7 +178,7 @@ Use screenshot-driven native frames when an off-screen Orca surface suspends ani
 1. Implement and test the route/anchor compatibility before removing the moved Settings entries.
 2. Add the grouped web contract while continuing to accept legacy single-host requests.
 3. Move and relabel the existing sections, then enable the grouped UI and profile-only preset.
-4. Update `docs/web-ui.md`, `docs/web-ui-settings.md`, `docs/using-memory.md`, and the three host history-import guides. Add a focused Memory-page guide and link it from `docs/README.md`.
+4. Update `docs/web-ui/web-ui.md`, `docs/web-ui/web-ui-settings.md`, `docs/start/using-memory.md`, and the three host history-import guides. Add a focused Memory-page guide and link it from `docs/README.md`.
 5. Record page ownership and the sequential web-batch decision in the next available ADR and update its index.
 6. Verify the change and retain it active until approval for implementation, then archive only after implementation tests and verification pass.
 

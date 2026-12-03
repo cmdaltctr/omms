@@ -81,5 +81,5 @@ users from a publish by a compromised workflow or account.
 - `.github/workflows/release.yml`
 - `.github/workflows/claude-plugin-channel.yml`
 - `scripts/release-approve.sh`
-- [ADR-021](./021-claude-plugin-stable-channel.md)
-- [docs/ci.md](../ci.md)
+- [ADR-021](021-claude-plugin-stable-channel.md)
+- [docs/development/ci.md](../development/ci.md)

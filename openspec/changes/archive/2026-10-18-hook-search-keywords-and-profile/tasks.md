@@ -10,7 +10,7 @@
 - [x] 2.1 Write failing tests against a temporary shard: after inserting memories, a search finds a memory by a word in its text and in its tags; an edit that removes the word and a delete both remove the match; a shard created with the old schema gets the index on first search and keeps all its memories; a row-count mismatch triggers a rebuild; a forced index error leaves vector and tag results. Verify: tests fail before 2.2.
 - [x] 2.2 Implement the `memories_fts` table (external content, `unicode61`), the three triggers, the guarded build, and the keyword search in `keyword-search.ts`. Call it from `searchInShard` where `tagMatchBoost` is called, add keyword-only ids to the candidate set, and add the boost. Move code out of `vector-search.ts` so it does not grow. Verify: 2.1 passes, `tests/turso-vector-search.test.ts` and `tests/file-size-ceiling.test.ts` pass.
 - [x] 2.3 Time the first build on a copy of the largest real shard (about 3,100 memories) and report the time and the extra size. Work on a copy in the scratch folder, not the store. Verify: numbers recorded in the notes; if the build takes more than 2 seconds, move it to a background step and record the change in `design.md`.
-- [x] 2.4 Add the `keywordBoost` setting (0 to 0.5, default from 3.3) to the config and its validation, outside the modules that must not import `CONFIG`. Verify: a test refuses 0.6 and accepts 0; `docs/configuration.md` lists it.
+- [x] 2.4 Add the `keywordBoost` setting (0 to 0.5, default from 3.3) to the config and its validation, outside the modules that must not import `CONFIG`. Verify: a test refuses 0.6 and accepts 0; `docs/start/configuration.md` lists it.
 
 ## 3. Choose the tokenizer and the default
 
@@ -26,7 +26,7 @@
 
 ## 5. Docs and records
 
-- [x] 5.1 Update `docs/using-memory.md` (what search matches now, what the profile block shows) and `docs/configuration.md` (`keywordBoost`). Verify: Prettier passes, and grep finds no doc that still says the profile block is the same for every prompt.
+- [x] 5.1 Update `docs/start/using-memory.md` (what search matches now, what the profile block shows) and `docs/start/configuration.md` (`keywordBoost`). Verify: Prettier passes, and grep finds no doc that still says the profile block is the same for every prompt.
 - [x] 5.2 Write ADR-034 (keyword index and relevant profile items, no model call in the hooks) and a TDR for any fault found while building. Add both to their indexes. Verify: every link resolves.
 
 ## 6. Check
@@ -37,9 +37,9 @@
 ## 7. Experimental rank fusion mode
 
 - [x] 7.1 Write tests for `rank-fusion.ts` first (pure: two ranked lists, constant 60, top N, ties by id, a word-only item can enter, an item in both lists wins). Verify: the tests fail on a stub, and breaking the constant, the tie rule or the list merge fails a test.
-- [x] 7.2 Add the `keywordMode` setting (`boost` or `rrf`, default `boost`) in a new pure helper outside `config.ts` (which is near its size limit), wire it into `config.ts` and `docs/configuration.md`. Verify: a test accepts both values, refuses `fusion`, and the default is `boost`.
+- [x] 7.2 Add the `keywordMode` setting (`boost` or `rrf`, default `boost`) in a new pure helper outside `config.ts` (which is near its size limit), wire it into `config.ts` and `docs/start/configuration.md`. Verify: a test accepts both values, refuses `fusion`, and the default is `boost`.
 - [x] 7.3 Use `rank-fusion.ts` in `searchAcrossShards` when `keywordMode` is `rrf` and `keywordBoost` is above 0, with the meaning list cut at `similarityThreshold`. Use `boost` when the reranker is on. Verify: shard tests show a word match below the cut-off returned in `rrf` mode and not in `boost` mode; `keywordBoost: 0` equals the old results in both modes; reranker on equals `boost`. No model call, no extra embedding.
 - [x] 7.4 Add `keywordMode` to the settings snapshot and the global config writer (validation and the accepted-values message). Verify: tests for a save, a refused value, and a reset.
 - [x] 7.5 Add a `keywordMode` control to the Memory page, labelled with "(experimental)", with English and Arabic text and a note when the reranker is on. Verify: component tests, `bun run check`, and a browser check at phone width.
-- [x] 7.6 Update `docs/configuration.md`, `docs/web-ui-memory.md`, `docs/using-memory.md`, and ADR-034 (the option and its experimental label). Verify: Prettier passes, every link resolves.
+- [x] 7.6 Update `docs/start/configuration.md`, `docs/web-ui/web-ui-memory.md`, `docs/start/using-memory.md`, and ADR-034 (the option and its experimental label). Verify: Prettier passes, every link resolves.
 - [x] 7.7 Run `bun run ci:local` and `openspec validate hook-search-keywords-and-profile --strict`, then verify again. Verify: exit 0 and no critical issues.

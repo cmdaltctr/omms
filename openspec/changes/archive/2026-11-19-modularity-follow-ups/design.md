@@ -130,7 +130,7 @@ What stays, and why (task 5.1):
 
 - **Raw SQL in `src/importer/opencode-reader.ts` (8) and `src/importer/opencode-v2-units.ts` (1).** They read OpenCode's own database. That database is not an OMMS store, so it has no port.
 - **`CONFIG` in `src/services/web-server.ts` and `src/services/storage/active-space-access.ts`.** These are the web edge and the store settings reader (D5a).
-- **Three one-line re-exports at mocked paths:** `user-prompt/user-prompt-manager.ts`, `user-prompt/profile-catch-up-lease.ts` and `capture-attempt-store.ts`. Tests mock these paths with `mock.module`. `docs/shared-core.md` lists them.
+- **Three one-line re-exports at mocked paths:** `user-prompt/user-prompt-manager.ts`, `user-prompt/profile-catch-up-lease.ts` and `capture-attempt-store.ts`. Tests mock these paths with `mock.module`. `docs/development/shared-core.md` lists them.
 - **`storage/maintenance/` imports more than the engine and the store reader.** The shard and tag migrations moved whole. They also import embedding, AI and logger code. Splitting them is a separate change.
 
 The storage ratchet keeps running with an empty baseline, with positive controls, so a new storage import outside the port fails the test.

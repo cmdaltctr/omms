@@ -4,5 +4,5 @@
 - [x] 1.2 Add `src/adapters/claude-code/plugin-self-update.ts` and call it after the session-start hook in `hook-command.ts`.
 - [x] 1.3 Remove `CLAUDE_PLUGIN_ROOT` in `tests/preload.ts`; run the hook tests with it set.
 - [x] 1.4 Run the built hook in a temporary home with an older plugin; confirm the marker, one log record, and no second start.
-- [x] 1.5 Update `docs/claude-code-adapter.md`.
+- [x] 1.5 Update `docs/hosts/claude-code-adapter.md`.
 - [x] 1.6 Run `bun run ci:local`.

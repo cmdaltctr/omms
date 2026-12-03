@@ -31,5 +31,5 @@ Auto-capture fails on about one attempt in three (13 failures against 21 saves o
 - `src/services/`: a new capture diagnostics module (record building, redaction, trace writing, retention), `privacy.ts` reuse, `logger.ts` (log directory for traces).
 - `src/adapters/pi/provider.ts` and `src/adapters/opencode/auto-capture-summary.ts`: fill in the collector on every extraction path (Pi model bridge, OpenCode host model, external API).
 - `src/config.ts`: `captureTrace` and `captureTraceRetentionDays`, the config template, and the project-config rule.
-- Docs: `docs/configuration.md`, `docs/pi-adapter.md`, `docs/opencode-adapter.md`, a TDR, and the Security section of `CLAUDE.md`.
+- Docs: `docs/start/configuration.md`, `docs/hosts/pi-adapter.md`, `docs/hosts/opencode-adapter.md`, a TDR, and the Security section of `CLAUDE.md`.
 - No new dependencies. No storage schema change.

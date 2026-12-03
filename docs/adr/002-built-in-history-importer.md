@@ -1,7 +1,7 @@
 # ADR-002: Replace backfill scripts with a built-in history importer
 
 **Date:** 2026-09-25
-**Status:** Accepted (entry points and model choice superseded by [ADR-005](./005-history-import-surfaces-and-model.md))
+**Status:** Accepted (entry points and model choice superseded by [ADR-005](005-history-import-surfaces-and-model.md))
 **Deciders:** Project maintainer
 
 ## Context
@@ -45,5 +45,5 @@ The built-in three-step import supersedes `backfill-memories.py`, `backfill-prof
 - `src/importer/opencode-import.ts`
 - `src/importer/profile-import.ts`
 - `src/core/profile-analysis.ts`
-- `docs/opencode-history-import.md`
-- `docs/pi-history-import.md`
+- `docs/import/opencode-history-import.md`
+- `docs/import/pi-history-import.md`

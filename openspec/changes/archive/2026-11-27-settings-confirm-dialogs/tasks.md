@@ -56,7 +56,7 @@ Test-first rule as in group 2.
 
 ## 4. Docs and rules
 
-- [x] 4.1 Update `web/AGENTS.md` (Actions): the rule covers settings saves and settings job actions, and local-only view preferences are excluded. Update `docs/web-ui-settings.md` and `docs/web-ui-memory.md`: each save asks first, with the dialog shown once in each guide. Run Prettier on the changed files.
+- [x] 4.1 Update `web/AGENTS.md` (Actions): the rule covers settings saves and settings job actions, and local-only view preferences are excluded. Update `docs/web-ui/web-ui-settings.md` and `docs/web-ui/web-ui-memory.md`: each save asks first, with the dialog shown once in each guide. Run Prettier on the changed files.
 
 ## 5. Verification
 

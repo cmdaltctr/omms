@@ -68,8 +68,8 @@ None.
   - `scripts/test-claude-mod.sh` copies every module file.
 - **Docs and skill:**
   - `skills/omms-memory/SKILL.md`;
-  - `docs/claude-code-adapter.md`;
-  - `docs/using-memory.md`;
+  - `docs/hosts/claude-code-adapter.md`;
+  - `docs/start/using-memory.md`;
   - a new ADR-026 and the ADR index;
   - a new TDR-045 and the TDR index.
 - **Claude Code version:** the minimum rises from 2.1.287 to 2.1.295. Task 1.1 found that the recall rows need 2.1.295. See design.md Decision 8.

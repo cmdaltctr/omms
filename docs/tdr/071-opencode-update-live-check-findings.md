@@ -65,6 +65,6 @@ The change `pi-opencode-auto-update` (ADR-045) makes Pi and OpenCode run their o
 ## References
 
 - [ADR-045](../adr/045-hosts-update-omms-with-their-own-command.md)
-- [Updating and upgrading](../upgrading.md#updating-omms)
+- [Updating and upgrading](../start/upgrading.md#updating-omms)
 - `openspec/changes/archive/2026-11-07-pi-opencode-auto-update/`
 - `src/services/host-self-update.ts`

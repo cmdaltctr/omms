@@ -96,4 +96,4 @@ The Pi and OpenCode host-model profile paths already used 120 seconds, so only t
 - `src/importer/profile-backlog.ts`, `src/importer/profile-catch-up.ts`, `src/cli/profile-catch-up-command.ts`
 - `tests/import-model-selection.test.ts`
 - OpenSpec change `settings-keys-embedding-claude`
-- [Using memory: User profile](../using-memory.md#user-profile)
+- [Using memory: User profile](../start/using-memory.md#user-profile)

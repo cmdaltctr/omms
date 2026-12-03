@@ -89,7 +89,7 @@ Task 1.3 found why a pressed **Run now** looked like it did nothing. `scheduleAu
 
 ### Write health reuses the existing checks
 
-A new `GET /api/memory/write-health` runs the existing **Memory store** and **Embedding** checks only, and returns `{ ok, reason, checkedAt }`. The reason is the check's error message after `safeHealthError` redaction, shortened to one line, for example `Embedding server error (500)`. The server caches the result for 30 seconds, so many open tabs make at most one probe each 30 seconds. The page asks on open, every 5 minutes while the tab is visible, and on **Check again**. The handler stays a few lines in `web-server.ts` and calls a new `src/services/write-health.ts`, so `web-server.ts` stays under its ceiling. A remote embedding API is called once per probe with the fixed string `OMMS health check`; this is a very small cost, which `docs/web-ui-memory.md` states.
+A new `GET /api/memory/write-health` runs the existing **Memory store** and **Embedding** checks only, and returns `{ ok, reason, checkedAt }`. The reason is the check's error message after `safeHealthError` redaction, shortened to one line, for example `Embedding server error (500)`. The server caches the result for 30 seconds, so many open tabs make at most one probe each 30 seconds. The page asks on open, every 5 minutes while the tab is visible, and on **Check again**. The handler stays a few lines in `web-server.ts` and calls a new `src/services/write-health.ts`, so `web-server.ts` stays under its ceiling. A remote embedding API is called once per probe with the fixed string `OMMS health check`; this is a very small cost, which `docs/web-ui/web-ui-memory.md` states.
 
 ### Avatars: crop in the browser, validate on the server
 

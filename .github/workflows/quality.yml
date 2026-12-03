@@ -114,7 +114,7 @@ jobs:
       - name: Build
         run: bun run build
 
-      # One Bun process per test file; see docs/ci.md.
+      # One Bun process per test file; see docs/development/ci.md.
       - name: Test
         run: bash scripts/run-tests-isolated.sh
 
@@ -159,6 +159,6 @@ jobs:
       - name: Build
         run: bun run build
 
-      # One Bun process per test file; see docs/ci.md.
+      # One Bun process per test file; see docs/development/ci.md.
       - name: Test
         run: bash scripts/run-tests-isolated.sh

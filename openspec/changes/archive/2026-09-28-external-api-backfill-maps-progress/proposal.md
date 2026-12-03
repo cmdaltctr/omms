@@ -19,7 +19,7 @@ Setting up an external model (for example a Z.ai GLM Coding Plan endpoint) today
 - Record progress for every import run (automatic, web, and CLI) in the store: totals, done, percentage, and minutes left from the recent rate. The page shows a progress bar for each host and for a running CLI or web import.
 - Add **Run now**, **Pause**, and **Resume** for each host's backfill on the Settings page. They work in the login web app without Pi or OpenCode open, using the external API. A paused backfill stays paused across host starts until the user resumes it.
 - Add `om-memory-system --version`. The Web app section shows the global command's version and warns when it differs from the running OMMS version.
-- Docs: a complete command reference in `docs/cli.md` (every terminal command and subcommand, and both hosts' slash commands), global install as optional but highly recommended (`npm i -g` or `bun add -g`, upgrading, checking the version) in `docs/web-ui.md` and the setup docs, and a note that terminal proxies such as Orca's `*.orca.localhost` addresses can differ from the printed `127.0.0.1` URL.
+- Docs: a complete command reference in `docs/features/cli.md` (every terminal command and subcommand, and both hosts' slash commands), global install as optional but highly recommended (`npm i -g` or `bun add -g`, upgrading, checking the version) in `docs/web-ui/web-ui.md` and the setup docs, and a note that terminal proxies such as Orca's `*.orca.localhost` addresses can differ from the printed `127.0.0.1` URL.
 
 No breaking changes: existing configs keep their behaviour; `external` and `importPathMaps` are opt-in.
 
@@ -41,5 +41,5 @@ No breaking changes: existing configs keep their behaviour; `external` and `impo
 
 - Code: `src/services/ai/live-model-choice.ts`, `src/config.ts` (new keys and validation), `src/services/global-config-writer.ts` (editable keys), `src/importer/` (maps, progress record, backfill controls, suggestions), `src/services/backfill-state.ts`, `src/services/api-handlers.ts` and `web-server.ts` (new endpoints), `src/cli/index.ts` (`--version`), both host adapters (backfill model `external`, pause state), and the web UI Settings page.
 - Store: new progress and control rows in `import-ledger.db`; no change to memory shards.
-- Docs: `docs/cli.md`, `docs/web-ui.md`, `docs/configuration.md`, `README.md` setup, and the history import guides.
+- Docs: `docs/features/cli.md`, `docs/web-ui/web-ui.md`, `docs/start/configuration.md`, `README.md` setup, and the history import guides.
 - Tests: model rule parity, config validation, map merging, progress maths, pause across restart, endpoint access control, and secret handling.

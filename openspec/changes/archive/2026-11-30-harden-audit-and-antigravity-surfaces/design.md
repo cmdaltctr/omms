@@ -2,7 +2,7 @@
 
 ## Context
 
-See [proposal.md](./proposal.md) for the full problem statement and scope. This change spans security boundaries, read-only host data readers, three-surface Google Antigravity session support, memory space isolation, host parity, frontend React state correctness, and codebase modularity ratchets.
+See [proposal.md](proposal.md) for the full problem statement and scope. This change spans security boundaries, read-only host data readers, three-surface Google Antigravity session support, memory space isolation, host parity, frontend React state correctness, and codebase modularity ratchets.
 
 Constraints from `AGENTS.md`:
 

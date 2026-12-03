@@ -31,7 +31,7 @@
 
 ## 6. Docs and records
 
-- [x] 6.1 Update `docs/memory-spaces.md` (random ids, `space.json`, Open folder) and `docs/web-ui.md` (remove the folder-name sentence, add the button).
+- [x] 6.1 Update `docs/features/memory-spaces.md` (random ids, `space.json`, Open folder) and `docs/web-ui/web-ui.md` (remove the folder-name sentence, add the button).
 - [x] 6.2 Write an ADR for random space ids and add it to the ADR index.
 
 ## 7. Verify

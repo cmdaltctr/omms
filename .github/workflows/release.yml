@@ -21,7 +21,7 @@ jobs:
   release-please:
     name: release-please
     # Switched on by the repository variable RELEASE_PLEASE_ENABLED once the
-    # release GitHub App and npm setup exist (see docs/ci.md).
+    # release GitHub App and npm setup exist (see docs/development/ci.md).
     if: ${{ vars.RELEASE_PLEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     outputs:
@@ -79,7 +79,7 @@ jobs:
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     # The npm trusted publisher for this workflow is registered with this
-    # environment and set to stage-only (see docs/ci.md).
+    # environment and set to stage-only (see docs/development/ci.md).
     environment: npm-publish
     outputs:
       staged: ${{ steps.stage.outputs.staged }}

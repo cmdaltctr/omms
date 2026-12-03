@@ -28,4 +28,4 @@ None.
 
 - Web UI only: `web/src/lib/components/explorer/AiCleanupDialog.tsx`, a new pill component, `web/src/hooks/useAiCleanupJob.ts`, `web/src/hooks/useUserProfile.ts`, `web/src/App.tsx`, `web/src/lib/components/explorer/ai-cleanup-job-state.ts`, translations in `web/src/lib/i18n/translations.ts`.
 - No API, server or storage change. The pill reads the existing `GET /api/user-profile/ai-cleanup` endpoint.
-- Docs: `docs/web-ui.md`, AI Cleanup steps.
+- Docs: `docs/web-ui/web-ui.md`, AI Cleanup steps.

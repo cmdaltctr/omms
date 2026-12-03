@@ -17,7 +17,7 @@
 
 ## 3. Documentation
 
-- [x] 3.1 Describe the banner in the Clean up categories steps of `docs/web-ui.md`: its three states, that it hides while the dialog is open, and that it stays until Apply, Undo or a restart of the web app. Replace "you can close the window and open it again later" with the banner wording. Verify with `bun run format:check`.
+- [x] 3.1 Describe the banner in the Clean up categories steps of `docs/web-ui/web-ui.md`: its three states, that it hides while the dialog is open, and that it stays until Apply, Undo or a restart of the web app. Replace "you can close the window and open it again later" with the banner wording. Verify with `bun run format:check`.
 
 ## 4. Integration checks
 
