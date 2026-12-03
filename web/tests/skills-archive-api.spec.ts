@@ -32,3 +32,62 @@ it("posts the skill path to the lock and unlock routes", async () => {
     { path: "/api/skills/unlock", method: "POST", body: { skill: path } },
   ]);
 });
+
+const rows = [
+  {
+    name: "s-a",
+    path: "/home/u/.agents/skills/s-a/SKILL.md",
+    target: "~/.agents/skills/archived/s-a",
+  },
+  {
+    name: "s-b",
+    path: "/home/u/.agents/skills/s-b/SKILL.md",
+    target: "~/.agents/skills/archived/s-b",
+  },
+];
+
+it("posts the scope to archive-all as a preview, then with confirm and the previewed paths", async () => {
+  const calls = capture();
+  const scope = { folder: "/home/u/.agents/skills", query: "s-", days: 30 };
+  await skillsArchiveApi.archiveAllPreview(scope);
+  await skillsArchiveApi.archiveAllConfirm(scope, rows);
+  expect(calls).toEqual([
+    {
+      path: "/api/skills/archive-all",
+      method: "POST",
+      body: { folder: "/home/u/.agents/skills", query: "s-", days: 30 },
+    },
+    {
+      path: "/api/skills/archive-all",
+      method: "POST",
+      body: {
+        folder: "/home/u/.agents/skills",
+        query: "s-",
+        days: 30,
+        confirm: true,
+        skills: rows.map((row) => row.path),
+      },
+    },
+  ]);
+});
+
+it("posts the method to auto-archive, then the edited groups and every previewed path", async () => {
+  const calls = capture();
+  const scope = { days: 30 };
+  await skillsArchiveApi.autoArchivePreview(scope, "similarity");
+  await skillsArchiveApi.autoArchiveConfirm(scope, "name", [{ name: "cf", skills: rows }], rows);
+  expect(calls).toEqual([
+    { path: "/api/skills/auto-archive", method: "POST", body: { days: 30, method: "similarity" } },
+    {
+      path: "/api/skills/auto-archive",
+      method: "POST",
+      body: {
+        days: 30,
+        method: "name",
+        confirm: true,
+        groups: [{ name: "cf", skills: rows.map((row) => row.path) }],
+        skills: rows.map((row) => row.path),
+      },
+    },
+  ]);
+});

@@ -15,9 +15,13 @@ import {
 } from "$lib/skills-api";
 import { filterSkills } from "$lib/skills-model";
 import { applyModifiedFilter, modifiedCounts, type ModifiedFilter } from "$lib/skills-modified";
+import { rangeDays, type BulkScope } from "$lib/skills-bulk-archive";
 import { filterMostUsed, mostUsed } from "$lib/skills-most-used";
 import type { SkillsChipSectionId } from "$lib/skills-sections";
+import { ArchiveAllDialog } from "./ArchiveAllDialog";
 import { ArchivedSkills } from "./ArchivedSkills";
+import { AutoArchiveDialog } from "./AutoArchiveDialog";
+import type { BulkKind } from "./BulkArchiveButtons";
 import { ModifiedFilterControl } from "./ModifiedFilterControl";
 import { PendingProposals } from "./PendingProposals";
 import { ProposalList, RECENT_LIST_KEY } from "./ProposalList";
@@ -112,6 +116,8 @@ export function SkillsSections({
   const s = useSettingsText();
   const [archiving, setArchiving] = useState<SkillRow | null>(null);
   const [deleting, setDeleting] = useState<SkillRow | null>(null);
+  // The scope is fixed when a bulk dialog opens, so a filter change cannot widen it.
+  const [bulk, setBulk] = useState<{ kind: BulkKind; scope: BulkScope } | null>(null);
 
   const folders = overview?.folders ?? [];
   const activeFolder = folders.some((f) => f.path === folderFilter) ? folderFilter : "";
@@ -144,6 +150,7 @@ export function SkillsSections({
   const ctx = dateContext();
   const period = activity ? periodName(shownRange, activity.series, ctx, s) : s("Last 30 days");
   const lastDays = shownRange.bucket === "day" && !shownRange.month;
+  const days = rangeDays(shownRange);
 
   const pendingFor = (skill: SkillRow | null) =>
     skill
@@ -211,12 +218,16 @@ export function SkillsSections({
               folders={folders}
               period={period}
               lastDays={lastDays}
+              days={days}
               query={query}
               folderFilter={activeFolder}
               onOpen={onOpen}
               onArchive={setArchiving}
               onDelete={setDeleting}
               onLockChanged={onReload}
+              onBulk={(kind) => {
+                if (days !== null) setBulk({ kind, scope: { folder: activeFolder, query, days } });
+              }}
             />
           ) : modifiedFilter === "most-used" ? (
             <>
@@ -362,6 +373,14 @@ export function SkillsSections({
           onDone={onReload}
           onClose={() => setArchiving(null)}
         />
+      ) : null}
+
+      {bulk?.kind === "archive-all" ? (
+        <ArchiveAllDialog scope={bulk.scope} onDone={onReload} onClose={() => setBulk(null)} />
+      ) : null}
+
+      {bulk?.kind === "auto-archive" ? (
+        <AutoArchiveDialog scope={bulk.scope} onDone={onReload} onClose={() => setBulk(null)} />
       ) : null}
 
       {deleting && deleting.path ? (

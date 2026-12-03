@@ -7,10 +7,12 @@ import { openrouterSettingText } from "./openrouter";
 import { reasoningLevelText } from "./reasoning-level";
 import { settingsCatalogueText } from "./settings-catalogue";
 import { skillText } from "./skills";
+import { skillBulkText } from "./skills-bulk";
 import { spaceSettingText } from "./spaces";
 
 const text = {
   ...skillText,
+  ...skillBulkText,
   ...openrouterSettingText,
   ...reasoningLevelText,
   ...spaceSettingText,

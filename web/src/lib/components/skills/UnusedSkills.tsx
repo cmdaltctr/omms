@@ -2,6 +2,7 @@ import { PagedList, usePagedList, type SortOption } from "$lib/components/paged-
 import { useSettingsText } from "$lib/i18n/settings";
 import type { FolderRow, SkillRow } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
+import { BulkArchiveButtons, type BulkKind } from "./BulkArchiveButtons";
 import { UnusedSkillRow, type UnusedSkillRowData } from "./UnusedSkillRow";
 
 const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", UnusedSkillRowData>[] = [
@@ -19,30 +20,34 @@ const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", UnusedSkillRowData>
  * Watched skills with no recorded use in the chosen Activity range, in the
  * Backups-list row style. Archive is the safe default; Delete is icon-only
  * behind a typed-name confirmation dialog. Lock keeps a skill out of the bulk
- * archive buttons.
+ * archive buttons. `days` is the range the list covers, or null for a month or a year.
  */
 export function UnusedSkills({
   skills,
   folders,
   period,
   lastDays,
+  days,
   query = "",
   folderFilter = "",
   onOpen,
   onArchive,
   onDelete,
   onLockChanged,
+  onBulk,
 }: {
   skills: UnusedSkillRowData[];
   folders: FolderRow[];
   period: string;
   lastDays: boolean;
+  days: number | null;
   query?: string;
   folderFilter?: string;
   onOpen: (skill: SkillRow) => void;
   onArchive: (skill: SkillRow) => void;
   onDelete: (skill: SkillRow) => void;
   onLockChanged: () => void;
+  onBulk: (kind: BulkKind) => void;
 }) {
   const s = useSettingsText();
   const { view, pageItems } = usePagedList({
@@ -73,6 +78,7 @@ export function UnusedSkills({
             period: lastDays ? s("the last 30 days") : period,
           })}
         </p>
+        <BulkArchiveButtons skills={skills} days={days} onBulk={onBulk} />
       </div>
       <PagedList
         view={view}

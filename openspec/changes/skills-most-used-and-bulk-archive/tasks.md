@@ -42,16 +42,16 @@ Write each test first and prove it fails on the current code. Run focused tests 
 
 ## 6. Web: bulk archive
 
-- [ ] 6.1 **Archive all** button and preview dialog (skips locked, filter-aware, refusals listed, confirm), result summary.
-- [ ] 6.2 **Auto archive** button and preview dialog: method switch, groups with rename and remove, flat list, unsafe-name refusal, embedding fallback message, confirm, result summary.
-- [ ] 6.3 "i" `InfoPopover` beside **Archive all** and **Auto archive**, reusing the Memory page AI Cleanup pattern (`label-more-info`): what it does, skips locked skills, nothing moves until the preview is confirmed, how to restore. en/zh/ar keys.
-- [ ] 6.4 Archived skills list shows the group; restore and delete work on grouped entries.
-- [ ] 6.5 Component tests for 6.1 to 6.4; translations parity and file-size ceiling pass.
+- [x] 6.1 **Archive all** button and preview dialog (skips locked, filter-aware, refusals listed, confirm), result summary.
+- [x] 6.2 **Auto archive** button and preview dialog: method switch, groups with rename and remove, flat list, unsafe-name refusal, embedding fallback message, confirm, result summary.
+- [x] 6.3 "i" `InfoPopover` beside **Archive all** and **Auto archive**, reusing the Memory page AI Cleanup pattern (`label-more-info`): what it does, skips locked skills, nothing moves until the preview is confirmed, how to restore. en/zh/ar keys.
+- [x] 6.4 Archived skills list shows the group; restore and delete work on grouped entries.
+- [x] 6.5 Component tests for 6.1 to 6.4; translations parity and file-size ceiling pass.
 
 ## 7. Docs and records
 
 - [x] 7.1 ADR for the grouped archive layout and bulk archive rules (next free number; ADR-064 if PR 333 merged first); add to the ADR index.
-- [ ] 7.2 Update `docs/skill-learning.md` (Unused skills and the archive, locks, grouped layout, older-version note), `docs/web-ui.md`, `docs/cli.md`, and the agent tool section.
+- [x] 7.2 Update `docs/skill-learning.md` (Unused skills and the archive, locks, grouped layout, older-version note), `docs/web-ui.md`, `docs/cli.md`, and the agent tool section.
 
 ## 8. Verification
 

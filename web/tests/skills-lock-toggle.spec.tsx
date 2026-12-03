@@ -36,12 +36,14 @@ const list = () => (
     folders={folders}
     period="the last 30 days"
     lastDays
+    days={30}
     onOpen={() => {}}
     onArchive={() => {}}
     onDelete={() => {}}
     onLockChanged={() => {
       changed++;
     }}
+    onBulk={() => {}}
   />
 );
 const button = (tree: ReturnType<typeof byType>, label: string) =>

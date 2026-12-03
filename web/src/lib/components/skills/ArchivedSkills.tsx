@@ -16,6 +16,7 @@ import { useSettingsText } from "$lib/i18n/settings";
 import { archiveReasonText, skillsApi, type ArchivedSkillEntry } from "$lib/skills-api";
 import { countText, fill } from "$lib/skills-model";
 import { Callout, fillBdi } from "./Callout";
+import { HuePill } from "./HuePill";
 import { SkillDeleteDialog } from "./SkillDeleteDialog";
 
 const ARCHIVED_SORTS: readonly SortOption<"archivedAt" | "name", ArchivedSkillEntry>[] = [
@@ -170,9 +171,17 @@ export function ArchivedSkills({
                   className="flex scroll-mt-4 flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
-                    <p className="break-words text-sm font-semibold">
-                      <bdi>{entry.name}</bdi>
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="break-words text-sm font-semibold">
+                        <bdi>{entry.name}</bdi>
+                      </p>
+                      {entry.group ? (
+                        <HuePill
+                          label={fill(s("In group {name}"), { name: entry.group })}
+                          colourKey={entry.group}
+                        />
+                      ) : null}
+                    </div>
                     <p className="text-xs text-muted-foreground">
                       {s("Was in")}{" "}
                       <bdi dir="ltr" className="break-all font-mono">

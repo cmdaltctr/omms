@@ -153,6 +153,8 @@ export type ArchivedSkillEntry = {
   links: string[];
   linkDisplays: string[];
   byHand: boolean;
+  /** The group folder of a skill that Auto archive grouped. */
+  group?: string;
 };
 /** `month` (`YYYY-MM`) wins over `days` for the day bucket; `year` applies to the month bucket. */
 export type ActivityRequest = {

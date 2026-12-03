@@ -71,6 +71,11 @@ The web page, `om-memory-system skills` and the agent `skills` tool SHALL archiv
 - **WHEN** an agent calls `skills` with mode `archive-all` and no `confirm`
 - **THEN** the tool SHALL return the preview and SHALL NOT move anything
 
+#### Scenario: Bulk archive while skill learning is off
+
+- **WHEN** `skillLearning` is off and the user runs `om-memory-system skills archive-all --yes`
+- **THEN** the command SHALL refuse with the reason that skill learning is off and SHALL move nothing, because with no recorded uses every skill would look unused
+
 #### Scenario: Lock from the terminal
 
 - **WHEN** the user runs `om-memory-system skills lock s-rare`
