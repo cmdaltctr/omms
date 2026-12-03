@@ -7,6 +7,7 @@ import {
   installReact,
   resetRender,
   settle,
+  text,
 } from "./space-kit.tsx";
 
 installReact();
@@ -216,5 +217,30 @@ describe("ArchiveAllDialog confirm", () => {
     expect(done).toBe(0);
     expect(allText(tree)).toContain("Skill learning is off");
     expect(confirmButton(tree)).toBeDefined();
+  });
+});
+
+describe("ArchiveAllDialog while the archive request runs", () => {
+  it("gives the disabled Confirm and Cancel a described busy reason", async () => {
+    installFetch((req) =>
+      req.body?.confirm
+        ? new Promise(() => {})
+        : { body: { success: true, code: "preview", data: previewData } }
+    );
+    const el = dialog();
+    let tree = await settle(el, own);
+    (confirmButton(tree)!.props.onClick as () => void)();
+    tree = await settle(el, own);
+    const reasonOf = (button: { props: Record<string, unknown> }) => {
+      const id = button.props["aria-describedby"];
+      expect(typeof id).toBe("string");
+      return text(tree.find((n) => n.props.id === id)?.props.children);
+    };
+    const confirm = confirmButton(tree)!;
+    const cancel = byText(tree, "button", "Cancel")[0]!;
+    expect(confirm.props.disabled).toBe(true);
+    expect(cancel.props.disabled).toBe(true);
+    expect(reasonOf(confirm)).toBe("Archiving…");
+    expect(reasonOf(cancel)).toBe("Archiving…");
   });
 });

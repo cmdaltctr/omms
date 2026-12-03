@@ -24,6 +24,7 @@ import {
   type SkillIndex,
   type SkillIndexEntry,
 } from "../services/skill-learning/skill-index.js";
+import { isSkillLocked } from "../services/storage/skills/locks.js";
 import { redactSecrets } from "../utils/redact-secrets.js";
 import { expandHome, reply, watchedTarget } from "./skill-operation-reply.js";
 import type {
@@ -288,11 +289,22 @@ export function archiveOne(
   }
 }
 
-/** The result for a skill that is no longer unused or is now locked, or null when it can move. */
-export function recheck(entry: SkillIndexEntry, scope: Scope): BulkResult | null {
-  const unused = scope.unused.get(entry.path);
-  if (!unused) return { name: entry.name, path: entry.path, code: "now-used", message: NOW_USED };
-  if (unused.locked) return { name: entry.name, path: entry.path, code: "locked", message: LOCKED };
+/**
+ * The result for a skill that is no longer unused or is now locked, or null when it can move.
+ * The lock is read from the store here, not from the scope snapshot, so a lock set while the
+ * confirm runs is seen right before the skill moves.
+ */
+export async function recheck(
+  entry: SkillIndexEntry,
+  deps: SkillOperationsDeps,
+  scope: Scope
+): Promise<BulkResult | null> {
+  if (!scope.unused.has(entry.path)) {
+    return { name: entry.name, path: entry.path, code: "now-used", message: NOW_USED };
+  }
+  if (await isSkillLocked(deps.store, entry.path)) {
+    return { name: entry.name, path: entry.path, code: "locked", message: LOCKED };
+  }
   return null;
 }
 
@@ -339,19 +351,19 @@ export function resolveRefs(refs: BulkSkillRef[], scope: Scope) {
 }
 
 /** Archives each entry not handled yet, after the unused and lock check. */
-export function moveAll(
+export async function moveAll(
   entries: SkillIndexEntry[],
   deps: SkillOperationsDeps,
   scope: Scope,
   now: number,
   done: Set<string>,
   group?: string
-): BulkResult[] {
+): Promise<BulkResult[]> {
   const results: BulkResult[] = [];
   for (const entry of entries) {
     if (done.has(entry.path)) continue;
     done.add(entry.path);
-    results.push(recheck(entry, scope) ?? archiveOne(entry, deps, scope, now, group));
+    results.push((await recheck(entry, deps, scope)) ?? archiveOne(entry, deps, scope, now, group));
   }
   return results;
 }

@@ -53,7 +53,14 @@ function turnUsing(name: string, path: string, at = NOW - 60_000) {
   };
 }
 
-async function setup(options: { enabled?: boolean; embed?: Embed } = {}) {
+async function setup(
+  options: {
+    enabled?: boolean;
+    embed?: Embed;
+    /** Wraps the store the operations read, so a test can act in the middle of a confirm. */
+    wrapStore?: <T extends object>(store: T) => T;
+  } = {}
+) {
   const { CONFIG } = await import("../src/config.js");
   CONFIG.storagePath = join(baseDir, "store");
   const { SkillStore, skillsDbPath } = await import("../src/services/storage/skills/store.js");
@@ -64,7 +71,7 @@ async function setup(options: { enabled?: boolean; embed?: Embed } = {}) {
   const store = new SkillStore(skillsDbPath(join(baseDir, "store")));
   const deps = {
     enabled: options.enabled ?? true,
-    store,
+    store: options.wrapStore ? options.wrapStore(store) : store,
     folders: [watched],
     model: { ready: false, callTool: async () => ({ success: false, code: "no", message: "" }) },
     appliedBy: "agent" as const,
@@ -96,6 +103,36 @@ const archivedIn = (group: string, name: string) =>
   existsSync(join(watched, "archived", group, name, "SKILL.md.archived"));
 const names = (rows: Array<{ name: string }>) => rows.map((r) => r.name);
 const byName = (rows: Row[], name: string) => rows.find((r) => r.name === name);
+
+/**
+ * Wraps a store so `onRead` runs, awaited, right after the lock read for `path`.
+ * That read is the confirm's check of one skill, so the hook acts in the middle of a running confirm.
+ */
+function afterLockRead<T extends object>(path: string, onRead: () => Promise<void>) {
+  const wrapDb = (db: object) =>
+    new Proxy(db, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (key !== "get" || typeof value !== "function") return value;
+        return async (sql: string, params?: unknown[]) => {
+          const found = await value.call(target, sql, params);
+          if (params?.[0] === path) await onRead();
+          return found;
+        };
+      },
+    });
+  return (store: T): T =>
+    new Proxy(store, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (key !== "existingDb" || typeof value !== "function") return value;
+        return async () => {
+          const db = await value.call(target);
+          return db ? wrapDb(db) : db;
+        };
+      },
+    });
+}
 
 beforeEach(() => {
   baseDir = mkdtempSync(join(tmpdir(), "skill-bulk-ops-"));
@@ -208,6 +245,31 @@ describe("archive-all", () => {
     expect(done.data?.archived).toBe(1);
     expect(inPlace("b-old")).toBe(true);
     expect(inPlace("c-old")).toBe(true);
+  });
+
+  it("reads each lock just before its move: a lock set during the confirm keeps that skill in place", async () => {
+    for (const n of ["a-old", "b-old", "c-old"]) addSkill(watched, n);
+    let lockLate = async () => {};
+    let fired = 0;
+    const s = await setup({
+      wrapStore: afterLockRead(join(watched, "a-old", "SKILL.md"), () => {
+        fired += 1;
+        return lockLate();
+      }),
+    });
+    lockLate = () => s.lock("b-old");
+    await s.store.init();
+
+    const done = await s.run("archive-all", { confirm: true });
+    const results = done.data?.results as Row[];
+    expect(byName(results, "a-old")?.code).toBe("archived");
+    expect(byName(results, "b-old")?.code).toBe("locked");
+    expect(byName(results, "c-old")?.code).toBe("archived");
+    expect(done.data?.archived).toBe(2);
+    expect(inPlace("b-old")).toBe(true);
+    expect(archivedFlat("a-old")).toBe(true);
+    expect(archivedFlat("c-old")).toBe(true);
+    expect(fired).toBe(1);
   });
 
   it("never moves a locked or used skill without a list either", async () => {
@@ -420,20 +482,41 @@ describe("auto-archive", () => {
     for (const n of CLOUD) expect(archivedFlat(n)).toBe(true);
   });
 
-  it("refuses a group name that a skill entry already holds in the archive", async () => {
+  it("refuses only the group whose archive name a skill entry already holds, and moves the rest", async () => {
     for (const n of CLOUD) addSkill(watched, n);
+    for (const n of ["tool-alpha", "tool-beta", "lonely-thing"]) addSkill(watched, n);
     mkdirSync(join(watched, "archived", "cloudflare"), { recursive: true });
     writeFileSync(join(watched, "archived", "cloudflare", "SKILL.md.archived"), "x");
     const s = await setup();
     const preview = await s.run("auto-archive", { method: "name" });
-    const groups = preview.data?.groups as Array<{ name: string }>;
-    expect(groups[0]!.name).not.toBe("cloudflare");
-    const refused = await s.run("auto-archive", {
+    const previewed = preview.data?.groups as Array<{ name: string }>;
+    expect(previewed.map((g) => g.name)).not.toContain("cloudflare");
+    const done = await s.run("auto-archive", {
       confirm: true,
-      groups: [{ name: "cloudflare", skills: CLOUD }],
+      groups: [
+        { name: "cloudflare", skills: CLOUD },
+        { name: "tools", skills: ["tool-alpha", "tool-beta"] },
+      ],
     });
-    expect(refused.code).toBe("group-is-skill");
-    for (const n of CLOUD) expect(inPlace(n)).toBe(true);
+    expect(done.success).toBe(true);
+    expect(done.code).toBe("archived");
+    const results = done.data?.results as Row[];
+    for (const n of CLOUD) {
+      expect(byName(results, n)).toMatchObject({
+        code: "group-is-skill",
+        group: "cloudflare",
+        message: expect.any(String),
+      });
+      expect(inPlace(n)).toBe(true);
+      expect(archivedFlat(n)).toBe(false);
+    }
+    for (const n of ["tool-alpha", "tool-beta"]) {
+      expect(byName(results, n)).toMatchObject({ code: "archived", group: "tools" });
+      expect(archivedIn("tools", n)).toBe(true);
+    }
+    expect(byName(results, "lonely-thing")?.code).toBe("archived");
+    expect(archivedFlat("lonely-thing")).toBe(true);
+    expect(done.data?.archived).toBe(3);
   });
 
   it("archives a one-skill group flat and reports names outside the unused set", async () => {

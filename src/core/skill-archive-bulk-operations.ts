@@ -94,7 +94,7 @@ export async function archiveAllMode(
         matched: scope.entries.filter((e) => scope.unused.get(e.path)?.locked === false),
         missing: [],
       };
-  const results = [...moveAll(matched, deps, scope, now, new Set()), ...missing];
+  const results = [...(await moveAll(matched, deps, scope, now, new Set())), ...missing];
   return confirmedReply("archive-all", results);
 }
 
@@ -200,43 +200,60 @@ async function autoArchiveConfirm(
   groups: BulkArchiveGroup[]
 ): Promise<SkillOperationResult> {
   const results: BulkResult[] = [];
-  const planned: Array<{ name: string; entries: SkillIndexEntry[] }> = [];
+  const planned: Array<{ name: string; entries: SkillIndexEntry[]; movable: Candidate[] }> = [];
   const claimed = new Set<string>();
+  // The skills of a group that can move: used or locked ones and archive blockers (such as an
+  // outside symlink) do not count.
+  const movableOf = async (entries: SkillIndexEntry[]) => {
+    const movable: Candidate[] = [];
+    for (const entry of entries) {
+      if ((await recheck(entry, deps, scope)) !== null) continue;
+      const inspected = inspect(entry, deps, scope);
+      if (isCandidate(inspected)) movable.push(inspected);
+    }
+    return movable;
+  };
   for (const group of groups) {
     const { matched, missing } = resolveRefs(group.skills, scope);
     results.push(...missing.map((m) => ({ ...m, group: group.name })));
     const entries = matched.filter((e) => !claimed.has(e.path));
     entries.forEach((e) => claimed.add(e.path));
-    planned.push({ name: group.name, entries });
+    planned.push({ name: group.name, entries, movable: await movableOf(entries) });
   }
   // A group with fewer than two skills that can move is no group: its skills go flat.
-  // A skill that fails the recheck or an archive blocker (such as an outside symlink) does not count.
-  const movable = (entries: SkillIndexEntry[]) =>
-    entries.filter((e) => recheck(e, scope) === null && isCandidate(inspect(e, deps, scope)));
-  const real = planned.filter((g) => movable(g.entries).length >= 2);
-  for (const group of real) {
-    for (const entry of movable(group.entries)) {
-      const inspected = inspect(entry, deps, scope);
-      if (!isCandidate(inspected)) continue;
-      const target = checkGroupTarget(join(inspected.home, ARCHIVED_FOLDER_NAME), group.name);
-      if (!target.ok) return reply("auto-archive", false, target.code, target.message);
-    }
-  }
+  const real = planned.filter((g) => g.movable.length >= 2);
 
   const done = new Set<string>();
-  for (const group of real)
-    results.push(...moveAll(group.entries, deps, scope, now, done, group.name));
+  for (const group of real) {
+    // A group whose archive folder is now taken is refused alone; the other groups still move.
+    const blocked = group.movable
+      .map((c) => checkGroupTarget(join(c.home, ARCHIVED_FOLDER_NAME), group.name))
+      .find((t) => !t.ok);
+    if (blocked && !blocked.ok) {
+      for (const c of group.movable) {
+        done.add(c.entry.path);
+        results.push({
+          name: c.entry.name,
+          path: c.entry.path,
+          code: blocked.code,
+          message: blocked.message,
+          group: group.name,
+        });
+      }
+    }
+    results.push(...(await moveAll(group.entries, deps, scope, now, done, group.name)));
+  }
   const lone = planned.filter((g) => !real.includes(g)).flatMap((g) => g.entries);
-  results.push(...moveAll(lone, deps, scope, now, done));
+  results.push(...(await moveAll(lone, deps, scope, now, done)));
   if (args.skills) {
     const { matched, missing } = resolveRefs(args.skills, scope);
-    const moved = moveAll(matched, deps, scope, now, done);
+    const moved = await moveAll(matched, deps, scope, now, done);
     results.push(...moved, ...missing.filter((m) => !results.some((r) => r.name === m.name)));
   } else {
     const rest = scope.entries.filter(
       (e) => scope.unused.get(e.path)?.locked === false && !claimed.has(e.path)
     );
-    results.push(...moveAll(rest, deps, scope, now, done));
+    results.push(...(await moveAll(rest, deps, scope, now, done)));
   }
   return confirmedReply("auto-archive", results);
 }

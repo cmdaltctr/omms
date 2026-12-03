@@ -59,6 +59,7 @@ export function AutoArchiveDialog({
   const s = useSettingsText();
   const hintId = useId();
   const switchHintId = useId();
+  const cancelHintId = useId();
   const [method, setMethod] = useState<GroupingMethod>("similarity");
   const [preview, setPreview] = useState<AutoArchivePreview | null>(null);
   const [similarityOff, setSimilarityOff] = useState("");
@@ -129,6 +130,8 @@ export function AutoArchiveDialog({
     : [];
   const badName = groups.some((g) => groupNameProblem(g.name) !== null);
   const errorText = error ? bulkReasonText(error.code, error.message, s) : "";
+  // While the request runs the blocked controls still say why.
+  const busyText = s("Archiving…");
   const hint = loading
     ? s("Loading preview…")
     : !preview
@@ -191,7 +194,7 @@ export function AutoArchiveDialog({
               return (
                 <DisabledHint
                   key={value}
-                  hint={off ? similarityOff : ""}
+                  hint={off ? similarityOff : running ? busyText : ""}
                   id={`${switchHintId}-${value}`}
                 >
                   <button
@@ -202,7 +205,7 @@ export function AutoArchiveDialog({
                     role="radio"
                     aria-checked={active === value}
                     tabIndex={active === value ? 0 : -1}
-                    aria-describedby={off ? `${switchHintId}-${value}` : undefined}
+                    aria-describedby={off || running ? `${switchHintId}-${value}` : undefined}
                     disabled={off || running}
                     className={cn(
                       "min-h-9 rounded-[10px] border px-3 text-ui transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50",
@@ -247,6 +250,7 @@ export function AutoArchiveDialog({
                     name={g.name}
                     skills={g.skills}
                     disabled={running}
+                    busyHint={running ? busyText : ""}
                     onRename={(name) => rename(g.label, name)}
                     onRemove={() => remove(g.label)}
                   />
@@ -271,7 +275,7 @@ export function AutoArchiveDialog({
           </Callout>
         ) : null}
 
-        {running ? <BulkWait text={s("Archiving…")} /> : null}
+        {running ? <BulkWait text={busyText} /> : null}
 
         <DialogFooter>
           {results ? (
@@ -280,9 +284,17 @@ export function AutoArchiveDialog({
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" disabled={running} onClick={onClose}>
-                {s("Cancel")}
-              </Button>
+              <DisabledHint hint={running ? busyText : ""} id={cancelHintId}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={running}
+                  aria-describedby={running ? cancelHintId : undefined}
+                  onClick={onClose}
+                >
+                  {s("Cancel")}
+                </Button>
+              </DisabledHint>
               <BulkConfirmButton
                 label={
                   preview
@@ -298,7 +310,7 @@ export function AutoArchiveDialog({
                       )
                     : s("Auto archive")
                 }
-                hint={running ? "" : hint}
+                hint={running ? busyText : hint}
                 hintId={hintId}
                 busy={running}
                 onClick={() => void confirm()}

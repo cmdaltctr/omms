@@ -20,6 +20,7 @@ import { fill } from "$lib/skills-model";
 import { BulkConfirmButton, BulkSkillRows, BulkSkipped, BulkWait } from "./BulkArchiveParts";
 import { BulkResultSummary } from "./BulkResultSummary";
 import { Callout } from "./Callout";
+import { DisabledHint } from "./DisabledHint";
 
 type Failure = { code: string; message: string };
 
@@ -40,6 +41,7 @@ export function ArchiveAllDialog({
 }) {
   const s = useSettingsText();
   const hintId = useId();
+  const cancelHintId = useId();
   const [preview, setPreview] = useState<ArchiveAllPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -77,6 +79,8 @@ export function ArchiveAllDialog({
 
   const count = preview?.skills.length ?? 0;
   const errorText = error ? bulkReasonText(error.code, error.message, s) : "";
+  // While the request runs the blocked buttons still say why.
+  const busyText = s("Archiving…");
   const hint = loading
     ? s("Loading preview…")
     : !preview
@@ -124,7 +128,7 @@ export function ArchiveAllDialog({
           </Callout>
         ) : null}
 
-        {running ? <BulkWait text={s("Archiving…")} /> : null}
+        {running ? <BulkWait text={busyText} /> : null}
 
         <DialogFooter>
           {results ? (
@@ -133,9 +137,17 @@ export function ArchiveAllDialog({
             </Button>
           ) : (
             <>
-              <Button type="button" variant="outline" disabled={running} onClick={onClose}>
-                {s("Cancel")}
-              </Button>
+              <DisabledHint hint={running ? busyText : ""} id={cancelHintId}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={running}
+                  aria-describedby={running ? cancelHintId : undefined}
+                  onClick={onClose}
+                >
+                  {s("Cancel")}
+                </Button>
+              </DisabledHint>
               <BulkConfirmButton
                 label={
                   preview
@@ -144,7 +156,7 @@ export function ArchiveAllDialog({
                       })
                     : s("Archive all")
                 }
-                hint={running ? "" : hint}
+                hint={running ? busyText : hint}
                 hintId={hintId}
                 busy={running}
                 onClick={() => void confirm()}

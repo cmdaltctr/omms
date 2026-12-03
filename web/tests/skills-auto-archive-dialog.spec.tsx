@@ -7,6 +7,7 @@ import {
   installReact,
   resetRender,
   settle,
+  text,
   type Request,
 } from "./space-kit.tsx";
 
@@ -342,5 +343,32 @@ describe("AutoArchiveDialog result", () => {
     expect(done).toBe(0);
     expect(allText(tree)).toContain("A skill already sits in the archive under this group name.");
     expect(confirmBtn(tree)).toBeDefined();
+  });
+});
+
+describe("AutoArchiveDialog while the archive request runs", () => {
+  it("gives Confirm, Cancel, the method radios and each group control a described busy reason", async () => {
+    installFetch((req) => (req.body?.confirm ? new Promise(() => {}) : (ok(preview()) as never)));
+    const el = dialog();
+    let tree = await settle(el, own);
+    (confirmBtn(tree).props.onClick as () => void)();
+    tree = await settle(el, own);
+    const reasonOf = (control: { props: Record<string, unknown> }) => {
+      const ids = String(control.props["aria-describedby"] ?? "").split(" ");
+      expect(ids[0]).toBeTruthy();
+      return ids.map((id) => text(tree.find((n) => n.props.id === id)?.props.children)).join("");
+    };
+    const controls = [
+      confirmBtn(tree),
+      byText(tree, "button", "Cancel")[0]!,
+      radio(tree, "By similarity"),
+      radio(tree, "By name"),
+      nameInput(tree, "cloudflare"),
+      removeBtn(tree, "cloudflare"),
+    ];
+    for (const control of controls) {
+      expect(control.props.disabled).toBe(true);
+      expect(reasonOf(control)).toBe("Archiving…");
+    }
   });
 });
