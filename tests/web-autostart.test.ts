@@ -249,6 +249,59 @@ describe("restartWebAutostart", () => {
     }
   });
 
+  it("treats SIGTERM on a self-restart command as success because the service manager is restarting this job", () => {
+    for (const platform of ["darwin", "linux"]) {
+      const terminated = Object.assign(new Error("Command failed"), {
+        status: null,
+        signal: "SIGTERM",
+      });
+      expect(
+        restartWebAutostart({
+          home: "/home/test",
+          platform,
+          selfRestart: true,
+          run: () => {
+            throw terminated;
+          },
+        })
+      ).toBe(true);
+      // Outside callers (such as `web update`) still treat SIGTERM as a failure.
+      expect(
+        restartWebAutostart({
+          home: "/home/test",
+          platform,
+          run: () => {
+            throw terminated;
+          },
+        })
+      ).toBe(false);
+    }
+  });
+
+  it("still reports failure on a non-zero exit code or timeout during a self-restart", () => {
+    const notLoaded = Object.assign(new Error("Could not find service"), {
+      status: 113,
+      signal: null,
+    });
+    const timedOut = Object.assign(new Error("Command timed out"), {
+      code: "ETIMEDOUT",
+      status: null,
+      signal: "SIGTERM",
+    });
+    for (const error of [notLoaded, timedOut]) {
+      expect(
+        restartWebAutostart({
+          home: "/home/test",
+          platform: "darwin",
+          selfRestart: true,
+          run: () => {
+            throw error;
+          },
+        })
+      ).toBe(false);
+    }
+  });
+
   // launchd holds `kickstart -k` until its 30-second restart throttle ends. A short
   // timeout called that a failure, and the update then started a second web app.
   it.skipIf(process.platform === "win32")(

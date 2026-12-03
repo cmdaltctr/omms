@@ -5,7 +5,7 @@ import { isOlderVersion } from "../version-compare.js";
 import { isLoopbackAddress } from "../web-api-auth.js";
 import type { UpdateStatus, WebUpdate } from "../web-update.js";
 import { spaceStatus, type SpaceConfig } from "../space-routes.js";
-import { PortOwnership } from "./port-ownership.js";
+import { PortOwnership, type WebServerConfig } from "./port-ownership.js";
 import { readCappedJsonObject } from "./route-policy.js";
 import { jsonResponse } from "./static-files.js";
 
@@ -21,17 +21,26 @@ const STEP_ASIDE_HOLD_OFF_MS = 60_000;
 const NO_UPDATE: UpdateStatus = { available: null, state: "idle", code: null, canInstall: false };
 /** Lets the 202 reply reach the caller before the server stops. */
 const STEP_ASIDE_REPLY_GRACE_MS = 100;
+/** How long a handoff replacement polls fast for the old owner to release the port. */
+const HANDOFF_FAST_TAKEOVER_MS = 15_000;
+/** True when a parent web app spawned this process as a handoff replacement. */
+export const IS_HANDOFF_INSTANCE = /^[0-9a-f-]{36}$/.test(process.env.OMMS_WEB_INSTANCE ?? "");
 /**
  * Differs between processes, so the page can tell a restarted web app from the old one.
  * A restart names its copy's instance, so it can tell its copy from another web app.
  */
-export const PROCESS_INSTANCE = /^[0-9a-f-]{36}$/.test(process.env.OMMS_WEB_INSTANCE ?? "")
-  ? process.env.OMMS_WEB_INSTANCE!
-  : randomUUID();
+export const PROCESS_INSTANCE = IS_HANDOFF_INSTANCE ? process.env.OMMS_WEB_INSTANCE! : randomUUID();
 // Child processes, such as an OpenCode model list, must not report the same instance.
 delete process.env.OMMS_WEB_INSTANCE;
 
 export abstract class WebControl extends PortOwnership {
+  constructor(config: WebServerConfig) {
+    super(
+      config.fastTakeoverMs === undefined && IS_HANDOFF_INSTANCE
+        ? { ...config, fastTakeoverMs: HANDOFF_FAST_TAKEOVER_MS }
+        : config
+    );
+  }
   private onPowerActionCallback: ((action: PowerAction) => unknown) | null = null;
   private webUpdate: (Pick<WebUpdate, "status" | "requestInstall"> & { stop?: () => void }) | null =
     null;
