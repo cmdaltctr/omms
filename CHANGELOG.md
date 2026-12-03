@@ -2,6 +2,14 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.11.1](https://github.com/cmdaltctr/omms/compare/v7.11.0...v7.11.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* keep login item across self-restarts and speed up handoff takeover ([63a7003](https://github.com/cmdaltctr/omms/commit/63a7003fafcd65b385b975e48e8ea60b13317fe9))
+* keep login item across self-restarts and speed up handoff takeover ([7704b92](https://github.com/cmdaltctr/omms/commit/7704b92172312684051937db1b5d3e0708468314))
+
 ## [7.11.0](https://github.com/cmdaltctr/omms/compare/v7.10.0...v7.11.0) (2026-12-03)
 
 
