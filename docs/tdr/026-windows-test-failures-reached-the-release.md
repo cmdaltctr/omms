@@ -60,7 +60,7 @@ The 4.4.0 Release run (37121569273) showed only `global-version`. The fix-branch
   `echo 'Object.defineProperty(process, "platform", { value: "win32" });' > /tmp/win32.ts`, then `bun test --preload /tmp/win32.ts tests/<file>.test.ts`.
 - Reproduce a timing failure by delaying the mocked call, or block the network with `HTTPS_PROXY=http://10.255.255.1:9`.
 - Before you merge the fix, run `gh workflow run platform-smoke.yml --ref <branch>` once.
-- Add the not-published note to the failed GitHub Release. See the release runbook in `docs/ci.md`.
+- Add the not-published note to the failed GitHub Release. See the release runbook in `docs/development/ci.md`.
 
 ## Revisit Triggers
 
@@ -70,4 +70,4 @@ The 4.4.0 Release run (37121569273) showed only `global-version`. The fix-branch
 ## References
 
 - PR #82, `scripts/run-tests-isolated.sh`, `.github/workflows/quality.yml`
-- [ADR-020](../adr/020-pull-requests-test-on-windows.md), [TDR-023](./023-wait-for-pi-test-background-calls.md)
+- [ADR-020](../adr/020-pull-requests-test-on-windows.md), [TDR-023](023-wait-for-pi-test-background-calls.md)

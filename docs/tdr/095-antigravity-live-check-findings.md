@@ -44,6 +44,6 @@ The `add-antigravity-host` change was built from the Antigravity docs. A live ch
 ## Related
 
 - `openspec/changes/add-antigravity-host/`
-- [Antigravity adapter](../antigravity-adapter.md)
+- [Antigravity adapter](../hosts/antigravity-adapter.md)
 - [ADR-050](../adr/050-one-host-registry-and-modularity-ratchets.md)
 - [ADR-055](../adr/055-antigravity-host-through-plugin-hooks-and-web-app.md)

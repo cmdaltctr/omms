@@ -3,7 +3,7 @@
 - **Date:** 2026-11-06
 - **Status:** Proposed
 - **Deciders:** OMMS maintainer
-- **Change:** [`memory-space-transfer`](../../openspec/changes/memory-space-transfer/proposal.md)
+- **Change:** [`memory-space-transfer`](../../openspec/changes/archive/2026-11-07-memory-space-transfer/proposal.md)
 
 ## Context
 

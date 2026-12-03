@@ -66,7 +66,7 @@ Write each test first and prove that it fails on the old code. Run one file with
 
 ## 10. Documentation and records
 
-- [x] 10.1 Update `docs/memory-spaces.md` (transfer, export, import, links, the limits and the move window of D3), `docs/cli.md`, `docs/web-ui.md`, the `omms-memory` skill and `README.md`. Remove the sentence that says spaces cannot move memories. Add new guides to `docs/README.md`. Verify that Prettier passes and that each documented command runs as written in a scratch HOME.
+- [x] 10.1 Update `docs/features/memory-spaces.md` (transfer, export, import, links, the limits and the move window of D3), `docs/features/cli.md`, `docs/web-ui/web-ui.md`, the `omms-memory` skill and `README.md`. Remove the sentence that says spaces cannot move memories. Add new guides to `docs/README.md`. Verify that Prettier passes and that each documented command runs as written in a scratch HOME.
 - [x] 10.2 Write ADR-042 (the space-bound store and the link rules) and a TDR for each build finding, and add them to the index files in `docs/adr/` and `docs/tdr/`.
 
 ## 11. Live checks and gates

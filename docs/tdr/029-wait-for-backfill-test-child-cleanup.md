@@ -87,5 +87,5 @@ Keep child deadlines below the enclosing test deadline.
 
 - [Backfill race tests](../../tests/backfill-lock.test.ts)
 - [Previous timing fixes](028-test-shutdown-state-and-child-deadlines.md)
-- [CI guidance](../ci.md#timing-tests-and-child-processes)
+- [CI guidance](../development/ci.md#timing-tests-and-child-processes)
 - [PR #89](https://github.com/cmdaltctr/omms/pull/89)

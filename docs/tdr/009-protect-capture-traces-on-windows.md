@@ -60,4 +60,4 @@ Tests inspect Windows ACLs and confirm that an explicit `Everyone` read grant is
 - [.NET file ACL documentation](https://learn.microsoft.com/dotnet/standard/io/how-to-add-or-remove-access-control-list-entries)
 - `src/services/capture-diagnostics.ts`
 - `tests/capture-diagnostics.test.ts`
-- [TDR-005](./005-two-tier-capture-diagnostics.md)
+- [TDR-005](005-two-tier-capture-diagnostics.md)

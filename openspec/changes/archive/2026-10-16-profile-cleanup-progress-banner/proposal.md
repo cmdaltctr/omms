@@ -33,5 +33,5 @@ None.
 - Web UI: a new banner component, shown on the Profile page by `ProfileView`; `App.tsx` passes it whether the review dialog is open.
 - Web API: none. The banner uses the existing `GET /api/user-profile/category-cleanup`.
 - Translations: new keys in `web/src/lib/i18n/translations.ts` for the three languages.
-- Docs: `docs/web-ui.md` describes the banner.
+- Docs: `docs/web-ui/web-ui.md` describes the banner.
 - No new dependencies. No storage change.

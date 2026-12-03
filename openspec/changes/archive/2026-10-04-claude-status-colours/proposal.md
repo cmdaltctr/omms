@@ -30,6 +30,6 @@ None.
 
 - `hooks/omms-status.js` becomes `hooks/omms-status.jsx`. `hooks/hooks.json` `modules` changes with it.
 - `hooks/omms-status.test.ts` and `scripts/test-claude-mod.sh` change with it.
-- `docs/claude-code-adapter.md` "Status line" section and `docs/upgrading.md`.
+- `docs/hosts/claude-code-adapter.md` "Status line" section and `docs/start/upgrading.md`.
 - Claude Code 2.1.287 or later stays the minimum. The `SessionMode` render site must exist in that version (task 1 checks).
 - OpenCode and Pi do not change. Each host draws its own footer.

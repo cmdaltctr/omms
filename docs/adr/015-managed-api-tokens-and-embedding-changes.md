@@ -88,4 +88,4 @@ An embedder change must re-embed, because vectors from two models cannot be comp
 - `tests/api-tokens.test.ts`, `tests/embedding-server-key.test.ts`, `tests/turso-reembed-migration.test.ts`
 - ADR-007: Edit the global config from the web UI
 - ADR-010: Save a pasted external API key to a private key file
-- [Upgrading: API tokens](../upgrading.md#api-tokens-replace-webserverapitoken)
+- [Upgrading: API tokens](../start/upgrading.md#api-tokens-replace-webserverapitoken)

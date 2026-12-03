@@ -34,7 +34,7 @@ None. Existing `web-settings` and `web-language-selection` requirements remain u
 - The source checkout was clean on `main` at `e73e068`; the canonical skill was already tracked. Only `.agents/skills/omms-design/` was copied. `.claude/skills/omms-design` is the requested relative symlink.
 - Main owners: `web/src/app.css`, existing primitives under `web/src/lib/components/ui/`, `AppSidebar.tsx`, and existing settings presentation. Limited class changes in `App.tsx`, memory/profile owners, and dialog callers may remove conflicting presentation or retain technical-text typography.
 - Verification support may add a test-only Vite configuration and synthetic fixtures under `web/tests/`. Normal Vite proxying and runtime API clients remain unchanged.
-- Documentation: `docs/web-ui.md` and a focused trial verification record with screenshot references. No duplicate licence-notice file is planned.
+- Documentation: `docs/web-ui/web-ui.md` and a focused trial verification record with screenshot references. No duplicate licence-notice file is planned.
 - No changes to `src/` backend code, package manifests, lockfiles, credentials, databases, or memory stores.
 - The user accepts browser mobile-viewport checks for task 5.3 and waived physical-device and emulator testing. Actual software-keyboard behaviour remains NOT RUN.
 - The user approved implementation through `/opsx-apply` and separately authorised root/web frozen-lockfile installs. They subsequently authorised commit, push through a PR to `main`, local CI, and GitHub checks. They approved syncing the eight design requirements, archiving the change, and including the existing local-main attribution commits. ADR-022 records the shared-owner design decision. Live-data operations require separate permission.

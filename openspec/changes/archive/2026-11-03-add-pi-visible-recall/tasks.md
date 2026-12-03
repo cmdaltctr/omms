@@ -23,9 +23,9 @@
 
 ## 4. Documentation
 
-- [x] 4.1 `docs/pi-adapter.md`: add a "Recall rows" section after "Footer status" (row format, `/omms-recall` as the only toggle, latest 5, screen only, interactive mode only, summaries lost on restart, where fold state is kept per task 1.3, limits); add the rows to the lifecycle table row for `before_agent_start`; remove the "Pi shows no recall rows" limitation. Check: the guide states the default and both off paths.
-- [x] 4.2 `docs/opencode-adapter.md`: rewrite "Host parity" so it records no exception, and remove the "Pi shows no rows yet" limit line under "Recall rows". Check: grep for "Pi shows no" returns no hit in `docs/`.
-- [x] 4.3 `docs/configuration.md` "Visible recall": say the setting controls the rows in the OpenCode TUI and in Pi's interactive terminal. Check: the section names both hosts.
+- [x] 4.1 `docs/hosts/pi-adapter.md`: add a "Recall rows" section after "Footer status" (row format, `/omms-recall` as the only toggle, latest 5, screen only, interactive mode only, summaries lost on restart, where fold state is kept per task 1.3, limits); add the rows to the lifecycle table row for `before_agent_start`; remove the "Pi shows no recall rows" limitation. Check: the guide states the default and both off paths.
+- [x] 4.2 `docs/hosts/opencode-adapter.md`: rewrite "Host parity" so it records no exception, and remove the "Pi shows no rows yet" limit line under "Recall rows". Check: grep for "Pi shows no" returns no hit in `docs/`.
+- [x] 4.3 `docs/start/configuration.md` "Visible recall": say the setting controls the rows in the OpenCode TUI and in Pi's interactive terminal. Check: the section names both hosts.
 - [x] 4.4 `CONTRIBUTING.md`: remove the "One recorded exception" lines from the host-parity step. `AGENTS.md` (`CLAUDE.md` links to it): remove the exception sentence from "Host parity". Check: grep for "recorded exception" returns no hit in `AGENTS.md`, `CONTRIBUTING.md` and `docs/`.
 
 ## 5. Verification

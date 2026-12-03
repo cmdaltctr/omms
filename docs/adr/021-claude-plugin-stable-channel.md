@@ -74,6 +74,6 @@ Create `stable` at `v4.4.1` before the marketplace change merges. Use
 - [Channel script](../../scripts/sync-claude-plugin-channel.sh)
 - [Channel workflow](../../.github/workflows/claude-plugin-channel.yml)
 - [Channel tests](../../tests/claude-plugin-channel.test.ts)
-- [Claude Code adapter](../claude-code-adapter.md)
-- [Release runbook](../ci.md#release-runbook)
+- [Claude Code adapter](../hosts/claude-code-adapter.md)
+- [Release runbook](../development/ci.md#release-runbook)
 - [OpenSpec design](../../openspec/changes/archive/2026-10-03-claude-plugin-stable-channel/design.md)

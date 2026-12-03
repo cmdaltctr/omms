@@ -60,9 +60,9 @@ Port the V1-shaped client facade (design decision 6). Start only after 3.11 pass
 
 ## 6. Documentation
 
-- [x] 6.1 `docs/configuration.md`: remove the V1 sentence near line 151, the `chatMessage.maxMemories` row and template lines, `maxAgeDays` and `injectOn`. Add a note that OMMS ignores these keys in old files and that a project `chatMessage` object still replaces the global one.
-- [x] 6.2 `docs/opencode-history-import.md`: describe the V2 tables, the V1 fallback for older `--db` copies, and the ledger match. Remove the V1 plugin wording.
-- [x] 6.3 Update `docs/shared-core.md` (near line 190), `docs/developers.md` (near line 9, exports), `docs/opencode-adapter.md` (V1 leftovers, the new V2 modules), `docs/web-ui-memory.md` (five rows), `README.md`, and the `AGENTS.md` architecture rows for `src/index.ts` and `src/v2/`.
+- [x] 6.1 `docs/start/configuration.md`: remove the V1 sentence near line 151, the `chatMessage.maxMemories` row and template lines, `maxAgeDays` and `injectOn`. Add a note that OMMS ignores these keys in old files and that a project `chatMessage` object still replaces the global one.
+- [x] 6.2 `docs/import/opencode-history-import.md`: describe the V2 tables, the V1 fallback for older `--db` copies, and the ledger match. Remove the V1 plugin wording.
+- [x] 6.3 Update `docs/development/shared-core.md` (near line 190), `docs/development/developers.md` (near line 9, exports), `docs/hosts/opencode-adapter.md` (V1 leftovers, the new V2 modules), `docs/web-ui/web-ui-memory.md` (five rows), `README.md`, and the `AGENTS.md` architecture rows for `src/index.ts` and `src/v2/`.
 - [x] 6.4 Replace the `AGENTS.md` host-parity rule "The V1 plugin object in `src/index.ts` stays only because V2 wraps it" with the new rule: OpenCode code uses the V2 plugin API only, and tests for OpenCode go through the V2 adapter. Update `CONTRIBUTING.md` if it names V1.
 - [x] 6.5 Write `docs/adr/048-omms-supports-opencode-v2-only.md` and add its row to `docs/adr/ADR_README.md`.
 - [x] 6.6 Write `docs/tdr/078-opencode-importer-missed-v2-session-tables.md` with the table counts and the ledger evidence from design.md, and add its row to `docs/tdr/README.md`.
@@ -86,7 +86,7 @@ Port the V1-shaped client facade (design decision 6). Start only after 3.11 pass
 ## 9. Live-check follow-ups
 
 - [x] 9.1 Add a failing test that an untagged memory is scored by content alone and a tagged one keeps the 60/40 blend (`tests/turso-vector-search.test.ts`). Score untagged memories by content in `src/services/turso/vector-search.ts`. Write TDR-079.
-- [x] 9.2 Add failing tests that `inherit` uses the latest request's model before `model.json`, and works with no `model.json` through V2 setup. Remember the model in the `context` hook. Write TDR-080 and update `docs/configuration.md`.
+- [x] 9.2 Add failing tests that `inherit` uses the latest request's model before `model.json`, and works with no `model.json` through V2 setup. Remember the model in the `context` hook. Write TDR-080 and update `docs/start/configuration.md`.
 - [x] 9.3 Group the Settings OpenCode model list by provider, with a test on interleaved input.
 - [x] 9.4 Add a test that V2 setup adds no agent.
 - [x] 9.5 Reword the `chatMessage` template comment and remove `opencode.hooks` from `package.json`.

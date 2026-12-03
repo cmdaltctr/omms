@@ -32,6 +32,6 @@ None.
 
 - **Code:** `src/services/ai/` (eight modules move out), `src/services/user-memory-learning.ts` (moves), `src/services/user-profile/user-profile-manager.ts` and `ai-cleanup.ts` (take a `ModelPort`), `src/services/settings-models.ts` (moves to `src/importer/`), `src/importer/web-import-jobs.ts`, `settings-health.ts`, `opencode-reader.ts`, `src/index.ts`, `src/v2/plugin.ts`, and `src/adapters/opencode/*` (new homes and import paths).
 - **Tests:** the three boundary tests, plus the existing tests that mock the moved modules by path (`mock.module`), which need their paths updated.
-- **Docs:** `docs/shared-core.md`, `docs/opencode-adapter.md`, and CLAUDE.md's architecture table.
+- **Docs:** `docs/development/shared-core.md`, `docs/hosts/opencode-adapter.md`, and CLAUDE.md's architecture table.
 - **Risk:** OpenCode live capture, profile learning, and AI cleanup are rewired. The existing OpenCode capture, profile, and v2 plugin tests, plus a manual check in OpenCode, cover this.
 - **No data, config, or API change.** No release note beyond a refactor entry.

@@ -5,7 +5,7 @@
 - **Size**: Quick, selected by the user
 - **Status**: INCONCLUSIVE; functional gates FAIL (2026-10-10)
 - **Operator**: Dr Muhammad Aizat Md Hawari, with an implementation agent after approval
-- **OpenSpec context**: [evaluate-memory-decision-models](../../openspec/changes/evaluate-memory-decision-models/proposal.md)
+- **OpenSpec context**: [evaluate-memory-decision-models](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md)
 
 ## Answer
 

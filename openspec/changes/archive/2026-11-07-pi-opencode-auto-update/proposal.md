@@ -13,7 +13,7 @@ Claude Code users get each approved OMMS release without any action: the session
 - After the update succeeds, the host notice changes from "<version> available, run <command>" to "<version> installed, restart to finish". If the update fails, the notice falls back to today's text with the command.
 - Pi gets an OMMS update notice in its footer and one notification. Today Pi shows only its own generic package notice.
 - OpenCode's footer shows `· <version> installed, restart` after a successful update, in place of `· <version> available`.
-- Docs (`docs/upgrading.md`, `UPDATES.md`) say that Pi and OpenCode now update by themselves and only need a restart.
+- Docs (`docs/start/upgrading.md`, `docs/start/updates.md`) say that Pi and OpenCode now update by themselves and only need a restart.
 
 ## Capabilities
 

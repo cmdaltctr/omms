@@ -39,12 +39,12 @@
 
 - [x] 8.1 Add `src/importer/pi-sdk.ts` with `loadPiSdk()` and use it in `session-loader.ts`, `import-readiness.ts`, and `settings-models.ts`. Tests in `tests/pi-sdk.test.ts`: managed install, `pi` on `PATH`, and not found.
 - [x] 8.2 Show profile confidence as a rectangular badge coloured by band. Test `confidenceLevel` in `tests/web-confidence-level.test.ts`.
-- [x] 8.3 Add TDR-021 and update `docs/cli.md` and `docs/shared-core.md`.
+- [x] 8.3 Add TDR-021 and update `docs/features/cli.md` and `docs/development/shared-core.md`.
 - [x] 8.4 Rerun `bun run ci:local`. Read a real Pi session from a copy of the build without the SDK, under launchd's `PATH`. Check the profile badges in the browser. A full Pi backfill from the login web app runs after release, because the login item runs the installed package.
 
 ## 7. Text, docs, and checks
 
 - [x] 7.1 Add every new string to `web/src/lib/i18n/settings.ts` for each language. `tests/web-settings-i18n.test.ts` must pass.
-- [x] 7.2 Update `docs/web-ui-settings.md`, `docs/web-ui.md`, and `docs/configuration.md` (`userEmailOverride` and split profiles).
+- [x] 7.2 Update `docs/web-ui/web-ui-settings.md`, `docs/web-ui/web-ui.md`, and `docs/start/configuration.md` (`userEmailOverride` and split profiles).
 - [x] 7.3 Add a TDR in `docs/tdr/` for the trust check bug that broke the profile page under the login item, and add it to the index.
 - [x] 7.4 Run `bun run check` and `bun run ci:local`. Rebuild, restart the login web app, and check the profile page, the Profiles card, and each changed section in the browser.

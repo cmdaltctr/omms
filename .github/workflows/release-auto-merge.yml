@@ -3,7 +3,7 @@ name: Release auto-merge
 # Merges the release pull request after its Quality run passes, Windows
 # included. The merge uses the release GitHub App token: a merge made with
 # GITHUB_TOKEN would not start the Release workflow. npm still holds the
-# version until the maintainer approves it with 2FA (see docs/ci.md).
+# version until the maintainer approves it with 2FA (see docs/development/ci.md).
 #
 # The branch name is only a first filter. scripts/release-pr-guard.mjs merges
 # only a pull request that the release App wrote: App author, GitHub-signed App

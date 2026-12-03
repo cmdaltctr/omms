@@ -33,5 +33,5 @@ None. The label rules and the version check in `profile-learning` still apply to
 - Web API: `POST /api/user-profile/ai-cleanup` starts a job and returns at once. New `GET` returns the job state and `DELETE` stops it. `POST /api/user-profile/ai-cleanup/apply` keeps its request shape and stops refusing a newer version.
 - Web UI: `AiCleanupDialog.tsx` (progress, Stop, failure state, reopen), a new pure state module, and translations in English, Chinese and Arabic.
 - Hosts: no adapter changes. All three hosts open the same web dialog.
-- Docs: `docs/web-ui.md`, a new ADR, and a TDR for the timeout finding.
+- Docs: `docs/web-ui/web-ui.md`, a new ADR, and a TDR for the timeout finding.
 - No new dependencies. No storage change.

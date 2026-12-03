@@ -24,7 +24,7 @@ function stdinOf(text: string | null): PassThrough {
   return stream;
 }
 
-/** The camelCase input Antigravity sends (see docs/antigravity-adapter.md). */
+/** The camelCase input Antigravity sends (see docs/hosts/antigravity-adapter.md). */
 function payload(event: string, extra: Record<string, unknown> = {}) {
   const base = {
     conversationId: "conv-1",

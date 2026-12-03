@@ -78,9 +78,9 @@ Reasons:
 
 Alternative rejected: adapters register their host at start-up, like `registerHostProfileModel`. The web app runs with no adapter loaded and serves all three hosts, and Claude Code has no in-process adapter. A runtime registry would be empty there.
 
-### 2. How hosts register, against `docs/shared-core.md`
+### 2. How hosts register, against `docs/development/shared-core.md`
 
-Hosts do not register at run time. Each host is a static entry in the two registry files. This keeps the import direction in `docs/shared-core.md`: adapters import shared code; shared code never imports an adapter. The runtime registrations that exist today (`registerHostProfileModel`, `registerOpencodeHostModels`, `registerHostBackfillModels`) stay. They carry host model access, which needs a running host, not host identity. `docs/shared-core.md` gets a "Host registry" section and new steps in "Add a new host adapter".
+Hosts do not register at run time. Each host is a static entry in the two registry files. This keeps the import direction in `docs/development/shared-core.md`: adapters import shared code; shared code never imports an adapter. The runtime registrations that exist today (`registerHostProfileModel`, `registerOpencodeHostModels`, `registerHostBackfillModels`) stay. They carry host model access, which needs a running host, not host identity. `docs/development/shared-core.md` gets a "Host registry" section and new steps in "Add a new host adapter".
 
 ### 3. Each host branch becomes a registry look-up
 

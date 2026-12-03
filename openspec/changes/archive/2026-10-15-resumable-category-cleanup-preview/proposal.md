@@ -28,6 +28,6 @@ None.
 - `src/services/user-profile/category-cleanup.ts` (`checkAndNameGroups`, `previewCategoryCleanup`)
 - `src/services/user-profile/category-cleanup-store.ts` (new verdict table in `user-profiles.db`)
 - `tests/category-cleanup-naming.test.ts`, `tests/category-cleanup-service.test.ts`
-- `docs/using-memory.md`, `docs/cli.md`, a new TDR
+- `docs/start/using-memory.md`, `docs/features/cli.md`, a new TDR
 - The CLI and the web app share this code, so every host and the CLI benefit.
 - Depends on `fix-cleanup-apply-after-learning` only for the same files. The two changes touch different functions and can land in either order.

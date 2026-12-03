@@ -14,7 +14,7 @@
 
 ## 3. Documentation and verification
 
-- [x] 3.1 Update `docs/web-ui-settings.md` with bulk review, explicit saving, and the meaning of an empty Smart resolve result; verify the guide matches rendered controls.
+- [x] 3.1 Update `docs/web-ui/web-ui-settings.md` with bulk review, explicit saving, and the meaning of an empty Smart resolve result; verify the guide matches rendered controls.
 - **3.2 Waived by the user on 4 October 2026:** remaining browser verification is not required for this change. Completed browser checks and unverified keyboard, zoom, and visual states remain recorded in `verification.md`. This waiver does not count skipped checks as passed.
 - [x] 3.3 Run focused directory-map tests, Aikido on changed code, and `bun run ci:local` after approval to install dependencies and run the full suite; report every command and result without retrying failures into a pass.
 - [x] 3.4 Run OpenSpec verification against all requirements and record any gaps before requesting commit or PR approval.

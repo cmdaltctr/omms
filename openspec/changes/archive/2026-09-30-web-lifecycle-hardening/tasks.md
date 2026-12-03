@@ -43,7 +43,7 @@ Each fix follows TDD: write the test, run it, and confirm it fails on the curren
 
 ## 6. Docs
 
-- [x] 6.1 Update `docs/web-ui.md`: Restart starts the copy first, keeps serving on failure, can take up to about 7 seconds, and the page reports a failed restart. Use STE style.
+- [x] 6.1 Update `docs/web-ui/web-ui.md`: Restart starts the copy first, keeps serving on failure, can take up to about 7 seconds, and the page reports a failed restart. Use STE style.
 - [x] 6.2 Add a TDR in `docs/tdr/` for the tombstone lock takeover, and add it to the folder index.
 - [x] 6.3 Only if the user approved it: set ADR-014 **Status:** to Accepted in `docs/adr/014-one-shared-web-app-for-every-host.md` and in `docs/adr/ADR_README.md`.
 

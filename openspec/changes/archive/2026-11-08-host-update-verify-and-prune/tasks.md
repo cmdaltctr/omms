@@ -16,7 +16,7 @@
 
 ## 4. Docs and records
 
-- [x] 4.1 Update `docs/upgrading.md`, `docs/opencode-adapter.md` and `UPDATES.md`.
+- [x] 4.1 Update `docs/start/upgrading.md`, `docs/hosts/opencode-adapter.md` and `docs/start/updates.md`.
 - [x] 4.2 Add an ADR for the host self-update approach and a TDR for the OpenCode 2.2 cache layout and background service. Add both to the folder index files.
 
 ## 5. Verify

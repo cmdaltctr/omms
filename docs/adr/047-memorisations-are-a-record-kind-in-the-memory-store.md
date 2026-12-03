@@ -2,9 +2,9 @@
 
 - **Date:** 2026-11-10
 - **Status:** Proposed
-- **Superseded in part by:** [ADR-049](./049-memorisations-belong-to-the-space.md), which makes every memorisation read cover the whole active space (replaces decisions 5 and 12)
+- **Superseded in part by:** [ADR-049](049-memorisations-belong-to-the-space.md), which makes every memorisation read cover the whole active space (replaces decisions 5 and 12)
 - **Deciders:** OMMS maintainer
-- **Change:** [`add-memorisation`](../../openspec/changes/add-memorisation/proposal.md)
+- **Change:** [`add-memorisation`](../../openspec/changes/archive/2026-11-10-add-memorisation/proposal.md)
 
 ## Context
 
@@ -81,9 +81,9 @@ Facts from the code that shape the decision:
 - [TDR-074](../tdr/074-memorisation-confidence-scores-were-flattened.md)
 - [TDR-075](../tdr/075-claude-code-live-checks-ran-the-global-cli-copy.md)
 - [TDR-076](../tdr/076-memory-replace-imported-the-vector-writes-module-directly.md)
-- [Using memory: Memorise and recall](../using-memory.md#memorise-and-recall)
-- [Configuration: Memorisation](../configuration.md#memorisation)
-- [Web UI: Memorisation page](../web-ui-memory.md#memorisation-page)
+- [Using memory: Memorise and recall](../start/using-memory.md#memorise-and-recall)
+- [Configuration: Memorisation](../start/configuration.md#memorisation)
+- [Web UI: Memorisation page](../web-ui/web-ui-memory.md#memorisation-page)
 - `src/services/memory-kind.ts`, `src/core/memorisation.ts`, `src/services/memorisation-store.ts`, `src/services/memory-replace.ts`, `src/services/memorisation-routes.ts`, `src/services/turso/vector-search.ts`, `src/services/turso/exact-scan.ts`
 - `src/core/memorise-turn.ts`, `src/core/capture.ts`
 - `tests/memorisation-kind-filter-guard.test.ts`, `tests/memorisation-export-kind.test.ts`, `tests/memorisation-capture-skip.test.ts`

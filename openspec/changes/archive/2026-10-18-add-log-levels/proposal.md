@@ -27,5 +27,5 @@ The OMMS log has no levels. Every one of the 324 `log()` calls writes `[time] me
 - `src/services/settings-log.ts`: parses lines into records and applies the level filter.
 - `src/services/web-server.ts`: `/api/settings/log` takes a `level` query value. The file is over the 500-line ceiling, so the handler stays a few lines and the work stays in `settings-log.ts`.
 - `web/src/lib/components/settings/LogSection.tsx` and a new `LogPanel.tsx`; new strings in `web/src/lib/i18n/settings.ts`.
-- `docs/web-ui-settings.md` (Log section).
+- `docs/web-ui/web-ui-settings.md` (Log section).
 - No change to log rotation, retention or file location. No new dependency. Same behaviour for all three hosts, because they share one logger.

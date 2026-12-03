@@ -33,6 +33,6 @@ ADR-032 decision 3 lists the source fields that `chats.db` may keep. A skill sou
 
 ## Consequences
 
-- The Security section of `AGENTS.md`, `CONTRIBUTING.md`, `docs/skill-learning.md` and the Settings warning say that the chat reads skill counts and scrubbed summaries while recording is on.
+- The Security section of `AGENTS.md`, `CONTRIBUTING.md`, `docs/features/skill-learning.md` and the Settings warning say that the chat reads skill counts and scrubbed summaries while recording is on.
 - Skill counts cover all projects, whatever the chat scope is. The source view says so.
 - The scrub is a filter, not a proof. A summary can still name a person or a private project in plain words. The Settings warning and the chat privacy line say that summaries are sent.

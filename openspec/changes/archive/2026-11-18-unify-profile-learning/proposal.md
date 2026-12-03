@@ -47,5 +47,5 @@ None.
 - **Web:** new `ProfileLearningSettingsSection` in `web/src/lib/components/memory/`, catalogue rows, and Chinese and Arabic pairs.
 - **Data:** one new nullable column, `user_learning_claimed_at`, in `user_prompts`. Pi prompts now enter `user-prompts.db`. No profile data changes shape.
 - **Tests:** OpenCode learning tests move from `Bun.spawn` subprocess runs with `mock.module` to shared loop tests with injected stores and models, plus one V2 `setup` test. Assertions that change by the user's decision are listed in `tasks.md`.
-- **Docs:** `docs/using-memory.md`, `docs/configuration.md`, `docs/web-ui-memory.md`, `docs/pi-adapter.md`, `docs/opencode-adapter.md`, `docs/claude-code-adapter.md`, `docs/shared-core.md`, and a new ADR.
+- **Docs:** `docs/start/using-memory.md`, `docs/start/configuration.md`, `docs/web-ui/web-ui-memory.md`, `docs/hosts/pi-adapter.md`, `docs/hosts/opencode-adapter.md`, `docs/hosts/claude-code-adapter.md`, `docs/development/shared-core.md`, and a new ADR.
 - **Release:** `feat:` commits, so release-please makes a minor release.

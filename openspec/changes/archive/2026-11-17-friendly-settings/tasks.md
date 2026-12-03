@@ -4,14 +4,14 @@ Groups 1, 2 and 5 can start at once. Group 3 and 4 need the interfaces of groups
 
 ## 1. Config core
 
-Owns: `src/config.ts`, `src/config-template.ts`, `src/utils/memory-limits.ts`, new `src/services/config-problems.ts`, `tests/config-problems.test.ts` (new), `tests/config.test.ts`, `tests/config-resolution.test.ts`, `tests/omms-config.test.ts`, `docs/configuration.md`, `docs/upgrading.md`, `README.md`.
+Owns: `src/config.ts`, `src/config-template.ts`, `src/utils/memory-limits.ts`, new `src/services/config-problems.ts`, `tests/config-problems.test.ts` (new), `tests/config.test.ts`, `tests/config-resolution.test.ts`, `tests/omms-config.test.ts`, `docs/start/configuration.md`, `docs/start/upgrading.md`, `README.md`.
 
 - [x] 1.1 Write `tests/config-problems.test.ts`: a missing comma on line 12 gives file, line 12, a column and a plain sentence; no file text appears in the problem; `buildTolerant` with `autoCleanupRetentionDays: 0` and a valid `memoryModel` keeps the model, uses the default days and records one problem naming the key and its range. Confirm it fails.
 - [x] 1.2 Add regression tests in `tests/config-resolution.test.ts`: no file gives `autoDeleteOldMemories` false; a file with `"autoCleanupEnabled": true` and no new key gives `autoDeleteOldMemories` false and no problem; a file with `"autoDeleteOldMemories": true` gives true; a project file cannot turn it on; an old file with `maxProfileItems` and the three `userProfileDisplay*` keys loads with no error and no problem. Confirm they fail on the old code.
 - [x] 1.3 Implement `src/services/config-problems.ts` (pure helpers plus problem list, no `CONFIG` import) and `ConfigValueError`. Make the validators in `config.ts` and `memory-limits.ts` throw it with their current messages. Verify 1.1 passes.
 - [x] 1.4 In `config.ts`: record parse problems in `loadConfigFromPaths`, load through `buildTolerant`, add `autoDeleteOldMemories` (default `false`, dropped from project overrides), stop reading `autoCleanupEnabled` in `buildConfig` (keep it in `OmmsConfig` as an ignored key so old files type-check), remove the four unread keys and their `tests/config.test.ts` checks, and update `tests/config-resolution.test.ts` and `tests/omms-config.test.ts` cases that assert `CONFIG.autoCleanupEnabled`. Keep `config.ts` under its ceiling. Verify 1.2 passes.
 - [x] 1.5 In `config-template.ts`: replace the active `autoCleanupEnabled` and `autoCleanupRetentionDays` lines with commented-out `autoDeleteOldMemories` and `autoCleanupRetentionDays` under a warning that deletion removes memories, and remove the four keys. Verify a template test finds no active `autoCleanupEnabled` or `autoDeleteOldMemories` line.
-- [x] 1.6 Update `docs/configuration.md`: the cleanup section (`autoDeleteOldMemories`, what it deletes, default off, all three hosts, housekeeping, `autoCleanupEnabled` retired and ignored, the manual Cleanup button unchanged), the troubleshooting entry for a broken file and a value out of range, line 3 (Claude Code capture needs an external API), line 98 (list of page-editable keys), line 182 (Memory limits location), the removed keys, and the Default and Affects columns for the new UI keys. Grep `docs/` and `README.md` for `autoCleanupEnabled` and fix each hit (including the global-only list at `configuration.md:433`). In `docs/upgrading.md`, say that automatic deletion stops after the update even when the file says `"autoCleanupEnabled": true`, that nothing is lost, and that the Memory cleanup card switch turns it on again.
+- [x] 1.6 Update `docs/start/configuration.md`: the cleanup section (`autoDeleteOldMemories`, what it deletes, default off, all three hosts, housekeeping, `autoCleanupEnabled` retired and ignored, the manual Cleanup button unchanged), the troubleshooting entry for a broken file and a value out of range, line 3 (Claude Code capture needs an external API), line 98 (list of page-editable keys), line 182 (Memory limits location), the removed keys, and the Default and Affects columns for the new UI keys. Grep `docs/` and `README.md` for `autoCleanupEnabled` and fix each hit (including the global-only list at `configuration.md:433`). In `docs/start/upgrading.md`, say that automatic deletion stops after the update even when the file says `"autoCleanupEnabled": true`, that nothing is lost, and that the Memory cleanup card switch turns it on again.
 
 ## 2. Cleanup engine
 
@@ -25,7 +25,7 @@ Owns: `src/services/cleanup-service.ts`, `tests/cleanup-maintenance.test.ts` (ne
 
 ## 3. Host wiring
 
-Owns: `src/v2/session-events.ts`, `src/v2/startup.ts`, `src/adapters/pi/extension.ts`, `src/adapters/claude-code/hook-client.ts`, `src/importer/claude-hook-context.ts`, `tests/v2-session-events.test.ts`, `tests/opencode-web-ensure.test.ts`, a Pi extension test, a Claude Code hook client test, `docs/opencode-adapter.md`, `docs/pi-adapter.md`, `docs/claude-code-adapter.md`.
+Owns: `src/v2/session-events.ts`, `src/v2/startup.ts`, `src/adapters/pi/extension.ts`, `src/adapters/claude-code/hook-client.ts`, `src/importer/claude-hook-context.ts`, `tests/v2-session-events.test.ts`, `tests/opencode-web-ensure.test.ts`, a Pi extension test, a Claude Code hook client test, `docs/hosts/opencode-adapter.md`, `docs/hosts/pi-adapter.md`, `docs/hosts/claude-code-adapter.md`.
 
 - [x] 3.1 Extend `tests/v2-session-events.test.ts`: idle runs daily maintenance with capture off, and passes `deleteOld` from `autoDeleteOldMemories`; with `autoCleanupEnabled: true` and no new key, idle passes `deleteOld` false. Confirm it fails.
 - [x] 3.2 Add a Pi test: a settled turn starts daily maintenance without waiting for it; with `autoCleanupEnabled: true` and no new key it passes `deleteOld` false; `session_start` with a recorded problem shows one warning notice. Confirm it fails.
@@ -56,21 +56,21 @@ Owns: new `web/src/lib/settings-catalogue.ts`, `web/src/lib/provider-names.ts`, 
 
 ## 6. Settings page cards
 
-Owns: `web/src/lib/components/settings/SettingsView.tsx`, `web/src/lib/settings-sections.ts`, new `MemoryBasicsSection.tsx` and `MemoryCleanupSection.tsx`, `ExternalApiSection.tsx`, `EmbeddingSection.tsx`, `DiagnosticsSection.tsx`, `WebAppSection.tsx`, `ApiTokensTable.tsx`, `ProfilesSection.tsx`, `KeysAccessSection.tsx`, `HealthSection.tsx`, `ModelsSection.tsx`, `ClaudeFolderSection.tsx`, `web/src/lib/embedding-settings.ts`, `web/src/lib/external-api-settings.ts`, `web/src/lib/credential-states.ts`, `web/src/lib/i18n/settings.ts`, specs `memory-basics-section.spec.tsx`, `memory-cleanup-section.spec.tsx`, `external-api-section.spec.tsx`, `diagnostics-retention.spec.tsx`, `embedding-section.spec.tsx`, `tests/settings-toc.test.ts`, `docs/web-ui-settings.md`.
+Owns: `web/src/lib/components/settings/SettingsView.tsx`, `web/src/lib/settings-sections.ts`, new `MemoryBasicsSection.tsx` and `MemoryCleanupSection.tsx`, `ExternalApiSection.tsx`, `EmbeddingSection.tsx`, `DiagnosticsSection.tsx`, `WebAppSection.tsx`, `ApiTokensTable.tsx`, `ProfilesSection.tsx`, `KeysAccessSection.tsx`, `HealthSection.tsx`, `ModelsSection.tsx`, `ClaudeFolderSection.tsx`, `web/src/lib/embedding-settings.ts`, `web/src/lib/external-api-settings.ts`, `web/src/lib/credential-states.ts`, `web/src/lib/i18n/settings.ts`, specs `memory-basics-section.spec.tsx`, `memory-cleanup-section.spec.tsx`, `external-api-section.spec.tsx`, `diagnostics-retention.spec.tsx`, `embedding-section.spec.tsx`, `tests/settings-toc.test.ts`, `docs/web-ui/web-ui-settings.md`.
 
 - [x] 6.1 Write specs: Memory basics saves `chatMessage.enabled` false and shows a project override; Memory cleanup shows the warning, opens the dialog with the count before saving `autoDeleteOldMemories` on, saves nothing on Cancel, refuses to save on when the count cannot be read, and shows the retired-key note when `legacyCleanupKey` is true; External API Test sends the form values and the URL can be cleared; retry retention 0 opens a dialog with the waiting count; the Embedding lock is a shared button with an icon and llama.cpp is the first preset. Confirm they fail.
 - [x] 6.2 Add `MemoryBasicsSection` and `MemoryCleanupSection`, first in `settings-sections.ts`, and mount `SettingsSearch` and `ConfigProblemBanner` in `SettingsView`; disable Save when the snapshot is read-only. Verify the specs and `tests/settings-toc.test.ts` pass.
 - [x] 6.3 Rework External API and Embedding key entry to `KeySourceField`; External API Test sends the form; provider names from `provider-names.ts`; `window.confirm` replaced by `SettingsConfirmDialog`; llama.cpp first in the presets. Verify 6.1 specs pass.
 - [x] 6.4 Diagnostics retention fields: Save button, field messages, confirm before 0. Web app and External API text names all three hosts. Replace raw `<button>` in the owned cards. Verify with `rg "<button|window.confirm" web/src/lib/components/settings` showing only files outside this group.
-- [x] 6.5 Apply `SettingRow` to each owned card. Update `docs/web-ui-settings.md`: the two new cards, search, problem banner, key-entry control, save pattern, three-host wording.
+- [x] 6.5 Apply `SettingRow` to each owned card. Update `docs/web-ui/web-ui-settings.md`: the two new cards, search, problem banner, key-entry control, save pattern, three-host wording.
 
 ## 7. Memory page settings cards
 
-Owns: `web/src/lib/components/memory/MemorySection.tsx`, `RerankerSection.tsx`, `KeywordModeSection.tsx`, `MemoryInjectionSection.tsx`, `AutoCleanupSettings.tsx`, `web/src/lib/keyword-mode-controls.ts`, `web/src/lib/memory-controls.ts`, `web/src/lib/settings-navigation.ts`, specs `reranker-section.spec.tsx`, `memory-limits-plain.spec.tsx`, `docs/web-ui-memory.md`.
+Owns: `web/src/lib/components/memory/MemorySection.tsx`, `RerankerSection.tsx`, `KeywordModeSection.tsx`, `MemoryInjectionSection.tsx`, `AutoCleanupSettings.tsx`, `web/src/lib/keyword-mode-controls.ts`, `web/src/lib/memory-controls.ts`, `web/src/lib/settings-navigation.ts`, specs `reranker-section.spec.tsx`, `memory-limits-plain.spec.tsx`, `docs/web-ui/web-ui-memory.md`.
 
 - [x] 7.1 Write specs: a Memory limits row leads with a plain name and shows the key as secondary text; a failed reranker test shows a sentence, not `reranker_unreachable`; the reranker key uses `KeySourceField` with paste. Confirm they fail.
 - [x] 7.2 Apply `SettingRow` and catalogue texts to the four cards; replace the `ceil(UTF-8 bytes / 4)` wording and the rank fusion label with plain words from the catalogue (new strings only in the group 5 text file); replace raw `<button>`; add the search anchors to `settings-navigation.ts`. Verify 7.1 passes.
-- [x] 7.3 Update `docs/web-ui-memory.md` for the plain labels, the reranker key choices and the reranker messages.
+- [x] 7.3 Update `docs/web-ui/web-ui-memory.md` for the plain labels, the reranker key choices and the reranker messages.
 
 ## 8. Verification
 
@@ -91,7 +91,7 @@ Owns: `web/src/lib/components/memory/MemorySection.tsx`, `RerankerSection.tsx`, 
 - [x] 9.5 Profile tidy switch in form state with one Save; External API key checked and saved first, fields cleared, errors translated; retry-off dialog reads a fresh count; every Save and Apply on the Settings and Memory pages off while read-only.
 - [x] 9.6 Correct the web app login item text and five catalogue defaults; add `tests/settings-catalogue-defaults.test.ts`; anchor spec with the `autoBackfill` exception; web app timer start and stop test; raw `<input>` in the no-raw-control specs.
 - [x] 9.7 Search: retired `autoCleanupEnabled` finds Memory cleanup; Arabic ignores short vowels. Rewrite the three unclear strings.
-- [x] 9.8 Update `docs/upgrading.md`, `docs/configuration.md`, the host guides, ADR 051, the design and the spec deltas.
+- [x] 9.8 Update `docs/start/upgrading.md`, `docs/start/configuration.md`, the host guides, ADR 051, the design and the spec deltas.
 
 ## Workflow follow-up
 

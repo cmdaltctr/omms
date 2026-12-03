@@ -23,5 +23,5 @@ None.
 
 - New `src/adapters/claude-code/plugin-self-update.ts`; `hook-command.ts` calls it after the session-start hook.
 - `tests/preload.ts` removes `CLAUDE_PLUGIN_ROOT` so tests never update the real plugin.
-- `docs/claude-code-adapter.md`.
+- `docs/hosts/claude-code-adapter.md`.
 - Claude Code only. Pi and OpenCode already update from npm.

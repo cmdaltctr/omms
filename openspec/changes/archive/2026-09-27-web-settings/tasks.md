@@ -116,9 +116,9 @@
 
 ## 7. Docs
 
-- [x] 7.1 Update `docs/web-ui.md` (Settings page), `docs/configuration.md` (keys editable from the page, live reload), and `docs/cli.md` (link to the page); verify with `bun run check`
+- [x] 7.1 Update `docs/web-ui/web-ui.md` (Settings page), `docs/start/configuration.md` (keys editable from the page, live reload), and `docs/features/cli.md` (link to the page); verify with `bun run check`
 - [x] 7.2 Add an ADR for editing the global config from the web UI and add it to the ADR index; verify with `bun run check`
-- [x] 7.3 Update `docs/web-ui.md` for the session-first import and the Advanced source. Explain:
+- [x] 7.3 Update `docs/web-ui/web-ui.md` for the session-first import and the Advanced source. Explain:
   - Pi takes a `.jsonl` file or a folder; OpenCode takes a database
   - browsing is loopback-only
   - prompt dates use the browser's time zone
@@ -126,7 +126,7 @@
   - large OpenCode databases need free temporary space, and one copy is reused
   - a real web import needs an OpenCode model or a complete external API, and the Pi SDK is needed for Pi imports
 
-  Update `docs/cli.md` for `--root <file>` and the OpenCode map precedence.
+  Update `docs/features/cli.md` for `--root <file>` and the OpenCode map precedence.
 
 ## 8. Verification
 

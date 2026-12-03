@@ -67,7 +67,7 @@ Write ignore rules before real-data export. Keep `corpus/`, `output/`, model cac
 
 The snapshot helper opens the source databases read-only and takes a consistent snapshot. It cannot rename a source file or modify its sidecars. Sanitise the snapshot before building experiment vectors. Record the source and redacted-corpus hashes separately.
 
-OMMS fixture processes use an isolated home and explicit experiment-local storage. Reuse the documented migration, backfill, web-autostart and runtime-record safeguards from `docs/ci.md`. Validate resolved paths before importing modules that read configuration.
+OMMS fixture processes use an isolated home and explicit experiment-local storage. Reuse the documented migration, backfill, web-autostart and runtime-record safeguards from `docs/development/ci.md`. Validate resolved paths before importing modules that read configuration.
 
 Reject symlinked source, corpus and output paths. Allow only the declared source as a read target, with writes limited to the experiment directory. Refuse corpus or output paths under a live OMMS store. Disable existing content-bearing log calls in fixture processes; write only the experiment's metadata records.
 

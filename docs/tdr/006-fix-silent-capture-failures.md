@@ -56,5 +56,5 @@ The diagnostics from TDR-005 were checked live on 2026-09-27 and exposed two sep
 
 ## References
 
-- [TDR-005](./005-two-tier-capture-diagnostics.md)
+- [TDR-005](005-two-tier-capture-diagnostics.md)
 - `tests/pi-extraction.test.ts`, `tests/v2-plugin-adapter.test.ts`, `tests/opencode-provider.test.ts`

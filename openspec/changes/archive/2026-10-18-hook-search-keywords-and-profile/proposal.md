@@ -30,5 +30,5 @@ None.
 - Storage: a new FTS5 table and three triggers in each project shard (`memories_fts`). Derived, rebuilt when missing.
 - Code: new modules `src/services/turso/keyword-search.ts` and `src/services/user-profile/profile-relevance.ts`. Small edits in `src/services/turso/vector-search.ts` (frozen at its size limit, so any growth moves into the new module), `src/services/client.ts`, `src/core/retrieval.ts`, `src/services/context.ts`, and `src/services/user-profile/profile-context.ts`. Config: `keywordBoost` and `keywordMode`. A new pure module `src/services/turso/rank-fusion.ts`. The settings snapshot, the global config writer, and the Memory page (`web/`) gain `keywordMode`.
 - Hosts: the shared core serves all three, so no adapter change.
-- Docs: `docs/configuration.md`, `docs/using-memory.md`, and a new ADR-034.
+- Docs: `docs/start/configuration.md`, `docs/start/using-memory.md`, and a new ADR-034.
 - Related: ADR-033 and TDR-054 (tag word matching).

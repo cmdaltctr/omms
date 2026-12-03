@@ -34,8 +34,8 @@ Run every command in the worktree `omms-feat-model-reasoning-level`. Check `git 
 
 ## 6. Documentation
 
-- [x] 6.1 Update `docs/configuration.md`: the three reasoning fields per endpoint, the warning about `thinking` on OpenRouter, the project rule for `memoryExtraParams` (global reasoning field kept; a project reasoning field wins), and the routing without `order` when OpenRouter chooses. Verify: Prettier passes and every field name matches `src/shared/model-reasoning.ts`.
-- [x] 6.2 Update `docs/web-ui-settings.md`: the Reasoning level control with a choice table, the Let OpenRouter choose the provider switch (ticks kept only until reload), and the ticked-first order. Verify: Prettier passes and the anchors from `docs/configuration.md` resolve.
+- [x] 6.1 Update `docs/start/configuration.md`: the three reasoning fields per endpoint, the warning about `thinking` on OpenRouter, the project rule for `memoryExtraParams` (global reasoning field kept; a project reasoning field wins), and the routing without `order` when OpenRouter chooses. Verify: Prettier passes and every field name matches `src/shared/model-reasoning.ts`.
+- [x] 6.2 Update `docs/web-ui/web-ui-settings.md`: the Reasoning level control with a choice table, the Let OpenRouter choose the provider switch (ticks kept only until reload), and the ticked-first order. Verify: Prettier passes and the anchors from `docs/start/configuration.md` resolve.
 
 ## 7. Integration checks
 

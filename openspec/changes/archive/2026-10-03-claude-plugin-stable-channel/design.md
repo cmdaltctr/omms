@@ -69,7 +69,7 @@ The job runs only when `github.ref` is `refs/heads/main` and checks out `main` e
 
 The implementation and branch prerequisite are verified before archiving and
 opening the pull request. With maintainer approval, post-merge checks live in
-the separate rollout checklist in `docs/ci.md`. After merge, dispatch the
+the separate rollout checklist in `docs/development/ci.md`. After merge, dispatch the
 workflow, verify it passes and reports `stable` already at `v4.4.1`, then update
 the Claude marketplace and verify plugin 4.4.1. These checks stay pending until
 merge; moving them does not change the release requirement.

@@ -32,5 +32,5 @@ None.
 - Save points: `src/importer/claude-hook-api.ts`, `src/importer/profile-backlog.ts`, `src/adapters/pi/profile.ts`, `src/adapters/opencode/profile-learning.ts` (3 points), `src/core/memory-operations.ts`, `src/services/api-handlers.ts` (3 points), `src/services/profile-admin.ts`, `src/cli/profile-normalise-categories-command.ts`.
 - `web/src/lib/components/explorer/CategoryCleanupDialog.tsx` and its tests.
 - Tests that stub `updateProfile` may need the extra argument.
-- Docs: `docs/web-ui.md`, `docs/tdr/044-*.md`, new `docs/tdr/050-*.md`, new `docs/adr/028-*.md`, both indexes.
+- Docs: `docs/web-ui/web-ui.md`, `docs/tdr/044-*.md`, new `docs/tdr/050-*.md`, new `docs/adr/028-*.md`, both indexes.
 - No API, config or storage format change. More save conflicts become visible, so learning may spend extra merge time after a conflict. The per-process dedup cache limits repeated model calls.

@@ -29,7 +29,7 @@ Write each test first and prove it fails on the current code. Run focused tests 
 - [x] 4.3 Tests: `lock` / `unlock` modes.
 - [x] 4.4 Implement in `skill-archive-bulk-operations.ts`, wired into `runSkillOperation`.
 - [x] 4.5 HTTP routes for the new modes; the route passes the embedding service through dynamic `import()`.
-- [x] 4.6 `om-memory-system skills archive-all|auto-archive [--by similarity|name]|lock|unlock`, preview without `--yes`; help text and `docs/cli.md`.
+- [x] 4.6 `om-memory-system skills archive-all|auto-archive [--by similarity|name]|lock|unlock`, preview without `--yes`; help text and `docs/features/cli.md`.
 - [x] 4.7 Agent `skills` tool modes and description (Pi, OpenCode V2, Claude Code hook); confirm required to move; parity tests.
 
 ## 5. Web: filter row, info and lock
@@ -51,7 +51,7 @@ Write each test first and prove it fails on the current code. Run focused tests 
 ## 7. Docs and records
 
 - [x] 7.1 ADR for the grouped archive layout and bulk archive rules (next free number; ADR-064 if PR 333 merged first); add to the ADR index.
-- [x] 7.2 Update `docs/skill-learning.md` (Unused skills and the archive, locks, grouped layout, older-version note), `docs/web-ui.md`, `docs/cli.md`, and the agent tool section.
+- [x] 7.2 Update `docs/features/skill-learning.md` (Unused skills and the archive, locks, grouped layout, older-version note), `docs/web-ui/web-ui.md`, `docs/features/cli.md`, and the agent tool section.
 
 ## 8. Verification
 

@@ -59,8 +59,8 @@ The same prompts gave a different profile on each host. This broke the host pari
 
 ## References
 
-- [Using memory: User profile](../using-memory.md#user-profile)
-- [Shared core: Profile learning](../shared-core.md#profile-learning-srccoreprofile-learning)
-- [ADR-030: The profile cleans itself up on every host, with a restore record](./030-profile-cleanup-runs-on-every-host.md)
-- [ADR-050: One host registry, and ratchets on modularity debt](./050-one-host-registry-and-modularity-ratchets.md)
+- [Using memory: User profile](../start/using-memory.md#user-profile)
+- [Shared core: Profile learning](../development/shared-core.md#profile-learning-srccoreprofile-learning)
+- [ADR-030: The profile cleans itself up on every host, with a restore record](030-profile-cleanup-runs-on-every-host.md)
+- [ADR-050: One host registry, and ratchets on modularity debt](050-one-host-registry-and-modularity-ratchets.md)
 - `src/core/profile-learning/pass.ts`, `tests/profile-learning-pass.test.ts`, `tests/profile-learning-characterisation.test.ts`

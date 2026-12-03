@@ -21,7 +21,7 @@
 
 ## 5. Docs
 
-- [x] 5.1 Update `docs/claude-code-adapter.md`, `UPDATES.md` and `docs/upgrading.md`: the status line, its states (`not installed` means the launcher could run no copy), the toast and its plugin update command (not `npm i -g`), the Claude Code 2.1.287 minimum, and `OMMS_DISABLE_UPDATE_CHECK`. Verify: `bun run check` passes (Prettier).
+- [x] 5.1 Update `docs/hosts/claude-code-adapter.md`, `docs/start/updates.md` and `docs/start/upgrading.md`: the status line, its states (`not installed` means the launcher could run no copy), the toast and its plugin update command (not `npm i -g`), the Claude Code 2.1.287 minimum, and `OMMS_DISABLE_UPDATE_CHECK`. Verify: `bun run check` passes (Prettier).
 
 ## 6. Verify
 

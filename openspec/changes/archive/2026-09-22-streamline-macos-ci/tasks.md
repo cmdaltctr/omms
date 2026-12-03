@@ -26,4 +26,4 @@
 - [x] 5.1 Bundle dist entries through the `bun build` CLI in plugin-bundle-boundary; verify all three tests pass after a clean build.
 - [x] 5.2 Run the ci:local suite through the per-file isolated runner; verify the full gate passes.
 - [x] 5.3 Restore the README overwritten on main; verify it is byte-identical to the 5461552 version.
-- [x] 5.4 Expand docs/ci.md into the full CI setup reference; verify `bun run check` passes.
+- [x] 5.4 Expand docs/development/ci.md into the full CI setup reference; verify `bun run check` passes.

@@ -3,7 +3,7 @@
 - **Date:** 2026-11-11
 - **Status:** Proposed
 - **Deciders:** OMMS maintainer
-- **Change:** [`drop-opencode-v1`](../../openspec/changes/drop-opencode-v1/proposal.md)
+- **Change:** [`drop-opencode-v1`](../../openspec/changes/archive/2026-11-11-drop-opencode-v1/proposal.md)
 
 ## Context
 
@@ -72,6 +72,6 @@ Without a V1 hook to report the session model, `"inherit"` follows the model of 
 - [TDR-078](../tdr/078-opencode-importer-missed-v2-session-tables.md)
 - [TDR-079](../tdr/079-untagged-memories-scored-below-the-search-threshold.md): found in the live check for this change
 - [TDR-080](../tdr/080-inherit-failed-without-opencode-model-json.md): found in the live check for this change
-- [OpenCode adapter](../opencode-adapter.md)
-- [Configuration: Memory injection](../configuration.md#memory-injection)
+- [OpenCode adapter](../hosts/opencode-adapter.md)
+- [Configuration: Memory injection](../start/configuration.md#memory-injection)
 - `src/plugin.ts`, `src/v2/plugin.ts`, `src/v2/startup.ts`, `src/v2/tools.ts`, `src/v2/session-events.ts`, `src/adapters/opencode/opencode-host.ts`, `src/adapters/opencode/prompt-model.ts`

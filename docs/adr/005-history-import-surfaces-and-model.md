@@ -56,5 +56,5 @@ Both hosts default to `current-project` scope, take `--project`, `--skip-memorie
 - `src/adapters/pi/import-command.ts`, `src/adapters/pi/provider.ts` (`resolveImportModel`)
 - `src/cli/index.ts`
 - `tests/history-import-commands.test.ts`
-- `docs/opencode-history-import.md`, `docs/pi-history-import.md`
+- `docs/import/opencode-history-import.md`, `docs/import/pi-history-import.md`
 - ADR-002, TDR-003, TDR-004

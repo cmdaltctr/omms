@@ -65,7 +65,7 @@ Test first for every task: write the test, confirm it fails on the current code,
 ## 6c. Keys card evidence for Claude Code
 
 - [x] 6c.1 `credential-states.spec.ts`: `memoryApiKey` is needed for Claude Code only on evidence (a recorded Claude Code capture attempt, or a saved `claudeConfigDir`); a default folder alone gives grey **never used before**. Then add the evidence to `GET /api/settings`, change `credentialStates` and the card, and add the string in Chinese and Arabic.
-- [x] 6c.2 Update `docs/web-ui-settings.md` (Keys card rule and label) and `docs/using-memory.md`, `docs/cli.md` (catch-up takeover).
+- [x] 6c.2 Update `docs/web-ui/web-ui-settings.md` (Keys card rule and label) and `docs/start/using-memory.md`, `docs/features/cli.md` (catch-up takeover).
 
 - [x] 6c.3 Page fixes from the 8.2 check, each with a spec in `web/tests/settings-page-fixes.spec.tsx`: switching to Built-in model sets the built-in model; a saved server without a key selects **No key**; Clear password shows its own message; the user name and password inputs have visible labels; the untagged-memories dialog remembers a Close and opens again only when more untagged memories appear. The spec now says a preset fills the URL only.
 - [x] 6c.4 Test and fix the catch-up preview: it leaves out waiting trivial prompts, so the call count matches the run.
@@ -74,12 +74,12 @@ Test first for every task: write the test, confirm it fails on the current code,
 ## 7. Records and docs
 
 - [x] 7.1 Write `docs/adr/015-managed-api-tokens-and-embedding-changes.md` with the s-adr skill: why a hashed token table replaces the config key, why the one-time import, why an embedder change must re-embed and is gated by a test. Add its row to `docs/adr/ADR_README.md`.
-- [x] 7.2 Update `docs/web-ui-settings.md`: Embedding card, Keys and access card, Claude Code health rows, diagnostics Host filter and model recording, import option and refresh. Remove the line that says the External API card's **Test** covers Claude Code.
-- [x] 7.3 Update `docs/web-ui.md` (API tokens replace `webServerApiToken`; Basic Auth from the page), `docs/configuration.md` (`embeddingApiKey` optional; `webServerApiToken` imported once then ignored; the template comment), and `docs/claude-code-adapter.md` (health rows and diagnostics).
-- [x] 7.4 Add an upgrade note to `docs/upgrading.md` for the token change.
+- [x] 7.2 Update `docs/web-ui/web-ui-settings.md`: Embedding card, Keys and access card, Claude Code health rows, diagnostics Host filter and model recording, import option and refresh. Remove the line that says the External API card's **Test** covers Claude Code.
+- [x] 7.3 Update `docs/web-ui/web-ui.md` (API tokens replace `webServerApiToken`; Basic Auth from the page), `docs/start/configuration.md` (`embeddingApiKey` optional; `webServerApiToken` imported once then ignored; the template comment), and `docs/hosts/claude-code-adapter.md` (health rows and diagnostics).
+- [x] 7.4 Add an upgrade note to `docs/start/upgrading.md` for the token change.
 - [x] 7.5 Write `docs/adr/016-one-memory-skill-for-every-host.md` with the s-adr skill: why one host-neutral `omms-memory` skill loaded by each host's own mechanism, and why the injected header tells the agent to search. Add its row to `docs/adr/ADR_README.md`.
-- [x] 7.6 Update `docs/using-memory.md` (when agents search, and how to invoke `omms-memory` in each host), `docs/pi-adapter.md` and `docs/opencode-adapter.md` (the skill ships with the package), and `docs/claude-code-adapter.md` (the skill now covers every host; drop the copy-by-hand step only if the plugin covers it).
-- [x] 7.7 Document the profile learning time limit, reason codes, wait, recent-first order, trivial prompts, and the catch-up button and command in `docs/using-memory.md`, `docs/web-ui-settings.md`, `docs/cli.md`, and `docs/claude-code-adapter.md`, and add a TDR in `docs/tdr/` with the s-tdr skill for the 30-second timeout finding, with its index row.
+- [x] 7.6 Update `docs/start/using-memory.md` (when agents search, and how to invoke `omms-memory` in each host), `docs/hosts/pi-adapter.md` and `docs/hosts/opencode-adapter.md` (the skill ships with the package), and `docs/hosts/claude-code-adapter.md` (the skill now covers every host; drop the copy-by-hand step only if the plugin covers it).
+- [x] 7.7 Document the profile learning time limit, reason codes, wait, recent-first order, trivial prompts, and the catch-up button and command in `docs/start/using-memory.md`, `docs/web-ui/web-ui-settings.md`, `docs/features/cli.md`, and `docs/hosts/claude-code-adapter.md`, and add a TDR in `docs/tdr/` with the s-tdr skill for the 30-second timeout finding, with its index row.
 
 ## 8. Checks (last)
 

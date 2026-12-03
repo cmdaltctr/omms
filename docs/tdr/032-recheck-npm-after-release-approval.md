@@ -63,7 +63,7 @@ Investigate registry propagation if fresh checks still miss an approved version 
 ## References
 
 - [ADR-023](../adr/023-automate-release-except-npm-approval.md)
-- [Release runbook](../ci.md#release-runbook)
+- [Release runbook](../development/ci.md#release-runbook)
 - [Approval script](../../scripts/release-approve.sh)
 - [Regression tests](../../tests/release-approve.test.ts)
 - [npm cache configuration](https://docs.npmjs.com/cli/using-npm/config#prefer-online)

@@ -59,5 +59,5 @@ OpenCode call sites use `resolveOpencodeHostModel(CONFIG)`: capture, profile lea
 - `src/adapters/opencode/auto-capture-summary.ts`, `src/adapters/opencode/profile-learning.ts`
 - `src/services/user-profile/user-profile-manager.ts`, `src/services/user-profile/ai-cleanup.ts`
 - `tests/live-model-choice.test.ts`
-- README "Auto-Capture AI Provider", `docs/pi-adapter.md`
+- README "Auto-Capture AI Provider", `docs/hosts/pi-adapter.md`
 - ADR-005

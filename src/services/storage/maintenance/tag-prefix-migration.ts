@@ -43,7 +43,7 @@ import type { InArgs, ResultSet, Transaction } from "@libsql/client";
  *    hosts starting together cannot both rewrite; normal writers are
  *    serialised per scope by the existing cross-process write lock.
  * 5. The backup and the pre-migration state are never deleted or modified.
- *    Rollback is restore-from-backup (docs/omms-migration.md).
+ *    Rollback is restore-from-backup (docs/start/omms-migration.md).
  */
 
 const FROM_PREFIX = "opencode";
@@ -532,7 +532,7 @@ export function explicitOpencodePrefixWarning(explicitPrefix: string | undefined
     `containerTagPrefix is explicitly set to "opencode", but stored memory rows carry ` +
     `the "omms_" prefix after the tag migration, so the override matches no rows. ` +
     `Remove the override, or restore the pre-migration backup to roll back ` +
-    `(see docs/omms-migration.md).`
+    `(see docs/start/omms-migration.md).`
   );
 }
 

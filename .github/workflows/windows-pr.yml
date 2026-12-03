@@ -5,7 +5,7 @@ name: Windows PR check
 # a completed Quality run: a stalled Windows runner in Quality would stop the
 # release pull request from merging itself (ADR-024). Do not add this check to
 # the "Protect main" ruleset. A failure shows on the pull request for the
-# author to read before merging. See ADR-037 and docs/ci.md.
+# author to read before merging. See ADR-037 and docs/development/ci.md.
 #
 # Docs-only pull requests (Markdown anywhere, or anything under docs/) are
 # skipped, as the Quality `test` job skips them. Nothing requires this check,
@@ -55,7 +55,7 @@ jobs:
       - name: Build
         run: bun run build
 
-      # One Bun process per test file; see docs/ci.md. A stalled Windows runner
+      # One Bun process per test file; see docs/development/ci.md. A stalled Windows runner
       # times out tests that pass on a second run, so each failed file runs once
       # more. A file that passes on retry shows as a warning on the run.
       - name: Test

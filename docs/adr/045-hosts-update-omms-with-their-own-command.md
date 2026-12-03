@@ -52,6 +52,6 @@ Neutral:
 
 ## References
 
-- [Updating and upgrading](../upgrading.md#updating-omms)
+- [Updating and upgrading](../start/upgrading.md#updating-omms)
 - [TDR-071](../tdr/071-opencode-update-live-check-findings.md)
 - `src/services/host-self-update.ts`

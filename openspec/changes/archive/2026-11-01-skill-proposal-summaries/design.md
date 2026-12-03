@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md, Why. The numbers below come from [TDR-059](../../../docs/tdr/059-skill-proposal-lists-read-large-columns.md) (synthetic store, Apple Silicon Mac, Bun 1.4.4, warm cache, median of 5 runs).
+See proposal.md, Why. The numbers below come from [TDR-059](../../../../docs/tdr/059-skill-proposal-lists-read-large-columns.md) (synthetic store, Apple Silicon Mac, Bun 1.4.4, warm cache, median of 5 runs).
 
 Current readers of proposals:
 

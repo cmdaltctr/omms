@@ -65,4 +65,4 @@ The first combined CI run hit the unchanged intermittent `web-ensure` lock-renam
 - `src/services/user-profile/user-profile-manager.ts`
 - `tests/profile-phase-pause.test.ts`
 - `tests/profile-conflict-call-limit.test.ts`
-- [Profile check limits](../using-memory.md#profile-check-limits)
+- [Profile check limits](../start/using-memory.md#profile-check-limits)

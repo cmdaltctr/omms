@@ -80,9 +80,9 @@ Claude Code capture and profile learning use the external API only
 
 ## References
 
-- [Claude Code adapter](../claude-code-adapter.md)
-- [Claude Code history import](../claude-code-history-import.md)
-- [ADR-006: One live-model rule for OpenCode and Pi](./006-one-live-model-rule-for-both-hosts.md)
-- [ADR-011: Shared code never imports a host adapter](./011-shared-code-never-imports-adapters.md)
-- [ADR-012: Keep cleaned failed turns for a limited time to retry capture](./012-capture-retry-queue-stores-cleaned-turns.md)
+- [Claude Code adapter](../hosts/claude-code-adapter.md)
+- [Claude Code history import](../import/claude-code-history-import.md)
+- [ADR-006: One live-model rule for OpenCode and Pi](006-one-live-model-rule-for-both-hosts.md)
+- [ADR-011: Shared code never imports a host adapter](011-shared-code-never-imports-adapters.md)
+- [ADR-012: Keep cleaned failed turns for a limited time to retry capture](012-capture-retry-queue-stores-cleaned-turns.md)
 - `openspec/changes/add-claude-code-host/design.md`

@@ -32,5 +32,5 @@ None.
 - `src/services/space-routes.ts`: a new loopback-only route that opens a space folder.
 - `src/services/spaces/operations.ts`, `src/cli/space-command.ts`: name-first output.
 - `web/src/lib/components/spaces/SpaceCard.tsx`, `SpaceEditDialog.tsx`, `web/src/lib/i18n/spaces.ts`.
-- `docs/memory-spaces.md`, `docs/web-ui.md`, a new ADR for the id choice.
+- `docs/features/memory-spaces.md`, `docs/web-ui/web-ui.md`, a new ADR for the id choice.
 - No dependency changes. No change to Pi, OpenCode or Claude Code adapters beyond the shared output text.

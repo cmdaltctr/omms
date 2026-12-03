@@ -28,5 +28,5 @@ The host cards on `/memory` read `Running · last import 19 Oct`. That date is t
 
 - Server: one read-only query on `capture_attempts` in `user-prompts.db`, and one new loopback API route.
 - Web: `theme.ts`, `document-head.ts`, a theme catalogue copied from OMRS v3 (generated from OpenChamber, MIT), `host-status.ts`, `use-host-statuses.ts`, `format.ts`, a new settings section, the date call sites in about 10 components, four dropdown call sites, translations in English, Chinese and Arabic.
-- Docs: `docs/web-ui-memory.md`, `docs/web-ui-settings.md`.
+- Docs: `docs/web-ui/web-ui-memory.md`, `docs/web-ui/web-ui-settings.md`.
 - No change to capture, import or stored memories.

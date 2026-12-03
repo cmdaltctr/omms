@@ -32,6 +32,6 @@ Each host also rewrites the login item when it starts a newer copy, but the runn
 
 - New: `bin/omms-launch.mjs` (plain ES module, Node built-ins only), `src/services/runtime-record.ts`, and tests for both.
 - Changed: `src/services/web-autostart.ts`, `src/services/web-ensure.ts`, `src/cli/index.ts`, `src/cli/web-command.ts` (the step-aside handover moves to a shared service), `src/services/global-version.ts`, `src/index.ts`, `src/adapters/pi/extension.ts`, `hooks/hooks.json`, `.claude-plugin/plugin.json`, `package.json` (`files` adds `bin`).
-- Docs: `docs/upgrading.md`, `docs/claude-code-adapter.md`, `docs/cli.md`, `docs/web-ui-settings.md`, `UPDATES.md`, `README.md` (the global install becomes optional), and a new ADR.
+- Docs: `docs/start/upgrading.md`, `docs/hosts/claude-code-adapter.md`, `docs/features/cli.md`, `docs/web-ui/web-ui-settings.md`, `docs/start/updates.md`, `README.md` (the global install becomes optional), and a new ADR.
 - Overlap with the active change `claude-code-status-line` (on its own branch): both edit `hooks/hooks.json`, and its update notice compares against the global install. Whichever change merges second must rebase. The status line command should run through the launcher too.
 - No store, schema, or config key changes.

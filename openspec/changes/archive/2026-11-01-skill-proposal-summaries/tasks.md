@@ -8,12 +8,12 @@
 - [x] 1.4 Make `GET /api/skills/proposals` and the proposals in `GET /api/skills/skill` return the summary shape. Keep `limit`, `offset` and `total`. Verify with a route test that fails when any listed proposal has `content` or `diff`, and that `GET /api/skills/proposals/:id` still returns both.
 - [x] 1.5 Add the size-budget test: seed 500 proposals with 20 KB content, 300-character summaries and 30 evidence ids; assert the `GET /api/skills/proposals` body is under 600,000 bytes. Verify it fails on the current code.
 - [x] 1.6 Make `skillHistory` read the summary columns, load diffs only for the entries on the page, and use the batched `canUndo`. Verify that `tests/skill-learning-history.test.ts` passes unchanged and that `tests/chat-skills-runtime.test.ts` passes.
-- [x] 1.7 Update the API table in `docs/skill-learning.md` with the summary shape and the detail route. Verify by reading the section against the route code.
+- [x] 1.7 Update the API table in `docs/features/skill-learning.md` with the summary shape and the detail route. Verify by reading the section against the route code.
 
 ## 2. Skills tool and terminal
 
 - [x] 2.1 Make the `proposals` operation in `src/core/skill-operations.ts` return summaries in `data.proposals` with unchanged text lines. Verify with a test on `runSkillsTool` mode `proposals`: no `content` or `diff` in the JSON, and mode `show` still returns both.
-- [x] 2.2 Update the `proposals` row in `docs/cli.md` to say that `--json` lists summaries and `show` gives the content and diff. Verify by reading the row.
+- [x] 2.2 Update the `proposals` row in `docs/features/cli.md` to say that `--json` lists summaries and `show` gives the content and diff. Verify by reading the row.
 
 ## 3. Web page
 
@@ -22,7 +22,7 @@
 - [x] 3.3 Add a web spec in `web/tests/` that opens a card with **Show more** and finds the full diff and the evidence turns, and that a compact card makes no detail request. Verify it fails before 3.2.
 - [x] 3.4 Add a test that `diffStat` in the web and the server line counts agree for the same diff and for a new skill.
 - [x] 3.5 Add the new strings (loading line, load error) in English, Chinese and Arabic in `web/src/lib/i18n/skills.ts`. Verify with `tests/web-translations-parity.test.ts`.
-- [x] 3.6 Update the proposal card text in `docs/web-ui.md`: the compact card uses list counts, **Show more** loads the full proposal. Verify by reading the section.
+- [x] 3.6 Update the proposal card text in `docs/web-ui/web-ui.md`: the compact card uses list counts, **Show more** loads the full proposal. Verify by reading the section.
 - [x] 3.7 Check the Skills page in the browser at 1280 px and 390 px: compact cards, **Show more**, **Apply**, **Reject** and **Undo**. Use `chrome-devtools`, or `orca-cli` if Chrome is missing. Record the result in the pull request.
 
 ## 4. Integration

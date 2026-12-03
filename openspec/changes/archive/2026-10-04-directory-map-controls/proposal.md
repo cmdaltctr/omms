@@ -24,6 +24,6 @@ None.
 
 ## Impact
 
-Changes affect `DirectoryMapsSection.tsx`, `web/src/lib/directory-maps.ts`, settings translations, focused tests, and `docs/web-ui-settings.md`. No new dependencies, model calls, import rules, or host adapter changes are required. Pi, OpenCode, and Claude Code receive the same controls.
+Changes affect `DirectoryMapsSection.tsx`, `web/src/lib/directory-maps.ts`, settings translations, focused tests, and `docs/web-ui/web-ui-settings.md`. No new dependencies, model calls, import rules, or host adapter changes are required. Pi, OpenCode, and Claude Code receive the same controls.
 
 The reported ineffective click has not been reproduced against the user's running app. Inspection confirms that Smart resolve already selects suggested rows and does not save. This proposal improves visibility and bulk review without claiming a runtime bug has been diagnosed.

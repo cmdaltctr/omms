@@ -30,4 +30,4 @@ None.
 - **Compatibility:** the handover works only when the old web app has this change. Web apps from 3.5.0 and earlier get the message and the next step.
 - **Hosts:** OpenCode is the only host that runs a web server inside its session, and it honours the step-aside request through the shared web server. Pi only registers the login item. No adapter changes.
 - **Not in scope:** handover at host start or at every web server start (option 2b). A future change can build on the same route.
-- **Docs:** `docs/cli.md` and `docs/web-ui.md`.
+- **Docs:** `docs/features/cli.md` and `docs/web-ui/web-ui.md`.

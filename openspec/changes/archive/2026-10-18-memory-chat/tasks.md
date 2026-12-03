@@ -38,8 +38,8 @@
 
 - [x] 7.1 Write a failing unit test for the citation parser: text and `[S1]` markers split into parts, unknown markers kept as text, and markup kept as text. Verify: the test fails before 7.2.
 - [x] 7.2 Implement the parser and the `ChatView`, `ConversationList`, `FolderRow`, `FolderDialog`, `MoveToFolderMenu`, `DeleteChatsDialog`, `MessageThread`, `AnswerBubble`, `CitationChip`, `SourceDialog`, `SearchDetails`, `ChatInput`, and `ChatSetupNotice` components with a typed API client. Verify: 7.1 passes, plus render specs for the setup notice (input disabled, missing names shown), a citation opening its source, a deleted-source note, search details, error with retry, a folder delete confirmation that states the chat count, select mode with Space to tick and a count of selected, and the open chat being deleted.
-- [x] 7.3 Write `docs/web-ui-chat.md`: setup, scope, how the search plan works, citations, where chats are stored, how to copy `chats.db` to another computer (stop the web app on both, copy, start; copying replaces the other computer's chats; projects without a git remote need a new scope), and that memory text goes to the external model provider. Add it to `docs/README.md` and link it from `docs/web-ui.md`. Verify: Prettier passes.
-- [x] 7.4 Add folders, moving chats, and deleting several chats to `docs/web-ui-chat.md`, and say that deleting a folder deletes its chats with no undo. Verify: Prettier passes.
+- [x] 7.3 Write `docs/web-ui/web-ui-chat.md`: setup, scope, how the search plan works, citations, where chats are stored, how to copy `chats.db` to another computer (stop the web app on both, copy, start; copying replaces the other computer's chats; projects without a git remote need a new scope), and that memory text goes to the external model provider. Add it to `docs/README.md` and link it from `docs/web-ui/web-ui.md`. Verify: Prettier passes.
+- [x] 7.4 Add folders, moving chats, and deleting several chats to `docs/web-ui/web-ui-chat.md`, and say that deleting a folder deletes its chats with no undo. Verify: Prettier passes.
 
 ## 8. Check
 

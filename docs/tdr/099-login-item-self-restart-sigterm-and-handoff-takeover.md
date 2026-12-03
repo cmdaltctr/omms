@@ -68,5 +68,5 @@ Revisit if macOS or systemd changes how `kickstart -k` / `systemctl restart` sig
 - `src/services/web-server.ts`
 - `tests/web-autostart.test.ts`
 - `tests/web-server-ownership.test.ts`
-- [TDR-036](./036-restart-waits-for-its-own-copy.md)
-- [TDR-072](./072-web-app-handover-left-the-port-empty.md)
+- [TDR-036](036-restart-waits-for-its-own-copy.md)
+- [TDR-072](072-web-app-handover-left-the-port-empty.md)

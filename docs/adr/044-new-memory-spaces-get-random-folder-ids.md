@@ -3,7 +3,7 @@
 - **Date:** 2026-11-07
 - **Status:** Proposed
 - **Deciders:** OMMS maintainer
-- **Change:** [`space-folder-ids`](../../openspec/changes/archive/space-folder-ids/proposal.md)
+- **Change:** [`space-folder-ids`](../../openspec/changes/archive/2026-11-08-space-folder-ids/proposal.md)
 
 ## Context
 

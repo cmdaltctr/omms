@@ -87,7 +87,7 @@ All three hosts reach the same web app, so the page change covers them equally. 
 - Web logic: `web/src/lib/components/memory/host-status.ts`, `use-host-statuses.ts`, `import-draft.ts`, `import-types.ts`, `import-model-blocker.ts`, `import-host-choice.ts`, new `import-checks.ts`, `import-estimate.ts`, `import-summary.ts`.
 - Web UI: `ImportSection.tsx`, `ImportOptions.tsx`, `HostSessionSelection.tsx`, `ImportFinish.tsx`, `ImportProgressBar.tsx`, `ImportResults.tsx`, `HostStatusHeader.tsx`, `HostView.tsx`, `MemoryOverview.tsx`, `MemoryView.tsx`, new `use-import-job.ts`, `use-quick-import.ts`, `ImportChecklist.tsx`, `ImportConfirmDialog.tsx`, `ImportCustomise.tsx`.
 - Text: `web/src/lib/i18n/settings.ts` (merge lines and the two `/import` keys), new `i18n/import-status.ts`, `i18n/import-flow.ts`, `i18n/import-result.ts`.
-- Docs: `docs/web-ui-memory.md`.
+- Docs: `docs/web-ui/web-ui-memory.md`.
 
 ## Risks / Trade-offs
 

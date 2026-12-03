@@ -19,7 +19,7 @@
 
 - [x] 3.1 Write a failing test in `web/tests/` that a preview with checked and unchecked groups starts with only the checked groups accepted, and that the "after" count follows them.
 - [x] 3.2 Change `CategoryCleanupDialog.show()` to accept only checked groups. Verify with the 3.1 test and a test that ticking an unchecked group includes it in the apply request.
-- [x] 3.3 Update the cleanup section of `docs/web-ui.md`: unchecked groups start unticked. Verify in the browser with the fake-data preview at 390 px and desktop width.
+- [x] 3.3 Update the cleanup section of `docs/web-ui/web-ui.md`: unchecked groups start unticked. Verify in the browser with the fake-data preview at 390 px and desktop width.
 
 ## 4. Records
 

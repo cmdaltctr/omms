@@ -14,7 +14,7 @@
 
 ## 3. Docs and gate
 
-- [x] 3.1 Update the AI Cleanup steps in `docs/web-ui.md`. Verify by reading the section.
+- [x] 3.1 Update the AI Cleanup steps in `docs/web-ui/web-ui.md`. Verify by reading the section.
 - [x] 3.2 Run `bun run ci:local` and `openspec validate minimise-ai-cleanup --strict`. Both pass.
 
 ## Workflow follow-up

@@ -63,6 +63,6 @@ Never edit `version` in `package.json` or `.claude-plugin/plugin.json` in the re
 
 ## References
 
-- [TDR-072](./072-web-app-handover-left-the-port-empty.md)
+- [TDR-072](072-web-app-handover-left-the-port-empty.md)
 - `bin/omms-launch.mjs` (`findCandidates`, `chooseCopy`), `hooks/hooks.json`
 - `tests/omms-launch.test.ts`

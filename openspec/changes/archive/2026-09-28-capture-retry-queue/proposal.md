@@ -31,5 +31,5 @@ When the capture model cannot be reached, OMMS loses that turn's memory. OpenCod
 
 - Code: `src/core/capture.ts` (error classification), a new queue module in `src/services/`, `src/adapters/pi/` and `src/services/auto-capture.ts` (queue on failure, drain on triggers), `src/index.ts` (OpenCode drain trigger), `src/adapters/opencode/opencode-provider.ts` (`httpStatus`), `src/adapters/opencode/backfill-startup.ts` (OpenCode drain registration), `src/config.ts`, `src/services/cleanup-service.ts`, `src/services/global-config-writer.ts`, `src/services/settings-snapshot.ts`, the web settings API and `web/src/lib/components/settings/DiagnosticsSection.tsx` with its i18n strings.
 - Storage: a new `capture_retry_queue` table in `user-prompts.db`. No change to existing tables.
-- Docs: `docs/web-ui-settings.md`, `docs/configuration.md`, `docs/using-memory.md`, a new ADR in `docs/adr/`, and `CLAUDE.md` Security.
+- Docs: `docs/web-ui/web-ui-settings.md`, `docs/start/configuration.md`, `docs/start/using-memory.md`, a new ADR in `docs/adr/`, and `CLAUDE.md` Security.
 - No new dependencies.

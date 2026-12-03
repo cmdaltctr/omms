@@ -30,5 +30,5 @@ None.
 
 - Server: `src/services/skill-learning/` (archive rule, archive service, a new grouping module), `src/core/skill-archive-operations.ts` (new modes), `src/services/storage/skills/` (lock table), skill HTTP routes, `src/cli/skills-command.ts`, agent tool descriptions in `src/core/skills-tool.ts`.
 - Web: `web/src/lib/components/skills/` (filter control, ranked list, unused list, new dialogs), `web/src/lib/skills-api.ts`, `web/src/lib/skills-modified.ts`, en/zh/ar text.
-- Docs: `docs/skill-learning.md`, `docs/cli.md`, `docs/web-ui.md`; one ADR for the grouped archive layout.
+- Docs: `docs/features/skill-learning.md`, `docs/features/cli.md`, `docs/web-ui/web-ui.md`; one ADR for the grouped archive layout.
 - No change to how skills are recorded, ranked or drafted. No new database file. The embedding model is the one already configured; grouping keeps vectors in memory only.

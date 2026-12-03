@@ -32,7 +32,7 @@
 
 ## 6. Documentation and gate
 
-- [x] 6.1 Update `docs/using-memory.md` (how categories are matched, labelled and listed) and `docs/cli.md` (the new command, with the preview step first).
+- [x] 6.1 Update `docs/start/using-memory.md` (how categories are matched, labelled and listed) and `docs/features/cli.md` (the new command, with the preview step first).
 - [x] 6.2 Add a TDR in `docs/tdr/` for the spelling-variant finding, with the live counts (754 categories for 760 preferences, 1,573 labels in total, 77 with acronyms or proper names) and the reason lower case was rejected. Add it to the folder index.
 - [x] 6.3 Run `openspec validate normalise-profile-categories --strict`. Verify no findings.
 - [x] 6.4 Run `bun run ci:local` and capture its real exit code. Verify it is 0.

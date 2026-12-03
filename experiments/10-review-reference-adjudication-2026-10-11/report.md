@@ -5,7 +5,7 @@
 - **Size**: Standard
 - **Status**: COMPLETE — reference frozen; 22 of 140 labels changed; Experiment 06 verdict unchanged (2026-10-11)
 - **Operator**: Dr Muhammad Aizat Md Hawari, with implementation and agent sessions
-- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/evaluate-memory-decision-models/proposal.md); Experiments 01, 05, 06 and 09
+- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md); Experiments 01, 05, 06 and 09
 
 ## Answer
 

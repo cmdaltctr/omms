@@ -75,4 +75,4 @@ or existing assertion changed.
 
 - `tests/web-profile-catch-up.test.ts`
 - `src/importer/profile-backlog.ts`
-- [TDR-028](./028-test-shutdown-state-and-child-deadlines.md)
+- [TDR-028](028-test-shutdown-state-and-child-deadlines.md)

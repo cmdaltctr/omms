@@ -32,7 +32,7 @@ CLAUDE.md asks for the host registry to be its own OpenSpec change. This is that
 - Build the per-host objects, the import-run rows and the host messages from the registry, so a fourth host edits 4 shared `src/` files: `src/shared/hosts.ts`, `src/importer/host-importers.ts`, `src/services/ai/live-model-choice.ts`, and the help text in `src/cli/index.ts`.
 - Move the two config parsers that `src/config.ts` takes from the importer (`parseBackfillModel`, `parseImportPathMaps`, `parseIgnoredDirectories`) to `src/utils/`.
 - Fix the web memory edit: take `withScopeWriteLock` for the memory's scope and replace the row through `replaceMemoryRow`, the same path as `client.ts`. Add a regression test that fails on the current code. Bug score: likelihood 2 × impact 2 = 4.
-- Docs: correct the stale counts in `AGENTS.md` (host branches, file-size baseline), update `docs/shared-core.md` (registry, `src/shared/`, ratchets, new-host steps), add ADR 050 for the registry and the ratchets, add TDR 081 for the write-lock fix, and add both to their indexes.
+- Docs: correct the stale counts in `AGENTS.md` (host branches, file-size baseline), update `docs/development/shared-core.md` (registry, `src/shared/`, ratchets, new-host steps), add ADR 050 for the registry and the ratchets, add TDR 081 for the write-lock fix, and add both to their indexes.
 
 No user-visible behaviour changes. Every API response, error text, CLI usage text and web screen stays the same. Nothing here is breaking.
 
@@ -73,6 +73,6 @@ None.
 - Changed code (built from the registry, after review): `src/importer/{import-runs,import-args,import-readiness,map-suggestions,settings-models,import-sessions,web-import-jobs,record-past-turns}.ts`, `src/services/{capture-attempt-store,capture-retry-queue,settings-snapshot}.ts`, `src/cli/skills-record-past.ts`, and two message lines in `src/services/web-server.ts`.
 - Web: `web/src/lib/host-label.ts`, `web/src/lib/auto-import-settings.ts`, `web/src/lib/components/memory/DirectoryMapsSection.tsx` (type lines only).
 - Tests: 6 new test files and 1 helper; pattern updates in `tests/pi-adapter-boundary.test.ts` and `tests/claude-code-adapter-boundary.test.ts`; import-path updates in `tests/import-path-maps.test.ts`, `tests/omms-config.test.ts` and `tests/backfill-model.test.ts`; added characterisation cases (no assertion changed) in `tests/{import-runs,import-args,import-readiness,import-handled-listing,skills-record-past,web-settings-api}.test.ts`.
-- Docs: `AGENTS.md`, `docs/shared-core.md`, `docs/adr/050-*.md`, `docs/adr/ADR_README.md`, `docs/tdr/081-*.md`, `docs/tdr/README.md`.
+- Docs: `AGENTS.md`, `docs/development/shared-core.md`, `docs/adr/050-*.md`, `docs/adr/ADR_README.md`, `docs/tdr/081-*.md`, `docs/tdr/README.md`.
 - About 70 files in one pull request. No dependency, config key, default or API change.
 - Release: `refactor:` and `test:` commits are hidden from the changelog; the write-lock fix is a `fix:` commit and starts a patch release.

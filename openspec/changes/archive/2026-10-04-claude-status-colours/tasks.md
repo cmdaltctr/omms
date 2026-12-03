@@ -23,9 +23,9 @@
 
 ## 4. Docs
 
-- [x] 4.1 Update the "Status line" section of `docs/claude-code-adapter.md`: where the label shows, the three colours, the `connecting` state, and that the old `⚠` row is gone. Update the matching line in `docs/upgrading.md` and the minimum version if it changed.
-- [x] 4.2 Update `docs/ci.md` if the test file name or script changed.
-      No change: `docs/ci.md` names only the test file, which kept its name.
+- [x] 4.1 Update the "Status line" section of `docs/hosts/claude-code-adapter.md`: where the label shows, the three colours, the `connecting` state, and that the old `⚠` row is gone. Update the matching line in `docs/start/upgrading.md` and the minimum version if it changed.
+- [x] 4.2 Update `docs/development/ci.md` if the test file name or script changed.
+      No change: `docs/development/ci.md` names only the test file, which kept its name.
 
 ## 5. Verify
 

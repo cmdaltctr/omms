@@ -25,7 +25,7 @@
 ## 5. Text, docs and gate
 
 - [x] 5.1 Add every new string in English, Chinese and Arabic. Verify with `tests/web-translations-parity.test.ts`.
-- [x] 5.2 Update `docs/web-ui-memory.md` and `docs/web-ui-settings.md`.
+- [x] 5.2 Update `docs/web-ui/web-ui-memory.md` and `docs/web-ui/web-ui-settings.md`.
 - [x] 5.3 Browser check with synthetic data at 1280 px and 390 px, light and dark, English and Arabic.
 - [x] 5.4 Run `bun run ci:local` and `openspec validate host-capture-time-and-date-formats --strict`. Both pass.
 

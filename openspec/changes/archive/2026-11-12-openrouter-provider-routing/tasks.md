@@ -24,7 +24,7 @@
 
 ## 4. Docs and checks
 
-- [x] 4.1 `docs/web-ui-settings.md`: External API preset and OpenRouter routing. `docs/configuration.md`: `memoryExtraParams.provider` example.
+- [x] 4.1 `docs/web-ui/web-ui-settings.md`: External API preset and OpenRouter routing. `docs/start/configuration.md`: `memoryExtraParams.provider` example.
 - [x] 4.2 Mutation check on 1.1 and 1.4.
 - [x] 4.3 Browser check at 1280 px and 390 px in a scratch home on a free port, with a real model list from OpenRouter and no key.
 - [x] 4.4 `bun run check`, `bun run build`, `bun run ci:local` exit 0.

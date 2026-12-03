@@ -24,5 +24,5 @@ None.
 
 - Web: a new picker component under `web/src/lib/components/memorisation/`, a small change to `MemorisationView` and `useMemorisationLabels`, one API call in `memorisation-api.ts`, English, Chinese and Arabic strings.
 - Server: one route in `src/services/memorisation-routes.ts`, one store function, one pure counting function in `src/core/memorisation.ts`.
-- Docs: `docs/web-ui-memory.md` and `docs/using-memory.md`.
+- Docs: `docs/web-ui/web-ui-memory.md` and `docs/start/using-memory.md`.
 - No change to stored data, to the `memory` tool or to the CLI. No new dependency.

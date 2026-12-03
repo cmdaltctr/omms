@@ -29,4 +29,4 @@ The host self-update change (PR #249, ADR-045) left the web app manual: a releas
 - `web/src/lib/web-status.ts`: reload the page when the status answers with a new instance.
 - `web/src/lib/components/settings/ExternalApiSection.tsx`, `web/src/lib/components/settings/ModelsSection.tsx`: compact-width wrappers.
 - Tests: `tests/web-update-check.test.ts` (or a new `tests/web-auto-update.test.ts`), web UI specs for the reload and the widths.
-- Docs: `UPDATES.md`, `docs/upgrading.md`, `docs/web-ui.md`, a new ADR (web app self-update) with its index entry.
+- Docs: `docs/start/updates.md`, `docs/start/upgrading.md`, `docs/web-ui/web-ui.md`, a new ADR (web app self-update) with its index entry.

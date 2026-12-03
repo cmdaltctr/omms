@@ -32,5 +32,5 @@ None.
 ## Impact
 
 - Code: new `src/services/claude-folder.ts`, `src/config.ts`, `src/importer/claude-reader.ts`, `src/importer/import-sources.ts`, `src/importer/import-readiness.ts`, `src/importer/import-sessions.ts`, `src/importer/run-import.ts`, `src/importer/claude-hook-api.ts`, `src/services/settings-snapshot.ts`, `src/services/global-config-writer.ts`, `web/src/lib/components/settings/`, `web/src/lib/i18n/settings.ts`.
-- Docs: `docs/web-ui-settings.md`, `docs/configuration.md`, `docs/claude-code-adapter.md`, `docs/claude-code-history-import.md`.
+- Docs: `docs/web-ui/web-ui-settings.md`, `docs/start/configuration.md`, `docs/hosts/claude-code-adapter.md`, `docs/import/claude-code-history-import.md`.
 - No breaking change. With the key empty, the behaviour of PR #53 stays.

@@ -33,7 +33,7 @@ None. The category label rules and the category list in the profile prompt stay 
 - Shared services (`src/services/user-profile/`): a category cleanup service (grouping, model check, apply, undo). It reuses `canonicaliseCategories`, the embedding service, the profile model resolution of the existing AI cleanup, and `updateProfile` with its changelog.
 - Web API: preview, apply and undo endpoints beside `/api/user-profile/ai-cleanup`.
 - Web UI: a button and a review dialog on the Profile page, in English, Chinese and Arabic.
-- CLI: one new command; `docs/cli.md`, `docs/using-memory.md` and `docs/web-ui.md` updated.
+- CLI: one new command; `docs/features/cli.md`, `docs/start/using-memory.md` and `docs/web-ui/web-ui.md` updated.
 - Model use: one embedding per distinct category name per run, and one profile model call per 20 groups. The model receives category names and up to three example descriptions per name, the same profile data the existing AI cleanup already sends to the same model.
 - Storage: one small table in the profile database records each cleanup's renames, so undo works after the profile changelog (5 entries kept) has moved on. No new dependencies.
 - Depends on `normalise-profile-categories` (merged into `integration`).

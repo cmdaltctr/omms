@@ -17,7 +17,7 @@ Memories are stored locally, by default in `~/.omms/data`. Embeddings run
 locally by default; the first use downloads a search model. Capture and profile
 learning make additional model calls that can send conversation content to your
 chosen provider and incur costs. Remote embeddings are optional. OMMS removes
-text inside `<private>` tags before storage. See [Configuration](docs/configuration.md)
+text inside `<private>` tags before storage. See [Configuration](docs/start/configuration.md)
 for model choices and privacy controls.
 
 ## Set up
@@ -31,7 +31,7 @@ npx om-memory-system@latest setup
 
 Add `--dry-run` to see the plan and change nothing, or `--yes` to skip the
 question. Running it again changes nothing for a host that is already set up.
-See [CLI: setup](docs/cli.md#setup).
+See [CLI: setup](docs/features/cli.md#setup).
 
 You need these versions:
 
@@ -45,7 +45,7 @@ You need these versions:
 
 > Automatic history import is enabled by default and makes model calls.
 > To disable it before your first session, set `"autoBackfill": false` in
-> `~/.config/omms/omms.jsonc`. See [Automatic import](docs/web-ui-memory.md#automatic-import).
+> `~/.config/omms/omms.jsonc`. See [Automatic import](docs/web-ui/web-ui-memory.md#automatic-import).
 
 To install into one host by hand, follow its section.
 
@@ -64,7 +64,7 @@ Or run:
 opencode plugin add om-memory-system
 ```
 
-Restart OpenCode. The [OpenCode guide](docs/opencode-adapter.md#installation)
+Restart OpenCode. The [OpenCode guide](docs/hosts/opencode-adapter.md#installation)
 covers plugin management and its additional `cli.json` configuration.
 
 ### Pi
@@ -73,11 +73,11 @@ covers plugin management and its additional `cli.json` configuration.
 pi install npm:om-memory-system
 ```
 
-Restart Pi. See the [Pi guide](docs/pi-adapter.md).
+Restart Pi. See the [Pi guide](docs/hosts/pi-adapter.md).
 
 ### Claude Code
 
-Install the OMMS plugin using the [Claude Code guide](docs/claude-code-adapter.md#installation).
+Install the OMMS plugin using the [Claude Code guide](docs/hosts/claude-code-adapter.md#installation).
 Capture and profile learning require a configured external API; retrieval and
 manual memory operations remain available without it. A global npm install is optional.
 
@@ -85,7 +85,7 @@ manual memory operations remain available without it. A global npm install is op
 
 Run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`, then start a new
 conversation. OMMS is tested with the `agy` CLI only. The App and
-the IDE are not tested. Capture needs the external API, as for Claude Code. See the [Antigravity guide](docs/antigravity-adapter.md).
+the IDE are not tested. Capture needs the external API, as for Claude Code. See the [Antigravity guide](docs/hosts/antigravity-adapter.md).
 
 ### Check it works
 
@@ -94,13 +94,13 @@ npx om-memory-system@latest doctor
 ```
 
 It prints one row for each check with a plain fix for any row that fails, and
-exits 1 when a check fails. See [CLI: doctor](docs/cli.md#doctor).
+exits 1 when a check fails. See [CLI: doctor](docs/features/cli.md#doctor).
 
 ### Model and web app
 
 With no model settings, OpenCode and Pi use the session model. You can choose a
 host model or configure an external API under **Settings**. Claude Code and
-Antigravity use only the external API. See [Choosing the model](docs/configuration.md#choosing-the-model)
+Antigravity use only the external API. See [Choosing the model](docs/start/configuration.md#choosing-the-model)
 for the selection order and credentials.
 
 Start a host session, then open [http://127.0.0.1:4747](http://127.0.0.1:4747).
@@ -110,7 +110,7 @@ an earlier decision.
 
 Each host adds only the memories that match your prompt. An optional setting
 also adds matching memories to the first message of a new session. See
-[Host differences](docs/using-memory.md#host-differences).
+[Host differences](docs/start/using-memory.md#host-differences).
 
 ### Terminal command (optional)
 
@@ -121,7 +121,7 @@ npm install -g om-memory-system
 om-memory-system --version
 ```
 
-See the [CLI reference](docs/cli.md) for manual memory operations and history imports.
+See the [CLI reference](docs/features/cli.md) for manual memory operations and history imports.
 
 ## Inside OMMS
 
@@ -145,11 +145,11 @@ cannot be saved.
 
 ### Memory spaces
 
-Keep separate stores for separate lines of work. The Spaces item in the web app sidebar opens a page with one card for each space. Switching a space applies to every host. Memories can be copied or moved between spaces, exported to a shareable file and imported into a new space, and a space can read the spaces it links. See [Memory spaces](docs/memory-spaces.md).
+Keep separate stores for separate lines of work. The Spaces item in the web app sidebar opens a page with one card for each space. Switching a space applies to every host. Memories can be copied or moved between spaces, exported to a shareable file and imported into a new space, and a space can read the spaces it links. See [Memory spaces](docs/features/memory-spaces.md).
 
 ### Memorisations
 
-Save an exact note on purpose and fetch it later by ID, such as `ms-4k7q2p`, or by a close description. A memorisation stays out of automatic recall and cleanup, and the Memorisation page lists, labels, filters and deletes them. See [Memorise and recall](docs/using-memory.md#memorise-and-recall).
+Save an exact note on purpose and fetch it later by ID, such as `ms-4k7q2p`, or by a close description. A memorisation stays out of automatic recall and cleanup, and the Memorisation page lists, labels, filters and deletes them. See [Memorise and recall](docs/start/using-memory.md#memorise-and-recall).
 
 ### Settings
 
@@ -159,27 +159,27 @@ Choose models and manage access. Diagnostics show capture outcomes and component
 
 ## Documentation
 
-| Guide                                       | Covers                                                            |
-| ------------------------------------------- | ----------------------------------------------------------------- |
-| [Using memory](docs/using-memory.md)        | Daily use, capture, recall, memorisations and the user profile    |
-| [Web UI](docs/web-ui.md)                    | Starting the app, browsing memories and safe network access       |
-| [Memory page](docs/web-ui-memory.md)        | One card per host, imports, shared settings and avatars           |
-| [Settings page](docs/web-ui-settings.md)    | Models, credentials, diagnostics and profile identities           |
-| [Configuration](docs/configuration.md)      | Config files, model selection, privacy and embeddings             |
-| [Moving projects](docs/moving-projects.md)  | Folder moves, backup and restore                                  |
-| [Updating and upgrading](docs/upgrading.md) | Updates, version pinning and older stores                         |
-| [CLI reference](docs/cli.md)                | Terminal commands                                                 |
-| [Memory spaces](docs/memory-spaces.md)      | Separate stores, the Spaces page, backups and the `space` command |
-| [Skill learning](docs/skill-learning.md)    | Opt-in turn recording, skill ranking and draft review             |
-| [For developers](docs/developers.md)        | Building, testing and architecture                                |
-| [Contributing](CONTRIBUTING.md)             | Development workflow and pull requests                            |
+| Guide                                             | Covers                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| [Using memory](docs/start/using-memory.md)        | Daily use, capture, recall, memorisations and the user profile    |
+| [Web UI](docs/web-ui/web-ui.md)                   | Starting the app, browsing memories and safe network access       |
+| [Memory page](docs/web-ui/web-ui-memory.md)       | One card per host, imports, shared settings and avatars           |
+| [Settings page](docs/web-ui/web-ui-settings.md)   | Models, credentials, diagnostics and profile identities           |
+| [Configuration](docs/start/configuration.md)      | Config files, model selection, privacy and embeddings             |
+| [Moving projects](docs/start/moving-projects.md)  | Folder moves, backup and restore                                  |
+| [Updating and upgrading](docs/start/upgrading.md) | Updates, version pinning and older stores                         |
+| [CLI reference](docs/features/cli.md)             | Terminal commands                                                 |
+| [Memory spaces](docs/features/memory-spaces.md)   | Separate stores, the Spaces page, backups and the `space` command |
+| [Skill learning](docs/features/skill-learning.md) | Opt-in turn recording, skill ranking and draft review             |
+| [For developers](docs/development/developers.md)  | Building, testing and architecture                                |
+| [Contributing](CONTRIBUTING.md)                   | Development workflow and pull requests                            |
 
-History import guides: [OpenCode](docs/opencode-history-import.md),
-[Pi](docs/pi-history-import.md), [Claude Code](docs/claude-code-history-import.md)
-and [Antigravity](docs/antigravity-history-import.md).
-See [UPDATES.md](UPDATES.md) for host update commands and
+History import guides: [OpenCode](docs/import/opencode-history-import.md),
+[Pi](docs/import/pi-history-import.md), [Claude Code](docs/import/claude-code-history-import.md)
+and [Antigravity](docs/import/antigravity-history-import.md).
+See [How OMMS updates](docs/start/updates.md) for host update commands and
 [CHANGELOG.md](CHANGELOG.md) for release changes. Existing `opencode-mem` users
-can follow the [migration guide](docs/omms-migration.md).
+can follow the [migration guide](docs/start/omms-migration.md).
 
 ## Licence
 

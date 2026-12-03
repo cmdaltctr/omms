@@ -47,7 +47,7 @@
 
 ## 7. Docs and checks
 
-- [x] 7.1 Update `docs/web-ui-settings.md` for the suggestion rules and confidence labels, Smart resolve ticks, Ignore and Restore, grouped saved maps, the keep-after-import note, and collapsed Automatic import cards. Document `importIgnoredDirectories` in the config guide.
+- [x] 7.1 Update `docs/web-ui/web-ui-settings.md` for the suggestion rules and confidence labels, Smart resolve ticks, Ignore and Restore, grouped saved maps, the keep-after-import note, and collapsed Automatic import cards. Document `importIgnoredDirectories` in the config guide.
 - [x] 7.2 Run `bun run check` and the focused test files for each changed module.
 - [x] 7.3 Build and open the settings page in the worktree. Measure the section heights again. Check that the 22 live rows split into 13 maps (2 guesses), 8 ignore proposals, and 1 row without a target, without confirming anything against the real global config. Check one Confirm, Ignore, and Restore against a test config. Check 200% zoom and narrow width.
   - Done 2026-10-06. Heights (test config, 31 saved maps): Directory maps 494 px (was 3,863), Automatic import 384 px (was 1,180), all cards collapsed.

@@ -67,4 +67,4 @@ The name `omms-memory` does not change, so Claude Code users keep the command th
 - `src/adapters/opencode/package-skills.ts`, `src/index.ts`, `src/v2/adapter.ts`, `package.json`
 - `tests/claude-plugin-assets.test.ts`, `tests/package-skills.test.ts`, `tests/opencode-skills.test.ts`, `tests/memory-context-header.test.ts`, `tests/memory-tool-description.test.ts`
 - ADR-013: Claude Code host through hooks and the web app
-- [Using memory](../using-memory.md#the-omms-memory-skill)
+- [Using memory](../start/using-memory.md#the-omms-memory-skill)

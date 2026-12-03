@@ -53,5 +53,5 @@ None.
 - Suggestions: `src/importer/map-suggestions.ts` (new rules, suggestion kind and confidence), `src/importer/web-import-api.ts` and `src/services/web-server.ts` (pass known projects from the store), `src/services/shard-inventory-service.ts` (read-only project list, no change to its behaviour).
 - Server: `src/config.ts` (new `importIgnoredDirectories`, global only), `src/services/global-config-writer.ts`, `src/services/settings-snapshot.ts`, `src/services/web-server.ts` (subtract ignored sessions from `counts.unresolved` in `/api/settings/backfill`).
 - Tests: `tests/web-directory-maps.test.ts`, `tests/map-suggestions.test.ts`, `tests/import-path-maps.test.ts`, `tests/global-config-writer.test.ts`, `tests/backfill-state.test.ts`.
-- Docs: `docs/web-ui-settings.md`.
+- Docs: `docs/web-ui/web-ui-settings.md`.
 - No change to import resolution, the import ledger, or history files. Suggestions never write to OpenCode's database, the memory store, or git. All three hosts get the same UI and the same suggestion rules.

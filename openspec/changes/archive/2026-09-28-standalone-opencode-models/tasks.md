@@ -27,7 +27,7 @@
 
 ## 5. Docs and records
 
-- [x] 5.1 Update `docs/web-ui-settings.md`: the login web app lists OpenCode models, what each reason means, and that project-level OpenCode providers must be typed. Verify: `bun run check` passes the Markdown format check.
+- [x] 5.1 Update `docs/web-ui/web-ui-settings.md`: the login web app lists OpenCode models, what each reason means, and that project-level OpenCode providers must be typed. Verify: `bun run check` passes the Markdown format check.
 - [x] 5.2 Add a TDR in `docs/tdr/` about the OpenCode v2 server API: the SDK 1.18 launcher and client mismatch, the password, the empty first reply, and the provider keys in `/api/model`. Add it to `docs/tdr/README.md`. Verify: the file and index entry exist.
 
 ## 6. End-to-end check

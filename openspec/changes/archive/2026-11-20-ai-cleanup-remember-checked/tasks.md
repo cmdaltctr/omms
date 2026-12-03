@@ -36,7 +36,7 @@ Run every command in the worktree `omms-feat-ai-cleanup-remember-checked`. Run `
 
 ## 5. Docs and records
 
-- [x] 5.1 Update the AI Cleanup section of `docs/web-ui.md` (steps 1 to 5 and the note on "Nothing is saved"): nothing is ticked on open; the five shortcuts and what each picks; the skipped line; what marks a memory and what clears the mark; Back keeps the marks of kept memories; Stop marks nothing; Clean All rechecks everything. Use British English and ASD-STE100 sentences. Verify: Prettier passes, and `grep -n "default" docs/web-ui.md` shows no line that still calls Low Freq the default.
+- [x] 5.1 Update the AI Cleanup section of `docs/web-ui/web-ui.md` (steps 1 to 5 and the note on "Nothing is saved"): nothing is ticked on open; the five shortcuts and what each picks; the skipped line; what marks a memory and what clears the mark; Back keeps the marks of kept memories; Stop marks nothing; Clean All rechecks everything. Use British English and ASD-STE100 sentences. Verify: Prettier passes, and `grep -n "default" docs/web-ui/web-ui.md` shows no line that still calls Low Freq the default.
 - [x] 5.2 Grep `docs/` and `README.md` for "Low Freq" and "Select All" and update each hit. Verify: the grep shows no stale line.
 - [x] 5.3 Write ADR-053 in `docs/adr/` (side table keyed by a content hash, mark times, frequency in the key) and add it to `docs/adr/ADR_README.md`. Add one line to `docs/README.md` only if a new guide file is added (none is planned).
 

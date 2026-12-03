@@ -5,7 +5,7 @@
 - **Size**: Standard
 - **Status**: INCONCLUSIVE (AI reference); functional FAIL — both arms failed calibration (2026-10-11)
 - **Operator**: Dr Muhammad Aizat Md Hawari, with an implementation agent after approval
-- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/evaluate-memory-decision-models/proposal.md); Experiments 03, 04, 05 and 06
+- **Related**: [evaluate-memory-decision-models change](../../openspec/changes/archive/2026-10-13-evaluate-memory-decision-models/proposal.md); Experiments 03, 04, 05 and 06
 
 ## Answer
 
