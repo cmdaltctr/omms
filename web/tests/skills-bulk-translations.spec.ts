@@ -21,6 +21,8 @@ const messages = new Set<string>();
 for (const file of files) {
   for (const match of readFileSync(file, "utf8").matchAll(/"((?:[^"\\\n]|\\.)+)"/g)) {
     const text = match[1]!;
+    // Keyboard key names such as "ArrowLeft" are code, not messages.
+    if (/^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(text)) continue;
     if (/^[A-Z{]/.test(text) && /[a-z]/.test(text)) messages.add(text);
   }
 }
