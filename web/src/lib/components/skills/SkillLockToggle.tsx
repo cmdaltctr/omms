@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Loader, Lock, LockOpen } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import { archiveReasonText } from "$lib/skills-api";
 import { skillsArchiveApi } from "$lib/skills-archive-api";
 import { fill } from "$lib/skills-model";
 import { Callout } from "./Callout";
+import { DisabledHint } from "./DisabledHint";
 
 /**
  * Asks before it locks or unlocks one skill: what the change does, then Cancel or confirm.
@@ -34,6 +35,9 @@ export function LockDialog({
   const s = useSettingsText();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
+  const cancelHintId = useId();
+  const confirmHintId = useId();
+  const busyText = s(next ? "Locking…" : "Unlocking…");
 
   async function confirm() {
     setRunning(true);
@@ -67,16 +71,31 @@ export function LockDialog({
         {running ? (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader className="size-4 animate-spin" aria-hidden="true" />
-            {s(next ? "Locking…" : "Unlocking…")}
+            {busyText}
           </p>
         ) : null}
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={running} onClick={onClose}>
-            {s("Cancel")}
-          </Button>
-          <Button type="button" disabled={running} onClick={() => void confirm()}>
-            {s(next ? "Lock" : "Unlock")}
-          </Button>
+          <DisabledHint hint={running ? busyText : ""} id={cancelHintId}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={running}
+              aria-describedby={running ? cancelHintId : undefined}
+              onClick={onClose}
+            >
+              {s("Cancel")}
+            </Button>
+          </DisabledHint>
+          <DisabledHint hint={running ? busyText : ""} id={confirmHintId}>
+            <Button
+              type="button"
+              disabled={running}
+              aria-describedby={running ? confirmHintId : undefined}
+              onClick={() => void confirm()}
+            >
+              {s(next ? "Lock" : "Unlock")}
+            </Button>
+          </DisabledHint>
         </DialogFooter>
       </DialogContent>
     </Dialog>

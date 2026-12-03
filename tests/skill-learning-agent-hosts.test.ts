@@ -288,6 +288,8 @@ describe("every host's skills tool has the bulk archive and lock modes", () => {
       expect(description).toContain("each group's name and its skills' paths as strings");
       // The paths of the skills shown without a group pin the confirmation to the preview.
       expect(description).toContain("in skills, the paths of the skills shown without a group");
+      // A removed group's skills go in skills too, or the explicit list leaves them in place.
+      expect(description).toContain("the paths of the skills in any group the user removed");
     }
   });
 });

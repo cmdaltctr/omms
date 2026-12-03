@@ -355,8 +355,9 @@ type RunMode = (mode: string, args: CliOperationArgs) => Promise<SkillOperationR
 /**
  * `auto-archive --yes` with no `--groups` confirms the preview's groups and flat
  * skills as they are: it previews first, then sends the groups and the flat skills'
- * paths back with `confirm`, so a skill the preview never listed stays in place. A
- * failed preview stops there and moves nothing. Every other call runs once.
+ * paths back with `confirm`, so a skill the preview never listed stays in place. An
+ * explicit `--skills` list replaces the flat paths, so only those move besides the
+ * groups. A failed preview stops there and moves nothing. Every other call runs once.
  */
 export async function confirmWithPreviewGroups(
   mode: string,
@@ -373,7 +374,7 @@ export async function confirmWithPreviewGroups(
   return run(mode, {
     ...args,
     groups: data.groups as ArchiveGroup[],
-    skills: data.flat.map((row) => row.path),
+    skills: args.skills ?? data.flat.map((row) => row.path),
   });
 }
 

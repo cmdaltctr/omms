@@ -450,6 +450,49 @@ describe("skills archive-all, auto-archive, lock and unlock", () => {
     expect(existsSync(file("cloudflare-d1"))).toBe(true);
   });
 
+  it("auto-archive --yes --skills without --groups keeps the explicit skills, not the preview's flat rows", async () => {
+    const groups = [{ name: "cloudflare", skills: ["a", "b"] }];
+    const flat = [
+      { name: "x", path: "/s/x/SKILL.md", target: "t" },
+      { name: "y", path: "/s/y/SKILL.md", target: "t" },
+    ];
+    const seen: any[] = [];
+    const run = async (mode: string, args: any) => {
+      seen.push(args);
+      return { success: true, mode, code: "preview", text: "ok", data: { groups, flat } };
+    };
+    await confirmWithPreviewGroups(
+      "auto-archive",
+      { confirm: true, skills: ["/s/x/SKILL.md"] },
+      run
+    );
+    expect(seen[1]).toMatchObject({ confirm: true, groups, skills: ["/s/x/SKILL.md"] });
+    seen.length = 0;
+    await confirmWithPreviewGroups("auto-archive", { confirm: true, skills: [] }, run);
+    expect(seen[1]).toMatchObject({ confirm: true, groups, skills: [] });
+  });
+
+  it("from the terminal: auto-archive --yes --skills moves only the named flat skills", async () => {
+    const skillsDir = join(project, "skills");
+    const file = (name: string) => join(skillsDir, name, "SKILL.md");
+    for (const name of ["alpha-one", "beta-two", "gamma-three"]) {
+      mkdirSync(join(skillsDir, name), { recursive: true });
+      writeFileSync(file(name), `---\nname: ${name}\ndescription: ${name}\n---\nBody\n`);
+    }
+    const done = await command([
+      "auto-archive",
+      "--by",
+      "name",
+      "--yes",
+      "--skills",
+      JSON.stringify([file("alpha-one")]),
+    ]);
+    expect(done.code).toBe(0);
+    expect(existsSync(file("alpha-one"))).toBe(false);
+    expect(existsSync(file("beta-two"))).toBe(true);
+    expect(existsSync(file("gamma-three"))).toBe(true);
+  });
+
   it("auto-archive --yes stops at a failed preview and moves nothing", async () => {
     const calls: string[] = [];
     const result = await confirmWithPreviewGroups(

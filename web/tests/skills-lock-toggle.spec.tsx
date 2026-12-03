@@ -8,6 +8,7 @@ const { UnusedSkillRow } = await import("../src/lib/components/skills/UnusedSkil
 const { SkillLockToggle, LockDialog } =
   await import("../src/lib/components/skills/SkillLockToggle.tsx");
 const { Callout } = await import("../src/lib/components/skills/Callout.tsx");
+const { DisabledHint } = await import("../src/lib/components/skills/DisabledHint.tsx");
 const { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } =
   await import("../src/lib/components/ui/dialog.tsx");
 const { Button } = await import("../src/lib/components/ui/button.tsx");
@@ -19,6 +20,7 @@ const own = [
   SkillLockToggle,
   LockDialog,
   Callout,
+  DisabledHint,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -138,6 +140,34 @@ describe("lock toggle on Unused rows", () => {
     expect(button(tree, "Unlock s-rare")?.props["aria-pressed"]).toBe(true);
     expect(changed).toBe(1);
   });
+
+  it.each([
+    ["Lock s-rare", "Lock", "Locking…"],
+    ["Unlock s-kept", "Unlock", "Unlocking…"],
+  ])(
+    "while %p runs, Cancel and Confirm stay visible, disabled, and say why",
+    async (rowLabel, confirmLabel, reason) => {
+      installFetch(() => new Promise(() => {}));
+      let tree = await settle(list(), own);
+      (button(tree, rowLabel)!.props.onClick as () => void)();
+      tree = await settle(list(), own);
+      // Before the request there is nothing to explain.
+      for (const label of ["Cancel", confirmLabel]) {
+        expect(dialogButton(tree, label)!.props["aria-describedby"]).toBeUndefined();
+      }
+      void (dialogButton(tree, confirmLabel)!.props.onClick as () => Promise<void>)();
+      tree = await settle(list(), own);
+      const reasonOf = (id: unknown) => {
+        const span = tree.find((node) => node.props.id === id);
+        return [span?.props.children].flat().join("");
+      };
+      for (const label of ["Cancel", confirmLabel]) {
+        const control = dialogButton(tree, label)!;
+        expect(control.props.disabled).toBe(true);
+        expect(reasonOf(control.props["aria-describedby"])).toBe(reason);
+      }
+    }
+  );
 
   it("unlocks a locked skill through the unlock route after Confirm", async () => {
     const requests = installFetch(() => ({ body: { success: true, code: "ok", data: {} } }));

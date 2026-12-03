@@ -216,8 +216,13 @@ async function autoArchiveConfirm(
   for (const group of groups) {
     const { matched, missing } = resolveRefs(group.skills, scope);
     results.push(...missing.map((m) => ({ ...m, group: group.name })));
-    const entries = matched.filter((e) => !claimed.has(e.path));
-    entries.forEach((e) => claimed.add(e.path));
+    // Claiming each path as it is read also drops a skill listed twice, so it counts once.
+    const entries: SkillIndexEntry[] = [];
+    for (const e of matched) {
+      if (claimed.has(e.path)) continue;
+      claimed.add(e.path);
+      entries.push(e);
+    }
     planned.push({ name: group.name, entries, movable: await movableOf(entries) });
   }
   // A group with fewer than two skills that can move is no group: its skills go flat.

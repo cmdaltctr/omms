@@ -563,6 +563,38 @@ describe("auto-archive group size", () => {
   });
 });
 
+describe("auto-archive group size with repeated entries", () => {
+  it("counts a skill listed twice once: the group of one skill archives flat", async () => {
+    addSkill(watched, "a-old");
+    const s = await setup();
+    const path = join(watched, "a-old", "SKILL.md");
+    const done = await s.run("auto-archive", {
+      confirm: true,
+      groups: [{ name: "twice", skills: [path, "a-old", path] }],
+    });
+    const results = done.data?.results as Row[];
+    expect(results.filter((r) => r.name === "a-old")).toHaveLength(1);
+    expect(byName(results, "a-old")?.group).toBeUndefined();
+    expect(archivedFlat("a-old")).toBe(true);
+    expect(existsSync(join(watched, "archived", "twice"))).toBe(false);
+  });
+
+  it("still groups two distinct skills, even when one is listed twice", async () => {
+    addSkill(watched, "a-old");
+    addSkill(watched, "b-old");
+    const s = await setup();
+    const done = await s.run("auto-archive", {
+      confirm: true,
+      groups: [{ name: "pair", skills: ["a-old", "a-old", "b-old"] }],
+    });
+    const results = done.data?.results as Row[];
+    expect(byName(results, "a-old")?.group).toBe("pair");
+    expect(byName(results, "b-old")?.group).toBe("pair");
+    expect(archivedIn("pair", "a-old")).toBe(true);
+    expect(archivedIn("pair", "b-old")).toBe(true);
+  });
+});
+
 describe("lock and unlock", () => {
   it("locks by name or path, archive-all skips it, and unlock clears it", async () => {
     addSkill(watched, "a-old");
