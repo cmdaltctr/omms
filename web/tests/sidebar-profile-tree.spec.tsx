@@ -154,7 +154,12 @@ it("still works when the browser blocks storage", () => {
 
 const skillsSections = [
   { id: "skills-section-activity", label: "Activity" },
-  { id: "skills-section-ranked", label: "Ranked skills" },
+  { id: "skills-section-ranked", label: "Skills" },
+  { id: "skills-section-pending", label: "Pending proposals" },
+  { id: "skills-section-recent", label: "Recent proposals" },
+  { id: "skills-section-ideas", label: "Ideas" },
+  { id: "skills-section-folders", label: "Watched folders" },
+  { id: "skills-section-recording", label: "Recording" },
 ];
 const skillsToggle = (tree: ReactNode) =>
   find(tree, (node) => node.props["aria-controls"] === "sidebar-skills-tree")[0];
@@ -166,12 +171,28 @@ const skillsLinks = (tree: ReactNode) =>
 it("shows the Skills tree open on the Skills page, linking to its sections", () => {
   const tree = render("skills", { skillsSections });
   expect(skillsToggle(tree).props["aria-expanded"]).toBe(true);
-  expect(skillsLinks(tree)).toEqual(["Activity", "Ranked skills"]);
+  expect(skillsLinks(tree)).toEqual([
+    "Activity",
+    "Skills",
+    "Pending proposals",
+    "Recent proposals",
+    "Ideas",
+    "Watched folders",
+    "Recording",
+  ]);
   const hrefs = find(
     tree,
     (node) => node.type === "a" && String(node.props.href).startsWith("/skills#")
   ).map((link) => link.props.href);
-  expect(hrefs).toEqual(["/skills#skills-section-activity", "/skills#skills-section-ranked"]);
+  expect(hrefs).toEqual([
+    "/skills#skills-section-activity",
+    "/skills#skills-section-ranked",
+    "/skills#skills-section-pending",
+    "/skills#skills-section-recent",
+    "/skills#skills-section-ideas",
+    "/skills#skills-section-folders",
+    "/skills#skills-section-recording",
+  ]);
 });
 
 it("keeps the Skills tree closed elsewhere and remembers a toggle under its own key", () => {
@@ -182,7 +203,7 @@ it("keeps the Skills tree closed elsewhere and remembers a toggle under its own 
   expect(store.get("omms-sidebar-skills-open")).toBe("1");
   expect(store.has("omms-sidebar-profile-open")).toBe(false);
   tree = render("project", { skillsSections });
-  expect(skillsLinks(tree)).toHaveLength(2);
+  expect(skillsLinks(tree)).toHaveLength(7);
 });
 
 it("shows no Skills toggle when the page has no sections", () => {

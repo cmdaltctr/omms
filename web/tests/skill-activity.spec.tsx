@@ -66,6 +66,12 @@ it("reads an activity reply with missing fields as empty", () => {
     days: [],
     topSkills: [],
     topTotal: 0,
+    hosts: [],
+    projects: [],
+    projectTotal: 0,
+    methods: [],
+    previous: null,
+    unused: [],
     totals: { uses: 0, failed: 0, activeSkills: 0 },
     available: { months: [], years: [] },
   });

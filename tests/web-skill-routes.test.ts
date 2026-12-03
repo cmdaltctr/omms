@@ -119,8 +119,12 @@ describe("skills routes with recording off", () => {
       "alpha",
       "beta",
     ]);
-    expect(result.list.body.data.folders).toEqual([{ path: skills, skills: 2, exists: true }]);
-    expect(result.folders.body.data.folders).toEqual([{ path: skills, skills: 2, exists: true }]);
+    expect(result.list.body.data.folders).toEqual([
+      { path: skills, display: "~/skills", skills: 2, realSkills: 2, exists: true },
+    ]);
+    expect(result.folders.body.data.folders).toEqual([
+      { path: skills, display: "~/skills", skills: 2, realSkills: 2, exists: true },
+    ]);
     expect(result.stats.body.data).toEqual({
       turns: 0,
       fileSize: 0,

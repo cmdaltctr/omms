@@ -114,6 +114,9 @@ TDRs capture **implementation-level technical decisions** such as platform-speci
 | [093](./093-memories-page-paired-on-the-wrong-prompt-id.md)                    | The Memories page paired on the wrong prompt ID                         | Accepted              | 2026-11-21 |
 | [094](./094-file-locks-misread-a-lock-in-transit.md)                           | File locks misread a lock in transit                                    | Accepted              | 2026-11-23 |
 | [095](./095-antigravity-live-check-findings.md)                                | Antigravity live check findings                                         | Accepted              | 2026-11-29 |
+| [096](./096-usage-breakdowns-join-shared-uses-cte.md)                          | Usage breakdowns join back to the shared uses CTE                       | Accepted              | 2026-12-03 |
+| [097](./097-archived-folder-skipped-and-hidden-from-hosts.md)                  | The archived folder is skipped by OMMS and hidden from host loaders     | Accepted              | 2026-12-03 |
+| [098](./098-recharts-zero-bar-and-stacked-total-labels.md)                     | Recharts zero-value bars drop LabelList on stacked and pipeline charts  | Accepted              | 2026-12-03 |
 
 ## Status values
 

@@ -1,3 +1,5 @@
+import { selectedSection } from "./page-sections";
+
 /**
  * The Settings page cards in page order. The sidebar tree and the page read
  * this one list, so a new card needs one entry here. Titles are the cards'
@@ -43,6 +45,5 @@ export function selectedSettingsSection(
   path: string,
   sections: readonly { id: SettingsSectionId }[] = SETTINGS_SECTIONS
 ): SettingsSectionId {
-  const hash = path.includes("#") ? path.slice(path.indexOf("#") + 1) : "";
-  return sections.find((section) => section.id === hash)?.id ?? sections[0]!.id;
+  return selectedSection(path, sections);
 }

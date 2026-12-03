@@ -140,6 +140,16 @@ it("sends the same body as before once the recording switch is confirmed", async
   expect(allText(tree)).toContain("Saved.");
 });
 
+it("calls onSaved after a confirmed save so the Skills page reloads its overview", async () => {
+  let saved = 0;
+  let tree = await settle(<SkillLearningSection onSaved={() => (saved += 1)} />, own);
+  switches(tree)[0]!.props.onCheckedChange(true);
+  tree = await settle(<SkillLearningSection onSaved={() => (saved += 1)} />, own);
+  expect(saved).toBe(0);
+  await confirm(tree);
+  expect(saved).toBe(1);
+});
+
 it("asks before the recording switch turns off", async () => {
   recording = true;
   let tree = await settle(<SkillLearningSection />, own);

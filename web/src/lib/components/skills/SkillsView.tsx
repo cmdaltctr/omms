@@ -1,35 +1,38 @@
 import { useCallback, useEffect, useState } from "react";
-import { Input } from "$lib/components/ui/input";
+import { SectionChips } from "$lib/components/SectionChips";
 import { useSettingsText } from "$lib/i18n/settings";
 import { navigate, ROUTES, usePath } from "$lib/router";
+import { revealPageAnchor } from "$lib/settings-navigation";
 import {
   skillsApi,
+  type ArchivedSkillEntry,
   type ProposalSummary,
   type SkillRow,
   type SkillsOverview,
   type TopSkill,
 } from "$lib/skills-api";
-import { filterSkills, recentProposals } from "$lib/skills-model";
-import { PageToc } from "$lib/components/PageToc";
-import { SKILLS_SECTIONS } from "$lib/skills-sections";
+import { recentProposals } from "$lib/skills-model";
 import {
-  applyModifiedFilter,
-  modifiedCounts,
+  readFolderFilter,
   readModifiedFilter,
+  saveFolderFilter,
   saveModifiedFilter,
   type ModifiedFilter,
 } from "$lib/skills-modified";
+import {
+  SKILLS_CHIP_SECTIONS,
+  selectedSkillsSection,
+  type SkillsChipSectionId,
+} from "$lib/skills-sections";
+import type { SkillsSearchResult } from "$lib/skills-search";
 import { Callout } from "./Callout";
-import { SkillActivitySection } from "./charts/SkillActivity";
-import { ModifiedFilterControl } from "./ModifiedFilterControl";
-import { PENDING_LIST_KEY, ProposalList, RECENT_LIST_KEY } from "./ProposalList";
-import { RecordPast } from "./RecordPast";
+import { SkillActivitySection, SkillActivityView } from "./charts/SkillActivity";
+import { useSkillActivity, type SkillActivityState } from "./charts/use-skill-activity";
 import { SkillDetail } from "./SkillDetail";
-import { SkillFolders } from "./SkillFolders";
-import { SkillIdeas } from "./SkillIdeas";
-import { RankedSkills } from "./SkillList";
+import { SkillsSearch } from "./SkillsSearch";
+import { SkillsSections } from "./SkillsSections";
 
-const SETTINGS_CARD = `${ROUTES.settings}#settings-section-skill-learning`;
+const RECORDING_SECTION_HREF = `${ROUTES.skills}#skills-section-recording`;
 
 type PageProps = {
   overview: SkillsOverview | null;
@@ -39,11 +42,25 @@ type PageProps = {
   recent: ProposalSummary[];
   error: string;
   query: string;
+  /** Which watched folder filters the Skills section (`""` means All folders). */
+  folderFilter?: string;
   /** Which ranked skills show by modification. Defaults to All. */
   modifiedFilter?: ModifiedFilter;
+  /** Which section chip is currently active. Defaults to Skills. */
+  selectedSection?: SkillsChipSectionId;
+  /** Archived skills across watched folders. */
+  archived?: ArchivedSkillEntry[];
+  /** True before the first archive fetch completes. */
+  archivedLoading?: boolean;
+  /** Server error from loading archived skills. */
+  archivedError?: string;
+  /** Lifted activity state when rendered by `SkillsView`. */
+  activityState?: SkillActivityState;
   /** Bumped after each reload, so the Activity charts load again. */
   reloadKey?: number;
+  onSelectSection?: (section: SkillsChipSectionId) => void;
   onQuery: (query: string) => void;
+  onFolderFilter?: (folder: string) => void;
   onModifiedFilter?: (filter: ModifiedFilter) => void;
   onOpen: (skill: SkillRow) => void;
   onPendingChange: (next: ProposalSummary) => void;
@@ -51,28 +68,7 @@ type PageProps = {
   onReload: () => void;
 };
 
-/**
- * Why the ranked list is empty. A name filter wins: `nameMatches` counts the
- * skills the name matches before the tab hides any. Then the tab the reader chose.
- */
-function emptyMessage(
-  query: string,
-  nameMatches: number,
-  loaded: number,
-  filter: ModifiedFilter
-): string {
-  if (query.trim()) {
-    return nameMatches === 0
-      ? "No skill matches this name."
-      : "No skill matches this name in this tab.";
-  }
-  if (loaded > 0 && filter === "modified") return "No skill has been modified yet.";
-  if (loaded > 0 && filter === "not-modified") return "Every skill has been modified.";
-  if (loaded > 0 && filter === "suggested") return "No skill is suggested for a change yet.";
-  return "No skills found in the watched folders.";
-}
-
-/** The Skills page as markup: ranked skills, pending proposals, ideas and the watched folders. */
+/** The Skills page as markup: Activity band, section chips, and one visible section at a time. */
 export function SkillsPage({
   overview,
   turns,
@@ -80,9 +76,17 @@ export function SkillsPage({
   recent,
   error,
   query,
+  folderFilter = "",
   modifiedFilter = "all",
+  selectedSection = "skills-section-ranked",
+  archived = [],
+  archivedLoading = false,
+  archivedError = "",
+  activityState,
   reloadKey = 0,
+  onSelectSection = () => {},
   onQuery,
+  onFolderFilter = () => {},
   onModifiedFilter = () => {},
   onOpen,
   onPendingChange,
@@ -90,19 +94,59 @@ export function SkillsPage({
   onReload,
 }: PageProps) {
   const s = useSettingsText();
-  const loaded = overview?.skills ?? [];
-  const nameMatches = filterSkills(loaded, query);
-  const skills = applyModifiedFilter(nameMatches, modifiedFilter);
-  const folders = overview?.folders ?? [];
+  const [focus, setFocus] = useState<{
+    pending: { id: string; seq: number } | null;
+    recent: { id: string; seq: number } | null;
+    archived: { id: string; seq: number } | null;
+  }>({ pending: null, recent: null, archived: null });
+  const allProposals = [...pending, ...recent];
   const openTop = (top: TopSkill) => {
     const row = (overview?.skills ?? []).find((skill) =>
       top.path ? skill.path === top.path : skill.name === top.name
     );
     if (row) onOpen(row);
   };
+  const waitingCount = pending.filter((p) => p.state === "pending").length;
+  const chips = SKILLS_CHIP_SECTIONS.map(({ id, title }) => ({
+    id,
+    label: s(title),
+    ...(id === "skills-section-pending" && waitingCount > 0 ? { count: waitingCount } : {}),
+  }));
+
+  const openUnused = () => {
+    onModifiedFilter("unused");
+    onSelectSection("skills-section-ranked");
+  };
+
+  const handleSearchChoose = (result: SkillsSearchResult) => {
+    const seq = Date.now();
+    if (result.kind === "skill") {
+      onOpen(result.skill);
+      return;
+    }
+    if (result.kind === "pending") {
+      onSelectSection("skills-section-pending");
+      setFocus((prev) => ({ ...prev, pending: { id: result.proposal.id, seq } }));
+      revealPageAnchor(`#skill-proposal-${result.proposal.id}`, { focus: true });
+      return;
+    }
+    if (result.kind === "recent") {
+      onSelectSection("skills-section-recent");
+      setFocus((prev) => ({ ...prev, recent: { id: result.proposal.id, seq } }));
+      revealPageAnchor(`#skill-proposal-${result.proposal.id}`, { focus: true });
+      return;
+    }
+    if (result.kind === "folder") {
+      onSelectSection("skills-section-folders");
+      revealPageAnchor(`#skill-folder-${result.index}`, { focus: true });
+      return;
+    }
+    onSelectSection("skills-section-folders");
+    setFocus((prev) => ({ ...prev, archived: { id: result.entry.id, seq } }));
+    revealPageAnchor(`#skill-archived-${result.index}`, { focus: true });
+  };
   return (
     <div className="space-y-8">
-      <PageToc storageKey="omms-skills-toc-open" sections={SKILLS_SECTIONS} />
       <div className="max-w-3xl space-y-2 text-sm text-muted-foreground">
         <p>
           {s(
@@ -120,13 +164,13 @@ export function SkillsPage({
           <p>{s("Nothing is recorded yet. Agent turns are recorded only after you turn it on.")}</p>
           <a
             className="underline"
-            href={SETTINGS_CARD}
+            href={RECORDING_SECTION_HREF}
             onClick={(event) => {
               event.preventDefault();
-              navigate(SETTINGS_CARD);
+              onSelectSection("skills-section-recording");
             }}
           >
-            {s("Open the Skill learning card")}
+            {s("Open Recording")}
           </a>
         </Callout>
       ) : null}
@@ -136,105 +180,70 @@ export function SkillsPage({
         </p>
       ) : null}
 
-      <SkillActivitySection
-        proposals={[...pending, ...recent]}
-        onOpen={openTop}
-        reloadKey={reloadKey}
-      />
+      {activityState ? (
+        <SkillActivityView
+          {...activityState}
+          proposals={allProposals}
+          recording={overview?.recording}
+          onOpen={openTop}
+          onOpenUnused={openUnused}
+          onOpenRecording={() => onSelectSection("skills-section-recording")}
+        />
+      ) : (
+        <SkillActivitySection
+          proposals={allProposals}
+          recording={overview?.recording}
+          onOpen={openTop}
+          onOpenUnused={openUnused}
+          onOpenRecording={() => onSelectSection("skills-section-recording")}
+          reloadKey={reloadKey}
+        />
+      )}
 
-      <section
-        id="skills-section-ranked"
-        className="scroll-mt-4 space-y-3"
-        aria-label={s("Skills")}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-section-title font-semibold">{s("Ranked skills")}</h2>
-          <div className="flex flex-wrap items-center gap-3">
-            {loaded.length > 0 ? (
-              <ModifiedFilterControl
-                value={modifiedFilter}
-                counts={modifiedCounts(loaded)}
-                onChange={onModifiedFilter}
-              />
-            ) : null}
-            <Input
-              type="search"
-              className="w-72 max-w-full"
-              value={query}
-              aria-label={s("Filter skills by name")}
-              placeholder={s("Filter skills by name")}
-              onChange={(event) => onQuery(event.target.value)}
-            />
-          </div>
-        </div>
-        {overview && overview.recording && turns === 0 ? (
-          <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">{s("No turns are recorded yet.")}</p>
-            <RecordPast onEnd={onReload} />
-          </div>
-        ) : null}
-        {overview && skills.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {s(emptyMessage(query, nameMatches.length, loaded.length, modifiedFilter))}
-          </p>
-        ) : null}
-        {skills.length > 0 ? (
-          <RankedSkills
-            skills={skills}
-            folders={folders}
-            query={query}
-            modifiedFilter={modifiedFilter}
-            onOpen={onOpen}
-          />
-        ) : null}
-      </section>
-
-      <section
-        id="skills-section-pending"
-        className="scroll-mt-4 space-y-3"
-        aria-label={s("Pending proposals")}
-      >
-        <h2 className="text-section-title font-semibold">{s("Pending proposals")}</h2>
-        {pending.length > 0 ? (
-          <ProposalList
-            storageKey={PENDING_LIST_KEY}
-            proposals={pending}
-            onChange={onPendingChange}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">{s("No proposals are waiting.")}</p>
-        )}
-      </section>
-
-      <section
-        id="skills-section-recent"
-        className="scroll-mt-4 space-y-3"
-        aria-label={s("Recent proposals")}
-      >
-        <h2 className="text-section-title font-semibold">{s("Recent proposals")}</h2>
-        {recent.length > 0 ? (
-          <>
-            <p className="text-sm text-muted-foreground">
-              {s(
-                "Each card shows when the proposal was created and when it was last applied, rejected or undone."
-              )}
-            </p>
-            <ProposalList
-              storageKey={RECENT_LIST_KEY}
-              proposals={recent}
-              onChange={onRecentChange}
-            />
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {s("No proposals have been decided yet.")}
-          </p>
-        )}
-      </section>
-
-      {overview?.recording ? <SkillIdeas folders={folders} onDrafted={onReload} /> : null}
-
-      <SkillFolders folders={folders} onChanged={onReload} />
+      <div className="space-y-6">
+        <SkillsSearch
+          data={{
+            skills: overview?.skills ?? [],
+            pending,
+            recent,
+            folders: overview?.folders ?? [],
+            archived,
+          }}
+          onChoose={handleSearchChoose}
+        />
+        <SectionChips
+          sections={chips}
+          selected={selectedSection}
+          groupLabel={s("Sections")}
+          onSelect={onSelectSection}
+        />
+        <SkillsSections
+          selectedSection={selectedSection}
+          overview={overview}
+          activity={activityState?.activity ?? null}
+          shownRange={activityState?.shownRange}
+          archived={archived}
+          archivedLoading={archivedLoading}
+          archivedError={archivedError}
+          turns={turns}
+          pending={pending}
+          recent={recent}
+          query={query}
+          folderFilter={folderFilter}
+          modifiedFilter={modifiedFilter}
+          onQuery={onQuery}
+          onFolderFilter={onFolderFilter}
+          onModifiedFilter={onModifiedFilter}
+          onOpen={onOpen}
+          onPendingChange={onPendingChange}
+          onRecentChange={onRecentChange}
+          onSelectSection={onSelectSection}
+          onReload={onReload}
+          pendingFocus={focus.pending}
+          recentFocus={focus.recent}
+          archivedFocus={focus.archived}
+        />
+      </div>
     </div>
   );
 }
@@ -245,20 +254,47 @@ export function SkillsView() {
   const [turns, setTurns] = useState<number | null>(null);
   const [pending, setPending] = useState<ProposalSummary[]>([]);
   const [recent, setRecent] = useState<ProposalSummary[]>([]);
+  const [archived, setArchived] = useState<ArchivedSkillEntry[]>([]);
+  const [archivedLoading, setArchivedLoading] = useState(true);
+  const [archivedError, setArchivedError] = useState("");
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [folderFilter, setFolderFilter] = useState("");
   const [modifiedFilter, setModifiedFilter] = useState<ModifiedFilter>(readModifiedFilter);
   const [open, setOpen] = useState<SkillRow | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [lastChip, setLastChip] = useState<SkillsChipSectionId>("skills-section-ranked");
+
+  const path = usePath();
+  const selectedSection = selectedSkillsSection(path, lastChip);
+
+  useEffect(() => {
+    const hash = path.includes("#") ? path.slice(path.indexOf("#") + 1) : "";
+    if (hash && hash !== "skills-section-activity" && selectedSection !== lastChip) {
+      setLastChip(selectedSection);
+    }
+  }, [path, selectedSection, lastChip]);
+
+  useEffect(() => {
+    revealPageAnchor(window.location.hash);
+  }, []);
+
+  const activityState = useSkillActivity(reloadKey);
 
   const load = useCallback(async () => {
-    const [list, stats, proposals] = await Promise.all([
+    const [list, stats, proposals, arch] = await Promise.all([
       skillsApi.overview(),
       skillsApi.stats(),
       skillsApi.proposals(),
+      skillsApi.archive(),
     ]);
     if (list.ok) {
       setOverview(list.data);
+      setFolderFilter((current) =>
+        current && list.data.folders.some((f) => f.path === current)
+          ? current
+          : readFolderFilter(list.data.folders)
+      );
       setError("");
     } else setError(list.error);
     if (stats.ok) setTurns(stats.data.turns);
@@ -267,10 +303,18 @@ export function SkillsView() {
       setPending(all.filter((p) => p.state === "pending"));
       setRecent(recentProposals(all));
     }
+    if (arch.ok) {
+      setArchived(arch.data.archived);
+      setArchivedError("");
+    } else {
+      setArchivedError(arch.error);
+    }
+    setArchivedLoading(false);
   }, []);
   useEffect(() => {
     void load();
   }, [load]);
+
   // A reload after a change also refreshes the Activity charts.
   const reload = () => {
     setReloadKey((key) => key + 1);
@@ -278,10 +322,14 @@ export function SkillsView() {
   };
 
   // A sidebar link to a section leaves the open skill and shows the page.
-  const path = usePath();
   useEffect(() => {
     if (path.includes("#skills-section-")) setOpen(null);
   }, [path]);
+
+  const selectSection = (section: SkillsChipSectionId) => {
+    setLastChip(section);
+    navigate(`${ROUTES.skills}#${section}`, false, { reveal: false });
+  };
 
   if (open) {
     return (
@@ -297,8 +345,28 @@ export function SkillsView() {
   }
   return (
     <SkillsPage
-      {...{ overview, turns, pending, recent, error, query, modifiedFilter, reloadKey }}
+      {...{
+        overview,
+        turns,
+        pending,
+        recent,
+        archived,
+        archivedLoading,
+        archivedError,
+        error,
+        query,
+        folderFilter,
+        modifiedFilter,
+        selectedSection,
+        activityState,
+        reloadKey,
+      }}
+      onSelectSection={selectSection}
       onQuery={setQuery}
+      onFolderFilter={(next) => {
+        setFolderFilter(next);
+        saveFolderFilter(next);
+      }}
       onModifiedFilter={(next) => {
         setModifiedFilter(next);
         saveModifiedFilter(next);

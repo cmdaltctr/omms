@@ -24,12 +24,17 @@ Modes:
   apply                     Write a pending proposal to its SKILL.md (--id)
   reject                    Reject a pending proposal (--id)
   undo                      Restore the file an applied proposal changed (--id)
+  archived                  List archived skills across watched folders
+  archive <skill> [--yes]   Preview or archive a skill into <watched>/archived/
+  restore <id>              Restore an archived skill to its original folder
+  delete <skill|id> [--confirm <name>]
+                            Preview or permanently delete a skill (--confirm <name> required)
   help                      List the modes
   record-past [--yes]       Record past turns from every set-up host's history; no model call
   delete-turns [--yes]      Delete every recorded turn; proposals and saved skill versions stay
 
 Options for the modes from list to help:
-  --skill <name|path>       Skill name, or the full path of its SKILL.md (draft, evidence, propose)
+  --skill <name|path>       Skill name, or the full path of its SKILL.md (draft, evidence, propose, archive, delete)
   --idea-name <name>        Name of a new skill idea (draft, propose)
   --idea-description <text> Description of a new skill idea (draft, propose)
   --idea-reason <text>      Why the idea is needed, from ideas (draft)
@@ -41,11 +46,13 @@ Options for the modes from list to help:
   --evidence <ids>          Turn ids that show the need, such as 12,14 (propose)
   --state <state>           pending, applied, stale, rejected or undone (proposals)
   --order <order>           uses (default) or attention (list)
-  --id <id>                 Proposal id (show, apply, reject, undo)
+  --id <id>                 Proposal id (show, apply, reject, undo) or archive id (restore, delete)
+  --yes                     Confirm archiving (archive)
+  --confirm <name>          Exact skill name to confirm permanent deletion (delete)
   --directory <path>        Project folder (default: the working folder)
   --json                   Print the result as one JSON document
 
-Without --yes, record-past and delete-turns print counts and change nothing.
+Without --yes or --confirm, archive, delete, record-past and delete-turns print a preview and change nothing.
 Run record-past or delete-turns with --help to see its options.`;
 
 type Print = (line: string) => void;
@@ -61,8 +68,14 @@ const OPERATION_MODES = new Set([
   "apply",
   "reject",
   "undo",
+  "archived",
+  "archive",
+  "restore",
+  "delete",
   "help",
 ]);
+
+const POSITIONAL_MODES = new Set(["archive", "restore", "delete"]);
 
 const VALUE_FLAGS = new Set([
   "--skill",
@@ -79,6 +92,7 @@ const VALUE_FLAGS = new Set([
   "--content-file",
   "--summary",
   "--evidence",
+  "--confirm",
   // Hidden: the Claude Code tool passes `--applied-by agent`.
   "--applied-by",
 ]);
@@ -86,7 +100,10 @@ const VALUE_FLAGS = new Set([
 type AppliedBy = "person" | "agent";
 
 /** Parse the shared modes' options. Throws on bad input or an unreadable content file. */
-export function parseOperationArgs(argv: string[]): {
+export function parseOperationArgs(
+  argv: string[],
+  mode?: string
+): {
   args: SkillOperationArgs;
   json: boolean;
   appliedBy: AppliedBy;
@@ -94,15 +111,27 @@ export function parseOperationArgs(argv: string[]): {
 } {
   const values: Record<string, string> = {};
   let json = false;
+  let yes = false;
+  let positional: string | undefined;
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]!;
     if (token === "--json") {
       json = true;
       continue;
     }
+    if (token === "--yes") {
+      yes = true;
+      continue;
+    }
     const equals = token.indexOf("=");
     const flag = equals === -1 ? token : token.slice(0, equals);
-    if (!flag.startsWith("--")) throw new Error(`Unexpected argument "${token}"`);
+    if (!flag.startsWith("--")) {
+      if (mode && POSITIONAL_MODES.has(mode) && positional === undefined) {
+        positional = token;
+        continue;
+      }
+      throw new Error(`Unexpected argument "${token}"`);
+    }
     if (!VALUE_FLAGS.has(flag)) throw new Error(`Unknown option ${flag}`);
     // A following flag is not a value; literal text that starts with "--" needs `--flag=value`.
     const next = argv[index + 1];
@@ -115,6 +144,9 @@ export function parseOperationArgs(argv: string[]): {
     if (value === undefined) throw new Error(`${flag} needs a value`);
     values[flag] = value;
   }
+  if (mode === "delete" && yes) {
+    throw new Error("Delete cannot use --yes. Confirm with --confirm <skill-name>.");
+  }
   const args: SkillOperationArgs = {
     skill: values["--skill"],
     id: values["--id"],
@@ -125,6 +157,15 @@ export function parseOperationArgs(argv: string[]): {
     summary: values["--summary"],
     evidence: values["--evidence"],
   };
+  if (positional !== undefined) {
+    if (mode === "restore" && !args.id) args.id = positional;
+    else if (!args.skill && !args.id) args.skill = positional;
+  }
+  if (values["--confirm"] !== undefined) {
+    args.confirm = values["--confirm"];
+  } else if (yes && mode === "archive") {
+    args.confirm = true;
+  }
   const contentFile = values["--content-file"];
   if (contentFile !== undefined) {
     try {
@@ -170,7 +211,7 @@ async function runOperation(
   }
   let parsed: ReturnType<typeof parseOperationArgs>;
   try {
-    parsed = parseOperationArgs(argv);
+    parsed = parseOperationArgs(argv, mode);
   } catch (error) {
     printError(`${error instanceof Error ? error.message : String(error)}\n\n${usage}`);
     return 1;

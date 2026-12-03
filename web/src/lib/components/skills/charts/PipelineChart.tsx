@@ -6,7 +6,7 @@ import {
   type ChartConfig,
 } from "$lib/components/ui/chart";
 import { useSettingsText } from "$lib/i18n/settings";
-import { pipelineCounts } from "$lib/skill-activity";
+import { decisionTimes, formatDuration, pipelineCounts } from "$lib/skill-activity";
 import type { ProposalSummary } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
 import { ChartCard } from "./ChartCard";
@@ -30,6 +30,21 @@ export function PipelineChart({ proposals }: { proposals: readonly ProposalSumma
   const data = pipelineCounts(proposals).map((row) => ({ ...row, label: s(row.state) }));
   const config: ChartConfig = { count: { label: s("Proposals"), color: "var(--chart-1)" } };
   const pending = data[0]?.count ?? 0;
+  const decisions = decisionTimes(proposals);
+  const decisionLine =
+    decisions.median !== null
+      ? fill(
+          s(
+            decisions.count === 1
+              ? "Median time to decide: {duration}, from 1 decision."
+              : "Median time to decide: {duration}, from {count} decisions."
+          ),
+          {
+            duration: formatDuration(decisions.median, s),
+            count: decisions.count,
+          }
+        )
+      : s("No decisions yet.");
   return (
     <ChartCard
       title={s("Proposal pipeline")}
@@ -56,7 +71,13 @@ export function PipelineChart({ proposals }: { proposals: readonly ProposalSumma
             cursor={{ fill: "var(--interactive-hover)" }}
             content={<ChartTooltipContent hideLabel nameKey="count" />}
           />
-          <Bar dataKey="count" fill="var(--color-count)" radius={[0, 2, 2, 0]}>
+          <Bar
+            dataKey="count"
+            fill="var(--color-count)"
+            radius={[0, 2, 2, 0]}
+            minPointSize={2}
+            isAnimationActive={false}
+          >
             {data.map((row) => (
               <Cell key={row.state} fill={STATE_COLOUR[row.state] ?? "var(--color-count)"} />
             ))}
@@ -64,6 +85,7 @@ export function PipelineChart({ proposals }: { proposals: readonly ProposalSumma
           </Bar>
         </BarChart>
       </ChartContainer>
+      <p className="mt-2 text-xs text-muted-foreground">{decisionLine}</p>
     </ChartCard>
   );
 }

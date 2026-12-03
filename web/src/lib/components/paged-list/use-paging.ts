@@ -134,5 +134,5 @@ export function usePagedList<T, S extends string>({
     [items, compare, last, view.order]
   );
   const pageItems = sorted.slice(Math.max(0, view.from - 1), view.to);
-  return { view, pageItems };
+  return { view, pageItems, sorted };
 }

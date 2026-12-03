@@ -18,7 +18,17 @@ export type SkillRow = {
   /** When the newest applied proposal was applied, or null when the skill is not modified. */
   lastAppliedAt: number | null;
 };
-export type FolderRow = { path: string; skills: number; exists: boolean };
+export type FolderRow = {
+  path: string;
+  /** `~/...` when under the home folder; an older server omits it and callers fall back to `path`. */
+  display?: string;
+  skills: number;
+  /** Count of skill folders in this watched folder that are not symlinks. */
+  realSkills?: number;
+  exists: boolean;
+};
+export const folderDisplay = (folder: Pick<FolderRow, "path" | "display">): string =>
+  folder.display || folder.path;
 export type SkillsOverview = { recording: boolean; skills: SkillRow[]; folders: FolderRow[] };
 export type TurnSummary = {
   id: number;
@@ -69,6 +79,18 @@ export type TopSkill = { name: string; path: string | null; uses: number; failed
 export type ActivityBucket = "day" | "month" | "year";
 /** Uses of one UTC period. `key` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
 export type PeriodUse = { key: string; uses: number; failed: number };
+export type SkillUseMethod = "read" | "command" | "tool";
+export type HostUse = { host: string; uses: number; failed: number };
+export type ProjectUse = { project: string | null; uses: number; failed: number };
+export type MethodUse = { method: SkillUseMethod; uses: number; failed: number };
+export type PreviousTotals = {
+  uses: number;
+  failed: number;
+  activeSkills: number;
+  start: number;
+  end: number;
+};
+export type UnusedSkill = { name: string; path: string; lastUsedAt: number | null };
 export type SkillActivity = {
   bucket: ActivityBucket;
   /** One entry per period, oldest first, zero-filled. */
@@ -78,9 +100,48 @@ export type SkillActivity = {
   topSkills: TopSkill[];
   /** Distinct skills used in the window; `topSkills` may hold fewer. */
   topTotal: number;
+  hosts: HostUse[];
+  projects: ProjectUse[];
+  projectTotal: number;
+  methods: MethodUse[];
+  previous: PreviousTotals | null;
+  unused: UnusedSkill[];
   totals: { uses: number; failed: number; activeSkills: number };
   /** Months with a use, and years with a use plus this year, newest first. */
   available: { months: string[]; years: number[] };
+};
+export type SkillArchivePreview = {
+  name: string;
+  indexedPath: string | null;
+  realPath: string;
+  display: string;
+  homeFolder: string | null;
+  homeDisplay: string | null;
+  targetDisplay: string | null;
+  files: number;
+  bytes: number;
+  links: string[];
+  linkDisplays: string[];
+  blocked: string | null;
+  blockedMessage: string | null;
+  archived?: boolean;
+  id?: string;
+};
+export type ArchivedSkillEntry = {
+  id: string;
+  name: string;
+  originalPath: string;
+  originalDisplay: string;
+  archivePath: string;
+  archiveDisplay: string;
+  homeFolder: string;
+  homeDisplay: string;
+  archivedAt: number | null;
+  files: number;
+  bytes: number;
+  links: string[];
+  linkDisplays: string[];
+  byHand: boolean;
 };
 /** `month` (`YYYY-MM`) wins over `days` for the day bucket; `year` applies to the month bucket. */
 export type ActivityRequest = {
@@ -149,6 +210,31 @@ export type ExplainCause = {
 };
 /** The model's explanation: a summary and labelled causes. Shown, never saved. */
 export type FailureExplanation = { summary: string; causes: ExplainCause[] };
+
+const ARCHIVE_REASON_TEXT: Record<string, string> = {
+  "not-indexed": "This path is not a skill in the current skill index.",
+  "not-found": "The skill folder could not be found.",
+  "folder-root":
+    "SKILL.md sits directly in a watched folder, so the skill folder is the watched folder itself.",
+  "nested-skills": "Another indexed skill sits inside this skill's folder.",
+  "outside-watched":
+    "The real skill folder sits outside every watched folder. Remove the link by hand instead.",
+  "archive-folder-taken":
+    "A skill named archived already uses this folder. Rename that skill, then archive again.",
+  "target-exists": "A folder already exists at the original location.",
+  "parent-missing": "The parent folder for this skill no longer exists.",
+  "confirm-mismatch": "The confirmation text does not match the skill name.",
+};
+
+/** Translates a server archive/restore/delete refusal code, keeping custom errors as fallback. */
+export function archiveReasonText(
+  code: string | null | undefined,
+  fallback: string,
+  translate: (key: string) => string
+): string {
+  const key = code ? ARCHIVE_REASON_TEXT[code] : undefined;
+  return key ? translate(key) : fallback;
+}
 
 export type SkillsReply<T> =
   | { ok: true; code: string; data: T; message?: string }
@@ -249,4 +335,21 @@ export const skillsApi = {
     skillsCall<{ skillPath: string; mode: SkillMode }>("/api/skills/mode", { skillPath, mode }),
   deleteTurns: () => skillsCall<{ deleted: number }>("/api/skills/delete-turns", { confirm: true }),
   recordPast: () => skillsCall<{ id: string }>("/api/skills/record-past", {}),
+  archive: () => skillsCall<{ archived: ArchivedSkillEntry[] }>("/api/skills/archive"),
+  archivePreview: (target: { path?: string; id?: string; action?: "archive" | "delete" }) => {
+    const query = new URLSearchParams();
+    if (target.path) query.set("path", target.path);
+    if (target.id) query.set("id", target.id);
+    if (target.action) query.set("action", target.action);
+    return skillsCall<{ preview: SkillArchivePreview }>(`/api/skills/archive/preview?${query}`);
+  },
+  archiveSkill: (path: string) =>
+    skillsCall<{ entry: ArchivedSkillEntry }>("/api/skills/archive", { path }),
+  restoreSkill: (id: string) =>
+    skillsCall<{ entry: ArchivedSkillEntry }>("/api/skills/restore", { id }),
+  deleteSkill: (target: { path?: string; id?: string; confirm: string }) =>
+    skillsCall<{ preview?: SkillArchivePreview; entry?: ArchivedSkillEntry }>(
+      "/api/skills/delete-skill",
+      target
+    ),
 };

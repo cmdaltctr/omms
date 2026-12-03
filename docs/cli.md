@@ -421,6 +421,10 @@ These modes run the same operations as the `skills` tool on Pi, OpenCode and Cla
 | `apply`     | `--id <id>`                                                                                                                      | Write a pending proposal to its `SKILL.md`.                                                                                                                                                                                                                  |
 | `reject`    | `--id <id>`                                                                                                                      | Reject a pending proposal.                                                                                                                                                                                                                                   |
 | `undo`      | `--id <id>`                                                                                                                      | Restore the file an applied proposal changed.                                                                                                                                                                                                                |
+| `archived`  |                                                                                                                                  | List archived skills across watched folders, newest first.                                                                                                                                                                                                   |
+| `archive`   | `<skill>` or `--skill <name\|path>`; optional `--yes`                                                                            | Preview moving a skill folder into `<watched folder>/archived/` (changes nothing without `--yes`), or move it and rename `SKILL.md` to `SKILL.md.archived` with `--yes`.                                                                                     |
+| `restore`   | `<id>` or `--id <id>`                                                                                                            | Move an archived skill folder back to its original folder and rename `SKILL.md.archived` to `SKILL.md`.                                                                                                                                                      |
+| `delete`    | `<skill\|id>`, `--skill <name\|path>` or `--id <id>`; optional `--confirm <name>`                                                | Preview permanently deleting an indexed or archived skill folder (changes nothing without `--confirm`), or delete it when `--confirm` matches the exact skill name. `--yes` alone is refused.                                                                |
 | `help`      |                                                                                                                                  | List the modes.                                                                                                                                                                                                                                              |
 
 ```bash
@@ -429,10 +433,18 @@ om-memory-system skills draft --skill s-web-search
 om-memory-system skills proposals --state pending
 om-memory-system skills show --id <id>
 om-memory-system skills apply --id <id> --json
+om-memory-system skills archived
+om-memory-system skills archive s-old
+om-memory-system skills archive s-old --yes
+om-memory-system skills restore ~/.agents/skills/archived/s-old
+om-memory-system skills delete s-old
+om-memory-system skills delete s-old --confirm s-old
 ```
 
 - The state is `pending`, `applied`, `stale`, `rejected` or `undone`.
 - `--skill` takes a skill name, or the full path of its `SKILL.md`. If two watched skills have the same name, give the path.
+- `archive` without `--yes` and `delete` without `--confirm <name>` print a preview (real folder path, file count, symlinks and any blocking reason) and change nothing. `delete` refuses `--yes` alone; you must pass `--confirm` with the exact skill name.
+- Archive ids use `<home folder display>/archived/<folder name>`, such as `~/.agents/skills/archived/s-old`. See [Skill learning: Unused skills and the archive](skill-learning.md#unused-skills-and-the-archive) for refusal codes and symlink handling.
 - `ideas` and `draft` call the external API model (`memoryModel`, `memoryApiUrl`, `memoryApiKey`). A draft changes no file. It saves a pending proposal.
 - `apply` makes the same checks as the web page. It records that a person applied the proposal.
 - `propose` reads the new `SKILL.md` from `--content-file`. Give `-` to read standard input. OMMS reads the current file and computes the base hash and diff. The same content prints `no-change`. Content over 100 KB is refused. `--evidence` takes turn ids such as `12,14`.

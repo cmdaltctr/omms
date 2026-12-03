@@ -43,9 +43,21 @@ describe("counts and filter", () => {
     skill("d", { modified: true, lastAppliedAt: APPLIED, suggested: true }),
   ];
 
-  it("counts all, not modified, modified and suggested from the whole list", () => {
-    expect(modifiedCounts(list)).toEqual({ all: 4, "not-modified": 2, modified: 2, suggested: 2 });
-    expect(modifiedCounts([])).toEqual({ all: 0, "not-modified": 0, modified: 0, suggested: 0 });
+  it("counts all, not modified, modified, suggested and unused from the whole list", () => {
+    expect(modifiedCounts(list)).toEqual({
+      all: 4,
+      "not-modified": 2,
+      modified: 2,
+      suggested: 2,
+      unused: 0,
+    });
+    expect(modifiedCounts([], 3)).toEqual({
+      all: 0,
+      "not-modified": 0,
+      modified: 0,
+      suggested: 0,
+      unused: 3,
+    });
   });
 
   it("keeps every skill, only the unmodified, or only the modified", () => {
@@ -159,20 +171,21 @@ describe("the tick", () => {
 });
 
 describe("the control", () => {
-  const counts = { all: 273, "not-modified": 270, modified: 3, suggested: 5 };
-  const render = (value: "all" | "not-modified" | "modified" | "suggested") =>
+  const counts = { all: 273, "not-modified": 270, modified: 3, suggested: 5, unused: 2 };
+  const render = (value: "all" | "not-modified" | "modified" | "suggested" | "unused") =>
     renderToStaticMarkup(
       <ModifiedFilterControl value={value} counts={counts} onChange={() => {}} />
     );
 
-  it("is a radio group of All, Not modified and Modified with live counts", () => {
+  it("is a radio group of All, Not modified, Modified, Suggested and Unused with live counts", () => {
     const html = render("all");
     expect(html).toContain('role="radiogroup"');
     expect(html).toContain("All (273)");
     expect(html).toContain("Not modified (270)");
     expect(html).toContain("Modified (3)");
     expect(html).toContain("Suggested (5)");
-    expect(html.match(/role="radio"/g)).toHaveLength(4);
+    expect(html).toContain("Unused (2)");
+    expect(html.match(/role="radio"/g)).toHaveLength(5);
   });
 
   it("colours Modified green and Not modified blue, chosen or not", () => {

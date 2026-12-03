@@ -10,6 +10,7 @@ const LABEL: Record<ModifiedFilter, string> = {
   "not-modified": "Not modified ({count})",
   modified: "Modified ({count})",
   suggested: "Suggested ({count})",
+  unused: "Unused ({count})",
 };
 /**
  * Each choice keeps its colour, so the meaning stays when it is not chosen:
@@ -33,6 +34,10 @@ const TONE: Record<ModifiedFilter, { idle: string; chosen: string }> = {
     idle: "[color:oklch(0.42_0.13_var(--keyword-hue))] dark:[color:oklch(0.8_0.13_var(--keyword-hue))] hover:brightness-110",
     chosen:
       "[color:oklch(0.42_0.13_var(--keyword-hue))] dark:[color:oklch(0.8_0.13_var(--keyword-hue))]",
+  },
+  unused: {
+    idle: "border-status-warning/35 bg-status-warning/5 text-status-warning hover:bg-status-warning/15",
+    chosen: "border-status-warning/70 bg-status-warning/20 text-status-warning",
   },
 };
 /** Suggested takes the hue of the Suggested pill on the cards, so the two read as one. */

@@ -8,7 +8,7 @@ import {
   type SettingsSectionId,
 } from "$lib/settings-sections";
 import { useProfileCount } from "$lib/profile-count";
-import { Button } from "$lib/components/ui/button";
+import { SectionChips } from "$lib/components/SectionChips";
 import { useSettingsText } from "$lib/i18n/settings";
 import { navigate, usePath } from "$lib/router";
 import { ROUTES } from "$lib/routes";
@@ -64,20 +64,13 @@ export function SettingsView() {
   return (
     <div className="settings-view space-y-6">
       <SettingsSearch />
-      <div role="group" aria-label={s("Sections")} className="flex flex-wrap gap-2">
-        {visible.map(({ id, title }) => (
-          <Button
-            key={id}
-            variant="chip"
-            size="sm"
-            aria-pressed={selected === id}
-            // A chip switches the section in place: no scroll and no outline.
-            onClick={() => navigate(`${ROUTES.settings}#${id}`, false, { reveal: false })}
-          >
-            {s(title)}
-          </Button>
-        ))}
-      </div>
+      <SectionChips
+        sections={visible.map(({ id, title }) => ({ id, label: s(title) }))}
+        selected={selected}
+        groupLabel={s("Sections")}
+        // A chip switches the section in place: no scroll and no outline.
+        onSelect={(id) => navigate(`${ROUTES.settings}#${id}`, false, { reveal: false })}
+      />
       <ConfigProblemBanner
         problems={problemViews(snapshot?.problems)}
         readOnly={snapshot?.readOnly === true}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
@@ -134,8 +134,78 @@ describe("the agent fixes a skill through the host tool", () => {
     const { createOpencodeTools } = await import("../src/v2/tools.js");
     const skills = createOpencodeTools({ directory: baseDir }, "English").skills;
     expect(Object.keys(SKILLS_TOOL_INPUT_SCHEMA.properties)).toEqual(
-      expect.arrayContaining(["content", "summary", "evidence", "limit"])
+      expect.arrayContaining(["content", "summary", "evidence", "limit", "confirm"])
     );
     await agentPath(async (args) => JSON.parse(await skills.execute(args, {})));
+  });
+});
+
+describe("the agent previews delete and archives through the host tool", () => {
+  async function archiveAndDeleteCheck(call: Call) {
+    const preview = await call({ mode: "delete", skill: "s-web-search" });
+    expect(preview).toMatchObject({ success: true, code: "preview" });
+    expect(existsSync(skillPath)).toBe(true);
+
+    const archived = await call({ mode: "archive", skill: "s-web-search", confirm: true });
+    expect(archived).toMatchObject({ success: true, code: "archived" });
+    expect(existsSync(skillPath)).toBe(false);
+    expect(
+      existsSync(join(baseDir, "skills", "archived", "s-web-search", "SKILL.md.archived"))
+    ).toBe(true);
+  }
+
+  it("Pi", async () => {
+    const { registerPiSkillsTool } = await import("../src/adapters/pi/skills-tool.js");
+    const tools: any[] = [];
+    registerPiSkillsTool(
+      { registerTool: (def: any) => tools.push(def) } as any,
+      await import("../src/config.js")
+    );
+    const skills = tools[0];
+    expect(Object.keys(skills.parameters.properties)).toContain("confirm");
+    await archiveAndDeleteCheck(async (args) => {
+      const out = await skills.execute("call-2", args, undefined, undefined, { cwd: baseDir });
+      return JSON.parse(out.content[0].text);
+    });
+  });
+
+  it("OpenCode V2", async () => {
+    const { createOpencodeTools } = await import("../src/v2/tools.js");
+    const skills = createOpencodeTools({ directory: baseDir }, "English").skills;
+    await archiveAndDeleteCheck(async (args) => JSON.parse(await skills.execute(args, {})));
+  });
+
+  it("Claude Code (CLI bridge)", async () => {
+    const { homedir } = await import("node:os");
+    const { rmSync } = await import("node:fs");
+    const cfgFile = join(homedir(), ".config", "omms", "omms.jsonc");
+    mkdirSync(join(homedir(), ".config", "omms"), { recursive: true });
+    writeFileSync(
+      cfgFile,
+      JSON.stringify({
+        skillLearning: true,
+        storagePath: baseDir,
+        skillFolders: [join(baseDir, "skills")],
+      })
+    );
+    try {
+      const { runSkillsCommand } = await import("../src/cli/skills-command.js");
+      await archiveAndDeleteCheck(async (args) => {
+        const argv = [String(args.mode)];
+        if (args.skill) argv.push("--skill", String(args.skill));
+        if (args.confirm === true) argv.push("--yes");
+        else if (typeof args.confirm === "string") argv.push("--confirm", args.confirm);
+        argv.push("--json", "--directory", baseDir);
+        const lines: string[] = [];
+        await runSkillsCommand(
+          argv,
+          (l) => lines.push(l),
+          () => {}
+        );
+        return JSON.parse(lines.join("\n"));
+      });
+    } finally {
+      rmSync(cfgFile, { force: true });
+    }
   });
 });

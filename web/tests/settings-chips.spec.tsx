@@ -25,6 +25,7 @@ mock.module("../src/hooks/useSettingsSnapshot.ts", () => ({
   useSettingsSnapshot: () => ({ snapshot: undefined }),
 }));
 const { SettingsView } = await import("../src/lib/components/settings/SettingsView.tsx");
+const { SectionChips } = await import("../src/lib/components/SectionChips.tsx");
 const { setProfileCount } = await import("../src/lib/profile-count.ts");
 
 type Node = ReactElement<{ children?: ReactNode; [key: string]: unknown }>;
@@ -32,6 +33,9 @@ function find(node: ReactNode, predicate: (node: Node) => boolean): Node[] {
   if (!react.isValidElement(node))
     return Array.isArray(node) ? node.flatMap((child) => find(child, predicate)) : [];
   const element = node as Node;
+  if (element.type === SectionChips) {
+    return find(SectionChips(element.props as Parameters<typeof SectionChips>[0]), predicate);
+  }
   return [...(predicate(element) ? [element] : []), ...find(element.props.children, predicate)];
 }
 const page = () => SettingsView();

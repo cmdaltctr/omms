@@ -18,6 +18,7 @@ let baseDir: string;
 let skillsDir: string;
 let alphaPath: string;
 let beta1Path: string;
+let beta2Path: string;
 let gammaPath: string;
 let seq = 0;
 let savedStoragePath: string | undefined;
@@ -87,7 +88,7 @@ beforeAll(async () => {
   alphaPath = addSkill("a", "alpha");
   beta1Path = addSkill("a", "beta");
   // A second watched beta, so a beta use with no path matches neither.
-  addSkill("b", "beta");
+  beta2Path = addSkill("b", "beta");
   gammaPath = addSkill("a", "gamma");
   mkdirSync(join(baseDir, "data"), { recursive: true });
   // The engine opens a file only inside the storage path.
@@ -305,6 +306,28 @@ describe("activity reads", () => {
         { name: "beta", path: null, uses: 1, failed: 0 },
       ],
       topTotal: 4,
+      hosts: [
+        { host: "opencode", uses: 4, failed: 2 },
+        { host: "pi", uses: 3, failed: 3 },
+      ],
+      projects: [
+        { project: null, uses: 5, failed: 3 },
+        { project: "proj-a", uses: 1, failed: 1 },
+        { project: "proj-b", uses: 1, failed: 1 },
+      ],
+      projectTotal: 3,
+      methods: [{ method: "tool", uses: 7, failed: 5 }],
+      previous: {
+        uses: 1,
+        failed: 1,
+        activeSkills: 1,
+        start: Math.floor(NOW / DAY) * DAY - 59 * DAY,
+        end: Math.floor(NOW / DAY) * DAY - 29 * DAY,
+      },
+      unused: [
+        { name: "beta", path: beta2Path, lastUsedAt: null },
+        { name: "gamma", path: gammaPath, lastUsedAt: null },
+      ],
       totals: { uses: 7, failed: 5, activeSkills: 4 },
       available: { months: ["1970-04", "1970-03"], years: [1970] },
     });

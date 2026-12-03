@@ -5,12 +5,18 @@ import type {
   DailyUse,
   HistoryEntry,
   HistoryKind,
+  HostUse,
+  MethodUse,
   PeriodUse,
+  PreviousTotals,
+  ProjectUse,
   Proposal,
   ProposalState,
   SkillActivity,
   SkillHistoryPage,
+  SkillUseMethod,
   TopSkill,
+  UnusedSkill,
 } from "./skills-api";
 import { fill } from "./skills-model";
 
@@ -36,7 +42,21 @@ export const dayRows = (days: readonly DailyUse[]): PeriodUse[] =>
   days.map(({ day, uses, failed }) => ({ key: day, uses, failed }));
 
 const BUCKETS: readonly ActivityBucket[] = ["day", "month", "year"];
+const METHODS: readonly SkillUseMethod[] = ["read", "command", "tool"];
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+function normalisePrevious(value: unknown): PreviousTotals | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as Record<string, unknown>;
+  if (typeof data.start !== "number" || typeof data.end !== "number") return null;
+  return {
+    uses: count(data.uses),
+    failed: count(data.failed),
+    activeSkills: count(data.activeSkills),
+    start: data.start,
+    end: data.end,
+  };
+}
 
 function normaliseAvailable(value: unknown): SkillActivity["available"] {
   const data = record(value);
@@ -72,6 +92,34 @@ export function normaliseActivity(value: unknown): SkillActivity {
       uses: count(skill.uses),
       failed: count(skill.failed),
     }));
+  const hosts: HostUse[] = list(data.hosts)
+    .map(record)
+    .filter((row) => typeof row.host === "string")
+    .map((row) => ({ host: row.host as string, uses: count(row.uses), failed: count(row.failed) }));
+  const projects: ProjectUse[] = list(data.projects)
+    .map(record)
+    .filter((row) => row.project === null || typeof row.project === "string")
+    .map((row) => ({
+      project: row.project === null ? null : (row.project as string),
+      uses: count(row.uses),
+      failed: count(row.failed),
+    }));
+  const methods: MethodUse[] = list(data.methods)
+    .map(record)
+    .filter((row) => METHODS.includes(row.method as SkillUseMethod))
+    .map((row) => ({
+      method: row.method as SkillUseMethod,
+      uses: count(row.uses),
+      failed: count(row.failed),
+    }));
+  const unused: UnusedSkill[] = list(data.unused)
+    .map(record)
+    .filter((row) => typeof row.name === "string" && typeof row.path === "string")
+    .map((row) => ({
+      name: row.name as string,
+      path: row.path as string,
+      lastUsedAt: typeof row.lastUsedAt === "number" ? row.lastUsedAt : null,
+    }));
   return {
     bucket: BUCKETS.includes(data.bucket as ActivityBucket)
       ? (data.bucket as ActivityBucket)
@@ -80,6 +128,12 @@ export function normaliseActivity(value: unknown): SkillActivity {
     days,
     topSkills,
     topTotal: Math.max(count(data.topTotal), topSkills.length),
+    hosts,
+    projects,
+    projectTotal: Math.max(count(data.projectTotal), projects.length),
+    methods,
+    previous: normalisePrevious(data.previous),
+    unused,
     totals: {
       uses: count(totals.uses),
       failed: count(totals.failed),
@@ -295,4 +349,100 @@ export function pickerOptions(
       .sort((a, b) => b.localeCompare(a))
       .map((month) => ({ value: month, label: periodLabel("month", month, true, ctx) })),
   ];
+}
+
+export type FailedShareRow = TopSkill & { share: number };
+
+/** Ranks skills with at least `minUses` and at least one failure by failed share, highest first. */
+export function failedShareRows(
+  topSkills: readonly TopSkill[],
+  options: { minUses?: number; limit?: number } = {}
+): FailedShareRow[] {
+  const minUses = options.minUses ?? 3;
+  const limit = options.limit ?? 8;
+  return topSkills
+    .filter((skill) => skill.uses >= minUses && skill.failed > 0)
+    .map((skill) => ({
+      ...skill,
+      share: Math.min(100, Math.round((skill.failed / skill.uses) * 100)),
+    }))
+    .sort(
+      (a, b) =>
+        b.failed / b.uses - a.failed / a.uses ||
+        b.failed - a.failed ||
+        b.uses - a.uses ||
+        a.name.localeCompare(b.name)
+    )
+    .slice(0, limit);
+}
+
+export type PeriodChange = {
+  kind: "up" | "down" | "same" | "new" | "none";
+  percent: number;
+  capped: boolean;
+};
+
+/** Percentage change against the previous period, capped at 999%. */
+export function periodChange(current: number, previous: number | null | undefined): PeriodChange {
+  if (previous === null || previous === undefined)
+    return { kind: "none", percent: 0, capped: false };
+  if (previous === 0) {
+    return current > 0
+      ? { kind: "new", percent: 0, capped: false }
+      : { kind: "none", percent: 0, capped: false };
+  }
+  if (current === previous) return { kind: "same", percent: 0, capped: false };
+  const raw = Math.round((Math.abs(current - previous) / previous) * 100);
+  if (raw === 0) return { kind: "same", percent: 0, capped: false };
+  if (current > previous) {
+    return raw > 999
+      ? { kind: "up", percent: 999, capped: true }
+      : { kind: "up", percent: raw, capped: false };
+  }
+  return { kind: "down", percent: raw, capped: false };
+}
+
+/** Median decision duration (ms) across person/agent applied and rejected proposals. */
+export function decisionTimes(
+  proposals: readonly Pick<Proposal, "state" | "appliedBy" | "createdAt" | "updatedAt">[]
+): { median: number | null; count: number } {
+  const durations = proposals
+    .filter(
+      (p) =>
+        (p.state === "applied" && (p.appliedBy === "person" || p.appliedBy === "agent")) ||
+        p.state === "rejected"
+    )
+    .map((p) => Math.max(0, p.updatedAt - p.createdAt))
+    .sort((a, b) => a - b);
+  const n = durations.length;
+  if (n === 0) return { median: null, count: 0 };
+  const mid = Math.floor(n / 2);
+  const median =
+    n % 2 === 1 ? durations[mid]! : Math.round((durations[mid - 1]! + durations[mid]!) / 2);
+  return { median, count: n };
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+
+/** Formats a duration in minutes under 1 hour, hours under 1 day, then days and hours. */
+export function formatDuration(ms: number, s: (message: string) => string): string {
+  const safe = Math.max(0, ms);
+  if (safe < MINUTE_MS) return s("< 1 minute");
+  if (safe < HOUR_MS) {
+    const mins = Math.round(safe / MINUTE_MS);
+    if (mins < 60) {
+      return mins === 1 ? s("1 minute") : fill(s("{count} minutes"), { count: String(mins) });
+    }
+  }
+  const totalHours = Math.round(safe / HOUR_MS);
+  if (totalHours < 24) {
+    return totalHours === 1 ? s("1 hour") : fill(s("{count} hours"), { count: String(totalHours) });
+  }
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  const dayPart = days === 1 ? s("1 day") : fill(s("{count} days"), { count: String(days) });
+  if (hours === 0) return dayPart;
+  const hourPart = hours === 1 ? s("1 hour") : fill(s("{count} hours"), { count: String(hours) });
+  return fill(s("{days} {hours}"), { days: dayPart, hours: hourPart });
 }

@@ -1,30 +1,20 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Undo2, X } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
+import { Checkbox } from "$lib/components/ui/checkbox";
 import { useSettingsText } from "$lib/i18n/settings";
 import { formatDate } from "$lib/format";
+import { markStale, replyProblem } from "$lib/proposal-decisions";
 import { cn } from "$lib/utils";
 import { skillsApi, type Proposal, type ProposalSummary, type SkillsReply } from "$lib/skills-api";
 import { fill, hasMoreDetail, proposalLabel, summaryOf } from "$lib/skills-model";
 import { Callout } from "./Callout";
 import { HuePill } from "./HuePill";
+import { ProposalDecisionDialog, type ProposalDecisionAction } from "./ProposalDecisionDialog";
 import { ProposalDetail } from "./ProposalDetail";
 import { useProposalDetail, type ProposalDetailState } from "./useProposalDetail";
 
-/**
- * What the card shows for a failed apply or undo. When the server could not
- * save the new state it rolled the file back, so the card shows a fixed
- * translatable message and loads the proposal again.
- */
-export function replyProblem(code: string, error: string): { message: string; reload: boolean } {
-  if (code === "state-write-failed") {
-    return {
-      message: "The state could not be saved, so SKILL.md is as it was. Try again.",
-      reload: true,
-    };
-  }
-  return { message: error, reload: false };
-}
+export { markStale, replyProblem };
 
 /** Undo refused because the file changed by hand; shows the content OMMS saved. */
 export function UndoStopped({ savedContent }: { savedContent: string | null }) {
@@ -47,16 +37,6 @@ export function UndoStopped({ savedContent }: { savedContent: string | null }) {
     </div>
   );
 }
-
-/** The proposal as the server now holds it after a "stale" answer. */
-export const markStale = <T extends Pick<ProposalSummary, "state" | "updatedAt">>(
-  proposal: T,
-  now: number
-): T => ({
-  ...proposal,
-  state: "stale",
-  updatedAt: now,
-});
 
 const DECIDED = {
   applied: "Applied {date}",
@@ -118,11 +98,13 @@ function DiffStat({ proposal }: { proposal: Pick<ProposalSummary, "added" | "rem
 export function ProposalCard({
   proposal,
   onChange,
+  selection,
   initiallyOpen = false,
   initialDetail = null,
 }: {
   proposal: ProposalSummary;
   onChange: (next: ProposalSummary) => void;
+  selection?: { checked: boolean; onToggle: () => void };
   initiallyOpen?: boolean;
   initialDetail?: ProposalDetailState | null;
 }) {
@@ -139,6 +121,9 @@ export function ProposalCard({
   const Chevron = open ? ChevronUp : ChevronDown;
   const detail = useProposalDetail(proposal.id, open, initialDetail);
   const [working, setWorking] = useState(false);
+  const [confirming, setConfirming] = useState<ProposalDecisionAction | null>(null);
+  // Queue dialog state updates until close so a failed stale/not-pending decision does not unmount the card before showing its error.
+  const deferredUpdate = useRef<ProposalSummary | null>(null);
   const [error, setError] = useState("");
   const [savedContent, setSavedContent] = useState<string | null | undefined>(undefined);
 
@@ -166,9 +151,21 @@ export function ProposalCard({
   }
 
   return (
-    <article className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
+    <article
+      id={`skill-proposal-${proposal.id}`}
+      className="min-w-0 scroll-mt-4 space-y-3 rounded-xl border border-border bg-card p-3"
+    >
       <header className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 break-words text-sm font-semibold">{proposal.skillName}</h3>
+        {selection && (pending || selection.checked) ? (
+          <Checkbox
+            checked={selection.checked}
+            aria-label={fill(s("Select proposal for {name}"), { name: proposal.skillName })}
+            onCheckedChange={() => selection.onToggle()}
+          />
+        ) : null}
+        <h3 className="min-w-0 break-words text-sm font-semibold">
+          <bdi>{proposal.skillName}</bdi>
+        </h3>
         <HuePill label={s(label)} colourKey={label} />
         <HuePill
           label={s(proposal.kind === "new" ? "New skill" : "Improvement")}
@@ -205,7 +202,7 @@ export function ProposalCard({
                 type="button"
                 size="sm"
                 disabled={working}
-                onClick={() => void act(() => skillsApi.apply(proposal.id))}
+                onClick={() => setConfirming("apply")}
               >
                 <Check aria-hidden="true" />
                 {s("Apply")}
@@ -215,7 +212,7 @@ export function ProposalCard({
                 variant="destructive"
                 size="sm"
                 disabled={working}
-                onClick={() => void act(() => skillsApi.reject(proposal.id))}
+                onClick={() => setConfirming("reject")}
               >
                 <X aria-hidden="true" />
                 {s("Reject")}
@@ -261,6 +258,21 @@ export function ProposalCard({
           <Chevron aria-hidden="true" />
           {s(open ? "Show less" : "Show more")}
         </Button>
+      ) : null}
+      {confirming ? (
+        <ProposalDecisionDialog
+          action={confirming}
+          proposals={[proposal]}
+          onChange={(next) => {
+            deferredUpdate.current = next;
+          }}
+          onClose={() => {
+            setConfirming(null);
+            const next = deferredUpdate.current;
+            deferredUpdate.current = null;
+            if (next) onChange(next);
+          }}
+        />
       ) : null}
     </article>
   );

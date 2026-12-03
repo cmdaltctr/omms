@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { basename, dirname, resolve, sep } from "node:path";
+import { isInsideArchivedFolder } from "./archive-rule.js";
 import { realPathOrSelf } from "./skill-folders.js";
 import type { SkillIndex, SkillIndexEntry } from "./skill-index.js";
 import type { SkillUseRow } from "../storage/skills/store.js";
@@ -95,6 +96,7 @@ function readSkillUse(
       index.entries.find((e) => resolve(expandHome(e.path)) === path) ??
       index.entries.find((e) => realPathOrSelf(e.path) === real);
     if (entry) return { name: entry.name, path: entry.path, method: "read" };
+    if (index.folders.some((folder) => isInsideArchivedFolder(path, folder))) return null;
     if (!index.folders.some((folder) => insideFolder(path, folder))) return null;
     return { name: basename(dirname(path)), path, method: "read" };
   }

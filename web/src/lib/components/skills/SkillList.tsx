@@ -10,7 +10,7 @@ import { HuePill } from "./HuePill";
 import { ModifiedMark } from "./ModifiedMark";
 
 /** The folder that holds a skill: the watched folder whose path starts its path. */
-export function folderOf(skill: SkillRow, folders: FolderRow[]): string | null {
+export function folderOf(skill: SkillRow, folders: readonly FolderRow[]): string | null {
   if (!skill.path) return null;
   const home = folders
     .filter((folder) => skill.path!.startsWith(folder.path))
@@ -18,30 +18,30 @@ export function folderOf(skill: SkillRow, folders: FolderRow[]): string | null {
   return home?.path ?? null;
 }
 
-/** Skill rows. Each row opens one skill. */
+/** Skill rows. Each row opens one skill without repeating its watched-folder path. */
 export function SkillList({
   skills,
-  folders,
   onOpen,
 }: {
   skills: SkillRow[];
-  folders: FolderRow[];
+  folders?: FolderRow[];
   onOpen: (skill: SkillRow) => void;
 }) {
   const s = useSettingsText();
   return (
     <ul className="space-y-3">
       {skills.map((skill) => {
-        const folder = folderOf(skill, folders);
         return (
           <li key={skill.path ?? `name:${skill.name}`} className="relative">
             <button
               type="button"
               onClick={() => onOpen(skill)}
-              className="w-full min-w-0 space-y-1.5 rounded-xl border border-border bg-card px-3 py-2.5 text-start transition-colors duration-150 hover:bg-interactive-hover focus-visible:outline-2 focus-visible:outline-ring"
+              className="w-full min-w-0 cursor-pointer space-y-1.5 rounded-xl border border-border bg-card px-3 py-2.5 text-start transition-colors duration-150 hover:bg-interactive-hover focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span className={cn("flex flex-wrap items-center gap-2", skill.modified && "ps-6")}>
-                <span className="min-w-0 break-words text-sm font-semibold">{skill.name}</span>
+                <span className="min-w-0 break-words text-sm font-semibold">
+                  <bdi>{skill.name}</bdi>
+                </span>
                 {skill.suggested ? <HuePill label={s("Suggested")} colourKey="Suggested" /> : null}
                 <HuePill
                   label={s(skill.mode === "manual" ? "Manual" : "Automatic")}
@@ -52,14 +52,6 @@ export function SkillList({
                 ) : null}
               </span>
               <span className="block text-xs text-muted-foreground">
-                {folder ? (
-                  <>
-                    <bdi dir="ltr" className="break-all">
-                      {folder}
-                    </bdi>
-                    {" · "}
-                  </>
-                ) : null}
                 {s("Uses")} {countText(skill.uses)} · {s("Failed turns")}{" "}
                 {countText(skill.failedTurns)} · {s("Attention")} {skill.attention.toFixed(2)} ·{" "}
                 {s("Last use")} {skill.lastUsedAt ? formatDate(skill.lastUsedAt) : s("Never")}
@@ -77,19 +69,21 @@ export function SkillList({
 
 /**
  * The ranked skills, sorted in the browser and paged five to a page. A new
- * name filter or modified filter returns the list to page 1.
+ * name filter, folder filter or modified filter returns the list to page 1.
  */
 export function RankedSkills({
   skills,
   folders,
   query,
   modifiedFilter = "all",
+  folderFilter = "",
   onOpen,
 }: {
   skills: SkillRow[];
   folders: FolderRow[];
   query: string;
   modifiedFilter?: ModifiedFilter;
+  folderFilter?: string;
   onOpen: (skill: SkillRow) => void;
 }) {
   const s = useSettingsText();
@@ -97,7 +91,7 @@ export function RankedSkills({
     storageKey: "omms-list-skills",
     items: skills,
     sorts: SKILL_SORTS,
-    resetKey: `${modifiedFilter}|${query.trim().toLowerCase()}`,
+    resetKey: `${modifiedFilter}|${folderFilter}|${query.trim().toLowerCase()}`,
   });
   return (
     <PagedList

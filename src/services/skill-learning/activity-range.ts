@@ -69,6 +69,26 @@ export function activityWindow(
   return { start, end: today + DAY_MS, keys };
 }
 
+/**
+ * The matching window immediately before `window`: the same number of days,
+ * the calendar month before, the 12 months before, or `null` for `year`
+ * (which already spans every recorded year).
+ */
+export function previousWindow(
+  query: ActivityQuery,
+  window: ActivityWindow
+): { start: number; end: number } | null {
+  if (query.bucket === "year") return null;
+  if (query.bucket === "month") {
+    return { start: Date.UTC(query.year - 1, 0, 1), end: window.start };
+  }
+  if ("month" in query) {
+    const [year, month] = query.month.split("-").map(Number) as [number, number];
+    return { start: Date.UTC(year, month - 2, 1), end: window.start };
+  }
+  return { start: window.start - query.days * DAY_MS, end: window.start };
+}
+
 export const ACTIVITY_DEFAULT_TOP = 8;
 export const ACTIVITY_MAX_TOP = 100;
 

@@ -694,6 +694,10 @@ captured = {
         "apply",
         "reject",
         "undo",
+        "archived",
+        "archive",
+        "restore",
+        "delete",
         "help",
       ]);
       expect(output.captured.reply).toEqual({
