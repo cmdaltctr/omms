@@ -239,7 +239,7 @@ describe("the agent previews delete and archives through the host tool", () => {
 // Host parity: Pi, OpenCode V2 and Claude Code list the same modes and arguments.
 describe("every host's skills tool has the bulk archive and lock modes", () => {
   const BULK_MODES = ["archive-all", "auto-archive", "lock", "unlock"];
-  const BULK_ARGS = ["days", "groups", "method", "query"];
+  const BULK_ARGS = ["days", "groups", "method", "query", "skills"];
 
   it("Pi, OpenCode V2 and Claude Code list the same modes and arguments", async () => {
     const { SKILLS_TOOL_MODES, SKILLS_TOOL_INPUT_SCHEMA, SKILLS_TOOL_DESCRIPTION } =
@@ -286,6 +286,8 @@ describe("every host's skills tool has the bulk archive and lock modes", () => {
       expect(description).toContain("moves only with confirm: true");
       // The schemas take string skills, so the agent sends paths, not the preview's row objects.
       expect(description).toContain("each group's name and its skills' paths as strings");
+      // The paths of the skills shown without a group pin the confirmation to the preview.
+      expect(description).toContain("in skills, the paths of the skills shown without a group");
     }
   });
 });

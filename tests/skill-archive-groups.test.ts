@@ -379,6 +379,18 @@ describe("archive into a group", () => {
     expect(existsSync(join(watched, "archived", "flat-one", "s-new"))).toBe(false);
   });
 
+  it("refuses when archived/<group> is a plain file, and moves nothing", async () => {
+    const { svc, index, paths } = await setup(["s-new"]);
+    mkdirSync(join(watched, "archived"), { recursive: true });
+    writeFileSync(join(watched, "archived", "cloud"), "not a folder");
+    const result = svc.archiveSkill(paths[0] as string, [watched], index, {
+      home: tempHome,
+      group: "cloud",
+    });
+    expect(result).toMatchObject({ ok: false, code: "group-is-skill" });
+    expect(existsSync(join(watched, "s-new", "SKILL.md"))).toBe(true);
+  });
+
   it("refuses an invalid group name with its code and moves nothing", async () => {
     const { svc, index, paths } = await setup(["s-new"]);
     for (const [group, code] of [

@@ -27,9 +27,9 @@ Modes:
   archived                  List archived skills across watched folders
   archive <skill> [--yes]   Preview or archive a skill into <watched>/archived/
   archive-all [--yes]       Preview or archive every unlocked unused skill, flat into archived/<name>/
-                            (--folder, --query, --days)
+                            (--folder, --query, --days, --skills)
   auto-archive [--yes]      Preview or archive unlocked unused skills in groups, archived/<group>/<name>/
-                            (--by, --folder, --query, --days, --groups)
+                            (--by, --folder, --query, --days, --groups, --skills)
   lock <skill>              Lock a skill so archive-all and auto-archive skip it
   unlock <skill>            Remove the lock from a skill
   restore <id>              Restore an archived skill to its original folder
@@ -55,6 +55,9 @@ Options for the modes from list to help:
   --by <method>             similarity (default) or name: how to group skills (auto-archive)
   --groups <json>           Groups to archive, such as [{"name":"cloudflare","skills":["a","b"]}].
                             Without it, --yes archives the previewed groups as they are (auto-archive)
+  --skills <json>           Paths of the skills to archive, such as ["/path/a/SKILL.md"]. With --yes only
+                            these move, plus the groups; without it, every unlocked unused skill in scope
+                            moves (archive-all, auto-archive)
   --limit <n>               Recorded turns to show, 1 to 20; default 10 (evidence)
   --content-file <path>     File with the full new SKILL.md; - reads standard input (propose)
   --summary <text>          What changed and why (propose)
@@ -141,6 +144,7 @@ const VALUE_FLAGS = new Set([
   "--days",
   "--by",
   "--groups",
+  "--skills",
   // Hidden: the Claude Code tool passes `--applied-by agent`.
   "--applied-by",
 ]);
@@ -159,6 +163,7 @@ export type CliOperationArgs = SkillOperationArgs & {
   days?: number;
   method?: "similarity" | "name";
   groups?: ArchiveGroup[];
+  skills?: string[];
 };
 
 function parseDays(value: string): number {
@@ -194,6 +199,22 @@ function parseGroups(value: string): ArchiveGroup[] {
     );
   if (!valid) throw new Error(message);
   return groups as ArchiveGroup[];
+}
+
+function parseSkills(value: string): string[] {
+  const message =
+    '--skills needs a JSON list of skill paths such as ["/path/a/SKILL.md","/path/b/SKILL.md"]. ' +
+    "Each skill is a path string, not the preview's {name, path, target} object.";
+  let skills: unknown;
+  try {
+    skills = JSON.parse(value);
+  } catch {
+    throw new Error(message);
+  }
+  if (!Array.isArray(skills) || !skills.every((skill) => typeof skill === "string")) {
+    throw new Error(message);
+  }
+  return skills as string[];
 }
 
 /** Parse the shared modes' options. Throws on bad input or an unreadable content file. */
@@ -281,6 +302,7 @@ export function parseOperationArgs(
     ...(values["--days"] !== undefined ? { days: parseDays(values["--days"]) } : {}),
     ...(values["--by"] !== undefined ? { method: parseMethod(values["--by"]) } : {}),
     ...(values["--groups"] !== undefined ? { groups: parseGroups(values["--groups"]) } : {}),
+    ...(values["--skills"] !== undefined ? { skills: parseSkills(values["--skills"]) } : {}),
     ...(includeIneligible ? { includeIneligible: true } : {}),
     ...(includeUnvalidated ? { includeUnvalidated: true } : {}),
     ...(useModel ? { useModel: true } : {}),
@@ -331,9 +353,10 @@ export function parseOperationArgs(
 type RunMode = (mode: string, args: CliOperationArgs) => Promise<SkillOperationResult>;
 
 /**
- * `auto-archive --yes` with no `--groups` confirms the preview's groups as they
- * are: it previews first, then sends those groups back with `confirm`. A failed
- * preview stops there and moves nothing. Every other call runs once.
+ * `auto-archive --yes` with no `--groups` confirms the preview's groups and flat
+ * skills as they are: it previews first, then sends the groups and the flat skills'
+ * paths back with `confirm`, so a skill the preview never listed stays in place. A
+ * failed preview stops there and moves nothing. Every other call runs once.
  */
 export async function confirmWithPreviewGroups(
   mode: string,
@@ -345,9 +368,13 @@ export async function confirmWithPreviewGroups(
   }
   const { confirm: _confirm, ...previewArgs } = args;
   const preview = await run(mode, previewArgs);
-  const groups = (preview.data as { groups?: unknown } | undefined)?.groups;
-  if (!preview.success || !Array.isArray(groups)) return preview;
-  return run(mode, { ...args, groups: groups as ArchiveGroup[] });
+  const data = preview.data as { groups?: unknown; flat?: Array<{ path: string }> } | undefined;
+  if (!preview.success || !Array.isArray(data?.groups) || !Array.isArray(data.flat)) return preview;
+  return run(mode, {
+    ...args,
+    groups: data.groups as ArchiveGroup[],
+    skills: data.flat.map((row) => row.path),
+  });
 }
 
 /** Run one shared `skills` mode for the working directory (spec: Agents and terminal reach operations). */

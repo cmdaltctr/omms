@@ -5,11 +5,27 @@ installReact();
 
 const { UnusedSkills } = await import("../src/lib/components/skills/UnusedSkills.tsx");
 const { UnusedSkillRow } = await import("../src/lib/components/skills/UnusedSkillRow.tsx");
-const { SkillLockToggle } = await import("../src/lib/components/skills/SkillLockToggle.tsx");
+const { SkillLockToggle, LockDialog } =
+  await import("../src/lib/components/skills/SkillLockToggle.tsx");
+const { Callout } = await import("../src/lib/components/skills/Callout.tsx");
+const { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } =
+  await import("../src/lib/components/ui/dialog.tsx");
 const { Button } = await import("../src/lib/components/ui/button.tsx");
 const { Lock } = await import("lucide-react");
 
-const own = [UnusedSkills, UnusedSkillRow, SkillLockToggle];
+const own = [
+  UnusedSkills,
+  UnusedSkillRow,
+  SkillLockToggle,
+  LockDialog,
+  Callout,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+];
 const folders = [
   { path: "/home/u/.agents/skills", display: "~/.agents/skills", skills: 2, exists: true },
 ];
@@ -48,6 +64,11 @@ const list = () => (
 );
 const button = (tree: ReturnType<typeof byType>, label: string) =>
   byType(tree, Button).find((node) => node.props["aria-label"] === label);
+// The dialog's own buttons have no aria-label; the row buttons do.
+const dialogButton = (tree: ReturnType<typeof byType>, label: string) =>
+  byType(tree, Button).find(
+    (node) => node.props["aria-label"] === undefined && [node.props.children].flat().includes(label)
+  );
 
 beforeEach(() => {
   resetRender();
@@ -71,7 +92,24 @@ describe("lock toggle on Unused rows", () => {
     expect(archive).toHaveLength(2);
   });
 
-  it("locks a skill, shows the wait, then shows it locked and reloads the list", async () => {
+  it("opens a confirm dialog first, and Cancel sends nothing and keeps the saved state", async () => {
+    const requests = installFetch(() => ({ body: { success: true, code: "ok", data: {} } }));
+    let tree = await settle(list(), own);
+    expect(allText(tree)).not.toContain("Lock s-rare?");
+    (button(tree, "Lock s-rare")!.props.onClick as () => void)();
+    tree = await settle(list(), own);
+    expect(allText(tree)).toContain("Lock s-rare?");
+    expect(allText(tree)).toContain("Archive all and Auto archive will skip this skill");
+    expect(requests).toEqual([]);
+    (dialogButton(tree, "Cancel")!.props.onClick as () => void)();
+    tree = await settle(list(), own);
+    expect(allText(tree)).not.toContain("Lock s-rare?");
+    expect(requests).toEqual([]);
+    expect(button(tree, "Lock s-rare")?.props["aria-pressed"]).toBe(false);
+    expect(changed).toBe(0);
+  });
+
+  it("locks a skill after Confirm, shows the wait, then shows it locked and reloads the list", async () => {
     let release: () => void = () => {};
     const requests = installFetch(
       () =>
@@ -80,7 +118,9 @@ describe("lock toggle on Unused rows", () => {
         })
     );
     let tree = await settle(list(), own);
-    const pending = (button(tree, "Lock s-rare")!.props.onClick as () => Promise<void>)();
+    (button(tree, "Lock s-rare")!.props.onClick as () => void)();
+    tree = await settle(list(), own);
+    const pending = (dialogButton(tree, "Lock")!.props.onClick as () => Promise<void>)();
     tree = await settle(list(), own);
     expect(allText(tree)).toContain("Locking…");
     expect(requests).toEqual([
@@ -94,31 +134,39 @@ describe("lock toggle on Unused rows", () => {
     await pending;
     tree = await settle(list(), own);
     expect(allText(tree)).not.toContain("Locking…");
+    expect(allText(tree)).not.toContain("Lock s-rare?");
     expect(button(tree, "Unlock s-rare")?.props["aria-pressed"]).toBe(true);
     expect(changed).toBe(1);
   });
 
-  it("unlocks a locked skill through the unlock route", async () => {
+  it("unlocks a locked skill through the unlock route after Confirm", async () => {
     const requests = installFetch(() => ({ body: { success: true, code: "ok", data: {} } }));
     let tree = await settle(list(), own);
-    await (button(tree, "Unlock s-kept")!.props.onClick as () => Promise<void>)();
+    (button(tree, "Unlock s-kept")!.props.onClick as () => void)();
+    tree = await settle(list(), own);
+    expect(allText(tree)).toContain("Unlock s-kept?");
+    expect(requests).toEqual([]);
+    await (dialogButton(tree, "Unlock")!.props.onClick as () => Promise<void>)();
     tree = await settle(list(), own);
     expect(requests.map((request) => request.path)).toEqual(["/api/skills/unlock"]);
     expect(button(tree, "Lock s-kept")?.props["aria-pressed"]).toBe(false);
     expect(changed).toBe(1);
   });
 
-  it("says what went wrong and keeps the old state when the server refuses", async () => {
+  it("says what went wrong inside the dialog and keeps the old state when the server refuses", async () => {
     installFetch(() => ({
       status: 404,
       body: { success: false, code: "not-found", error: "Skill not found" },
     }));
     let tree = await settle(list(), own);
-    await (button(tree, "Lock s-rare")!.props.onClick as () => Promise<void>)();
+    (button(tree, "Lock s-rare")!.props.onClick as () => void)();
+    tree = await settle(list(), own);
+    await (dialogButton(tree, "Lock")!.props.onClick as () => Promise<void>)();
     tree = await settle(list(), own);
     const alert = tree.find((node) => node.props.role === "alert");
     expect(alert).toBeDefined();
     expect(allText(tree)).toContain("The skill folder could not be found.");
+    expect(allText(tree)).toContain("Lock s-rare?");
     expect(button(tree, "Lock s-rare")?.props["aria-pressed"]).toBe(false);
     expect(changed).toBe(0);
   });

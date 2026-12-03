@@ -1,15 +1,92 @@
 import { useState } from "react";
 import { Loader, Lock, LockOpen } from "lucide-react";
 import { Button } from "$lib/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "$lib/components/ui/dialog";
 import { useSettingsText } from "$lib/i18n/settings";
 import { archiveReasonText } from "$lib/skills-api";
 import { skillsArchiveApi } from "$lib/skills-archive-api";
 import { fill } from "$lib/skills-model";
+import { Callout } from "./Callout";
 
 /**
- * Lock or unlock one unused skill. The button shows the new state as soon as
- * the server agrees, then `onChanged` reloads the list. A refusal keeps the old
- * state and says why.
+ * Asks before it locks or unlocks one skill: what the change does, then Cancel or confirm.
+ * Cancel sends nothing. A refusal shows here and the dialog stays open; a success closes it.
+ */
+export function LockDialog({
+  name,
+  next,
+  onConfirm,
+  onClose,
+}: {
+  name: string;
+  /** The state the skill moves to. */
+  next: boolean;
+  onConfirm: () => Promise<string>;
+  onClose: () => void;
+}) {
+  const s = useSettingsText();
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState("");
+
+  async function confirm() {
+    setRunning(true);
+    setError("");
+    const failure = await onConfirm();
+    setRunning(false);
+    if (failure) setError(failure);
+    else onClose();
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => (open || running ? undefined : onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            <bdi>{fill(s(next ? "Lock {name}?" : "Unlock {name}?"), { name })}</bdi>
+          </DialogTitle>
+          <DialogDescription>
+            {s(
+              next
+                ? "Archive all and Auto archive will skip this skill until you unlock it."
+                : "Archive all and Auto archive can move this skill again."
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {error ? (
+          <Callout tone="danger">
+            <p role="alert">{error}</p>
+          </Callout>
+        ) : null}
+        {running ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader className="size-4 animate-spin" aria-hidden="true" />
+            {s(next ? "Locking…" : "Unlocking…")}
+          </p>
+        ) : null}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={running} onClick={onClose}>
+            {s("Cancel")}
+          </Button>
+          <Button type="button" disabled={running} onClick={() => void confirm()}>
+            {s(next ? "Lock" : "Unlock")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Lock or unlock one unused skill. The button opens a confirm dialog first. After the server
+ * agrees, the button shows the new state and `onChanged` reloads the list. A refusal keeps the
+ * old state and says why.
  */
 export function SkillLockToggle({
   name,
@@ -27,21 +104,16 @@ export function SkillLockToggle({
   const [state, setState] = useState({ from: locked, value: locked });
   if (state.from !== locked) setState({ from: locked, value: locked });
   const shown = state.from === locked ? state.value : locked;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false);
 
-  const toggle = async () => {
+  // Returns the refusal text, or "" when the server agreed.
+  const apply = async (): Promise<string> => {
     const next = !shown;
-    setBusy(true);
-    setError("");
     const reply = await (next ? skillsArchiveApi.lock(path) : skillsArchiveApi.unlock(path));
-    setBusy(false);
-    if (!reply.ok) {
-      setError(archiveReasonText(reply.code, reply.error, s));
-      return;
-    }
+    if (!reply.ok) return archiveReasonText(reply.code, reply.error, s);
     setState({ from: locked, value: next });
     onChanged();
+    return "";
   };
 
   return (
@@ -52,22 +124,13 @@ export function SkillLockToggle({
         size="sm"
         aria-pressed={shown}
         aria-label={fill(s(shown ? "Unlock {name}" : "Lock {name}"), { name })}
-        disabled={busy}
-        onClick={toggle}
+        onClick={() => setAsking(true)}
       >
         {shown ? <LockOpen aria-hidden="true" /> : <Lock aria-hidden="true" />}
         {s(shown ? "Unlock" : "Lock")}
       </Button>
-      {busy ? (
-        <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Loader className="size-3.5 animate-spin" aria-hidden="true" />
-          {s(shown ? "Unlocking…" : "Locking…")}
-        </span>
-      ) : null}
-      {error ? (
-        <p role="alert" className="basis-full text-xs text-destructive-label">
-          {error}
-        </p>
+      {asking ? (
+        <LockDialog name={name} next={!shown} onConfirm={apply} onClose={() => setAsking(false)} />
       ) : null}
     </>
   );

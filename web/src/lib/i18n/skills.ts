@@ -870,6 +870,16 @@ export const skillText = {
   Unlock: ["解锁", "فتح القفل"],
   "Lock {name}": ["锁定 {name}", "قفل {name}"],
   "Unlock {name}": ["解锁 {name}", "فتح قفل {name}"],
+  "Lock {name}?": ["锁定 {name}？", "قفل {name}؟"],
+  "Unlock {name}?": ["解锁 {name}？", "فتح قفل {name}؟"],
+  "Archive all and Auto archive will skip this skill until you unlock it.": [
+    "在你解锁之前，“全部归档”和“自动归档”会跳过此技能。",
+    "سيتخطى «أرشفة الكل» و«الأرشفة التلقائية» هذه المهارة إلى أن تفتح قفلها.",
+  ],
+  "Archive all and Auto archive can move this skill again.": [
+    "“全部归档”和“自动归档”可以再次移动此技能。",
+    "يمكن لـ«أرشفة الكل» و«الأرشفة التلقائية» نقل هذه المهارة مرة أخرى.",
+  ],
   "Locking…": ["正在锁定…", "جارٍ القفل…"],
   "Unlocking…": ["正在解锁…", "جارٍ فتح القفل…"],
   "Locked: Archive all and Auto archive skip this skill.": [

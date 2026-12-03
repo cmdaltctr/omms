@@ -404,6 +404,33 @@ describe("calls", () => {
     ]);
   });
 
+  test("passes the previewed skill paths with --skills so a confirm moves only those", async ($, on) => {
+    const { runs } = await start($, on);
+    const groups = [{ name: "cloudflare", skills: ["/s/a/SKILL.md", "/s/b/SKILL.md"] }];
+    const skills = ["/s/lonely/SKILL.md"];
+    await $.tool.call({ tool: FULL as any, mode: "archive-all", skills, confirm: true });
+    await $.tool.call({
+      tool: FULL as any,
+      mode: "auto-archive",
+      groups,
+      skills: [],
+      confirm: true,
+    });
+    expect(runs.map(skillsArgs)).toEqual([
+      ["skills", "archive-all", "--skills", JSON.stringify(skills), "--yes", "--json"],
+      [
+        "skills",
+        "auto-archive",
+        "--groups",
+        JSON.stringify(groups),
+        "--skills",
+        "[]",
+        "--yes",
+        "--json",
+      ],
+    ]);
+  });
+
   test("refuses auto-archive confirm without groups, and lock or unlock without a skill", async ($, on) => {
     const { runs } = await start($, on);
     expect(

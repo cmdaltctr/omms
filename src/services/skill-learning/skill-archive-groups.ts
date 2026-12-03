@@ -65,10 +65,12 @@ export function sanitiseGroupName(label: string): string {
     .replace(/-+$/, "");
 }
 
+const isDirectory = (path: string): boolean => lstatSync(path).isDirectory();
+
 /**
  * Checks that `archived/<group>` can take skills. A folder that already holds a skill entry,
- * or a link, is refused so a move never merges into an existing entry. A missing folder or
- * an existing group folder passes.
+ * a plain file, or a link is refused so a move never merges into an existing entry or fails
+ * halfway. A missing folder or an existing group folder passes.
  */
 export function checkGroupTarget(
   archivedRoot: string,
@@ -78,7 +80,7 @@ export function checkGroupTarget(
   if (isSymlinkPath(groupDir)) {
     return { ok: false, code: "outside-watched", message: blockReasonMessage("outside-watched") };
   }
-  if (existsSync(groupDir) && isSkillEntryDir(groupDir)) {
+  if (existsSync(groupDir) && (!isDirectory(groupDir) || isSkillEntryDir(groupDir))) {
     return { ok: false, code: "group-is-skill", message: blockReasonMessage("group-is-skill") };
   }
   return { ok: true };

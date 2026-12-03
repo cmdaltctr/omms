@@ -47,6 +47,7 @@ export function registerPiSkillsTool(pi: ExtensionAPI, config: SkillConfigModule
       groups: Type.Optional(
         Type.Array(Type.Object({ name: Type.String(), skills: Type.Array(Type.String()) }))
       ),
+      skills: Type.Optional(Type.Array(Type.String())),
     }),
     async execute(_toolCallId, args, _signal, _onUpdate, ctx) {
       return {
