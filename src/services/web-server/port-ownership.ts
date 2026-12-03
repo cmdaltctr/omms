@@ -15,6 +15,10 @@ import type { PortableServerHandle } from "./serve-fetch.js";
  */
 
 const MIN_FAILED_TAKEOVERS = 3;
+/** Normal poll interval for a background waiter. */
+const HEALTH_CHECK_INTERVAL_MS = 5_000;
+/** Poll interval while a handoff replacement waits for the old owner to release the port. */
+const FAST_TAKEOVER_INTERVAL_MS = 200;
 /** A busy owner can answer late. Two seconds was short enough to call a live owner dead. */
 const HEALTH_CHECK_TIMEOUT_MS = 8_000;
 
@@ -47,6 +51,8 @@ export interface WebServerConfig {
   stepAsideHoldOffMs?: number;
   /** Test seam: the retire marker's time, or null. Defaults to `~/.omms/web-retire.json`. */
   readRetireMarker?: () => number | null;
+  /** Window after start during which a handoff replacement polls fast and skips takeover jitter. */
+  fastTakeoverMs?: number;
 }
 
 export abstract class PortOwnership {
@@ -60,6 +66,9 @@ export abstract class PortOwnership {
   protected onStepAsideCallback: (() => void | Promise<void>) | null = null;
   /** `web update` retires waiting web apps that started before its marker. */
   private readonly startedAt = Date.now();
+  /** Deadline for fast handoff polling; cleared once the port is owned or the window ends. */
+  protected fastTakeoverUntil: number;
+  private healthCheckIntervalMs = HEALTH_CHECK_INTERVAL_MS;
   private portsExhaustedNotified = false;
   private takeoverFailures: number = 0;
   /** Counts stops of the health loop, so a takeover can see a stop() during its wait. */
@@ -70,6 +79,10 @@ export abstract class PortOwnership {
   constructor(config: WebServerConfig) {
     this.config = config;
     this.maxFallbackPort = config.port + 10;
+    this.fastTakeoverUntil =
+      config.fastTakeoverMs && config.fastTakeoverMs > 0
+        ? this.startedAt + config.fastTakeoverMs
+        : 0;
   }
 
   /** Binds the port; the takeover loop calls it again when the owner is gone. */
@@ -88,22 +101,38 @@ export abstract class PortOwnership {
     this.onStepAsideCallback = callback;
   }
 
+  private isFastTakeover(): boolean {
+    return this.fastTakeoverUntil > 0 && Date.now() < this.fastTakeoverUntil;
+  }
+
   protected startHealthCheckLoop(): void {
     if (this.healthCheckInterval) {
       return;
     }
 
-    this.healthCheckInterval = setSingleFlightInterval(() => this.waiterTick(), 5000);
+    const intervalMs = this.isFastTakeover() ? FAST_TAKEOVER_INTERVAL_MS : HEALTH_CHECK_INTERVAL_MS;
+    this.healthCheckIntervalMs = intervalMs;
+    this.healthCheckInterval = setSingleFlightInterval(() => this.waiterTick(), intervalMs);
   }
 
   /** One check of a web app that waits for the port. */
   private async waiterTick(): Promise<void> {
+    const stops = this.loopStops;
     const isAvailable = await this.checkServerAvailable();
+    if (stops !== this.loopStops) return;
     // The owner answers, so earlier failed takeovers were not a dead socket.
     if (isAvailable) this.takeoverFailures = 0;
     const reason = await this.retireReason(isAvailable);
+    if (stops !== this.loopStops) return;
     if (!reason) {
-      if (isAvailable) return;
+      if (isAvailable) {
+        // Drop back to the normal 5-second cadence once the handoff window ends.
+        if (this.healthCheckIntervalMs !== HEALTH_CHECK_INTERVAL_MS && !this.isFastTakeover()) {
+          this.stopHealthCheckLoop();
+          this.startHealthCheckLoop();
+        }
+        return;
+      }
       this.stopHealthCheckLoop();
       await this.attemptTakeover();
       return;
@@ -169,44 +198,53 @@ export abstract class PortOwnership {
   }
 
   private async attemptTakeover(): Promise<void> {
-    // prevent thundering herd: multiple non-owners racing to bind port
-    const jitterMs = 500 + Math.random() * 1000;
+    const fast = this.isFastTakeover();
     const stops = this.loopStops;
-    await new Promise((resolve) => setTimeout(resolve, jitterMs));
-    const available = await this.checkServerAvailable();
-    if (stops !== this.loopStops) return;
+    if (!fast) {
+      // prevent thundering herd: multiple non-owners racing to bind port
+      const jitterMs = 500 + Math.random() * 1000;
+      await new Promise((resolve) => setTimeout(resolve, jitterMs));
+      const available = await this.checkServerAvailable();
+      if (stops !== this.loopStops) return;
 
-    if (available) {
-      // The original owner recovered. Reset the failure counter so a stale
-      // count can't advance the port on the next, unrelated failure.
-      this.takeoverFailures = 0;
-      this.startHealthCheckLoop();
+      if (available) {
+        // The original owner recovered. Reset the failure counter so a stale
+        // count can't advance the port on the next, unrelated failure.
+        this.takeoverFailures = 0;
+        this.startHealthCheckLoop();
+        return;
+      }
+    } else if (stops !== this.loopStops) {
       return;
     }
 
     // Windows can leave an orphaned LISTEN socket in the TCP table after a
     // crash: the port refuses to bind (EADDRINUSE) yet nothing answers HTTP,
     // so repeated takeovers fail forever. After a few consecutive failures,
-    // fall back to a free neighbor port instead of looping.
-    this.takeoverFailures += 1;
-    const nextPort = nextFallbackPort(
-      this.config.port,
-      this.takeoverFailures,
-      this.maxFallbackPort
-    );
-    if (nextPort !== this.config.port) {
-      this.takeoverFailures = 0;
-      log(
-        "Web server port held by a non-responsive process; falling back to next port",
-        {
-          previousPort: this.config.port,
-          newPort: nextPort,
-          lastFailure: this.lastHealthFailure,
-          healthTimeoutMs: HEALTH_CHECK_TIMEOUT_MS,
-        },
-        "warn"
+    // fall back to a free neighbor port instead of looping. Stay on the
+    // configured port during the fast handoff window so a brief close never
+    // shifts a restarted web app to a neighbour port.
+    if (!fast) {
+      this.takeoverFailures += 1;
+      const nextPort = nextFallbackPort(
+        this.config.port,
+        this.takeoverFailures,
+        this.maxFallbackPort
       );
-      this.config.port = nextPort;
+      if (nextPort !== this.config.port) {
+        this.takeoverFailures = 0;
+        log(
+          "Web server port held by a non-responsive process; falling back to next port",
+          {
+            previousPort: this.config.port,
+            newPort: nextPort,
+            lastFailure: this.lastHealthFailure,
+            healthTimeoutMs: HEALTH_CHECK_TIMEOUT_MS,
+          },
+          "warn"
+        );
+        this.config.port = nextPort;
+      }
     }
 
     try {
@@ -218,6 +256,7 @@ export abstract class PortOwnership {
     }
     if (!this.isOwner) {
       if (
+        !fast &&
         this.config.port >= this.maxFallbackPort &&
         this.takeoverFailures >= MIN_FAILED_TAKEOVERS
       ) {
@@ -230,6 +269,7 @@ export abstract class PortOwnership {
       return;
     }
 
+    this.fastTakeoverUntil = 0;
     this.takeoverFailures = 0;
     log("Web server takeover successful", { port: this.config.port });
 

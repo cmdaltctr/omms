@@ -18,7 +18,7 @@ OMMS already records recurring developer workflows in the user profile (`profile
   - **CLI**: `om-memory-system skills workflows` and `om-memory-system skills promote-workflow`.
   - **Agent tool / MCP**: `workflows` and `promote-workflow` modes on the `skills` tool across Pi, OpenCode, and Claude Code (`mcp__omms__skills`).
   - **Web API & Web UI (`web/`)**: `/api/skills/workflows`, `/api/skills/workflows/preview`, and `/api/skills/workflows/promote`; a **From profile workflows** subsection inside Skills -> Ideas (preserving the existing 6-chip bar) and a **Promote to loop skill** action on Profile -> Workflows cards, both opening one shared `PromoteWorkflowDialog` that links directly into **Pending proposals**.
-- Record architectural and technical decisions in `docs/adr/` (ADR-061 to ADR-063) and `docs/tdr/` (TDR-099), update user guides (`docs/skill-learning.md`, `docs/cli.md`, `docs/web-ui.md`, `docs/README.md`), and prove the closed loop end to end in an isolated scratch `HOME` using a real harness CLI (`claude` 2.1.335) against a synthetic scratch git repository.
+- Record architectural and technical decisions in `docs/adr/` (ADR-061 to ADR-063) and `docs/tdr/` (TDR-100), update user guides (`docs/skill-learning.md`, `docs/cli.md`, `docs/web-ui.md`, `docs/README.md`), and prove the closed loop end to end in an isolated scratch `HOME` using a real harness CLI (`claude` 2.1.335) against a synthetic scratch git repository.
 
 ## Capabilities
 

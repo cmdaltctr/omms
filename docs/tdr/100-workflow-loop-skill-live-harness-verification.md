@@ -1,4 +1,4 @@
-# TDR-099: Workflow loop-skill live harness verification in a scratch HOME
+# TDR-100: Workflow loop-skill live harness verification in a scratch HOME
 
 - **Date:** 2026-12-03
 - **Status:** Accepted

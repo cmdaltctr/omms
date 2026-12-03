@@ -180,3 +180,74 @@ describe("last fallback port", () => {
     expect(server.isServerOwner()).toBe(true);
   });
 });
+
+describe("fast handoff takeover", () => {
+  it("takes over quickly without waiting 5 seconds when configured for handoff", async () => {
+    const port = await freePort();
+    const holder = Bun.serve({ port, hostname: "127.0.0.1", fetch: () => new Response("busy") });
+    cleanups.push(() => holder.stop(true));
+    const server = new WebServer({
+      enabled: true,
+      host: "127.0.0.1",
+      port,
+      fastTakeoverMs: 5_000,
+    });
+    cleanups.push(() => server.stop());
+
+    await server.start();
+    expect(server.isServerOwner()).toBe(false);
+
+    const releasedAt = Date.now();
+    holder.stop(true);
+    const deadline = Date.now() + 1_500;
+    while (!server.isServerOwner() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    expect(server.isServerOwner()).toBe(true);
+    expect(Date.now() - releasedAt).toBeLessThan(1_500);
+  });
+
+  it("drops back to the 5-second cadence after the fast handoff window expires", async () => {
+    const server = new WebServer({
+      enabled: true,
+      host: "127.0.0.1",
+      port: 4747,
+      fastTakeoverMs: 1_000,
+    });
+    cleanups.push(() => server.stop());
+    const internals = server as unknown as Internals & {
+      fastTakeoverUntil: number;
+      healthCheckIntervalMs: number;
+      startHealthCheckLoop(): void;
+    };
+    internals.startHealthCheckLoop.call(server);
+    expect(internals.healthCheckIntervalMs).toBe(200);
+
+    // Expire the fast window while the owner still answers.
+    internals.fastTakeoverUntil = Date.now() - 1;
+    server.checkServerAvailable = async () => true;
+    await internals.waiterTick.call(server);
+    expect(internals.healthCheckIntervalMs).toBe(5_000);
+  });
+
+  it("removes a start lock held by the launcher parent PID when taking ownership", async () => {
+    if (process.ppid <= 1) return;
+    const { existsSync } = await import("node:fs");
+    const { nodeLockFs, startLockPath } = await import("../src/services/web-ensure.js");
+    const lockFile = startLockPath();
+    nodeLockFs.replace(lockFile, JSON.stringify({ pid: process.ppid, at: Date.now() }));
+    cleanups.push(() => nodeLockFs.remove(lockFile));
+
+    const port = await freePort();
+    const server = new WebServer({ enabled: true, host: "127.0.0.1", port });
+    cleanups.push(() => server.stop());
+    await server.start();
+    expect(server.isServerOwner()).toBe(true);
+
+    const deadline = Date.now() + 1_500;
+    while (existsSync(lockFile) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(existsSync(lockFile)).toBe(false);
+  });
+});
