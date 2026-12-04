@@ -84,8 +84,10 @@ manual memory operations remain available without it. A global npm install is op
 ### Antigravity
 
 Run `agy plugin install https://github.com/cmdaltctr/omms/tree/stable`, then start a new
-conversation. OMMS is tested with the `agy` CLI only. The App and
-the IDE are not tested. Capture needs the external API, as for Claude Code. See the [Antigravity guide](docs/hosts/antigravity-adapter.md).
+conversation. The plugin ships hooks, `memory` and `skills` MCP tools, inline recall summaries,
+and the `omms-memory` and `omms-remember` skills. OMMS is tested with the `agy` CLI only; the App
+and the IDE are not tested. Capture needs the external API, as for Claude Code. See the
+[Antigravity guide](docs/hosts/antigravity-adapter.md).
 
 ### Check it works
 
@@ -109,8 +111,18 @@ captured notes on **Project memories**, or ask your agent to search memory for
 an earlier decision.
 
 Each host adds only the memories that match your prompt. An optional setting
-also adds matching memories to the first message of a new session. See
-[Host differences](docs/start/using-memory.md#host-differences).
+also adds matching memories to the first message of a new session.
+
+| Capability        | OpenCode v2               | Pi                        | Claude Code                              | Antigravity                                  |
+| ----------------- | ------------------------- | ------------------------- | ---------------------------------------- | -------------------------------------------- |
+| Tools             | `memory`, `skills`        | `memory`, `skills`        | `mcp__omms__memory`, `mcp__omms__skills` | `memory`, `skills` (`omms_tools` MCP server) |
+| Visible recall    | Fold rows                 | Fold rows                 | Fold rows                                | Inline Markdown summary                      |
+| Subagent memory   | Child sessions            | Mapped subagents          | `SubagentStart`                          | `PreToolUse` (`invoke_subagent`)             |
+| Restore           | Compaction and resume     | Compaction and resume     | Compaction and resume                    | Compaction `CHECKPOINT`                      |
+| Capture & profile | Host / external / session | Host / external / session | External API only                        | External API only                            |
+| Status line       | Footer status             | Footer status             | Under the prompt                         | `agy` `statusLine`                           |
+
+See [Host differences](docs/start/using-memory.md#host-differences) for full details and reasons.
 
 ### Terminal command (optional)
 

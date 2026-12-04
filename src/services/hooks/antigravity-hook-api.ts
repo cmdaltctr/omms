@@ -22,6 +22,7 @@ import {
 import { defaultAntigravityRoot } from "../../utils/antigravity-paths.js";
 import { learnAntigravityProfile } from "./antigravity-profile-learning.js";
 import { checkedTranscriptPath } from "./antigravity-transcript-path.js";
+import { confirmAntigravityNoticesShown } from "./antigravity-hook-notices.js";
 import {
   createHookCaptureQueue,
   type HookCaptureDeps,
@@ -186,4 +187,9 @@ export function dismissAntigravityNotice(config: NoticeConfig = getHookRuntime()
 } {
   claimNotice(FIRST_RUN_KEY, noticeFolder(config), nodeNoticeFs);
   return { ok: true };
+}
+
+/** `POST /api/antigravity/notices/confirm`: the hook has shown these user notices, so record them. */
+export function handleAntigravityNoticesShown(body: unknown): { ok: true } {
+  return confirmAntigravityNoticesShown(body, getHookRuntime().getConfig());
 }

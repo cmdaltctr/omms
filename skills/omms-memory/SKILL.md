@@ -9,7 +9,7 @@ OMMS keeps memories for each project: earlier fixes, decisions, and conventions.
 
 ## How to call OMMS
 
-- If your tool list has a `memory` tool, use it. Pi and OpenCode call it `memory`. Claude Code with the OMMS plugin calls it `mcp__omms__memory`.
+- If your tool list has a `memory` tool, use it. Pi, OpenCode, and Antigravity call it `memory`. Claude Code with the OMMS plugin calls it `mcp__omms__memory`.
 - If no `memory` tool is listed, run the `om-memory-system memory` command with your command tool (Bash, or `run_command` in Antigravity) from the project directory. Each command prints one JSON document. A result with `"success": false` has an `error` field.
 
 ## Using OMMS in Claude Code
@@ -24,10 +24,12 @@ OMMS keeps memories for each project: earlier fixes, decisions, and conventions.
 
 ## Using OMMS in Antigravity
 
-- Antigravity has no `memory` tool for OMMS. Run `om-memory-system memory` with the `run_command` tool. Set the working folder to the workspace folder, so the command uses that project's store.
-- Recall arrives once per prompt as a system message wrapped in the OMMS retrieval tag. It holds the closest matches only.
+- When the `memory` tool is listed, call it instead of `run_command`. Pass `directory` with the workspace path when needed so OMMS resolves that project's store.
+- The tool refuses the `import`, `export`, `migrate` and `list-shards` modes. Tell the user to run them with `om-memory-system memory` in a terminal.
+- When no `memory` tool is listed, run `om-memory-system memory` with the `run_command` tool from the workspace folder.
+- Recall arrives once per prompt as a system message wrapped in the OMMS retrieval tag, holding the closest matches only. When `visibleRecall` is on, Antigravity also renders an inline visible recall summary showing each recalled memory's ID; pass the ID from recall or a search to `forget` when the user asks to remove a memory.
 - Capture runs after each reply in the background. Do not save the same turn again, unless it holds a decision, a fix or a preference that the user asked you to keep.
-- When a system message says that capture needs the external API, tell the user once. Searching and saving with the command still work.
+- User-only notices may appear inline when capture needs the external API or profile learning finishes. If a system message says capture needs the external API and no inline notice was shown, tell the user once. Searching and saving with `memory` or the command still work.
 
 ## When to search
 

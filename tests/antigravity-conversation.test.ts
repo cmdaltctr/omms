@@ -3,12 +3,15 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  RESTORED_SESSION_HEADING,
   antigravityTranscriptFile,
   extractAntigravityWindows,
   extractAntigravityWindowsAfter,
+  latestUnrestoredCheckpoint,
   parseAntigravityTranscript,
   readAntigravityTranscript,
   readAntigravityUnitsAfter,
+  type AntigravityStep,
 } from "../src/core/antigravity-conversation.js";
 
 const FIXTURES = join(import.meta.dir, "fixtures", "antigravity");
@@ -254,5 +257,71 @@ describe("memorisation saved through run_command", () => {
     const ok = 'Command exited with code 0.\n\nCommand output:\n{"success":true,"id":"ms-1"}';
     const window = extractAntigravityWindows(turn(ok) as never, ID)[0]!;
     expect(JSON.stringify(window)).not.toContain("ms-1");
+  });
+});
+
+describe("latestUnrestoredCheckpoint", () => {
+  const mk = (step_index: number, type: string, content?: unknown): AntigravityStep => ({
+    step_index,
+    type,
+    ...(content === undefined ? {} : { content }),
+  });
+
+  it("returns null when there is no checkpoint", () => {
+    expect(latestUnrestoredCheckpoint([])).toBeNull();
+    expect(
+      latestUnrestoredCheckpoint([
+        mk(0, "USER_INPUT", "hello"),
+        mk(1, "PLANNER_RESPONSE", "hi"),
+        mk(2, "SYSTEM_MESSAGE", `${RESTORED_SESSION_HEADING}\n...`),
+      ])
+    ).toBeNull();
+  });
+
+  it("returns the checkpoint step_index when no restored system message exists (including index 0)", () => {
+    expect(latestUnrestoredCheckpoint([mk(0, "CHECKPOINT")])).toBe(0);
+    expect(
+      latestUnrestoredCheckpoint([
+        mk(0, "USER_INPUT", "hello"),
+        mk(4, "CHECKPOINT"),
+        mk(5, "USER_INPUT", "after compact"),
+      ])
+    ).toBe(4);
+  });
+
+  it("returns null when a restored session memory system message is at or after the checkpoint", () => {
+    expect(
+      latestUnrestoredCheckpoint([
+        mk(3, "CHECKPOINT"),
+        mk(3, "SYSTEM_MESSAGE", `${RESTORED_SESSION_HEADING}\n### Memory 1`),
+      ])
+    ).toBeNull();
+    expect(
+      latestUnrestoredCheckpoint([
+        mk(3, "CHECKPOINT"),
+        mk(4, "SYSTEM_MESSAGE", `Intro\n${RESTORED_SESSION_HEADING}\n### Memory 1`),
+      ])
+    ).toBeNull();
+  });
+
+  it("returns the newer checkpoint step_index after an earlier restored message", () => {
+    expect(
+      latestUnrestoredCheckpoint([
+        mk(2, "CHECKPOINT"),
+        mk(3, "SYSTEM_MESSAGE", `${RESTORED_SESSION_HEADING}\n### Memory 1`),
+        mk(7, "CHECKPOINT"),
+        mk(8, "USER_INPUT", "next prompt"),
+      ])
+    ).toBe(7);
+  });
+
+  it("still returns the checkpoint step_index when a non-restored SYSTEM_MESSAGE follows it", () => {
+    expect(
+      latestUnrestoredCheckpoint([
+        mk(5, "CHECKPOINT"),
+        mk(6, "SYSTEM_MESSAGE", "Normal system instructions"),
+        mk(7, "SYSTEM_MESSAGE", { not: "a string" }),
+      ])
+    ).toBe(5);
   });
 });

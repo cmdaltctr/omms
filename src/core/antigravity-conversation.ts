@@ -16,6 +16,7 @@ import { boundToolInput, readToolPath } from "./tool-input.js";
 
 export const ANTIGRAVITY_FULL_TRANSCRIPT = "transcript_full.jsonl";
 export const ANTIGRAVITY_SHORT_TRANSCRIPT = "transcript.jsonl";
+export const RESTORED_SESSION_HEADING = "## Restored Session Memory";
 
 export interface AntigravityToolCallStep {
   name?: unknown;
@@ -305,4 +306,32 @@ export function readAntigravityUnitsAfter(
     unreadableLines: parsed.unreadableLines,
     unknownTypes: parsed.unknownTypes,
   };
+}
+
+/**
+ * Highest `CHECKPOINT` `step_index` in `steps` that is newer than any `SYSTEM_MESSAGE` step
+ * containing `RESTORED_SESSION_HEADING`, or `null` when none needs restoring.
+ */
+export function latestUnrestoredCheckpoint(steps: readonly AntigravityStep[]): number | null {
+  let maxCheckpoint: number | null = null;
+  let maxRestored: number | null = null;
+  for (const step of steps) {
+    if (step.type === "CHECKPOINT") {
+      if (maxCheckpoint === null || step.step_index > maxCheckpoint) {
+        maxCheckpoint = step.step_index;
+      }
+    } else if (
+      step.type === "SYSTEM_MESSAGE" &&
+      typeof step.content === "string" &&
+      step.content.includes(RESTORED_SESSION_HEADING)
+    ) {
+      if (maxRestored === null || step.step_index > maxRestored) {
+        maxRestored = step.step_index;
+      }
+    }
+  }
+  if (maxCheckpoint === null || (maxRestored !== null && maxRestored >= maxCheckpoint)) {
+    return null;
+  }
+  return maxCheckpoint;
 }

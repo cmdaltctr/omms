@@ -64,6 +64,9 @@ async function antigravityHookResponse(
       return jsonResponse(api.dismissAntigravityNotice());
     }
     const body: unknown = await readCappedJsonObject(req, undefined, { allowEmptyObject: true });
+    if (path === "/api/antigravity/notices/confirm") {
+      return jsonResponse(api.handleAntigravityNoticesShown(body));
+    }
     if (path === "/api/antigravity/capture") {
       return jsonResponse(api.handleAntigravityCapture(body), 202);
     }
@@ -159,7 +162,8 @@ export async function routeMemoryApi(
   }
 
   if (
-    (/^\/api\/antigravity\/(retrieve|capture|notices\/dismiss)$/.test(path) && method === "POST") ||
+    (/^\/api\/antigravity\/(retrieve|capture|notices\/dismiss|notices\/confirm)$/.test(path) &&
+      method === "POST") ||
     (path === "/api/antigravity/notices" && method === "GET")
   ) {
     return antigravityHookResponse(web, req, path);

@@ -1,18 +1,38 @@
 import { createHash } from "node:crypto";
 import { basename, isAbsolute } from "node:path";
-import { DEFAULT_RETRIEVAL_MAX_TOKENS, tokensToByteCeiling } from "../../core/context-budget.js";
-import { startCaptureRetryDrain } from "../capture-retry-drain.js";
-import { claudeCaptureState } from "../claude-capture-state.js";
-import { log } from "../logger.js";
 import {
   ANTIGRAVITY_SHORT_TRANSCRIPT,
+  latestUnrestoredCheckpoint,
   parseAntigravityTranscript,
   type AntigravityStep,
 } from "../../core/antigravity-conversation.js";
+import { DEFAULT_RETRIEVAL_MAX_TOKENS, tokensToByteCeiling } from "../../core/context-budget.js";
+import { formatRecallMarkdown, type RecallMarkdownSection } from "../../core/recall-summary.js";
+import {
+  buildRetrievalSection,
+  formatMemoriesForCompaction,
+  retrievalWrapperBytes,
+  searchablePrompt,
+} from "../../core/retrieval.js";
 import { defaultAntigravityRoot } from "../../utils/antigravity-paths.js";
+import { utf8ByteLength } from "../../utils/context-limit.js";
+import { readFileTail } from "../../utils/jsonl-head.js";
+import { startCaptureRetryDrain } from "../capture-retry-drain.js";
+import { claudeCaptureState } from "../claude-capture-state.js";
+import { memoryClient } from "../client.js";
+import { log } from "../logger.js";
+import { isFullyPrivate, stripPrivateContent } from "../privacy.js";
+import { getTags } from "../tags.js";
+import { antigravityHookNotices, resetAntigravityNoticeState } from "./antigravity-hook-notices.js";
 import { checkedTranscriptPath } from "./antigravity-transcript-path.js";
-import { captureSetupLine } from "./claude-hook-notices.js";
-import { promptContext, sectionLimits } from "./claude-hook-context.js";
+import {
+  promptContextParts,
+  sectionBudget,
+  sectionLimits,
+  wrapSection,
+  type PromptContextParts,
+} from "./claude-hook-context.js";
+import { captureSetupLine } from "./hook-notice-store.js";
 import {
   HookRequestError,
   errorCode,
@@ -25,15 +45,15 @@ import {
   snapshotHookConfig,
   type HookConfig as ConfigType,
 } from "./hook-runtime.js";
-import { readFileTail } from "../../utils/jsonl-head.js";
 
-// The web app's retrieval side of the Antigravity hooks (design decisions 2 and 8).
-// `PreInvocation` fires before every model call, so a search runs only when the
-// prompt differs from the last one answered for the conversation. `SessionStart`
-// adds no memories: it starts the backfill and a retry pass. A conversation this
-// process has not seen (after a web app restart) is judged from its transcript
-// when the hook sent a valid path. Logs carry conversation ids, sizes and codes;
-// never text.
+// The web app's retrieval side of the Antigravity hooks:
+// - `SessionStart`: starts backfill and retry drain, and returns pending user notices when asked.
+// - `PreInvocation`: restores session memories after a `CHECKPOINT` compaction, injects prompt
+//   (and first-turn opening) retrieval sections, returns compact `userMarkdown` when
+//   `visibleRecall` is on, and delivers pending profile notices when `notices: true`.
+// - `SubagentStart`: returns a rows-off retrieval section for the subagent prompt, with no
+//   opening section, `userMarkdown`, or notices.
+// Logs carry conversation ids, sizes and codes; never text.
 
 const HOST = "antigravity";
 
@@ -47,7 +67,14 @@ export interface AntigravityRetrieveDeps {
   geminiRoot?: string;
 }
 
-const RETRIEVE_EVENTS = ["session-start", "pre-invocation"] as const;
+export interface AntigravityRetrieveResponse {
+  systemMessage?: string;
+  userMarkdown?: string;
+  userNotice?: string;
+  noticeKeys?: string[];
+}
+
+const RETRIEVE_EVENTS = ["session-start", "pre-invocation", "subagent-start"] as const;
 
 interface RetrieveRequest {
   event: (typeof RETRIEVE_EVENTS)[number];
@@ -56,6 +83,8 @@ interface RetrieveRequest {
   prompt: string | undefined;
   /** The transcript path the hook sent. Not yet checked. */
   transcriptPath: string | undefined;
+  /** True when the hook can render `userNotice` via `metadata.user_markdown` and confirm keys. */
+  notices: boolean;
 }
 
 function parseRetrieveRequest(body: unknown): RetrieveRequest {
@@ -68,6 +97,7 @@ function parseRetrieveRequest(body: unknown): RetrieveRequest {
     ...sessionAndCwd(input),
     prompt: optionalString(input, "prompt"),
     transcriptPath: typeof transcriptPath === "string" ? transcriptPath : undefined,
+    notices: input.notices === true,
   };
 }
 
@@ -83,15 +113,19 @@ function remember<V>(map: Map<string, V>, id: string, value: V): void {
  * costs no memory. A conversation that is not here is new to this process.
  */
 const lastAnswered = new Map<string, string>();
-/** Conversations that already got the "capture needs the external API" line. */
+/** Conversations that already got the legacy "capture needs the external API" line. */
 const setupLineShown = new Map<string, true>();
+/** Highest `CHECKPOINT` `step_index` already restored per conversation. */
+const lastRestoredCheckpoint = new Map<string, number>();
 
 const digestOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-/** Forget every conversation. For tests. */
+/** Forget every conversation and any pending notices. For tests. */
 export function resetAntigravityRetrieveState(): void {
   lastAnswered.clear();
   setupLineShown.clear();
+  lastRestoredCheckpoint.clear();
+  resetAntigravityNoticeState();
 }
 
 let backfillRequested = false;
@@ -120,8 +154,8 @@ interface SavedSteps {
 
 /**
  * The trailing steps of the conversation's transcript (up to 1 MB async tail),
- * for a conversation this process has not seen. `null` when the hook sent no path
- * or one that fails the capture route's path rule.
+ * for a conversation this process has not seen or when compaction restore is on.
+ * `null` when the hook sent no path or one that fails the capture route's path rule.
  */
 async function savedSteps(
   request: RetrieveRequest,
@@ -180,18 +214,48 @@ function setupLine(conversationId: string, shownBefore: () => boolean, config: C
   return `${SETUP_LINE_LEAD} ${captureSetupLine(config)}`;
 }
 
-/** The retrieval text for a new prompt, or empty text when it has nothing to add. */
-async function promptText(
+/** Restore the session's own `antigravity` memories when a newer `CHECKPOINT` is present. */
+async function restoreSessionSection(
+  request: RetrieveRequest,
+  checkpoint: number | null,
+  budgetBytes: number,
+  config: ConfigType
+): Promise<string | null> {
+  if (!config.compaction.enabled || checkpoint === null) return null;
+  if (checkpoint <= (lastRestoredCheckpoint.get(request.sessionId) ?? -1)) return null;
+  const limits = sectionLimits(budgetBytes, config);
+  try {
+    const result = await memoryClient.searchMemoriesBySessionID(
+      request.sessionId,
+      getTags(request.cwd).project.tag,
+      config.compaction.memoryLimit
+    );
+    if (!result.success) return null;
+    remember(lastRestoredCheckpoint, request.sessionId, checkpoint);
+    const own = result.results.filter((memory: any) => memory.metadata?.host === HOST);
+    if (own.length === 0) return null;
+    const formatted = formatMemoriesForCompaction(own, sectionBudget(limits));
+    return formatted ? wrapSection(formatted, limits) : null;
+  } catch (error) {
+    log(
+      "Antigravity compaction restore failed",
+      { event: request.event, sessionID: request.sessionId, code: errorCode(error) },
+      "error"
+    );
+    return null;
+  }
+}
+
+/** The prompt and opening retrieval parts for a new prompt, or null parts on failure. */
+async function promptParts(
   request: RetrieveRequest,
   prompt: string,
   firstTurn: boolean,
+  budgetBytes: number,
   config: ConfigType
-): Promise<string> {
-  const budgetBytes = tokensToByteCeiling(
-    config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
-  );
+): Promise<PromptContextParts> {
   try {
-    return await promptContext(
+    return await promptContextParts(
       {
         prompt,
         cwd: request.cwd,
@@ -208,20 +272,133 @@ async function promptText(
       { event: request.event, sessionID: request.sessionId, code: errorCode(error) },
       "error"
     );
-    return "";
+    return { promptSection: null, openingSection: null, openingQuery: null };
   }
 }
 
+function buildUserMarkdown(
+  prompt: string,
+  restoredSection: string | null,
+  promptSection: string | null,
+  openingSection: string | null,
+  openingQuery: string | null
+): string | null {
+  const sections: RecallMarkdownSection[] = [];
+  if (restoredSection) sections.push({ section: restoredSection, mode: "restore", query: null });
+  if (promptSection) {
+    sections.push({
+      section: promptSection,
+      mode: "search",
+      query: searchablePrompt(prompt) ?? prompt,
+    });
+  }
+  if (openingSection) {
+    sections.push({ section: openingSection, mode: "opening", query: openingQuery });
+  }
+  return sections.length > 0 ? formatRecallMarkdown(sections) : null;
+}
+
+async function handleSubagentStart(
+  request: RetrieveRequest,
+  config: ConfigType
+): Promise<AntigravityRetrieveResponse> {
+  if (!config.subagentMemory || !config.chatMessage.enabled) return {};
+  const rawPrompt = request.prompt ?? "";
+  const cleanPrompt = stripPrivateContent(rawPrompt).trim();
+  if (!cleanPrompt || isFullyPrivate(rawPrompt)) return {};
+  const budgetBytes = tokensToByteCeiling(
+    config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
+  );
+  const limits = { budgetBytes, rowsOff: true };
+  try {
+    const section = await buildRetrievalSection(
+      cleanPrompt,
+      request.cwd,
+      request.sessionId,
+      config.chatMessage.excludeCurrentSession,
+      sectionBudget(limits),
+      config
+    );
+    const wrapped = section ? wrapSection(section, limits) : "";
+    return wrapped ? { systemMessage: wrapped } : {};
+  } catch (error) {
+    log(
+      "Antigravity retrieval failed",
+      { event: request.event, sessionID: request.sessionId, code: errorCode(error) },
+      "error"
+    );
+    return {};
+  }
+}
+
+async function handlePreInvocation(
+  request: RetrieveRequest,
+  deps: AntigravityRetrieveDeps,
+  config: ConfigType
+): Promise<AntigravityRetrieveResponse> {
+  const prompt = request.prompt ?? "";
+  if (!prompt.trim()) return {};
+  const digest = digestOf(prompt);
+  const samePrompt = lastAnswered.get(request.sessionId) === digest;
+  if (samePrompt && !config.compaction.enabled) return {};
+
+  // Read the transcript when the conversation is unseen or compaction restore is enabled so a
+  // CHECKPOINT on a later turn in an already-known conversation is still detected.
+  const known = lastAnswered.has(request.sessionId);
+  const loaded = !known || config.compaction.enabled ? await savedSteps(request, deps) : null;
+  const checkpoint = latestUnrestoredCheckpoint(loaded?.steps ?? []);
+  const pendingRestore =
+    config.compaction.enabled &&
+    checkpoint !== null &&
+    checkpoint > (lastRestoredCheckpoint.get(request.sessionId) ?? -1);
+  if (samePrompt && !pendingRestore) return {};
+
+  const firstTurn = !known && checkpoint === null && isFirstTurn(loaded);
+  remember(lastAnswered, request.sessionId, digest);
+
+  const budgetBytes = tokensToByteCeiling(
+    config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
+  );
+  const restoredSection = await restoreSessionSection(request, checkpoint, budgetBytes, config);
+  if (samePrompt && !restoredSection) return {};
+
+  const remainingBytes = Math.max(
+    0,
+    budgetBytes - (restoredSection ? utf8ByteLength(restoredSection) + 1 : 0)
+  );
+  const { promptSection, openingSection, openingQuery } =
+    remainingBytes > retrievalWrapperBytes()
+      ? await promptParts(request, prompt, firstTurn, remainingBytes, config)
+      : { promptSection: null, openingSection: null, openingQuery: null };
+
+  const legacyLine = request.notices
+    ? ""
+    : setupLine(request.sessionId, () => !known && holdsSetupLine(loaded), config);
+  const notice = request.notices ? antigravityHookNotices("pre-invocation", config) : {};
+  const systemMessage = [legacyLine, restoredSection, promptSection, openingSection]
+    .filter(Boolean)
+    .join("\n");
+  const userMarkdown =
+    config.visibleRecall !== false
+      ? buildUserMarkdown(prompt, restoredSection, promptSection, openingSection, openingQuery)
+      : null;
+
+  return {
+    ...(systemMessage ? { systemMessage } : {}),
+    ...(userMarkdown ? { userMarkdown } : {}),
+    ...(notice.userNotice ? { userNotice: notice.userNotice } : {}),
+    ...(notice.noticeKeys?.length ? { noticeKeys: notice.noticeKeys } : {}),
+  };
+}
+
 /**
- * `POST /api/antigravity/retrieve`. `session-start` answers `{}` and starts the
- * backfill and a retry pass. `pre-invocation` answers `{ systemMessage }` with the
- * prompt's retrieval section (and the opening section on the conversation's
- * first prompt, when on) the first time it sees a prompt, and `{}` after that.
+ * `POST /api/antigravity/retrieve`: handles `session-start`, `pre-invocation`, and
+ * `subagent-start` retrieval requests.
  */
 export async function handleAntigravityRetrieve(
   body: unknown,
   deps: AntigravityRetrieveDeps = {}
-): Promise<{ systemMessage?: string }> {
+): Promise<AntigravityRetrieveResponse> {
   const request = parseRetrieveRequest(body);
   const runtime = getHookRuntime();
   runtime.refreshConfigIfChanged(request.cwd);
@@ -229,21 +406,15 @@ export async function handleAntigravityRetrieve(
   if (request.event === "session-start") {
     maybeStartBackfill(deps, config);
     startCaptureRetryDrain(HOST);
-    return {};
+    if (!request.notices) return {};
+    const { userNotice, noticeKeys } = antigravityHookNotices("session-start", config);
+    return {
+      ...(userNotice ? { userNotice } : {}),
+      ...(noticeKeys?.length ? { noticeKeys } : {}),
+    };
   }
-  const prompt = request.prompt ?? "";
-  if (!prompt.trim()) return {};
-  const digest = digestOf(prompt);
-  if (lastAnswered.get(request.sessionId) === digest) return {};
-  // A conversation the process has not seen is read asynchronously (bounded 1 MB tail), once.
-  const known = lastAnswered.has(request.sessionId);
-  const loaded = known ? null : await savedSteps(request, deps);
-  const firstTurn = known ? false : isFirstTurn(loaded);
-  remember(lastAnswered, request.sessionId, digest);
-  // The setup line comes first, so a cut at the context limit keeps the closing tag.
-  const line = setupLine(request.sessionId, () => !known && holdsSetupLine(loaded), config);
-  const text = [line, await promptText(request, prompt, firstTurn, config)]
-    .filter(Boolean)
-    .join("\n");
-  return text ? { systemMessage: text } : {};
+  if (request.event === "subagent-start") {
+    return handleSubagentStart(request, config);
+  }
+  return handlePreInvocation(request, deps, config);
 }

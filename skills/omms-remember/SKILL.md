@@ -40,7 +40,7 @@ If `help` fails, write a medium note.
 
 ## Save with memorise
 
-If your tool list has a `memory` tool, use it. Pi and OpenCode call it `memory`. Claude Code with the OMMS plugin calls it `mcp__omms__memory`.
+If your tool list has a `memory` tool, use it. Pi, OpenCode, and Antigravity call it `memory`. Claude Code with the OMMS plugin calls it `mcp__omms__memory`.
 
 ```text
 memory({

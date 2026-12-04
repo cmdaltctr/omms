@@ -37,6 +37,17 @@ function payload(event: string, extra: Record<string, unknown> = {}) {
   if (event === "pre-invocation") {
     return { ...base, hookEventName: "PreInvocation", invocationNum: 0, ...extra };
   }
+  if (event === "pre-tool-use") {
+    return {
+      ...base,
+      hookEventName: "PreToolUse",
+      toolCall: {
+        name: "invoke_subagent",
+        args: { Prompt: "Investigate auth flow" },
+      },
+      ...extra,
+    };
+  }
   return { ...base, hookEventName: "Stop", executionNum: 0, fullyIdle: true, ...extra };
 }
 
@@ -149,6 +160,7 @@ describe("antigravity-hook command", () => {
       event: "session-start",
       session_id: "conv-1",
       cwd: "/work/app",
+      notices: true,
     });
     expect(printed(h)).toEqual({});
     expect(logged(h)).toMatchObject({ event: "session-start", code: "ok" });
@@ -176,6 +188,7 @@ describe("antigravity-hook command", () => {
       event: "pre-invocation",
       session_id: "conv-1",
       cwd: "/work/a",
+      notices: true,
       prompt: SECRET_PROMPT,
       transcript_path: TRANSCRIPT,
     });
@@ -189,6 +202,7 @@ describe("antigravity-hook command", () => {
       event: "pre-invocation",
       session_id: "conv-1",
       cwd: "/work/app",
+      notices: true,
       prompt: SECRET_PROMPT,
     });
   });
@@ -201,6 +215,52 @@ describe("antigravity-hook command", () => {
     expect(posts(h)[0]?.body.cwd).toBe("/work/c");
   });
 
+  it("emits a user-only notice step on session-start and confirms noticeKeys after writing stdout", async () => {
+    let outLenAtConfirm = -1;
+    const h = harness(JSON.stringify(payload("session-start")), {
+      route: (call) => {
+        if (call.url.endsWith("/api/antigravity/notices/confirm")) {
+          outLenAtConfirm = h.out.length;
+          return Response.json({ ok: true });
+        }
+        return Response.json({
+          userNotice: "Set **memoryApiKey** in settings.",
+          noticeKeys: ["antigravity-capture-setup"],
+        });
+      },
+    });
+    expect(await runAntigravityHookCommand(["session-start"], h.options)).toBe(0);
+    expect(printed(h)).toEqual({
+      injectSteps: [
+        {
+          systemMessage: {
+            systemMessage: "",
+            metadata: { user_markdown: "Set **memoryApiKey** in settings." },
+          },
+        },
+      ],
+    });
+    expect(outLenAtConfirm).toBe(1);
+    expect(posts(h)).toHaveLength(2);
+    expect(posts(h)[1]?.url).toBe(`${BASE}/api/antigravity/notices/confirm`);
+    expect(posts(h)[1]?.body).toEqual({ keys: ["antigravity-capture-setup"] });
+    expect(logged(h)).toMatchObject({ event: "session-start", code: "ok" });
+  });
+
+  it("prints {} on session-start when no userNotice is returned, even if systemMessage or noticeKeys are present", async () => {
+    const h = harness(JSON.stringify(payload("session-start")), {
+      route: () =>
+        Response.json({
+          systemMessage: "<omms-retrieval>\nmemo\n</omms-retrieval>",
+          noticeKeys: ["ignored"],
+        }),
+    });
+    expect(await runAntigravityHookCommand(["session-start"], h.options)).toBe(0);
+    expect(printed(h)).toEqual({});
+    expect(posts(h)).toHaveLength(1);
+    expect(logged(h)).toMatchObject({ event: "session-start", code: "ok" });
+  });
+
   it("prints the injectSteps shape when the web app answers with memories", async () => {
     const h = harness(JSON.stringify(payload("pre-invocation")));
     expect(await runAntigravityHookCommand(["pre-invocation"], h.options)).toBe(0);
@@ -209,6 +269,207 @@ describe("antigravity-hook command", () => {
         { systemMessage: { systemMessage: "<omms-retrieval>\nmemo\n</omms-retrieval>" } },
       ],
     });
+  });
+
+  it("attaches metadata.user_markdown on pre-invocation when userMarkdown is returned", async () => {
+    const summary =
+      '● **memory** `[mode=search, query="auth", limit=1]`\n\n1. 88% `mem_1` Auth decision';
+    const h = harness(JSON.stringify(payload("pre-invocation")), {
+      route: () =>
+        Response.json({
+          systemMessage: "<omms-retrieval>\nmemo\n</omms-retrieval>",
+          userMarkdown: summary,
+        }),
+    });
+    expect(await runAntigravityHookCommand(["pre-invocation"], h.options)).toBe(0);
+    expect(printed(h)).toEqual({
+      injectSteps: [
+        {
+          systemMessage: {
+            systemMessage: "<omms-retrieval>\nmemo\n</omms-retrieval>",
+            metadata: { user_markdown: summary },
+          },
+        },
+      ],
+    });
+    expect(posts(h)).toHaveLength(1);
+  });
+
+  it("emits both user-only notice step and recall step on pre-invocation and confirms noticeKeys", async () => {
+    let outLenAtConfirm = -1;
+    const summary =
+      '● **memory** `[mode=search, query="auth", limit=1]`\n\n1. 88% `mem_1` Auth decision';
+    const h = harness(JSON.stringify(payload("pre-invocation")), {
+      route: (call) => {
+        if (call.url.endsWith("/api/antigravity/notices/confirm")) {
+          outLenAtConfirm = h.out.length;
+          return Response.json({ ok: true });
+        }
+        return Response.json({
+          userNotice: "Profile updated for this project.",
+          noticeKeys: ["antigravity-profile-updated"],
+          systemMessage: "<omms-retrieval>\nmemo\n</omms-retrieval>",
+          userMarkdown: summary,
+        });
+      },
+    });
+    expect(await runAntigravityHookCommand(["pre-invocation"], h.options)).toBe(0);
+    expect(printed(h)).toEqual({
+      injectSteps: [
+        {
+          systemMessage: {
+            systemMessage: "",
+            metadata: { user_markdown: "Profile updated for this project." },
+          },
+        },
+        {
+          systemMessage: {
+            systemMessage: "<omms-retrieval>\nmemo\n</omms-retrieval>",
+            metadata: { user_markdown: summary },
+          },
+        },
+      ],
+    });
+    expect(outLenAtConfirm).toBe(1);
+    expect(posts(h)).toHaveLength(2);
+    expect(posts(h)[1]?.url).toBe(`${BASE}/api/antigravity/notices/confirm`);
+    expect(posts(h)[1]?.body).toEqual({ keys: ["antigravity-profile-updated"] });
+  });
+
+  it("emits user-only notice step on pre-invocation even when no memories match, and survives confirm failure", async () => {
+    const h = harness(JSON.stringify(payload("pre-invocation")), {
+      route: (call) => {
+        if (call.url.endsWith("/api/antigravity/notices/confirm")) {
+          throw new TypeError("confirm failed");
+        }
+        return Response.json({
+          userNotice: "Profile updated.",
+          noticeKeys: ["antigravity-profile-updated"],
+        });
+      },
+    });
+    expect(await runAntigravityHookCommand(["pre-invocation"], h.options)).toBe(0);
+    expect(printed(h)).toEqual({
+      injectSteps: [
+        {
+          systemMessage: {
+            systemMessage: "",
+            metadata: { user_markdown: "Profile updated." },
+          },
+        },
+      ],
+    });
+    expect(logged(h)).toMatchObject({ event: "pre-invocation", code: "ok" });
+  });
+
+  it("rewrites invoke_subagent Prompt on pre-tool-use when memories match and never injects notices", async () => {
+    const h = harness(JSON.stringify(payload("pre-tool-use")), {
+      route: () =>
+        Response.json({
+          systemMessage: "<omms-retrieval>\nprior auth fix\n</omms-retrieval>",
+          userMarkdown: "should not appear",
+          userNotice: "should not appear",
+          noticeKeys: ["k1"],
+        }),
+    });
+    expect(await runAntigravityHookCommand(["pre-tool-use"], h.options)).toBe(0);
+    expect(posts(h)).toHaveLength(1);
+    expect(posts(h)[0]?.url).toBe(`${BASE}/api/antigravity/retrieve`);
+    expect(posts(h)[0]?.body).toEqual({
+      event: "subagent-start",
+      session_id: "conv-1",
+      cwd: "/work/app",
+      prompt: "Investigate auth flow",
+    });
+    expect(printed(h)).toEqual({
+      overwrite: {
+        Prompt: "<omms-retrieval>\nprior auth fix\n</omms-retrieval>\n\nInvestigate auth flow",
+      },
+    });
+    expect(logged(h)).toMatchObject({ event: "pre-tool-use", code: "ok" });
+  });
+
+  it("truncates long subagent retrieval context to limit while preserving the closing tag and original Prompt", async () => {
+    const long = `<${RETRIEVAL_TAG}>\n${"x".repeat(12_000)}\n</${RETRIEVAL_TAG}>`;
+    const h = harness(JSON.stringify(payload("pre-tool-use")), {
+      route: () => Response.json({ systemMessage: long }),
+    });
+    expect(await runAntigravityHookCommand(["pre-tool-use"], h.options)).toBe(0);
+    const rewritten = printed(h).overwrite.Prompt as string;
+    const suffix = "\n\nInvestigate auth flow";
+    expect(rewritten.endsWith(suffix)).toBe(true);
+    const section = rewritten.slice(0, -suffix.length);
+    expect(section.length).toBeLessThanOrEqual(ANTIGRAVITY_CONTEXT_LIMIT);
+    expect(section.endsWith(`</${RETRIEVAL_TAG}>`)).toBe(true);
+  });
+
+  it("prints {} on pre-tool-use when no memories match", async () => {
+    const h = harness(JSON.stringify(payload("pre-tool-use")), {
+      route: () => Response.json({}),
+    });
+    expect(await runAntigravityHookCommand(["pre-tool-use"], h.options)).toBe(0);
+    expect(printed(h)).toEqual({});
+    expect(logged(h)).toMatchObject({ event: "pre-tool-use", code: "ok" });
+  });
+
+  it("skips web server and fetch on pre-tool-use when Prompt already contains <omms-retrieval>", async () => {
+    const h = harness(
+      JSON.stringify(
+        payload("pre-tool-use", {
+          toolCall: {
+            name: "invoke_subagent",
+            args: { Prompt: `<${RETRIEVAL_TAG}>\nexisting\n</${RETRIEVAL_TAG}>\n\nDo work` },
+          },
+        })
+      )
+    );
+    expect(await runAntigravityHookCommand(["pre-tool-use"], h.options)).toBe(0);
+    expect(h.calls).toHaveLength(0);
+    expect(h.spawns).toHaveLength(0);
+    expect(printed(h)).toEqual({});
+    expect(logged(h)).toMatchObject({ event: "pre-tool-use", code: "ok" });
+  });
+
+  it("skips web server and prints {} on pre-tool-use for non-invoke_subagent tools or missing/empty Prompt", async () => {
+    const cases: Record<string, unknown>[] = [
+      { toolCall: { name: "run_command", args: { CommandLine: "ls" } } },
+      { toolCall: { name: "invoke_subagent", args: {} } },
+      { toolCall: { name: "invoke_subagent", args: { Prompt: "   " } } },
+      { toolCall: { name: "invoke_subagent", args: { Prompt: 123 } } },
+      { toolCall: { name: "invoke_subagent", args: [] } },
+      { toolCall: null },
+      { toolCall: undefined },
+    ];
+    for (const extra of cases) {
+      const h = harness(JSON.stringify(payload("pre-tool-use", extra)));
+      expect(await runAntigravityHookCommand(["pre-tool-use"], h.options)).toBe(0);
+      expect(h.calls).toHaveLength(0);
+      expect(h.spawns).toHaveLength(0);
+      expect(printed(h)).toEqual({});
+      expect(logged(h)).toMatchObject({ event: "pre-tool-use", code: "ok" });
+    }
+  });
+
+  it("prints {} and exits 0 on pre-tool-use when the web app is unreachable or times out", async () => {
+    const hDown = harness(JSON.stringify(payload("pre-tool-use")), { up: false });
+    expect(await runAntigravityHookCommand(["pre-tool-use"], hDown.options)).toBe(0);
+    expect(printed(hDown)).toEqual({});
+    expect(posts(hDown)).toHaveLength(0);
+    expect(hDown.clock.t).toBeLessThanOrEqual(3_000);
+    expect(logged(hDown)?.code).toBe("start-timeout");
+
+    const hTimeout = harness(JSON.stringify(payload("pre-tool-use")));
+    const fetchImpl = hTimeout.options.fetch!;
+    hTimeout.options.fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/health")) return fetchImpl(url, init);
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    }) as typeof fetch;
+    hTimeout.options.requestTimeoutMs = 30;
+    expect(await runAntigravityHookCommand(["pre-tool-use"], hTimeout.options)).toBe(0);
+    expect(printed(hTimeout)).toEqual({});
+    expect(logged(hTimeout)?.code).toBe("timeout");
   });
 
   it("prints {} when the web app has no memories", async () => {
@@ -287,7 +548,7 @@ describe("antigravity-hook command", () => {
     ["an empty input", "", "no-input"],
   ];
   for (const [name, input, code] of badInputs) {
-    for (const event of ["session-start", "pre-invocation", "stop"]) {
+    for (const event of ["session-start", "pre-invocation", "pre-tool-use", "stop"]) {
       it(`prints {} and logs ${code} on ${name} at ${event}`, async () => {
         const h = harness(input);
         expect(await runAntigravityHookCommand([event], h.options)).toBe(0);
@@ -326,9 +587,9 @@ describe("antigravity-hook command", () => {
     ["a reply that is not JSON", () => new Response("<html>", { status: 200 }), "bad-response"],
   ];
   for (const [name, route, code] of httpFailures) {
-    for (const event of ["session-start", "pre-invocation", "stop"]) {
-      // A reply body only matters for pre-invocation.
-      if (code === "bad-response" && event !== "pre-invocation") continue;
+    for (const event of ["session-start", "pre-invocation", "pre-tool-use", "stop"]) {
+      // A reply body is not read for stop.
+      if (code === "bad-response" && event === "stop") continue;
       it(`prints {} and logs ${code} on ${name} at ${event}`, async () => {
         const h = harness(JSON.stringify(payload(event)), { route });
         expect(await runAntigravityHookCommand([event], h.options)).toBe(0);
@@ -412,8 +673,8 @@ describe("antigravity-hook plugin self-update", () => {
     expect(logged(h)).toMatchObject({ event: "session-start", code: "ok" });
   });
 
-  it("does not start the update for pre-invocation or stop", async () => {
-    for (const event of ["pre-invocation", "stop"]) {
+  it("does not start the update for pre-invocation, pre-tool-use or stop", async () => {
+    for (const event of ["pre-invocation", "pre-tool-use", "stop"]) {
       const h = harness(JSON.stringify(payload(event)));
       let started = 0;
       h.options.selfUpdate = async () => {

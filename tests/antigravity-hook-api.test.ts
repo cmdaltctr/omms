@@ -37,6 +37,11 @@ const EXTERNAL_API = {
 // Every first-run part off, so no first-run line is in the way.
 const NO_FIRST_RUN = { autoBackfill: false, embeddingApiUrl: "http://embed.invalid" };
 
+function writeProjectConfig(projectDir: string, config: Record<string, unknown>): void {
+  mkdirSync(join(projectDir, ".opencode"), { recursive: true });
+  writeFileSync(join(projectDir, ".opencode", "omms.jsonc"), JSON.stringify(config));
+}
+
 function createHarness(config: Record<string, unknown> = EXTERNAL_API): Harness {
   const home = mkdtempSync(join(tmpdir(), "omms-agy-hook-home-"));
   const projectDir = mkdtempSync(join(tmpdir(), "omms-agy-hook-project-"));
@@ -242,7 +247,7 @@ describe("Antigravity retrieval", () => {
     const scenario = await createHarness(EXTERNAL_API).run(`${RETRIEVE_SETUP}
 scenario = await ask(PROMPT);
 `);
-    expect(Object.keys(scenario)).toEqual(["systemMessage"]);
+    expect(Object.keys(scenario)).toEqual(["systemMessage", "userMarkdown"]);
     const text = scenario.systemMessage as string;
     expect(text.startsWith("<omms-retrieval>\n<memory_context>")).toBe(true);
     expect(text.endsWith("</omms-retrieval>")).toBe(true);
@@ -310,6 +315,7 @@ scenario = { one: one.systemMessage, two: two.systemMessage };
 
   it("removes <private> text from the query and answers {} for a fully private prompt", async () => {
     const scenario = await createHarness(EXTERNAL_API).run(`${RETRIEVE_SETUP}
+rowsFor["How do we store [REDACTED] memories?"] = rowsFor[PROMPT];
 const mixed = await ask("How do we store <private>secret-token-9</private> memories?");
 const hidden = await ask("<private>secret question</private>");
 scenario = { mixed, hidden, searched };
@@ -318,6 +324,8 @@ scenario = { mixed, hidden, searched };
     expect(scenario.searched).toHaveLength(1);
     expect(scenario.searched[0]).not.toContain("secret-token-9");
     expect(scenario.searched[0]).toContain("How do we store");
+    expect(scenario.mixed.userMarkdown).not.toContain("secret-token-9");
+    expect(scenario.mixed.userMarkdown).toContain("[REDACTED]");
   });
 
   it("asks the agent once per conversation to tell the user that capture needs the external API", async () => {
@@ -543,6 +551,434 @@ scenario = [
 ];
 `);
     expect(scenario).toEqual([400, 400, 400, 400]);
+  });
+});
+
+describe("Antigravity visibleRecall userMarkdown", () => {
+  it("returns userMarkdown with mode=search alongside systemMessage on pre-invocation", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${RETRIEVE_SETUP}
+scenario = await ask(PROMPT);
+`);
+    expect(scenario.systemMessage).toContain("Prompt memory about libSQL storage");
+    expect(scenario.systemMessage).not.toContain("● **memory**");
+    expect(scenario.userMarkdown).toBe(
+      '● **memory** `[mode=search, query="How do we store memories?", limit=1]`\n\n1. 90% `mem_prompt` Prompt memory about libSQL storage'
+    );
+  });
+
+  it("renders search and opening sections in order on the first turn when openingContext is on", async () => {
+    const scenario = await createHarness(OPENING_ON).run(`${RETRIEVE_SETUP}
+rowsFor["Second question"] = [{ id: "mem_prompt", similarity: 0.9, memory: "Prompt memory about libSQL storage" }];
+scenario = {
+  first: await ask(PROMPT),
+  second: await ask("Second question"),
+};
+`);
+    const firstMd = scenario.first.userMarkdown as string;
+    const searchPos = firstMd.indexOf('[mode=search, query="How do we store memories?", limit=1]');
+    const openingPos = firstMd.indexOf('[mode=opening, query="project setup", limit=1]');
+    expect(searchPos).toBeGreaterThanOrEqual(0);
+    expect(openingPos).toBeGreaterThan(searchPos);
+    expect(firstMd).toContain("1. 90% `mem_prompt` Prompt memory about libSQL storage");
+    expect(firstMd).toContain("1. 70% `mem_open` Opening memory about conventions");
+
+    const secondMd = scenario.second.userMarkdown as string;
+    expect(secondMd).toContain('[mode=search, query="Second question", limit=1]');
+    expect(secondMd).not.toContain("mode=opening");
+  });
+
+  it("omits userMarkdown when visibleRecall is false globally or per project, and ignores project true under global false", async () => {
+    const code = `${RETRIEVE_SETUP}
+scenario = await ask(PROMPT);
+`;
+    const globalOff = await createHarness({ ...EXTERNAL_API, visibleRecall: false }).run(code);
+    expect(globalOff.systemMessage).toContain("Prompt memory about libSQL storage");
+    expect(globalOff.userMarkdown).toBeUndefined();
+
+    const projectOffHarness = createHarness(EXTERNAL_API);
+    writeProjectConfig(projectOffHarness.projectDir, { visibleRecall: false });
+    const projectOff = await projectOffHarness.run(code);
+    expect(projectOff.systemMessage).toContain("Prompt memory about libSQL storage");
+    expect(projectOff.userMarkdown).toBeUndefined();
+
+    const overrideHarness = createHarness({ ...EXTERNAL_API, visibleRecall: false });
+    writeProjectConfig(overrideHarness.projectDir, { visibleRecall: true });
+    const override = await overrideHarness.run(code);
+    expect(override.systemMessage).toContain("Prompt memory about libSQL storage");
+    expect(override.userMarkdown).toBeUndefined();
+  });
+
+  it("omits userMarkdown when only profile context is returned with no memories", async () => {
+    const scenario = await createHarness({ ...EXTERNAL_API, injectProfile: true })
+      .run(`${RETRIEVE_SETUP}
+const { userProfileManager } = await import(${JSON.stringify(moduleUrl("src/services/user-profile/user-profile-manager.js"))});
+await userProfileManager.createProfile("dev@example.com", "Dev", "dev", "dev@example.com", {
+  preferences: [{ category: "Style", description: "Prefers concise replies", confidence: 0.9, frequency: 3, evidence: ["e"], lastSeen: Date.now() }],
+  patterns: [],
+  workflows: [],
+}, 3);
+rowsFor[PROMPT] = [{ id: "mem_empty", similarity: 0.9, memory: "" }];
+scenario = await ask(PROMPT);
+`);
+    expect(scenario.systemMessage).toContain("<user_profile>");
+    expect(scenario.systemMessage).toContain("Prefers concise replies");
+    expect(scenario.userMarkdown).toBeUndefined();
+  });
+});
+
+describe("Antigravity compaction restore", () => {
+  const COMPACT_SETUP = `
+const tag = getTags(projectDir).project.tag;
+await memoryClient.addMemory("## Request\\nAntigravity session memory one\\n\\n## Outcome\\nDone", tag, { sessionID: conv, host: "antigravity" });
+await memoryClient.addMemory("## Request\\nAntigravity session memory two\\n\\n## Outcome\\nDone", tag, { sessionID: conv, host: "antigravity" });
+await memoryClient.addMemory("OpenCode memory sharing conversation id", tag, { sessionID: conv, host: "opencode" });
+const searched = [];
+memoryClient.searchMemories = async (query) => {
+  searched.push(query);
+  return {
+    success: true,
+    results: [{ id: "mem_search", similarity: 0.85, memory: "Search match for prompt" }],
+  };
+};
+const file = emptyTranscript("antigravity-cli", conv);
+turn(file, "First question", "First answer");
+const askFile = (prompt) => api.handleAntigravityRetrieve({
+  event: "pre-invocation", session_id: conv, cwd: projectDir, prompt, transcript_path: file,
+});
+`;
+
+  it("restores host=antigravity memories once per CHECKPOINT with mode=restore in userMarkdown", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${COMPACT_SETUP}
+const beforeCompact = await askFile("First question");
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted" }));
+const afterCompact1 = await askFile("After compact 1");
+const afterCompact2 = await askFile("After compact 2");
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted again" }));
+const afterSecondCompact = await askFile("After second compact");
+scenario = { beforeCompact, afterCompact1, afterCompact2, afterSecondCompact };
+`);
+    expect(scenario.beforeCompact.systemMessage).not.toContain("Restored Session Memory");
+    expect(scenario.beforeCompact.userMarkdown).not.toContain("mode=restore");
+
+    const msg1 = scenario.afterCompact1.systemMessage as string;
+    const restoreIdx = msg1.indexOf("## Restored Session Memory");
+    const searchIdx = msg1.indexOf("<memory_context>");
+    expect(restoreIdx).toBeGreaterThan(0);
+    expect(searchIdx).toBeGreaterThan(restoreIdx);
+    expect(msg1).toContain("Antigravity session memory one");
+    expect(msg1).toContain("Antigravity session memory two");
+    expect(msg1).not.toContain("OpenCode memory sharing conversation id");
+
+    const md1 = scenario.afterCompact1.userMarkdown as string;
+    const mdRestoreIdx = md1.indexOf("`[mode=restore, limit=2]`");
+    const mdSearchIdx = md1.indexOf('`[mode=search, query="After compact 1", limit=1]`');
+    expect(mdRestoreIdx).toBeGreaterThan(0);
+    expect(mdSearchIdx).toBeGreaterThan(mdRestoreIdx);
+    expect(md1).toContain("Antigravity session memory one");
+    expect(md1).toContain("Antigravity session memory two");
+
+    expect(scenario.afterCompact2.systemMessage).not.toContain("Restored Session Memory");
+    expect(scenario.afterCompact2.userMarkdown).not.toContain("mode=restore");
+    expect(scenario.afterSecondCompact.systemMessage).toContain("## Restored Session Memory");
+    expect(scenario.afterSecondCompact.userMarkdown).toContain("`[mode=restore, limit=2]`");
+  });
+
+  it("skips restore when the transcript already holds a newer Restored Session Memory system message", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${COMPACT_SETUP}
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted" }));
+appendFileSync(file, step("SYSTEM_MESSAGE", { source: "SYSTEM", content: "## Restored Session Memory\\nAlready restored" }));
+api.resetAntigravityRetrieveState();
+scenario = await askFile("After restart");
+`);
+    expect(scenario.systemMessage).not.toContain("Restored Session Memory");
+    expect(scenario.userMarkdown).not.toContain("mode=restore");
+  });
+
+  it("skips restore when compaction.enabled is false", async () => {
+    const scenario = await createHarness({ ...EXTERNAL_API, compaction: { enabled: false } })
+      .run(`${COMPACT_SETUP}
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted" }));
+scenario = await askFile("After compact with disabled compaction");
+`);
+    expect(scenario.systemMessage).not.toContain("Restored Session Memory");
+    expect(scenario.userMarkdown).not.toContain("mode=restore");
+  });
+
+  it("retries compaction restore on the next prompt after searchMemoriesBySessionID fails or throws", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${COMPACT_SETUP}
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted" }));
+const realSearch = memoryClient.searchMemoriesBySessionID.bind(memoryClient);
+let callCount = 0;
+memoryClient.searchMemoriesBySessionID = async (...args) => {
+  callCount++;
+  if (callCount === 1) throw new Error("transient lookup failure");
+  if (callCount === 2) return { success: false, results: [] };
+  return realSearch(...args);
+};
+try {
+  const failedThrow = await askFile("Retry after throw");
+  const failedFlag = await askFile("Retry after success false");
+  const recovered = await askFile("Retry succeeds");
+  scenario = { failedThrow, failedFlag, recovered };
+} finally {
+  memoryClient.searchMemoriesBySessionID = realSearch;
+}
+`);
+    expect(scenario.failedThrow.systemMessage ?? "").not.toContain("Restored Session Memory");
+    expect(scenario.failedFlag.systemMessage ?? "").not.toContain("Restored Session Memory");
+    expect(scenario.recovered.systemMessage).toContain("## Restored Session Memory");
+    expect(scenario.recovered.systemMessage).toContain("Antigravity session memory one");
+    expect(scenario.recovered.userMarkdown).toContain("`[mode=restore, limit=2]`");
+  });
+
+  it("restores pending CHECKPOINT even when the prompt text matches the previous answered prompt", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${COMPACT_SETUP}
+const firstContinue = await askFile("continue");
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted" }));
+
+const realSearch = memoryClient.searchMemoriesBySessionID.bind(memoryClient);
+let attempts = 0;
+memoryClient.searchMemoriesBySessionID = async (...args) => {
+  attempts++;
+  if (attempts === 1) return { success: false, results: [] };
+  return realSearch(...args);
+};
+
+try {
+  const failedContinue = await askFile("continue");
+  const restoredContinue = await askFile("continue");
+  const repeatAfterRestore = await askFile("continue");
+  scenario = { firstContinue, failedContinue, restoredContinue, repeatAfterRestore };
+} finally {
+  memoryClient.searchMemoriesBySessionID = realSearch;
+}
+`);
+    expect(scenario.firstContinue.systemMessage).not.toContain("Restored Session Memory");
+    expect(scenario.failedContinue.systemMessage ?? "").not.toContain("Restored Session Memory");
+    expect(scenario.restoredContinue.systemMessage).toContain("## Restored Session Memory");
+    expect(scenario.restoredContinue.systemMessage).toContain("Antigravity session memory one");
+    expect(scenario.restoredContinue.userMarkdown).toContain("`[mode=restore, limit=2]`");
+    expect(scenario.repeatAfterRestore).toEqual({});
+  });
+});
+
+describe("Antigravity notices and confirm", () => {
+  const SERVER = `
+const { WebServer } = await import(${JSON.stringify(moduleUrl("src/services/web-server.js"))});
+const { getOrCreateAuthToken } = await import(${JSON.stringify(moduleUrl("src/services/auth-token.js"))});
+const token = getOrCreateAuthToken();
+const server = new WebServer({ enabled: true, host: "127.0.0.1", port: 4747, directory: projectDir });
+const send = (method, path, body, headers = {}) => server.handleRequest(new Request("http://127.0.0.1:4747" + path, {
+  method, headers: { "content-type": "application/json", ...headers },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
+const authed = { "x-omms-token": token };
+const record = () => { try { return JSON.parse(readFileSync(join(config.CONFIG.storagePath, "first-run-notices.json"), "utf8")); } catch { return null; } };
+`;
+
+  it("delivers first-run and capture-setup notices on session-start with notices: true until confirmed", async () => {
+    const scenario = await createHarness({}).run(`${SERVER}
+const start = (extra = {}) => api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir, ...extra });
+const legacy = await start();
+const recordAfterLegacy = record();
+const first = await start({ notices: true });
+const recordBeforeConfirm = record();
+const unconfirmed = await start({ notices: true });
+const deniedConfirm = await send("POST", "/api/antigravity/notices/confirm", { keys: first.noticeKeys });
+const stillUnconfirmed = await start({ notices: true });
+const confirmed = await send("POST", "/api/antigravity/notices/confirm", { keys: first.noticeKeys }, authed);
+const confirmedJson = await confirmed.json();
+const afterConfirm = await start({ notices: true });
+scenario = {
+  legacy, recordAfterLegacy, first, recordBeforeConfirm, unconfirmed,
+  deniedStatus: deniedConfirm.status, stillUnconfirmed,
+  confirmedStatus: confirmed.status, confirmedJson, afterConfirm,
+  record: record(),
+};
+`);
+    expect(scenario.legacy).toEqual({});
+    expect(scenario.recordAfterLegacy).toBeNull();
+    expect(scenario.first.noticeKeys).toEqual(["antigravity", "antigravity-capture-setup"]);
+    expect(scenario.first.userNotice).toContain("OMMS does these things on its own:");
+    expect(scenario.first.userNotice).toContain("capture is off");
+    expect(scenario.first.userNotice).not.toContain("Login item");
+    expect(scenario.recordBeforeConfirm).toBeNull();
+    expect(scenario.unconfirmed).toEqual(scenario.first);
+    expect(scenario.deniedStatus).toBe(401);
+    expect(scenario.stillUnconfirmed).toEqual(scenario.first);
+    expect(scenario.confirmedStatus).toBe(200);
+    expect(scenario.confirmedJson).toEqual({ ok: true });
+    expect(scenario.afterConfirm).toEqual({});
+    expect(scenario.record).toEqual({ antigravity: true, "antigravity-capture-setup": true });
+  });
+
+  it("appends config problems to userNotice on session-start when notices: true", async () => {
+    const scenario = await createHarness({
+      ...EXTERNAL_API,
+      ...NO_FIRST_RUN,
+      autoCleanupRetentionDays: 0,
+    }).run(`
+const asked = await api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir, notices: true });
+const legacy = await api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir });
+scenario = { asked, legacy };
+`);
+    expect(scenario.asked.userNotice).toContain("autoCleanupRetentionDays");
+    expect(scenario.asked.userNotice).toContain("omms.jsonc");
+    expect(scenario.asked.noticeKeys).toBeUndefined();
+    expect(scenario.legacy).toEqual({});
+  });
+
+  it("clears capture-setup when ready and re-shows it if settings are lost, while claiming nothing when capture is off", async () => {
+    const offScenario = await createHarness({ ...NO_FIRST_RUN, autoCaptureEnabled: false })
+      .run(`${SERVER}
+const reply = await api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir, notices: true });
+scenario = { reply, record: record() };
+`);
+    expect(offScenario).toEqual({ reply: {}, record: null });
+
+    const scenario = await createHarness({ ...NO_FIRST_RUN }).run(`${SERVER}
+const first = await api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir, notices: true });
+api.handleAntigravityNoticesShown({ keys: first.noticeKeys });
+Object.assign(config.CONFIG, ${JSON.stringify(EXTERNAL_API)});
+const ready = await api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir, notices: true });
+const recordWhenReady = record();
+config.CONFIG.memoryApiKey = "";
+const lost = await api.handleAntigravityRetrieve({ event: "session-start", session_id: "s-1", cwd: projectDir, notices: true });
+scenario = { first, ready, recordWhenReady, lost };
+`);
+    expect(scenario.first.noticeKeys).toEqual(["antigravity-capture-setup"]);
+    expect(scenario.ready).toEqual({});
+    expect(scenario.recordWhenReady["antigravity-capture-setup"]).toBeUndefined();
+    expect(scenario.lost.userNotice).toContain("capture is off");
+    expect(scenario.lost.noticeKeys).toEqual(["antigravity-capture-setup"]);
+  });
+
+  it("queues a profile notice from learnAntigravityProfile and delivers it on pre-invocation until confirmed", async () => {
+    const scenario = await createHarness({
+      ...EXTERNAL_API,
+      ...NO_FIRST_RUN,
+      showUserProfileToasts: true,
+      userProfileAnalysisInterval: 2,
+    }).run(`${RETRIEVE_SETUP}
+const profileModel = {
+  provider: "stub",
+  modelId: "stub",
+  async complete() {
+    return JSON.stringify({ preferences: [], patterns: [], workflows: [] });
+  },
+};
+await capture({}, { profileModel: () => profileModel });
+turn(transcript, "Prompt two for the profile", "Reply");
+await capture({}, { profileModel: () => profileModel });
+const legacyBefore = await ask("Nothing matches", { notices: false });
+const withNotice = await ask("Another prompt", { notices: true });
+const unconfirmed = await ask("Third prompt", { notices: true });
+api.handleAntigravityNoticesShown({ keys: ["antigravity-profile-updated#0"] });
+const afterStaleKey = await ask("Third prompt b", { notices: true });
+api.handleAntigravityNoticesShown({ keys: withNotice.noticeKeys });
+const afterConfirm = await ask("Fourth prompt", { notices: true });
+scenario = { legacyBefore, withNotice, unconfirmed, afterStaleKey, afterConfirm };
+`);
+    expect(scenario.legacyBefore).toEqual({});
+    expect(scenario.withNotice.userNotice).toBe(
+      "OMMS: User profile updated. Analysed 2 prompts and updated your profile"
+    );
+    expect(scenario.withNotice.noticeKeys).toEqual(["antigravity-profile-updated#1"]);
+    expect(scenario.withNotice.systemMessage).toBeUndefined();
+    expect(scenario.unconfirmed.userNotice).toBe(scenario.withNotice.userNotice);
+    expect(scenario.afterStaleKey.userNotice).toBe(scenario.withNotice.userNotice);
+    expect(scenario.afterConfirm).toEqual({});
+  });
+
+  it("preserves legacy SETUP_LINE_LEAD without notices: true and claims nothing", async () => {
+    const scenario = await createHarness({ ...NO_FIRST_RUN }).run(`${SERVER}
+const withNotices = await api.handleAntigravityRetrieve({ event: "pre-invocation", session_id: "s-notices", cwd: projectDir, prompt: "hello", notices: true });
+const first = await api.handleAntigravityRetrieve({ event: "pre-invocation", session_id: "s-legacy", cwd: projectDir, prompt: "hello" });
+const second = await api.handleAntigravityRetrieve({ event: "pre-invocation", session_id: "s-legacy", cwd: projectDir, prompt: "another" });
+scenario = { withNotices, first, second, record: record() };
+`);
+    expect(scenario.withNotices).toEqual({});
+    expect(scenario.first.systemMessage).toContain(
+      "OMMS asks you to tell the user this once, in your own words:"
+    );
+    expect(scenario.first.userNotice).toBeUndefined();
+    expect(scenario.first.noticeKeys).toBeUndefined();
+    expect(scenario.second).toEqual({});
+    expect(scenario.record).toBeNull();
+  });
+});
+
+describe("Antigravity subagent-start", () => {
+  it("returns rows-off systemMessage with no opening section, userMarkdown, or notices", async () => {
+    const scenario = await createHarness({
+      ...OPENING_ON,
+      ...NO_FIRST_RUN,
+      showUserProfileToasts: true,
+      userProfileAnalysisInterval: 2,
+    }).run(`${RETRIEVE_SETUP}
+const profileModel = {
+  provider: "stub",
+  modelId: "stub",
+  async complete() {
+    return JSON.stringify({ preferences: [], patterns: [], workflows: [] });
+  },
+};
+await capture({}, { profileModel: () => profileModel });
+turn(transcript, "Prompt two for the profile", "Reply");
+await capture({}, { profileModel: () => profileModel });
+scenario = await api.handleAntigravityRetrieve({
+  event: "subagent-start", session_id: "conv-sub", cwd: projectDir, prompt: PROMPT, notices: true,
+});
+`);
+    expect(Object.keys(scenario)).toEqual(["systemMessage"]);
+    expect(
+      scenario.systemMessage.startsWith("<omms-retrieval>\n<!--omms:rows-off-->\n<memory_context>")
+    ).toBe(true);
+    expect(scenario.systemMessage).toContain("Prompt memory about libSQL storage");
+    expect(scenario.systemMessage).not.toContain("omms:opening");
+    expect(scenario.systemMessage).not.toContain("Opening memory");
+    expect(scenario.userMarkdown).toBeUndefined();
+    expect(scenario.userNotice).toBeUndefined();
+    expect(scenario.noticeKeys).toBeUndefined();
+  });
+
+  it("returns {} when subagentMemory is false globally or per project, or chatMessage.enabled is false", async () => {
+    const code = `${RETRIEVE_SETUP}
+const reply = await api.handleAntigravityRetrieve({
+  event: "subagent-start", session_id: "conv-sub", cwd: projectDir, prompt: PROMPT,
+});
+scenario = { reply, searched };
+`;
+    expect(await createHarness({ ...EXTERNAL_API, subagentMemory: false }).run(code)).toEqual({
+      reply: {},
+      searched: [],
+    });
+    const projectOff = createHarness(EXTERNAL_API);
+    writeProjectConfig(projectOff.projectDir, { subagentMemory: false });
+    expect(await projectOff.run(code)).toEqual({ reply: {}, searched: [] });
+
+    expect(
+      await createHarness({ ...EXTERNAL_API, chatMessage: { enabled: false } }).run(code)
+    ).toEqual({ reply: {}, searched: [] });
+  });
+
+  it("skips empty or fully private prompts and strips <private> text before searching", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${RETRIEVE_SETUP}
+const empty = await api.handleAntigravityRetrieve({
+  event: "subagent-start", session_id: "conv-sub", cwd: projectDir, prompt: "   ",
+});
+const hidden = await api.handleAntigravityRetrieve({
+  event: "subagent-start", session_id: "conv-sub", cwd: projectDir, prompt: "<private>secret task</private>",
+});
+rowsFor["How do we store [REDACTED] memories?"] = rowsFor[PROMPT];
+const mixed = await api.handleAntigravityRetrieve({
+  event: "subagent-start", session_id: "conv-sub", cwd: projectDir, prompt: "How do we store <private>secret-9</private> memories?",
+});
+scenario = { empty, hidden, mixed, searched };
+`);
+    expect(scenario.empty).toEqual({});
+    expect(scenario.hidden).toEqual({});
+    expect(scenario.mixed.systemMessage).toContain("Prompt memory about libSQL storage");
+    expect(scenario.searched).toEqual(["How do we store [REDACTED] memories?"]);
   });
 });
 
