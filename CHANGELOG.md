@@ -2,6 +2,20 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.14.0](https://github.com/cmdaltctr/omms/compare/v7.13.0...v7.14.0) (2026-12-04)
+
+
+### Features
+
+* **antigravity:** add MCP tools, visible recall, notices, compaction restore, and subagent memory ([a5f9b66](https://github.com/cmdaltctr/omms/commit/a5f9b66912ae6683ccb1fbbb5ecd8a7b68721736))
+* **antigravity:** add MCP tools, visible recall, notices, compaction restore, and subagent memory ([0a85174](https://github.com/cmdaltctr/omms/commit/0a85174ce2222647feca44c6ac3fa689c5542344))
+
+
+### Bug Fixes
+
+* **antigravity:** address PR review findings for MCP streaming, roots ordering, compaction restore, and docs ([330b620](https://github.com/cmdaltctr/omms/commit/330b620cdc73413bc9384716b36fe69adf03c782))
+* **antigravity:** preserve child timeout and spawn errors in MCP server ([e0e4105](https://github.com/cmdaltctr/omms/commit/e0e410504fd26a2ce044d2be481a060b36a7518f))
+
 ## [7.13.0](https://github.com/cmdaltctr/omms/compare/v7.12.0...v7.13.0) (2026-12-03)
 
 
