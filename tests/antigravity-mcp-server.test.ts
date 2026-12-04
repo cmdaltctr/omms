@@ -19,7 +19,10 @@ import {
   buildSkillsCliInvocation,
 } from "../src/adapters/antigravity/mcp-skills-tool.js";
 import { MCP_TOOL_DEFINITIONS, formatToolOutcome } from "../src/adapters/antigravity/mcp-tools.js";
-import { runAntigravityMcpCommand } from "../src/adapters/antigravity/mcp-server.js";
+import {
+  defaultRunCliProcess,
+  runAntigravityMcpCommand,
+} from "../src/adapters/antigravity/mcp-server.js";
 
 const tempDirs: string[] = [];
 
@@ -1077,5 +1080,75 @@ describe("runAntigravityMcpCommand", () => {
     await h.waitForCount(4);
     expect(h.spawns[0]!.args.slice(-2)).toEqual(["--directory", appNew]);
     await h.close();
+  });
+
+  it("preserves explicit spawn error message instead of overwriting with empty stderr", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omms-mcp-spawn-err-"));
+    tempDirs.push(dir);
+    const missingDir = join(dir, "missing-workspace");
+    const stdin = new PassThrough();
+    const responses: Record<string, unknown>[] = [];
+    let buf = "";
+    const waiters: Array<() => void> = [];
+    const done = runAntigravityMcpCommand({
+      stdin,
+      cliScript: "/fake/dist/cli/index.js",
+      cwd: () => dir,
+      env: {},
+      packageVersion: "9.9.9",
+      writeStdout: (chunk) => {
+        buf += chunk;
+        let idx = buf.indexOf("\n");
+        while (idx !== -1) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (line) {
+            responses.push(JSON.parse(line) as Record<string, unknown>);
+            for (const notify of waiters.splice(0)) notify();
+          }
+          idx = buf.indexOf("\n");
+        }
+      },
+    });
+    const waitResponses = async (count: number) => {
+      const deadline = Date.now() + 2_000;
+      while (responses.length < count) {
+        if (Date.now() > deadline) throw new Error(`Timed out waiting for ${count} responses`);
+        await new Promise<void>((r) => {
+          waiters.push(r);
+          setTimeout(r, 10);
+        });
+      }
+    };
+    stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
+    await waitResponses(1);
+    stdin.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "memory",
+          arguments: { mode: "search", query: "x", directory: missingDir },
+        },
+      })}\n`
+    );
+    await waitResponses(2);
+    const result = responses[1]!.result as { isError?: boolean; content: Array<{ text: string }> };
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain("ENOENT");
+    expect(result.content[0]!.text).not.toContain("exit code null");
+    stdin.end();
+    await done;
+
+    const timedOut = await defaultRunCliProcess({
+      command: process.execPath,
+      args: ["-e", "setTimeout(() => {}, 5000)"],
+      cwd: dir,
+      env: process.env,
+      timeoutMs: 30,
+    });
+    expect(timedOut.exitCode).toBeNull();
+    expect(timedOut.stderr).toBe("timed out after 30ms");
   });
 });

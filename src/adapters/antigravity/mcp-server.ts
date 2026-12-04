@@ -54,7 +54,7 @@ function defaultCliScript(): string {
     : fileURLToPath(new URL("../../../dist/cli/index.js", import.meta.url));
 }
 
-function defaultRunCliProcess(
+export function defaultRunCliProcess(
   spec: Parameters<NonNullable<AntigravityMcpOptions["runCliProcess"]>>[0]
 ): Promise<CliRunResult> {
   return new Promise((resolve) => {
@@ -68,21 +68,17 @@ function defaultRunCliProcess(
     let settled = false;
     const stdoutDecoder = new StringDecoder("utf8");
     const stderrDecoder = new StringDecoder("utf8");
-    const flushStreams = (): void => {
-      stdout += stdoutDecoder.end();
-      stderr += stderrDecoder.end();
-    };
-    const finish = (result: CliRunResult): void => {
+    const finish = (exitCode: number | null, overrideStderr?: string): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      flushStreams();
-      resolve({ ...result, stdout, stderr });
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
+      resolve({ exitCode, stdout, stderr: overrideStderr ?? stderr });
     };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      flushStreams();
-      finish({ exitCode: null, stdout, stderr: `timed out after ${spec.timeoutMs}ms` });
+      finish(null, `timed out after ${spec.timeoutMs}ms`);
     }, spec.timeoutMs);
 
     child.stdout.on(
@@ -93,8 +89,8 @@ function defaultRunCliProcess(
       "data",
       (c: Buffer | string) => (stderr += typeof c === "string" ? c : stderrDecoder.write(c))
     );
-    child.on("error", (err: Error) => finish({ exitCode: null, stdout, stderr: err.message }));
-    child.on("close", (exitCode) => finish({ exitCode, stdout, stderr }));
+    child.on("error", (err: Error) => finish(null, err.message));
+    child.on("close", (exitCode) => finish(exitCode));
     child.stdin.on("error", () => {});
     if (spec.stdin !== undefined) child.stdin.write(spec.stdin);
     child.stdin.end();
