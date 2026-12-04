@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import {
   buildRecallSummary,
   callTitle,
+  formatRecallMarkdown,
   headline,
   queryLine,
   unfoldLines,
@@ -322,5 +323,139 @@ describe("unfoldLines", () => {
     const lines = unfoldLines({ mode: "search", query: "q".repeat(500), items });
     expect(lines[1]).toBe(`query: ${"q".repeat(297)}...`);
     expect(lines[1]).toHaveLength("query: ".length + 300);
+  });
+});
+
+describe("formatRecallMarkdown", () => {
+  it("renders a search section with relevance, id and headline", () => {
+    expect(
+      formatRecallMarkdown([
+        { section: SECTION, mode: "search", query: "how did we handle om-pi-todo" },
+      ])
+    ).toBe(
+      [
+        '● **memory** `[mode=search, query="how did we handle om-pi-todo", limit=3]`',
+        "",
+        "1. 67% `mem_aaa` User asked to add a claude-adapter.",
+        "2. 62% `mem_bbb` OMMS global embeddings use llama.cpp through the Llama app.",
+        "3. 41% A memory without an id.",
+      ].join("\n")
+    );
+  });
+
+  it("renders an opening section", () => {
+    const opening =
+      '<project_knowledge>\n<memory id="mem_open" relevance="85%">\nProject uses strict ESM.\n</memory>\n</project_knowledge>';
+    expect(
+      formatRecallMarkdown([{ section: opening, mode: "opening", query: "project setup" }])
+    ).toBe(
+      [
+        '● **memory** `[mode=opening, query="project setup", limit=1]`',
+        "",
+        "1. 85% `mem_open` Project uses strict ESM.",
+      ].join("\n")
+    );
+  });
+
+  it("renders a restore section without relevance, with and without ids", () => {
+    expect(formatRecallMarkdown([{ section: RESTORED, mode: "restore", query: "ignored" }])).toBe(
+      [
+        "● **memory** `[mode=restore, limit=2]`",
+        "",
+        "1. `mem_r1` Use WAL mode for the queue.",
+        "2. A restored memory without an id.",
+      ].join("\n")
+    );
+  });
+
+  it("renders multiple sections in order (restore + search + opening) and skips empty ones", () => {
+    const opening =
+      '<project_knowledge>\n<memory id="mem_o1" relevance="72%">\nRun bun run check.\n</memory>\n</project_knowledge>';
+    const emptyProfileOnly =
+      "<memory_context>\n<user_profile>\nOnly profile.\n</user_profile>\n</memory_context>";
+    expect(
+      formatRecallMarkdown([
+        { section: RESTORED, mode: "restore", query: null },
+        { section: emptyProfileOnly, mode: "search", query: "skipped" },
+        { section: SECTION, mode: "search", query: "adapter" },
+        { section: opening, mode: "opening", query: "conventions" },
+      ])
+    ).toBe(
+      [
+        "● **memory** `[mode=restore, limit=2]`",
+        "",
+        "1. `mem_r1` Use WAL mode for the queue.",
+        "2. A restored memory without an id.",
+        "",
+        '● **memory** `[mode=search, query="adapter", limit=3]`',
+        "",
+        "1. 67% `mem_aaa` User asked to add a claude-adapter.",
+        "2. 62% `mem_bbb` OMMS global embeddings use llama.cpp through the Llama app.",
+        "3. 41% A memory without an id.",
+        "",
+        '● **memory** `[mode=opening, query="conventions", limit=1]`',
+        "",
+        "1. 72% `mem_o1` Run bun run check.",
+      ].join("\n")
+    );
+  });
+
+  it("handles missing memory IDs cleanly without extra spaces", () => {
+    const noIds =
+      '<project_knowledge>\n<memory relevance="55%">\nNo id here.\n</memory>\n</project_knowledge>';
+    expect(formatRecallMarkdown([{ section: noIds, mode: "search", query: "q" }])).toBe(
+      ['● **memory** `[mode=search, query="q", limit=1]`', "", "1. 55% No id here."].join("\n")
+    );
+  });
+
+  it("truncates headlines at 140 characters", () => {
+    const longHeadline = `<project_knowledge>\n<memory id="mem_long" relevance="90%">\n${"a".repeat(180)}\n</memory>\n</project_knowledge>`;
+    expect(formatRecallMarkdown([{ section: longHeadline, mode: "search", query: "q" }])).toBe(
+      [
+        '● **memory** `[mode=search, query="q", limit=1]`',
+        "",
+        `1. 90% \`mem_long\` ${"a".repeat(137)}...`,
+      ].join("\n")
+    );
+  });
+
+  it("truncates queries at 60 characters", () => {
+    const one =
+      '<project_knowledge>\n<memory id="m1" relevance="80%">\nFact.\n</memory>\n</project_knowledge>';
+    expect(formatRecallMarkdown([{ section: one, mode: "search", query: "q".repeat(80) }])).toBe(
+      [
+        `● **memory** \`[mode=search, query="${"q".repeat(57)}...", limit=1]\``,
+        "",
+        "1. 80% `m1` Fact.",
+      ].join("\n")
+    );
+  });
+
+  it("wraps queries and ids containing backticks safely in inline code", () => {
+    const one =
+      '<project_knowledge>\n<memory id="mem`1`" relevance="88%">\nFact.\n</memory>\n</project_knowledge>';
+    expect(formatRecallMarkdown([{ section: one, mode: "search", query: "how `foo` works" }])).toBe(
+      [
+        '● **memory** ``[mode=search, query="how `foo` works", limit=1]``',
+        "",
+        "1. 88% `` mem`1` `` Fact.",
+      ].join("\n")
+    );
+  });
+
+  it("returns null for empty or profile-only sections", () => {
+    expect(formatRecallMarkdown([])).toBeNull();
+    expect(formatRecallMarkdown([{ section: "", mode: "search", query: "q" }])).toBeNull();
+    expect(
+      formatRecallMarkdown([
+        {
+          section:
+            "<memory_context>\n<user_profile>\nPrefers British English.\n</user_profile>\n</memory_context>",
+          mode: "search",
+          query: "q",
+        },
+        { section: wrapRetrievalSection(""), mode: "restore", query: null },
+      ])
+    ).toBeNull();
   });
 });

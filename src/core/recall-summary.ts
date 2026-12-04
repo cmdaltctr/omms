@@ -103,3 +103,39 @@ export function unfoldLines(summary: RecallSummary): string[] {
   });
   return lines;
 }
+
+export interface RecallMarkdownSection {
+  section: string;
+  mode: RecallSummary["mode"];
+  query: string | null;
+}
+
+/** Wrap text in Markdown inline code, raising fence length and padding edges when it holds backticks. */
+function inlineCode(text: string): string {
+  if (!text.includes("`")) return `\`${text}\``;
+  const maxRun = Math.max(...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(maxRun + 1);
+  return text.startsWith("`") || text.endsWith("`")
+    ? `${fence} ${text} ${fence}`
+    : `${fence}${text}${fence}`;
+}
+
+/**
+ * Render one or more already-packed retrieval sections as compact Markdown for inline user display
+ * (Antigravity `metadata.user_markdown`). Returns null when no section holds a memory.
+ */
+export function formatRecallMarkdown(sections: readonly RecallMarkdownSection[]): string | null {
+  const rendered: string[] = [];
+  for (const entry of sections) {
+    const summary = buildRecallSummary(entry.section, entry.mode, entry.query);
+    if (!summary) continue;
+    const args = callTitle(summary).slice("memory ".length);
+    const lines = summary.items.map((item, index) => {
+      const relevance = item.relevance === null ? "" : `${item.relevance}%`;
+      const id = item.id ? inlineCode(item.id) : "";
+      return `${index + 1}. ${[relevance, id, item.headline].filter(Boolean).join(" ")}`;
+    });
+    rendered.push(`● **memory** ${inlineCode(args)}\n\n${lines.join("\n")}`);
+  }
+  return rendered.length > 0 ? rendered.join("\n\n") : null;
+}

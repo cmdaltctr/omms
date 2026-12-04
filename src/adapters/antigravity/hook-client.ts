@@ -2,6 +2,8 @@ import { homedir } from "node:os";
 import {
   HOOK_INPUT_TIMEOUT_MS,
   HOOK_MAX_INPUT_BYTES,
+  RETRIEVAL_TAG,
+  confirmNoticesShown,
   cutToContextLimit,
   ensureHookServer,
   hookClientDefaults,
@@ -20,21 +22,27 @@ import {
 
 // Antigravity hook client: read the hook input, find or start the OMMS web app,
 // send one request, print one JSON object, and log one metadata line. It prints
-// `{}` for every event and every failure, so a hook never blocks the agent. It
+// `{}` on failures and empty replies, so a hook never blocks the agent. It
 // loads no store, embedding model, or engine; the web app does that work.
 // The host-neutral steps live in `src/core/hook-client-base.ts`.
 
-export const ANTIGRAVITY_HOOK_EVENTS = ["session-start", "pre-invocation", "stop"] as const;
+export const ANTIGRAVITY_HOOK_EVENTS = [
+  "session-start",
+  "pre-invocation",
+  "pre-tool-use",
+  "stop",
+] as const;
 export type AntigravityHookEvent = (typeof ANTIGRAVITY_HOOK_EVENTS)[number];
 
 /** Antigravity documents no cap on a system message; keep the Claude Code limit. */
 export const ANTIGRAVITY_CONTEXT_LIMIT = 9_500;
 
-// `PreInvocation` has a 10 second hook timeout (`hooks.json`): start budget and
-// request budget together stay well under it.
+// `PreInvocation` and `PreToolUse` have 10 second hook timeouts (`hooks.json`):
+// start budget and request budget together stay well under them.
 const BUDGETS: Record<AntigravityHookEvent, { startMs: number; requestMs: number }> = {
   "session-start": { startMs: 12_000, requestMs: 3_000 },
   "pre-invocation": { startMs: 3_000, requestMs: 3_000 },
+  "pre-tool-use": { startMs: 3_000, requestMs: 3_000 },
   stop: { startMs: 30_000, requestMs: 5_000 },
 };
 
@@ -57,6 +65,19 @@ interface HookInput {
   raw: Record<string, unknown>;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function extractSubagentPrompt(raw: Record<string, unknown>): string | null {
+  if (!isPlainObject(raw.toolCall)) return null;
+  if (raw.toolCall.name !== "invoke_subagent") return null;
+  if (!isPlainObject(raw.toolCall.args)) return null;
+  const prompt = raw.toolCall.args.Prompt;
+  if (typeof prompt !== "string" || !prompt.trim()) return null;
+  return prompt;
+}
+
 function firstWorkspace(input: Record<string, unknown>): string | null {
   const paths = input.workspacePaths;
   const first = Array.isArray(paths) ? paths[0] : undefined;
@@ -75,12 +96,22 @@ function parseInput(text: string, event: AntigravityHookEvent): HookInput | null
   return { conversationId, workspace, raw };
 }
 
-function requestFor(event: AntigravityHookEvent, input: HookInput): { path: string; body: object } {
+function requestFor(
+  event: AntigravityHookEvent,
+  input: HookInput,
+  subagentPrompt: string | null
+): { path: string; body: object } {
   const common = { session_id: input.conversationId, cwd: input.workspace };
   if (event === "stop") {
     return {
       path: "/api/antigravity/capture",
       body: { ...common, transcript_path: input.raw.transcriptPath },
+    };
+  }
+  if (event === "pre-tool-use") {
+    return {
+      path: "/api/antigravity/retrieve",
+      body: { event: "subagent-start", ...common, prompt: subagentPrompt },
     };
   }
   const prompt = input.raw.lastUserInput;
@@ -92,8 +123,9 @@ function requestFor(event: AntigravityHookEvent, input: HookInput): { path: stri
     body: {
       event,
       ...common,
-      ...(event === "pre-invocation" && typeof prompt === "string" ? { prompt } : {}),
-      ...(event === "pre-invocation" && typeof transcriptPath === "string"
+      notices: true,
+      ...(event === "pre-invocation" && typeof prompt === "string" && prompt ? { prompt } : {}),
+      ...(event === "pre-invocation" && typeof transcriptPath === "string" && transcriptPath
         ? { transcript_path: transcriptPath }
         : {}),
     },
@@ -125,7 +157,8 @@ function loadWebSettings(): Promise<HookServerSettings> {
 
 /**
  * Run one hook event. Never throws, and always writes exactly one JSON object:
- * the memory answer for `pre-invocation`, `{}` for everything else.
+ * `injectSteps` for `session-start`/`pre-invocation` when notices or memories
+ * apply, `overwrite` for `pre-tool-use` when subagent memories match, or `{}`.
  */
 export async function runAntigravityHook(
   event: AntigravityHookEvent,
@@ -184,6 +217,51 @@ function startSelfUpdate(selfUpdate: AntigravityHookOptions["selfUpdate"]): Prom
 
 type Deps = ReturnType<typeof productionDefaults> & AntigravityHookOptions;
 
+interface RetrieveReply {
+  systemMessage?: unknown;
+  userMarkdown?: unknown;
+  userNotice?: unknown;
+  noticeKeys?: unknown;
+}
+
+interface InjectStep {
+  systemMessage: {
+    systemMessage: string;
+    metadata?: { user_markdown: string };
+  };
+}
+
+function buildInjectSteps(
+  event: "session-start" | "pre-invocation",
+  reply: RetrieveReply
+): { steps: InjectStep[]; hasUserNotice: boolean } {
+  const steps: InjectStep[] = [];
+  const hasUserNotice = typeof reply.userNotice === "string" && reply.userNotice.length > 0;
+  if (hasUserNotice) {
+    steps.push({
+      systemMessage: {
+        systemMessage: "",
+        metadata: { user_markdown: reply.userNotice as string },
+      },
+    });
+  }
+  if (
+    event === "pre-invocation" &&
+    typeof reply.systemMessage === "string" &&
+    reply.systemMessage
+  ) {
+    steps.push({
+      systemMessage: {
+        systemMessage: cutToContextLimit(reply.systemMessage, ANTIGRAVITY_CONTEXT_LIMIT),
+        ...(typeof reply.userMarkdown === "string" && reply.userMarkdown
+          ? { metadata: { user_markdown: reply.userMarkdown } }
+          : {}),
+      },
+    });
+  }
+  return { steps, hasUserNotice };
+}
+
 async function runSteps(
   event: AntigravityHookEvent,
   deps: Deps,
@@ -199,6 +277,12 @@ async function runSteps(
   if (!input) return "bad-input";
   // Background work still runs: the turn is not finished, so nothing is captured yet.
   if (event === "stop" && input.raw.fullyIdle !== true) return "ok";
+
+  let subagentPrompt: string | null = null;
+  if (event === "pre-tool-use") {
+    subagentPrompt = extractSubagentPrompt(input.raw);
+    if (!subagentPrompt || subagentPrompt.includes(`<${RETRIEVAL_TAG}>`)) return "ok";
+  }
 
   const settings = await deps.loadSettings();
   if (!settings.enabled) return "server-disabled";
@@ -216,7 +300,7 @@ async function runSteps(
   }
 
   const headers = hookRequestHeaders(settings, await deps.readToken());
-  const { path, body } = requestFor(event, input);
+  const { path, body } = requestFor(event, input, subagentPrompt);
   const response = await postHookRequest(
     deps.fetch,
     `${settings.baseUrl}${path}`,
@@ -226,23 +310,35 @@ async function runSteps(
   );
   if (typeof response === "string") return response;
   if (!response.ok) return `http-${response.status}`;
-  if (event !== "pre-invocation") return "ok";
+  if (event === "stop") return "ok";
+
   const reply: unknown = await response.json().catch(() => null);
-  if (!reply || typeof reply !== "object") return "bad-response";
-  const message = (reply as { systemMessage?: unknown }).systemMessage;
-  if (typeof message !== "string" || !message) return "ok";
-  writeHookLine(
-    {
-      injectSteps: [
-        {
-          systemMessage: {
-            systemMessage: cutToContextLimit(message, ANTIGRAVITY_CONTEXT_LIMIT),
-          },
-        },
-      ],
-    },
-    deps.writeStdout,
-    result
-  );
+  if (!isPlainObject(reply)) return "bad-response";
+
+  if (event === "pre-tool-use") {
+    if (typeof reply.systemMessage === "string" && reply.systemMessage && subagentPrompt) {
+      const section = cutToContextLimit(reply.systemMessage, ANTIGRAVITY_CONTEXT_LIMIT);
+      writeHookLine(
+        { overwrite: { Prompt: `${section}\n\n${subagentPrompt}` } },
+        deps.writeStdout,
+        result
+      );
+    }
+    return "ok";
+  }
+
+  const typedReply = reply as RetrieveReply;
+  const { steps, hasUserNotice } = buildInjectSteps(event, typedReply);
+  if (steps.length > 0) {
+    writeHookLine({ injectSteps: steps }, deps.writeStdout, result);
+  }
+  if (hasUserNotice) {
+    await confirmNoticesShown(
+      typedReply.noticeKeys,
+      `${settings.baseUrl}/api/antigravity/notices/confirm`,
+      headers,
+      deps.fetch
+    );
+  }
   return "ok";
 }

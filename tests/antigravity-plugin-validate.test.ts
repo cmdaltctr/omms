@@ -10,6 +10,63 @@ import {
 
 const finding = (severity: string, file: string) => ({ severity, file, message: "m" });
 
+function createValidPluginFixture(): string {
+  const folder = mkdtempSync(join(tmpdir(), "omms-agy-validate-"));
+  mkdirSync(join(folder, ".antigravity-plugin"), { recursive: true });
+  writeFileSync(
+    join(folder, ".antigravity-plugin", "plugin.json"),
+    JSON.stringify({ name: "omms", version: "1.0.0", description: "Shared memory" })
+  );
+  writeFileSync(
+    join(folder, "hooks.json"),
+    JSON.stringify({
+      omms: {
+        SessionStart: [
+          {
+            type: "command",
+            command: "node ./bin/omms-launch.mjs antigravity-hook session-start",
+          },
+        ],
+        PreInvocation: [
+          {
+            type: "command",
+            command: "node ./bin/omms-launch.mjs antigravity-hook pre-invocation",
+          },
+        ],
+        PreToolUse: [
+          {
+            matcher: "invoke_subagent",
+            hooks: [
+              {
+                type: "command",
+                command: "node ./bin/omms-launch.mjs antigravity-hook pre-tool-use",
+              },
+            ],
+          },
+        ],
+        Stop: [
+          {
+            type: "command",
+            command: "node ./bin/omms-launch.mjs antigravity-hook stop",
+          },
+        ],
+      },
+    })
+  );
+  writeFileSync(
+    join(folder, "mcp_config.json"),
+    JSON.stringify({
+      mcpServers: {
+        tools: {
+          command: "node",
+          args: ["${PLUGIN_ROOT}/bin/omms-launch.mjs", "--at-least-own-version", "antigravity-mcp"],
+        },
+      },
+    })
+  );
+  return folder;
+}
+
 describe("Antigravity plugin check", () => {
   it("accepts the two expected multi-tool warnings and notes", () => {
     const report = {
@@ -40,10 +97,18 @@ describe("Antigravity plugin check", () => {
     expect(validateManifestFallback(join(import.meta.dir, ".."))).toEqual([]);
   });
 
-  it("rejects missing manifest fields or invalid hook definitions in fallback mode", () => {
-    const folder = mkdtempSync(join(tmpdir(), "omms-agy-validate-"));
+  it("accepts a complete valid plugin fixture in fallback mode", () => {
+    const folder = createValidPluginFixture();
     try {
-      mkdirSync(join(folder, ".antigravity-plugin"), { recursive: true });
+      expect(validateManifestFallback(folder)).toEqual([]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects missing manifest fields or invalid hook definitions in fallback mode", () => {
+    const folder = createValidPluginFixture();
+    try {
       writeFileSync(
         join(folder, ".antigravity-plugin", "plugin.json"),
         JSON.stringify({ name: "omms", version: "1.0.0", description: "  " })
@@ -69,6 +134,86 @@ describe("Antigravity plugin check", () => {
       expect(problems.some((p: { file: string }) => p.file === "hooks.json")).toBe(true);
     } finally {
       rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects invalid PreToolUse definitions (missing, flat, empty matcher, bad handler)", () => {
+    const cases: unknown[] = [
+      undefined,
+      [],
+      [{ type: "command", command: "node ./bin/omms-launch.mjs antigravity-hook pre-tool-use" }],
+      [
+        {
+          matcher: "   ",
+          hooks: [{ type: "command", command: "node ./bin/omms-launch.mjs antigravity-hook" }],
+        },
+      ],
+      [{ matcher: "invoke_subagent", hooks: [] }],
+      [{ matcher: "invoke_subagent", hooks: [{ type: "command", command: "echo nope" }] }],
+      [
+        {
+          matcher: "invoke_subagent",
+          hooks: [{ type: "prompt", command: "antigravity-hook pre-tool-use" }],
+        },
+      ],
+    ];
+
+    for (const preToolUse of cases) {
+      const folder = createValidPluginFixture();
+      try {
+        const hooks = JSON.parse(
+          JSON.stringify({
+            omms: {
+              SessionStart: [{ type: "command", command: "node a antigravity-hook session-start" }],
+              PreInvocation: [
+                { type: "command", command: "node a antigravity-hook pre-invocation" },
+              ],
+              Stop: [{ type: "command", command: "node a antigravity-hook stop" }],
+            },
+          })
+        );
+        if (preToolUse !== undefined) {
+          hooks.omms.PreToolUse = preToolUse;
+        }
+        writeFileSync(join(folder, "hooks.json"), JSON.stringify(hooks));
+        const problems = validateManifestFallback(folder);
+        expect(problems.some((p: { file: string }) => p.file === "hooks.json")).toBe(true);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("rejects missing or invalid mcp_config.json definitions", () => {
+    const folderMissing = createValidPluginFixture();
+    try {
+      rmSync(join(folderMissing, "mcp_config.json"));
+      const problems = validateManifestFallback(folderMissing);
+      expect(problems.some((p: { file: string }) => p.file === "mcp_config.json")).toBe(true);
+    } finally {
+      rmSync(folderMissing, { recursive: true, force: true });
+    }
+
+    const badConfigs: unknown[] = [
+      [],
+      {},
+      { mcpServers: [] },
+      { mcpServers: {} },
+      { mcpServers: { tools: "nope" } },
+      { mcpServers: { tools: { command: "bun", args: ["antigravity-mcp"] } } },
+      { mcpServers: { tools: { command: "node", args: "antigravity-mcp" } } },
+      { mcpServers: { tools: { command: "node", args: ["other-command"] } } },
+    ];
+
+    for (const badConfig of badConfigs) {
+      const folder = createValidPluginFixture();
+      try {
+        writeFileSync(join(folder, "mcp_config.json"), JSON.stringify(badConfig));
+        const problems = validateManifestFallback(folder);
+        expect(problems.some((p: { file: string }) => p.file === "mcp_config.json")).toBe(true);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
     }
   });
 });

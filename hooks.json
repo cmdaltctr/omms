@@ -14,6 +14,18 @@
         "timeout": 10
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./bin/omms-launch.mjs --at-least-own-version antigravity-hook pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "type": "command",

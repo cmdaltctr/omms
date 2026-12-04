@@ -196,18 +196,25 @@ export interface PromptContextInput {
   isFirstPrompt?: () => Promise<boolean>;
 }
 
+export interface PromptContextParts {
+  promptSection: string | null;
+  openingSection: string | null;
+  openingQuery: string | null;
+}
+
 /**
- * The added context for a prompt: its retrieval section, and on the first
- * prompt of a session, with `openingContext` on, the opening section after it.
- * Empty string when there is nothing to add.
+ * The added context parts for a prompt: its retrieval section, and on the first
+ * prompt of a session, with `openingContext` on, the opening section and query.
  */
-export async function promptContext(
+export async function promptContextParts(
   input: PromptContextInput,
   limits: SectionLimits,
   config: ConfigType = getHookRuntime().getConfig()
-): Promise<string> {
+): Promise<PromptContextParts> {
   const prompt = stripPrivateContent(input.prompt).trim();
-  if (!config.chatMessage.enabled || !prompt || isFullyPrivate(input.prompt)) return "";
+  if (!config.chatMessage.enabled || !prompt || isFullyPrivate(input.prompt)) {
+    return { promptSection: null, openingSection: null, openingQuery: null };
+  }
   const budget = sectionBudget(limits);
 
   const openingQuery = openingQueryFor(config);
@@ -226,7 +233,11 @@ export async function promptContext(
       budget,
       config
     );
-    return section ? wrapSection(section, limits) : "";
+    return {
+      promptSection: section ? wrapSection(section, limits) : null,
+      openingSection: null,
+      openingQuery: null,
+    };
   }
 
   const marker = limits.rowsOff ? ROWS_OFF_MARKER : openingMarker(openingQuery);
@@ -242,13 +253,30 @@ export async function promptContext(
     // line between the two sections are extra.
     openingReserveBytes: (limits.rowsOff ? 0 : utf8ByteLength(marker)) + SECTION_SEPARATOR.length,
   });
-  return [
-    promptSection &&
-      (limits.rowsOff ? insertMarker(promptSection, ROWS_OFF_MARKER) : promptSection),
-    openingSection && insertMarker(openingSection, marker),
-  ]
-    .filter(Boolean)
-    .join(SECTION_SEPARATOR);
+  const wrappedOpening = openingSection ? insertMarker(openingSection, marker) : null;
+  return {
+    promptSection: promptSection
+      ? limits.rowsOff
+        ? insertMarker(promptSection, ROWS_OFF_MARKER)
+        : promptSection
+      : null,
+    openingSection: wrappedOpening,
+    openingQuery: wrappedOpening ? openingQuery : null,
+  };
+}
+
+/**
+ * The added context for a prompt: its retrieval section, and on the first
+ * prompt of a session, with `openingContext` on, the opening section after it.
+ * Empty string when there is nothing to add.
+ */
+export async function promptContext(
+  input: PromptContextInput,
+  limits: SectionLimits,
+  config: ConfigType = getHookRuntime().getConfig()
+): Promise<string> {
+  const { promptSection, openingSection } = await promptContextParts(input, limits, config);
+  return [promptSection, openingSection].filter(Boolean).join(SECTION_SEPARATOR);
 }
 
 // --- Subagents ---

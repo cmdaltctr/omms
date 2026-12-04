@@ -26,15 +26,22 @@ settings, memory builds up as you work.
      [OpenCode adapter: Recall rows](../hosts/opencode-adapter.md#recall-rows),
      [Pi adapter: Recall rows](../hosts/pi-adapter.md#recall-rows) and
      [Claude Code adapter: Recall rows](../hosts/claude-code-adapter.md#memory-tool-and-recall-rows).
-     Antigravity shows no rows.
+     In Antigravity, when `visibleRecall` is on, each recall renders an inline
+     Markdown summary (`metadata.user_markdown`, non-collapsible in the CLI);
+     see [Antigravity adapter: Recall, visible summaries, and compaction restore](../hosts/antigravity-adapter.md#recall-visible-summaries-and-compaction-restore).
    - Optional: set `openingContext` to `true` to add the memories that match
      `openingContextQuery` to the first message of a new session, on every
      host. See [Configuration: Memory injection](configuration.md#memory-injection).
    - Subagents get the memories that match their task (`subagentMemory`, on by
-     default). Antigravity adds none. On Pi, a subagent gets them only when its agent maps the OMMS extension in om-pi-subagents.
-   - After compaction and after a resume, the session's own memories are put
-     back as a short reminder, on OpenCode v2, Pi and Claude Code (`compaction.enabled`).
-     Antigravity has no restore.
+     default): OpenCode v2 runs its prompt hook in child sessions, Claude Code
+     uses `SubagentStart`, Antigravity rewrites `invoke_subagent`'s `Prompt`
+     through `PreToolUse`, and Pi children get them when their agent maps the
+     OMMS extension in om-pi-subagents.
+   - After compaction on all four hosts, and after a resume on OpenCode v2, Pi
+     and Claude Code, the session's own memories are put back as a short
+     reminder (`compaction.enabled`). On Antigravity, restore triggers after a
+     compaction `CHECKPOINT`; resuming with `agy -c` without compaction writes
+     no `CHECKPOINT`.
    - The added memories are the closest matches only. Their header tells the agent to search the full store. See [When agents search memory](#when-agents-search-memory).
    - Search matches by meaning and by exact words. A memory that contains a word from your prompt (an identifier such as `ADR-023`, a tool name, a tag) gets a small score bonus, set by `keywordBoost`. See [Keyword matching](configuration.md#keyword-matching). No extra model call is made. The Memory page can switch to an experimental rank fusion mode: see [Memory page: Keyword matching](../web-ui/web-ui-memory.md#keyword-matching).
    - The profile block in that section also follows the prompt. About half of the preferences, patterns and workflows are the ones closest to the prompt. The rest are the usual top items, so the block is not the same for every prompt.
@@ -121,7 +128,7 @@ How profile learning behaves:
 - With the external API behind it, the host model call has a time limit of 120 seconds. A host model that does not reply in that time also falls back. The external API call then gets its own 120 seconds.
 - When a save meets a newer profile version, the pass merges its result into the newer profile and saves again, with no second model call. After three failed saves the prompts stay waiting and the 10-minute wait starts.
 - A saved version has the history text "<Host> analysis of N prompts", for example `Pi analysis of 10 prompts`.
-- When notices are on, OpenCode and Pi show **User profile updated** with "Analysed N prompts and updated your profile" when the pass ends. Claude Code shows the same line on a later prompt. Antigravity shows no line, because its hooks cannot show text to you.
+- When notices are on, OpenCode and Pi show **User profile updated** with "Analysed N prompts and updated your profile" when the pass ends. Claude Code and Antigravity show the same line on a later prompt (or at session start on Antigravity) as a user-only notice that is never sent to the model.
 
 | Reason code      | Meaning                                                      |
 | ---------------- | ------------------------------------------------------------ |
@@ -244,19 +251,21 @@ OpenCode v2, Pi, Claude Code and Antigravity share one store and one set of sett
 differences stay, each for a reason. When a new difference appears, add a row
 with its reason.
 
-| Capability                         | OpenCode v2                             | Pi                                          | Claude Code                                      | Antigravity                                                  | Why                                                                                                                                                                                                                                                                |
-| ---------------------------------- | --------------------------------------- | ------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Fold or unfold recall rows         | Click the row, or `/omms-recall`        | `/omms-recall`                              | Press the row                                    | None                                                         | Claude Code draws each row inside its reply, and the module handles the press there. OMMS has no in-session command on Claude Code. Antigravity has no UI extension point for rows.                                                                                |
-| In-session history import          | `/memory-import-opencode-history`       | `/memory-import-pi-history`                 | None: automatic backfill or the terminal command | None: automatic backfill or the terminal command             | The import uses the session model. Claude Code hooks cannot call it, and OMMS has no in-session command on Claude Code. Antigravity hooks cannot call the session model either.                                                                                    |
-| Fold state after a restart         | Kept                                    | Lost                                        | Lost                                             | No rows                                                      | OpenCode offers a TUI store. Pi has no safe store for an extension ([TDR-062](../tdr/062-pi-widget-surface-for-visible-recall.md)). Claude Code holds the fold state for the session only.                                                                         |
-| Injection with the first message   | First message, when on                  | First message, when on                      | First message, when on                           | First message, when on                                       | Same on all four ([ADR-040](../adr/040-hooks-add-only-what-the-prompt-needs.md)). OpenCode v2 and Pi have no earlier model request.                                                                                                                                |
-| How long an injected section stays | That prompt's model requests            | That prompt's agent run                     | In the transcript until a compaction             | In the conversation, as a system message                     | Each host offers a different channel: system context for each request on OpenCode v2, the system prompt for each run on Pi, and `additionalContext` in the transcript on Claude Code. Antigravity keeps an injected system message in the conversation.            |
-| Subagent memory                    | Child sessions, for each prompt         | Only when the agent maps the OMMS extension | Once, when the subagent starts                   | None                                                         | OpenCode v2 runs its prompt hook in child sessions. Pi children start with `--no-extensions`. Claude Code has only `SubagentStart`, which carries no task text, so OMMS reads the task from the parent transcript. Antigravity has no hook when a subagent starts. |
-| Subagent rows                      | None                                    | None                                        | None                                             | None                                                         | Rows are for your main conversation.                                                                                                                                                                                                                               |
-| Capture and profile model          | Host model, external API, session model | Host model, external API, session model     | External API only                                | External API only                                            | Claude Code hooks cannot call the session model. Antigravity hooks cannot call it either.                                                                                                                                                                          |
-| Memory tool                        | `memory`                                | `memory`                                    | `mcp__omms__memory`                              | None: the `omms-memory` skill runs `om-memory-system memory` | Antigravity has no tool registration for OMMS, so the agent uses the skill and the command.                                                                                                                                                                        |
-| Restore after compaction or resume | Short reminder                          | Short reminder                              | Short reminder                                   | None                                                         | OMMS has no compaction restore on Antigravity.                                                                                                                                                                                                                     |
-| Status line                        | Footer status                           | Footer status                               | Status line under the prompt                     | None                                                         | Antigravity has no UI extension point for it.                                                                                                                                                                                                                      |
+| Capability                         | OpenCode v2                             | Pi                                          | Claude Code                                      | Antigravity                                                                 | Why                                                                                                                                                                                                                                                                       |
+| ---------------------------------- | --------------------------------------- | ------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fold or unfold recall rows         | Click the row, or `/omms-recall`        | `/omms-recall`                              | Press the row                                    | Inline summary (non-collapsible)                                            | Claude Code draws each row inside its reply, and the module handles the press there. Antigravity renders inline Markdown summaries via `metadata.user_markdown` when `visibleRecall` is on; the CLI has no toggle to fold or unfold them.                                 |
+| In-session history import          | `/memory-import-opencode-history`       | `/memory-import-pi-history`                 | None: automatic backfill or the terminal command | None: automatic backfill or the terminal command                            | The import uses the session model. Claude Code and Antigravity hooks cannot call it, and neither host has an in-session import command.                                                                                                                                   |
+| Fold state after a restart         | Kept                                    | Lost                                        | Lost                                             | No fold state (inline text stays)                                           | OpenCode offers a TUI store. Pi has no safe store for an extension ([TDR-062](../tdr/062-pi-widget-surface-for-visible-recall.md)). Claude Code holds the fold state for the session only. Antigravity has no fold state because its summaries are plain inline Markdown. |
+| Injection with the first message   | First message, when on                  | First message, when on                      | First message, when on                           | First message, when on                                                      | Same on all four ([ADR-040](../adr/040-hooks-add-only-what-the-prompt-needs.md)). OpenCode v2 and Pi have no earlier model request.                                                                                                                                       |
+| How long an injected section stays | That prompt's model requests            | That prompt's agent run                     | In the transcript until a compaction             | In the conversation, as a system message                                    | Each host offers a different channel: system context for each request on OpenCode v2, the system prompt for each run on Pi, and `additionalContext` in the transcript on Claude Code. Antigravity keeps an injected system message in the conversation.                   |
+| Subagent memory                    | Child sessions, for each prompt         | Only when the agent maps the OMMS extension | Once, when the subagent starts                   | Once, via `PreToolUse` on `invoke_subagent`                                 | OpenCode v2 runs its prompt hook in child sessions. Pi children start with `--no-extensions`. Claude Code reads the task from the parent transcript on `SubagentStart`. Antigravity rewrites `invoke_subagent`'s `Prompt` via `PreToolUse` `overwrite`.                   |
+| Subagent rows                      | None                                    | None                                        | None                                             | None                                                                        | Recall rows and inline summaries are for your main conversation.                                                                                                                                                                                                          |
+| Capture and profile model          | Host model, external API, session model | Host model, external API, session model     | External API only                                | External API only                                                           | Claude Code hooks cannot call the session model. Antigravity hooks cannot call it either.                                                                                                                                                                                 |
+| Memory tool                        | `memory`                                | `memory`                                    | `mcp__omms__memory`                              | `memory` (`omms_tools` MCP server; falls back to `om-memory-system memory`) | All four hosts expose a native `memory` tool with the same core modes; Antigravity falls back to the terminal command when the MCP tool is absent.                                                                                                                        |
+| Skills tool                        | `skills`                                | `skills`                                    | `mcp__omms__skills`                              | `skills` (`omms_tools` MCP server)                                          | All four hosts expose the shared `skills` tool; Claude Code and Antigravity omit terminal-only history (`record-past`) and turn-deletion (`delete-turns`) modes.                                                                                                          |
+| In-session notices                 | TUI toasts                              | UI notifications                            | User-only `systemMessage`                        | User-only `metadata.user_markdown`                                          | OpenCode and Pi push live UI notices. Claude Code and Antigravity deliver first-run, capture-setup, config-problem and profile notices on `SessionStart` or prompt hooks without sending them to the model.                                                               |
+| Restore after compaction or resume | Short reminder                          | Short reminder                              | Short reminder                                   | Short reminder after compaction `CHECKPOINT`                                | OpenCode v2, Pi and Claude Code restore after both compaction and resume. Antigravity detects `CHECKPOINT` steps in `transcript_full.jsonl`; resuming with `agy -c` without compaction writes no `CHECKPOINT`.                                                            |
+| Status line                        | Footer status                           | Footer status                               | Status line under the prompt                     | `agy` `statusLine` under the default bar                                    | OpenCode and Pi draw in their TUI footers. Claude Code uses its plugin module status hook. Antigravity configures `statusLine` in `~/.gemini/antigravity-cli/settings.json`.                                                                                              |
 
 ## Web UI
 
@@ -357,7 +366,7 @@ The note length tells the agent how much to write. It is one of four values:
 
 The note length comes from the saved size cap. If the cap equals a preset value in the saved unit, that preset is the length. Any other cap is `custom`. You set the cap and edit the preset values on the [Memorisation page](../web-ui/web-ui-memory.md#size-cap). The three preset values are the global settings `memorisationShortSize`, `memorisationMediumSize` and `memorisationLongSize`. See [Configuration: Memorisation](configuration.md#memorisation).
 
-The agent reads the note length from the `help` mode of the `memory` tool. Claude Code, Pi and OpenCode all return the same field, and so does `om-memory-system memory help`. Antigravity has no `memory` tool, so its agent uses the command:
+The agent reads the note length from the `help` mode of the `memory` tool. All four hosts return the same field, and so does `om-memory-system memory help`:
 
 ```typescript
 memory({ mode: "help" });
@@ -395,7 +404,7 @@ removal and retention cleanup skip them. They reach an agent only through
 
 OMMS adds the closest matches to the agent's context. These are not all your memories. The header of that context says so. It tells the agent to search the full store before it investigates a problem, or when you refer to earlier work.
 
-Each added memory shows its id beside its relevance, for example `<memory id="mem_…" relevance="82%">`. After a compaction or a resume, the heading shows it: `### Memory 1 (mem_…)`. The agent can pass that id to `forget` with no search first. In Claude Code, the recall rows at the top of each reply show the same ids. See [Claude Code adapter: Memory tool and recall rows](../hosts/claude-code-adapter.md#memory-tool-and-recall-rows). The OpenCode TUI rows show them too. Antigravity shows no rows.
+Each added memory shows its id beside its relevance, for example `<memory id="mem_…" relevance="82%">`. After a compaction or a resume, the heading shows it: `### Memory 1 (mem_…)`. The agent can pass that id to `forget` with no search first. In Claude Code, the recall rows at the top of each reply show the same ids. See [Claude Code adapter: Memory tool and recall rows](../hosts/claude-code-adapter.md#memory-tool-and-recall-rows). The OpenCode TUI rows and Antigravity inline summaries show them too.
 
 The agent should search the full store:
 
@@ -403,14 +412,14 @@ The agent should search the full store:
 - when you refer to earlier work, for example "we fixed this before", "last time", "remember", or "did we";
 - before a decision about project conventions.
 
-The `memory` tool description in Pi, OpenCode and Claude Code gives the same instruction. On Antigravity, the `omms-memory` skill gives it. These texts raise the chance of a search, but a model can still skip it. To make sure, ask the agent to search memory, or start the `omms-memory` skill.
+The `memory` tool description in Pi, OpenCode, Claude Code and Antigravity gives the same instruction, and the `omms-memory` skill reinforces it. These texts raise the chance of a search, but a model can still skip it. To make sure, ask the agent to search memory, or start the `omms-memory` skill.
 
 ## The omms-memory skill
 
 The `omms-memory` skill tells the agent when and how to search and save memory. One skill file serves every host.
 
-- With a `memory` tool, the agent uses the tool. Pi and OpenCode call it `memory`. The Claude Code plugin calls it `mcp__omms__memory`.
-- Without one, the agent runs `om-memory-system memory` in its shell. This is the case for Antigravity (through its `run_command` tool) and for Claude Code with hand-written hooks. See [Claude Code adapter: The memory command](../hosts/claude-code-adapter.md#the-memory-command) and [Antigravity adapter: The memory skill and the memory command](../hosts/antigravity-adapter.md#the-memory-skill-and-the-memory-command).
+- With a `memory` tool, the agent uses the tool. Pi, OpenCode and Antigravity call it `memory`. The Claude Code plugin calls it `mcp__omms__memory`.
+- Without one, for example Claude Code with hand-written hooks or an older Antigravity plugin install, the agent runs `om-memory-system memory` in its shell. See [Claude Code adapter: The memory command](../hosts/claude-code-adapter.md#the-memory-command) and [Antigravity adapter: MCP tools and the memory skill](../hosts/antigravity-adapter.md#mcp-tools-and-the-memory-skill).
 
 Each host loads the skill by itself. You do not copy any files.
 
@@ -427,10 +436,11 @@ The agent also loads the skill by itself when a task matches its description.
 
 `/omms-remember` saves a short snapshot of the current session as a memorisation, then reports its `ms-` ID. The agent first reads the note length with `help`, then writes the snapshot from the context it already holds. If `help` fails, it writes a medium note. Snapshot fields are Markdown `-` bullet lists. For a note it composes, such as a decision, the agent writes a plain title line, then `##` sections with bullets. Text you dictate word for word is saved unchanged. The agent does not read session history, and it never saves secrets. A later session fetches the snapshot with `recall`. See [Memorise and recall](#memorise-and-recall).
 
-| Host        | Start it by name       |
-| ----------- | ---------------------- |
-| Pi          | `/skill:omms-remember` |
-| OpenCode v2 | `/omms-remember`       |
-| Claude Code | `/omms:omms-remember`  |
+| Host        | Start it by name               |
+| ----------- | ------------------------------ |
+| Pi          | `/skill:omms-remember`         |
+| OpenCode v2 | `/omms-remember`               |
+| Claude Code | `/omms:omms-remember`          |
+| Antigravity | Ask the agent to use the skill |
 
 Each host loads the skill the same way as `omms-memory`. You do not copy any files. The agent also loads it when you ask it to memorise or save the session.

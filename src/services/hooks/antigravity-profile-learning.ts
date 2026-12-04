@@ -1,10 +1,11 @@
 import type { ModelPort } from "../../core/profile-analysis.js";
+import { setPendingAntigravityProfileNotice } from "./antigravity-hook-notices.js";
 import { getHookRuntime } from "./hook-runtime.js";
 
 /**
  * Run one shared learning pass for Antigravity with the external API model. The pass
  * decides whether enough prompts wait, applies the catch-up setting, and never
- * throws. A hook cannot show the user a line, so the pass sends no notice.
+ * throws. Its notice waits for the next hook that can show it.
  */
 export async function learnAntigravityProfile(
   directory: string,
@@ -19,6 +20,7 @@ export async function learnAntigravityProfile(
     directory,
     config: runtime.getConfig(),
     model: async () => (model = await resolveModel()),
+    notify: setPendingAntigravityProfileNotice,
     cleanupModel: () => model,
   });
 }

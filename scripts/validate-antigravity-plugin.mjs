@@ -3,8 +3,8 @@
 // AGENTS.md and the Claude Code hooks/hooks.json are never loaded. The check
 // fails on any error, and on any warning for another file, as the Antigravity
 // docs advise for multi-tool repositories. When agy is not installed, it falls
-// back to structural JSON validation of `.antigravity-plugin/plugin.json` and
-// `hooks.json`.
+// back to structural JSON validation of `.antigravity-plugin/plugin.json`,
+// `hooks.json`, and `mcp_config.json`.
 // Usage: node scripts/validate-antigravity-plugin.mjs [plugin folder]
 // AGY_BIN names the agy executable when it is not on PATH.
 import { spawnSync } from "node:child_process";
@@ -18,6 +18,15 @@ const REQUIRED_HOOK_EVENTS = ["SessionStart", "PreInvocation", "Stop"];
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isAntigravityHookHandler(handler) {
+  return (
+    isPlainObject(handler) &&
+    handler.type === "command" &&
+    typeof handler.command === "string" &&
+    handler.command.includes("antigravity-hook")
+  );
 }
 
 function readJsonFile(path, fileLabel, problems) {
@@ -41,9 +50,92 @@ function readJsonFile(path, fileLabel, problems) {
   }
 }
 
+function validatePreToolUseHooks(group, hooksFile, problems) {
+  const matcherGroups = group.PreToolUse;
+  if (!Array.isArray(matcherGroups) || matcherGroups.length === 0) {
+    problems.push({
+      severity: "error",
+      file: hooksFile,
+      message: 'Hook event "PreToolUse" must be a non-empty array of matcher groups',
+    });
+    return;
+  }
+  for (const entry of matcherGroups) {
+    if (
+      !isPlainObject(entry) ||
+      typeof entry.matcher !== "string" ||
+      entry.matcher.trim().length === 0 ||
+      !Array.isArray(entry.hooks) ||
+      entry.hooks.length === 0
+    ) {
+      problems.push({
+        severity: "error",
+        file: hooksFile,
+        message: 'Each "PreToolUse" entry must define a non-empty matcher and hooks array',
+      });
+      continue;
+    }
+    for (const handler of entry.hooks) {
+      if (!isAntigravityHookHandler(handler)) {
+        problems.push({
+          severity: "error",
+          file: hooksFile,
+          message: 'Hook handler under "PreToolUse" must run antigravity-hook as a command',
+        });
+      }
+    }
+  }
+}
+
+function validateMcpConfig(folder, problems) {
+  const mcpFile = "mcp_config.json";
+  const mcpJson = readJsonFile(join(folder, mcpFile), mcpFile, problems);
+  if (mcpJson === null) return;
+  if (!isPlainObject(mcpJson)) {
+    problems.push({
+      severity: "error",
+      file: mcpFile,
+      message: "mcp_config.json root must be a JSON object",
+    });
+    return;
+  }
+  if (!isPlainObject(mcpJson.mcpServers)) {
+    problems.push({
+      severity: "error",
+      file: mcpFile,
+      message: 'mcp_config.json must contain an "mcpServers" object',
+    });
+    return;
+  }
+  const tools = mcpJson.mcpServers.tools;
+  if (!isPlainObject(tools)) {
+    problems.push({
+      severity: "error",
+      file: mcpFile,
+      message: 'mcpServers must define a "tools" server object',
+    });
+    return;
+  }
+  if (tools.command !== "node") {
+    problems.push({
+      severity: "error",
+      file: mcpFile,
+      message: 'mcpServers.tools.command must be "node"',
+    });
+  }
+  if (!Array.isArray(tools.args) || !tools.args.includes("antigravity-mcp")) {
+    problems.push({
+      severity: "error",
+      file: mcpFile,
+      message: 'mcpServers.tools.args must be an array containing "antigravity-mcp"',
+    });
+  }
+}
+
 /**
  * Structural manifest fallback when `agy` is absent: validates required string
- * fields in `.antigravity-plugin/plugin.json` and command hooks in `hooks.json`.
+ * fields in `.antigravity-plugin/plugin.json`, command hooks in `hooks.json`,
+ * and the `tools` MCP server in `mcp_config.json`.
  */
 export function validateManifestFallback(folder) {
   const problems = [];
@@ -105,12 +197,7 @@ export function validateManifestFallback(folder) {
             continue;
           }
           for (const handler of handlers) {
-            if (
-              !isPlainObject(handler) ||
-              handler.type !== "command" ||
-              typeof handler.command !== "string" ||
-              !handler.command.includes("antigravity-hook")
-            ) {
+            if (!isAntigravityHookHandler(handler)) {
               problems.push({
                 severity: "error",
                 file: hooksFile,
@@ -119,9 +206,12 @@ export function validateManifestFallback(folder) {
             }
           }
         }
+        validatePreToolUseHooks(group, hooksFile, problems);
       }
     }
   }
+
+  validateMcpConfig(folder, problems);
   return problems;
 }
 
