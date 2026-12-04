@@ -730,6 +730,36 @@ try {
     expect(scenario.recovered.systemMessage).toContain("Antigravity session memory one");
     expect(scenario.recovered.userMarkdown).toContain("`[mode=restore, limit=2]`");
   });
+
+  it("restores pending CHECKPOINT even when the prompt text matches the previous answered prompt", async () => {
+    const scenario = await createHarness(EXTERNAL_API).run(`${COMPACT_SETUP}
+const firstContinue = await askFile("continue");
+appendFileSync(file, step("CHECKPOINT", { content: "Compacted" }));
+
+const realSearch = memoryClient.searchMemoriesBySessionID.bind(memoryClient);
+let attempts = 0;
+memoryClient.searchMemoriesBySessionID = async (...args) => {
+  attempts++;
+  if (attempts === 1) return { success: false, results: [] };
+  return realSearch(...args);
+};
+
+try {
+  const failedContinue = await askFile("continue");
+  const restoredContinue = await askFile("continue");
+  const repeatAfterRestore = await askFile("continue");
+  scenario = { firstContinue, failedContinue, restoredContinue, repeatAfterRestore };
+} finally {
+  memoryClient.searchMemoriesBySessionID = realSearch;
+}
+`);
+    expect(scenario.firstContinue.systemMessage).not.toContain("Restored Session Memory");
+    expect(scenario.failedContinue.systemMessage ?? "").not.toContain("Restored Session Memory");
+    expect(scenario.restoredContinue.systemMessage).toContain("## Restored Session Memory");
+    expect(scenario.restoredContinue.systemMessage).toContain("Antigravity session memory one");
+    expect(scenario.restoredContinue.userMarkdown).toContain("`[mode=restore, limit=2]`");
+    expect(scenario.repeatAfterRestore).toEqual({});
+  });
 });
 
 describe("Antigravity notices and confirm", () => {

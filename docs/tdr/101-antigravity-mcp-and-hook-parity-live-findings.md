@@ -53,7 +53,7 @@ are aligned against `agy-customizations/docs/hooks.md` and `agy plugin validate 
 
 ## Related
 
-- `openspec/changes/add-antigravity-tools-and-visible-recall/`
+- [`openspec/changes/archive/2026-12-04-add-antigravity-tools-and-visible-recall/`](../../openspec/changes/archive/2026-12-04-add-antigravity-tools-and-visible-recall/proposal.md)
 - [ADR-065](../adr/065-antigravity-mcp-tools-visible-recall-and-hook-parity.md)
 - [TDR-095](095-antigravity-live-check-findings.md)
 - [Antigravity adapter](../hosts/antigravity-adapter.md)

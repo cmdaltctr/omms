@@ -22,7 +22,7 @@ The manifest SHALL sit in `.antigravity-plugin/plugin.json`, and `hooks.json` an
 
 ### Requirement: Manual memory operations run through the skill and terminal command
 
-The Antigravity plugin SHALL expose `memory` and `skills` tools through its MCP server, and the `omms-memory` skill SHALL tell an Antigravity agent to use the `memory` tool when listed. When no `memory` tool is listed, the skill SHALL tell the agent to run `om-memory-system memory` from the workspace folder with `run_command`. Both paths SHALL accept the same modes and print or return one JSON document.
+The Antigravity plugin SHALL expose `memory` and `skills` tools through its MCP server, and the `omms-memory` skill SHALL tell an Antigravity agent to use the `memory` tool when listed. When no `memory` tool is listed, the skill SHALL tell the agent to run `om-memory-system memory` from the workspace folder with `run_command`. Both paths SHALL provide equivalent behaviour for the modes supported by MCP and print or return one JSON document.
 
 #### Scenario: Agent searches memory
 

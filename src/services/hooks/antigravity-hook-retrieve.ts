@@ -339,13 +339,20 @@ async function handlePreInvocation(
   const prompt = request.prompt ?? "";
   if (!prompt.trim()) return {};
   const digest = digestOf(prompt);
-  if (lastAnswered.get(request.sessionId) === digest) return {};
+  const samePrompt = lastAnswered.get(request.sessionId) === digest;
+  if (samePrompt && !config.compaction.enabled) return {};
 
   // Read the transcript when the conversation is unseen or compaction restore is enabled so a
   // CHECKPOINT on a later turn in an already-known conversation is still detected.
   const known = lastAnswered.has(request.sessionId);
   const loaded = !known || config.compaction.enabled ? await savedSteps(request, deps) : null;
   const checkpoint = latestUnrestoredCheckpoint(loaded?.steps ?? []);
+  const pendingRestore =
+    config.compaction.enabled &&
+    checkpoint !== null &&
+    checkpoint > (lastRestoredCheckpoint.get(request.sessionId) ?? -1);
+  if (samePrompt && !pendingRestore) return {};
+
   const firstTurn = !known && checkpoint === null && isFirstTurn(loaded);
   remember(lastAnswered, request.sessionId, digest);
 
@@ -353,6 +360,8 @@ async function handlePreInvocation(
     config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
   );
   const restoredSection = await restoreSessionSection(request, checkpoint, budgetBytes, config);
+  if (samePrompt && !restoredSection) return {};
+
   const remainingBytes = Math.max(
     0,
     budgetBytes - (restoredSection ? utf8ByteLength(restoredSection) + 1 : 0)

@@ -133,7 +133,11 @@ export function buildMemoryCliInvocation(
   }
 
   if (MEMORISE_MODES.includes(mode)) {
-    for (const name of ["content", "topic", "done", "doing", "next", "tags"]) {
+    // Preserve exact indentation and newlines for verbatim memorisation text, rejecting blank input.
+    if (typeof safeInput.content === "string" && safeInput.content.trim().length > 0) {
+      flag("content", safeInput.content);
+    }
+    for (const name of ["topic", "done", "doing", "next", "tags"]) {
       flag(name, text(safeInput[name]));
     }
     flag("session-id", text(sessionId));

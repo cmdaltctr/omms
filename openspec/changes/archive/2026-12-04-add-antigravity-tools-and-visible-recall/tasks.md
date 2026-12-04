@@ -46,7 +46,8 @@
 
 ## 9. Live verification with `agy` in scratch `HOME` and TDR-101
 
-- [x] 9.1 Build (`bun run build`), install the worktree plugin into an isolated scratch `HOME` with its own port and store, and verify `agy plugin validate --json`, `omms_tools` MCP discovery (`memory` and `skills` schemas), live `memory` and `skills` calls recording host `antigravity`, `metadata.user_markdown` inline recall and user-only notice rendering, `PreToolUse` `invoke_subagent` `overwrite` (including checking whether subagent turns fire `PreInvocation`), `/compact` `CHECKPOINT` restore, and `visibleRecall: false` / `subagentMemory: false` / `compaction.enabled: false` suppression
+- [x] 9.1 Build (`bun run build`), install the worktree plugin into an isolated scratch `HOME` with its own port and store, and verify `agy plugin validate --json`, `omms_tools` MCP discovery (`memory` and `skills` schemas), live `memory` and `skills` calls recording host `antigravity`, `metadata.user_markdown` inline recall and user-only notice hook payloads, `PreToolUse` `invoke_subagent` `overwrite` hook output, `/compact` `CHECKPOINT` restore, and `visibleRecall: false` / `subagentMemory: false` / `compaction.enabled: false` suppression
+- [ ] 9.1a Spot-check the three OAuth-gated interactive `agy` runtime behaviours documented in TDR-101 Section 4 (`metadata.user_markdown` rendering with `systemMessage: ""`, live `PreToolUse` `overwrite` evaluation without `decision: "allow"`, and whether launched `invoke_subagent` turns fire `PreInvocation`) once authenticated with Google OAuth
 - [x] 9.2 Record live check findings in **TDR-101** (`docs/tdr/101-antigravity-mcp-and-hook-parity-live-findings.md`) and index it in `docs/tdr/README.md`
 
 ## 10. Comparison table audit and final local CI gate

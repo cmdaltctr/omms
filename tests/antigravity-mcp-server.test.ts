@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runCli } from "../src/cli/index.js";
@@ -83,7 +83,7 @@ function createMcpHarness(options?: {
     stdin.write(`${JSON.stringify(msg)}\n`);
   }
 
-  function sendRaw(raw: string): void {
+  function sendRaw(raw: string | Uint8Array): void {
     stdin.write(raw);
   }
 
@@ -593,6 +593,9 @@ describe("runAntigravityMcpCommand", () => {
     expect(rootsReq.method).toBe("roots/list");
     expect(rootsReq.id).toBeDefined();
 
+    const appDir = resolve("/workspace/app");
+    const appTwoDir = resolve("/workspace/app-two");
+
     // Call tools/call while roots/list is in-flight, then respond to roots/list.
     h.send({
       jsonrpc: "2.0",
@@ -603,7 +606,7 @@ describe("runAntigravityMcpCommand", () => {
     h.send({
       jsonrpc: "2.0",
       id: rootsReq.id,
-      result: { roots: [{ uri: pathToFileURL("/workspace/app").href, name: "app" }] },
+      result: { roots: [{ uri: pathToFileURL(appDir).href, name: "app" }] },
     });
     await h.waitForCount(3);
     expect(h.spawns[0]!.args).toEqual([
@@ -613,7 +616,7 @@ describe("runAntigravityMcpCommand", () => {
       "--query",
       "db",
       "--directory",
-      "/workspace/app",
+      appDir,
     ]);
 
     // Refresh via notifications/roots/list_changed.
@@ -624,7 +627,7 @@ describe("runAntigravityMcpCommand", () => {
     h.send({
       jsonrpc: "2.0",
       id: rootsReq2.id,
-      result: { roots: [{ uri: pathToFileURL("/workspace/app-two").href }] },
+      result: { roots: [{ uri: pathToFileURL(appTwoDir).href }] },
     });
 
     h.send({
@@ -634,7 +637,7 @@ describe("runAntigravityMcpCommand", () => {
       params: { name: "memory", arguments: { mode: "list" } },
     });
     await h.waitForCount(5);
-    expect(h.spawns[1]!.args.slice(-2)).toEqual(["--directory", "/workspace/app-two"]);
+    expect(h.spawns[1]!.args.slice(-2)).toEqual(["--directory", appTwoDir]);
 
     // Explicit directory overrides MCP root.
     h.send({
@@ -920,5 +923,159 @@ describe("runAntigravityMcpCommand", () => {
       const parsed = parseOperationArgs(archiveAll.args.slice(2), "archive-all");
       expect(parsed.args.query).toBe("--flag");
     }
+  });
+
+  it("preserves exact leading indentation and trailing newlines for memorise content", () => {
+    const exact = "    print(1)\n";
+    const memorise = buildMemoryCliInvocation({ mode: "memorise", content: exact });
+    expect("error" in memorise).toBe(false);
+    if (!("error" in memorise)) {
+      const parsed = parseMemoryCommandArgs(memorise.args.slice(1));
+      expect(parsed.args.content).toBe(exact);
+    }
+
+    const dashed = "  --not-a-flag\n";
+    const memorize = buildMemoryCliInvocation({ mode: "memorize", content: dashed });
+    expect("error" in memorize).toBe(false);
+    if (!("error" in memorize)) {
+      const parsed = parseMemoryCommandArgs(memorize.args.slice(1));
+      expect(parsed.args.content).toBe(dashed);
+    }
+
+    const blank = buildMemoryCliInvocation({ mode: "memorise", content: "   \n  " });
+    expect("error" in blank).toBe(false);
+    if (!("error" in blank)) {
+      expect(blank.args).not.toContain("--content");
+    }
+  });
+
+  it("decodes UTF-8 multi-byte characters split across stdin and child stdout chunks", async () => {
+    const h = createMcpHarness();
+    h.send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    await h.waitForCount(1);
+
+    const requestBytes = Buffer.from(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "memory", arguments: { mode: "memorise", content: "café" } },
+      })}\n`,
+      "utf8"
+    );
+    const splitAt = requestBytes.indexOf(0xc3) + 1;
+    expect(splitAt).toBeGreaterThan(0);
+    h.sendRaw(requestBytes.subarray(0, splitAt));
+    h.sendRaw(requestBytes.subarray(splitAt));
+    await h.waitForCount(2);
+    expect(h.spawns[0]!.args).toContain("café");
+    expect(h.spawns[0]!.args.join(" ")).not.toContain("\uFFFD");
+    await h.close();
+
+    const dir = mkdtempSync(join(tmpdir(), "omms-mcp-utf8-"));
+    tempDirs.push(dir);
+    const cliScript = join(dir, "fake-cli.mjs");
+    writeFileSync(
+      cliScript,
+      [
+        'process.stdout.write(Buffer.from(\'{"success":true,"text":"caf\'));',
+        "process.stdout.write(Buffer.from([0xc3]));",
+        "setTimeout(() => { process.stdout.write(Buffer.from([0xa9])); process.stdout.write(Buffer.from('\"}\\n')); }, 15);",
+      ].join("\n")
+    );
+
+    const stdin = new PassThrough();
+    const responses: Record<string, unknown>[] = [];
+    let buf = "";
+    const waiters: Array<() => void> = [];
+    const done = runAntigravityMcpCommand({
+      stdin,
+      cliScript,
+      cwd: () => dir,
+      env: {},
+      packageVersion: "9.9.9",
+      writeStdout: (chunk) => {
+        buf += chunk;
+        let idx = buf.indexOf("\n");
+        while (idx !== -1) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (line) {
+            responses.push(JSON.parse(line) as Record<string, unknown>);
+            for (const notify of waiters.splice(0)) notify();
+          }
+          idx = buf.indexOf("\n");
+        }
+      },
+    });
+    const waitResponses = async (count: number) => {
+      const deadline = Date.now() + 2_000;
+      while (responses.length < count) {
+        if (Date.now() > deadline) throw new Error(`Timed out waiting for ${count} responses`);
+        await new Promise<void>((r) => {
+          waiters.push(r);
+          setTimeout(r, 10);
+        });
+      }
+    };
+    stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
+    await waitResponses(1);
+    stdin.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "memory", arguments: { mode: "search", query: "coffee" } },
+      })}\n`
+    );
+    await waitResponses(2);
+    const result = responses[1]!.result as { content: Array<{ text: string }> };
+    expect(result.content[0]!.text).toContain("café");
+    expect(result.content[0]!.text).not.toContain("\uFFFD");
+    stdin.end();
+    await done;
+  });
+
+  it("ignores stale roots/list responses that arrive after a newer request resolves", async () => {
+    const appOld = resolve("/workspace/app-old");
+    const appNew = resolve("/workspace/app-new");
+    const h = createMcpHarness({ cwd: "/fallback/cwd" });
+    h.send({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { capabilities: { roots: { listChanged: true } } },
+    });
+    await h.waitForCount(1);
+
+    h.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    await h.waitForCount(2);
+    const rootsReq1 = h.lines[1]!;
+
+    h.send({ jsonrpc: "2.0", method: "notifications/roots/list_changed" });
+    await h.waitForCount(3);
+    const rootsReq2 = h.lines[2]!;
+
+    // Newer response arrives first, older response arrives last.
+    h.send({
+      jsonrpc: "2.0",
+      id: rootsReq2.id,
+      result: { roots: [{ uri: pathToFileURL(appNew).href }] },
+    });
+    h.send({
+      jsonrpc: "2.0",
+      id: rootsReq1.id,
+      result: { roots: [{ uri: pathToFileURL(appOld).href }] },
+    });
+
+    h.send({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "memory", arguments: { mode: "list" } },
+    });
+    await h.waitForCount(4);
+    expect(h.spawns[0]!.args.slice(-2)).toEqual(["--directory", appNew]);
+    await h.close();
   });
 });

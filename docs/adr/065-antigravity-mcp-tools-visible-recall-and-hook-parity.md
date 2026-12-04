@@ -3,7 +3,7 @@
 - **Date:** 2026-12-04
 - **Status:** Accepted
 - **Deciders:** OMMS maintainer
-- **Change:** [`add-antigravity-tools-and-visible-recall`](../../openspec/changes/add-antigravity-tools-and-visible-recall/proposal.md)
+- **Change:** [`add-antigravity-tools-and-visible-recall`](../../openspec/changes/archive/2026-12-04-add-antigravity-tools-and-visible-recall/proposal.md)
 - **Supersedes in part:** [ADR-055](055-antigravity-host-through-plugin-hooks-and-web-app.md) (decisions 3, 6, and 8)
 
 ## Context

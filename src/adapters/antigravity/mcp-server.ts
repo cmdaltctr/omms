@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import {
   MCP_TOOL_DEFINITIONS,
@@ -65,19 +66,33 @@ function defaultRunCliProcess(
     let stdout = "";
     let stderr = "";
     let settled = false;
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
+    const flushStreams = (): void => {
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
+    };
     const finish = (result: CliRunResult): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve(result);
+      flushStreams();
+      resolve({ ...result, stdout, stderr });
     };
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
+      flushStreams();
       finish({ exitCode: null, stdout, stderr: `timed out after ${spec.timeoutMs}ms` });
     }, spec.timeoutMs);
 
-    child.stdout.on("data", (c: Buffer | string) => (stdout += c.toString()));
-    child.stderr.on("data", (c: Buffer | string) => (stderr += c.toString()));
+    child.stdout.on(
+      "data",
+      (c: Buffer | string) => (stdout += typeof c === "string" ? c : stdoutDecoder.write(c))
+    );
+    child.stderr.on(
+      "data",
+      (c: Buffer | string) => (stderr += typeof c === "string" ? c : stderrDecoder.write(c))
+    );
     child.on("error", (err: Error) => finish({ exitCode: null, stdout, stderr: err.message }));
     child.on("close", (exitCode) => finish({ exitCode, stdout, stderr }));
     child.stdin.on("error", () => {});
@@ -115,6 +130,7 @@ export async function runAntigravityMcpCommand(io: AntigravityMcpOptions = {}): 
   let clientSupportsRoots = false;
   let cachedRoot: string | undefined;
   let inFlightRoots: Promise<void> | null = null;
+  let latestRootsRequestId: number | undefined;
   const pendingRoots = new Map<JsonRpcId, () => void>();
   const activeTasks = new Set<Promise<void>>();
 
@@ -126,6 +142,7 @@ export async function runAntigravityMcpCommand(io: AntigravityMcpOptions = {}): 
 
   const requestRootsList = (): void => {
     const id = nextId++;
+    latestRootsRequestId = id;
     let done!: () => void;
     const promise = new Promise<void>((resolve) => (done = resolve));
     pendingRoots.set(id, done);
@@ -218,7 +235,9 @@ export async function runAntigravityMcpCommand(io: AntigravityMcpOptions = {}): 
         const resolveRoots = pendingRoots.get(id);
         if (resolveRoots) {
           pendingRoots.delete(id);
-          if ("result" in parsed) cachedRoot = parseFirstFileRoot(parsed.result);
+          if ("result" in parsed && id === latestRootsRequestId) {
+            cachedRoot = parseFirstFileRoot(parsed.result);
+          }
           resolveRoots();
         }
       } else if (hasId) {
@@ -259,6 +278,7 @@ export async function runAntigravityMcpCommand(io: AntigravityMcpOptions = {}): 
   };
 
   return new Promise<number>((resolve) => {
+    const stdinDecoder = new StringDecoder("utf8");
     let buffer = "";
     let finished = false;
     const dispatchLine = (raw: string): void => {
@@ -270,6 +290,7 @@ export async function runAntigravityMcpCommand(io: AntigravityMcpOptions = {}): 
     const settle = async (): Promise<void> => {
       if (finished) return;
       finished = true;
+      buffer += stdinDecoder.end();
       if (buffer.trim()) {
         dispatchLine(buffer);
         buffer = "";
@@ -281,7 +302,7 @@ export async function runAntigravityMcpCommand(io: AntigravityMcpOptions = {}): 
     };
 
     stdin.on("data", (chunk: Buffer | string) => {
-      buffer += chunk.toString();
+      buffer += typeof chunk === "string" ? chunk : stdinDecoder.write(chunk);
       let idx = buffer.indexOf("\n");
       while (idx !== -1) {
         dispatchLine(buffer.slice(0, idx));
