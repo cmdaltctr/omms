@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 const EXPECTED_WARNINGS = new Set(["AGENTS.md", "hooks/hooks.json"]);
 const REQUIRED_MANIFEST_STRINGS = ["name", "version", "description"];
 const REQUIRED_HOOK_EVENTS = ["SessionStart", "PreInvocation", "Stop"];
+const READ_FAILED = Symbol("read-failed");
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -35,7 +36,7 @@ function readJsonFile(path, fileLabel, problems) {
     raw = readFileSync(path, "utf8");
   } catch {
     problems.push({ severity: "error", file: fileLabel, message: `Missing readable ${fileLabel}` });
-    return null;
+    return READ_FAILED;
   }
   try {
     return JSON.parse(raw);
@@ -46,7 +47,7 @@ function readJsonFile(path, fileLabel, problems) {
       file: fileLabel,
       message: `Invalid JSON in ${fileLabel}: ${detail}`,
     });
-    return null;
+    return READ_FAILED;
   }
 }
 
@@ -90,7 +91,7 @@ function validatePreToolUseHooks(group, hooksFile, problems) {
 function validateMcpConfig(folder, problems) {
   const mcpFile = "mcp_config.json";
   const mcpJson = readJsonFile(join(folder, mcpFile), mcpFile, problems);
-  if (mcpJson === null) return;
+  if (mcpJson === READ_FAILED) return;
   if (!isPlainObject(mcpJson)) {
     problems.push({
       severity: "error",
@@ -142,7 +143,7 @@ export function validateManifestFallback(folder) {
   const manifestFile = ".antigravity-plugin/plugin.json";
   const pluginJson = readJsonFile(join(folder, manifestFile), manifestFile, problems);
   let manifestName = null;
-  if (pluginJson !== null) {
+  if (pluginJson !== READ_FAILED) {
     if (!isPlainObject(pluginJson)) {
       problems.push({
         severity: "error",
@@ -167,7 +168,7 @@ export function validateManifestFallback(folder) {
 
   const hooksFile = "hooks.json";
   const hooksJson = readJsonFile(join(folder, hooksFile), hooksFile, problems);
-  if (hooksJson !== null) {
+  if (hooksJson !== READ_FAILED) {
     if (!isPlainObject(hooksJson)) {
       problems.push({
         severity: "error",

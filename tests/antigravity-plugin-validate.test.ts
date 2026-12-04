@@ -216,4 +216,60 @@ describe("Antigravity plugin check", () => {
       }
     }
   });
+
+  it("rejects bare JSON null in plugin.json, hooks.json, and mcp_config.json while preserving read/parse errors", () => {
+    const nullCases: Array<[string[], string, string]> = [
+      [
+        [".antigravity-plugin", "plugin.json"],
+        ".antigravity-plugin/plugin.json",
+        "Manifest root must be a JSON object",
+      ],
+      [["hooks.json"], "hooks.json", "hooks.json root must be a JSON object"],
+      [["mcp_config.json"], "mcp_config.json", "mcp_config.json root must be a JSON object"],
+    ];
+
+    for (const [segments, expectedFile, expectedMessage] of nullCases) {
+      const folder = createValidPluginFixture();
+      try {
+        writeFileSync(join(folder, ...segments), "null");
+        const problems = validateManifestFallback(folder);
+        expect(problems).toContainEqual({
+          severity: "error",
+          file: expectedFile,
+          message: expectedMessage,
+        });
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }
+
+    const malformed = createValidPluginFixture();
+    try {
+      writeFileSync(join(malformed, "mcp_config.json"), "{bad");
+      const problems = validateManifestFallback(malformed).filter(
+        (p: { file: string }) => p.file === "mcp_config.json"
+      );
+      expect(problems).toHaveLength(1);
+      expect(problems[0]!.message).toStartWith("Invalid JSON in mcp_config.json:");
+    } finally {
+      rmSync(malformed, { recursive: true, force: true });
+    }
+
+    const missing = createValidPluginFixture();
+    try {
+      rmSync(join(missing, "mcp_config.json"));
+      const problems = validateManifestFallback(missing).filter(
+        (p: { file: string }) => p.file === "mcp_config.json"
+      );
+      expect(problems).toEqual([
+        {
+          severity: "error",
+          file: "mcp_config.json",
+          message: "Missing readable mcp_config.json",
+        },
+      ]);
+    } finally {
+      rmSync(missing, { recursive: true, force: true });
+    }
+  });
 });
