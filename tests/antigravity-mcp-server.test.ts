@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
@@ -19,6 +19,7 @@ import {
   buildSkillsCliInvocation,
 } from "../src/adapters/antigravity/mcp-skills-tool.js";
 import { MCP_TOOL_DEFINITIONS, formatToolOutcome } from "../src/adapters/antigravity/mcp-tools.js";
+import { removeScratchDir } from "../scripts/remove-scratch-dir.mjs";
 import {
   defaultRunCliProcess,
   runAntigravityMcpCommand,
@@ -27,7 +28,7 @@ import {
 const tempDirs: string[] = [];
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeScratchDir(dir);
 });
 
 interface SpawnCall {
@@ -1144,7 +1145,7 @@ describe("runAntigravityMcpCommand", () => {
     const timedOut = await defaultRunCliProcess({
       command: process.execPath,
       args: ["-e", "setTimeout(() => {}, 5000)"],
-      cwd: dir,
+      cwd: tmpdir(),
       env: process.env,
       timeoutMs: 30,
     });
