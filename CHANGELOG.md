@@ -2,6 +2,20 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.15.0](https://github.com/cmdaltctr/omms/compare/v7.14.0...v7.15.0) (2026-12-05)
+
+
+### Features
+
+* **skills:** restore every archived skill with Restore all ([5eea812](https://github.com/cmdaltctr/omms/commit/5eea8121b30d67464102d2baf123e793d15d2f45))
+
+
+### Bug Fixes
+
+* **skills:** address review on PR 349 ([e09980e](https://github.com/cmdaltctr/omms/commit/e09980ebd561ac8164cb5ec970dce1d6d9908020))
+* **skills:** keep history, locks and modes when a skill folder moves ([592cbec](https://github.com/cmdaltctr/omms/commit/592cbec1e0d6761999584e5241cbd184493a7a1f))
+* **skills:** keep skill history when folders move, and add Restore all ([3deb355](https://github.com/cmdaltctr/omms/commit/3deb355015c0b75c38cb22cfbc45c0f46582d24f))
+
 ## [7.14.0](https://github.com/cmdaltctr/omms/compare/v7.13.0...v7.14.0) (2026-12-04)
 
 
