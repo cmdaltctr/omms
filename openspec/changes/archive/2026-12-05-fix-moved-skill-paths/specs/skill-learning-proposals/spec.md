@@ -49,3 +49,27 @@ Before any skill operation or Skills page request, and before the automatic revi
 
 - **WHEN** a pending new-skill proposal names a folder that does not exist yet, and a watched skill elsewhere has that folder name
 - **THEN** the proposal's path SHALL stay as it is
+
+### Requirement: Restore all restores every archived skill
+
+The `restore-all` skill operation SHALL be in the CLI (`skills restore-all [--yes]`) and in every host's `skills` tool. Without confirm it SHALL preview every archived skill and change no file. With confirm it SHALL restore each one as `restore` does; a refused skill SHALL stay archived without stopping the rest.
+
+#### Scenario: Preview changes nothing
+
+- **WHEN** an agent calls `restore-all` without `confirm`
+- **THEN** OMMS SHALL list each archived skill, flat or in a group, and SHALL move no folder
+
+#### Scenario: Confirm with one blocked skill
+
+- **WHEN** `restore-all` runs with confirm and one skill's original folder already exists
+- **THEN** OMMS SHALL restore the other skills, remove each group folder left empty, and leave the blocked skill archived with code `target-exists`
+
+#### Scenario: Hosts pass confirm only when asked
+
+- **WHEN** a host's `skills` tool receives `restore-all` without `confirm: true`
+- **THEN** it SHALL call the CLI without `--yes`
+
+#### Scenario: Nothing archived
+
+- **WHEN** `restore-all` runs and no skill is archived
+- **THEN** OMMS SHALL reply with code `none` and change nothing

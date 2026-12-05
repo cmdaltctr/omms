@@ -1,4 +1,6 @@
 import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { log } from "../services/logger.js";
 import {
   archiveSkill,
   blockReasonMessage,
@@ -8,10 +10,13 @@ import {
   listArchivedSkills,
   previewSkillArchive,
   restoreArchivedSkill,
+  restoreBlock,
   type ArchivedSkillEntry,
   type SkillArchivePreview,
 } from "../services/skill-learning/skill-archive.js";
+import { realPathOrSelf } from "../services/skill-learning/skill-folders.js";
 import { buildSkillIndex } from "../services/skill-learning/skill-index.js";
+import { redactSecrets } from "../utils/redact-secrets.js";
 import { reply, resolveSkillPath } from "./skill-operation-reply.js";
 import type {
   SkillOperationArgs,
@@ -149,6 +154,98 @@ export function restoreMode(
     { entry: result.entry }
   );
 }
+
+/** One skill Restore all could not put back, and why. */
+interface RestoreRefusal {
+  name: string;
+  id: string;
+  code: string;
+  message: string;
+}
+
+/**
+ * Restore all: every archived skill in the watched folders goes back to its
+ * original folder, whether Archive, Archive all or Auto archive moved it. Without
+ * `confirm: true` it previews and changes nothing. One refusal never stops the rest.
+ */
+export function restoreAllMode(
+  args: SkillOperationArgs,
+  deps: SkillOperationsDeps
+): SkillOperationResult {
+  const home = deps.home ?? homedir();
+  const entries = listArchivedSkills(deps.folders, home);
+  if (entries.length === 0) {
+    return reply("restore-all", true, "none", "No archived skill to restore.", { restored: 0 });
+  }
+  if (args.confirm !== true) {
+    const refused: RestoreRefusal[] = [];
+    const skills = [];
+    // Two archives of one folder: confirm restores the first and refuses the next.
+    const claimed = new Set<string>();
+    for (const entry of entries) {
+      const target = restoreTargetKey(entry);
+      const code =
+        restoreBlock(entry, deps.folders) ?? (claimed.has(target) ? "target-exists" : null);
+      if (code) refused.push(refusal(entry, code, blockReasonMessage(code)));
+      else {
+        claimed.add(target);
+        skills.push({ name: entry.name, id: entry.id, target: entry.originalDisplay });
+      }
+    }
+    const lines = [
+      `Restore all preview: ${skills.length} skills go back to their folders.`,
+      ...skills.map((s) => `- ${s.name} -> ${s.target}`),
+      ...refusalList("Cannot restore", refused),
+      "No files changed. Confirm with --yes (CLI) or confirm: true (tool) to restore.",
+    ];
+    return reply("restore-all", true, "preview", lines.join("\n"), { skills, refused });
+  }
+  const restored: ArchivedSkillEntry[] = [];
+  const refused: RestoreRefusal[] = [];
+  for (const entry of entries) {
+    // A thrown move error becomes this skill's refusal; the rest still go back.
+    try {
+      const result = restoreArchivedSkill(entry.id, deps.folders, { home });
+      if (result.ok) restored.push(result.entry);
+      else refused.push(refusal(entry, result.code, result.message));
+    } catch (error) {
+      log(
+        "skills restore-all: restore failed",
+        { code: "error", name: (error as Error)?.name },
+        "warn"
+      );
+      const raw = error instanceof Error ? error.message : String(error);
+      refused.push(refusal(entry, "error", redactSecrets(raw)));
+    }
+  }
+  const lines = [
+    `Restored ${restored.length} skills.`,
+    ...restored.map((e) => `- ${e.name} -> ${e.originalDisplay}`),
+    ...refusalList("Not restored", refused),
+  ];
+  return reply("restore-all", true, "restored", lines.join("\n"), {
+    restored: restored.length,
+    refused,
+  });
+}
+
+/** The folder a restore writes, through the real parent, so a linked parent matches too. */
+function restoreTargetKey(entry: ArchivedSkillEntry): string {
+  const target = resolve(entry.originalPath);
+  return join(realPathOrSelf(dirname(target)), basename(target));
+}
+
+const refusal = (entry: ArchivedSkillEntry, code: string, message: string): RestoreRefusal => ({
+  name: entry.name,
+  id: entry.id,
+  code,
+  message,
+});
+
+const refusalList = (heading: string, refused: readonly RestoreRefusal[]): string[] =>
+  refused.length === 0
+    ? []
+    : [`${heading} (${refused.length}):`, ...refused.map((r) => `- ${r.name}: ${r.message}`)];
 
 function deleteArchivedTarget(
   entry: ArchivedSkillEntry,

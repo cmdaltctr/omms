@@ -4,6 +4,7 @@
 **Status:** Accepted
 **Deciders:** Aizat Hawari
 **Tags:** skill-learning, skills-db
+**Decision:** [ADR-066](../adr/066-skill-history-follows-moved-skill-folders.md)
 
 ## Context
 

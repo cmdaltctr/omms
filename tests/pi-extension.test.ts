@@ -709,6 +709,7 @@ captured = {
         "lock",
         "unlock",
         "restore",
+        "restore-all",
         "delete",
         "workflows",
         "promote-workflow",

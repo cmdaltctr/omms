@@ -144,6 +144,7 @@ describe("MCP tool definitions", () => {
       "lock",
       "unlock",
       "restore",
+      "restore-all",
       "delete",
       "workflows",
       "promote-workflow",

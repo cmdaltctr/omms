@@ -16,6 +16,8 @@ Every skill query matches a recorded path to the index exactly (`USES_CTES`, pro
 8. **Refresh button.** The Unused header gets a Refresh button with an "i" panel. `POST /api/skills/refresh` clears the skill index cache and returns; the page then reloads its lists, which walk the folders again. The page does not poll, so the button is for a folder change made while it is open. A failed call does not reload. The button also shows on an empty Unused list.
 9. **Subfolder display.** A pure helper `subfolderOf` in `web/src/lib/skills-model.ts` (it returns null unless the skill path starts with the folder and a separator); the Unused row prints it after the folder. The ranked list stays without paths.
 
+10. **Restore all.** One `restore-all` mode in `runSkillOperation`, so the CLI, the four hosts' tools and the web route share it. Without `confirm` it lists each archived skill with its original folder, and checks each with `restoreBlock` (the same checks a single restore makes: parent folder exists, inside a watched folder, destination free). With `confirm` it calls `restoreArchivedSkill` for each archived skill and collects refusals; one refusal does not stop the rest. Confirm restores what is archived at that moment, not only the previewed ids: restore is undone by archiving again, so a skill archived between preview and confirm coming back is harmless. Hosts pass `--yes` only for `confirm: true`. The web dialog follows **Archive all**: preview, confirm, result, then reload.
+
 ## Risks
 
 - A skill deleted in one place and a different skill with the same folder name present elsewhere would inherit the old history. Exactly-one matching and the archive guard keep this narrow; the old path no longer names any file, so nothing else could own the history.

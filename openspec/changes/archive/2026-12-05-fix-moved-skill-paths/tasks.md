@@ -37,3 +37,13 @@
 - [x] 4.1 Add TDR-102 and its index row; update `docs/features/skill-learning.md`
 - [x] 4.2 Run `openspec validate fix-moved-skill-paths --strict`, `bun run ci:local`, `s-test` and `s-review`
 - [x] 4.3 Live check in a scratch HOME (port 4812): Skills page list, Unused subfolder label, lock kept after move, CLI unlock after move, Refresh button
+
+## 5. Restore all
+
+- [x] 5.1 Write failing tests in `tests/skill-restore-all.test.ts` for preview, confirm, a blocked skill and nothing archived; add `restoreBlock` and the `restore-all` mode
+- [x] 5.2 Write failing CLI and host tests; add `restore-all` to the CLI (`--yes`), the core `skills` tool, the Claude Code tool and the Antigravity tool, with `--yes` only on `confirm: true`
+- [x] 5.3 Write failing route, API and component tests; add `POST /api/skills/restore-all`, `skillsArchiveApi.restoreAll*`, `RestoreAllDialog` and the Restore all button, with English, Chinese and Arabic text
+- [x] 5.4 Update `docs/features/cli.md`, `docs/features/skill-learning.md` and `docs/hosts/antigravity-adapter.md`; mutation-check the new guards
+- [x] 5.5 Add ADR-066 (skill history follows a moved skill folder) and ADR-067 (Restore all), with index rows; link ADR-066 from TDR-102; state the confirm-time behaviour in `docs/features/skill-learning.md`
+- [x] 5.6 Antigravity review fixes: the preview refuses a second archive of the same folder (`target-exists`), as confirm does; a move that throws becomes that skill's refusal (`error`) and the rest are restored; the dialog says in its body when nothing can be restored; 3 mutants killed
+- [x] 5.7 Run `openspec validate fix-moved-skill-paths --strict`, `bun run check`, `bash scripts/test-claude-mod.sh`, `bun run ci:local`, and a live check in a scratch HOME (port 4812)

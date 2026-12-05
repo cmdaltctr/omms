@@ -1,6 +1,6 @@
 /**
- * Messages of Archive all and Auto archive on the Skills page: the buttons, both
- * preview dialogs, their results and the refusal words. English message first, then
+ * Messages of Archive all, Auto archive and Restore all on the Skills page: the
+ * buttons, the preview dialogs, their results and the refusal words. English message first, then
  * Chinese and Arabic. `settings.ts` merges this table into the Settings table.
  * Arabic counted nouns use the "label: number" form, as the other skill messages do.
  */
@@ -127,4 +127,23 @@ export const skillBulkText = {
     "归档中已有一个技能使用此分组名称。请换一个分组名称。",
     "توجد مهارة في الأرشيف بهذا الاسم. اختر اسماً آخر للمجموعة.",
   ],
+  "Restore all": ["全部恢复", "استعادة الكل"],
+  "Restore all archived skills?": ["恢复所有已归档的技能？", "استعادة كل المهارات المؤرشفة؟"],
+  "OMMS moves each archived skill folder back to where it was and renames SKILL.md.archived to SKILL.md.":
+    [
+      "OMMS 会把每个已归档的技能文件夹移回原位置，并把 SKILL.md.archived 重命名为 SKILL.md。",
+      "ينقل OMMS كل مجلد مهارة مؤرشفة إلى مكانه السابق ويعيد تسمية SKILL.md.archived إلى SKILL.md.",
+    ],
+  "{count} skill to restore": ["{count} 个技能待恢复", "مهارة واحدة للاستعادة"],
+  "{count} skills to restore": ["{count} 个技能待恢复", "المهارات للاستعادة: {count}"],
+  "Restore {count} skill": ["恢复 {count} 个技能", "استعادة مهارة واحدة"],
+  "Restore {count} skills": ["恢复 {count} 个技能", "استعادة المهارات: {count}"],
+  "No archived skill can be restored.": [
+    "没有可恢复的已归档技能。",
+    "لا توجد مهارة مؤرشفة يمكن استعادتها.",
+  ],
+  "These skills cannot be restored.": ["以下技能无法恢复。", "لا يمكن استعادة هذه المهارات."],
+  "These skills were not restored.": ["以下技能未恢复。", "لم تتم استعادة هذه المهارات."],
+  "Restored {count} skill.": ["已恢复 {count} 个技能。", "تمت استعادة مهارة واحدة."],
+  "Restored {count} skills.": ["已恢复 {count} 个技能。", "المهارات المستعادة: {count}."],
 } as const;

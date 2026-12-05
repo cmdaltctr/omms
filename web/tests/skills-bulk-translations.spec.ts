@@ -12,6 +12,7 @@ const files = [
   "BulkArchiveButtons.tsx",
   "BulkArchiveParts.tsx",
   "BulkResultSummary.tsx",
+  "RestoreAllDialog.tsx",
 ].map((name) => join(skills, name));
 files.push(join(import.meta.dir, "../src/lib/skills-bulk-archive.ts"));
 

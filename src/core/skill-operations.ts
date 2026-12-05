@@ -28,7 +28,13 @@ import { getSkillIndex } from "../services/skill-learning/skill-index.js";
 import type { SkillStore } from "../services/storage/skills/store.js";
 import { evidence, propose, undo } from "./skill-agent-modes.js";
 import { redactSecrets } from "../utils/redact-secrets.js";
-import { archivedMode, archiveMode, deleteMode, restoreMode } from "./skill-archive-operations.js";
+import {
+  archivedMode,
+  archiveMode,
+  deleteMode,
+  restoreAllMode,
+  restoreMode,
+} from "./skill-archive-operations.js";
 import {
   archiveAllMode,
   autoArchiveMode,
@@ -70,6 +76,7 @@ export const SKILL_OPERATION_MODES = [
   "lock",
   "unlock",
   "restore",
+  "restore-all",
   "delete",
   "workflows",
   "promote-workflow",
@@ -466,6 +473,8 @@ export async function runSkillOperation(
         return await lockMode("unlock", args, deps, now);
       case "restore":
         return restoreMode(args, deps);
+      case "restore-all":
+        return restoreAllMode(args, deps);
       case "delete":
         return deleteMode(args, deps);
       case "workflows":

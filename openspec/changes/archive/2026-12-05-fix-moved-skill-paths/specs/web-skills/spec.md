@@ -27,3 +27,22 @@ The Unused list header, and its empty view, SHALL show a Refresh button with an 
 
 - **WHEN** the user opens the "i" panel next to Refresh
 - **THEN** it SHALL say that Refresh reads the watched folders again, reloads the lists, and is for use after a skill folder is added, moved or renamed while the page is open
+
+### Requirement: The Archived skills list has a Restore all button
+
+The Archived skills heading SHALL show a Restore all button while one or more archived skills exist. Restore all SHALL first show a preview of each archived skill with the folder it goes back to, and each skill that cannot go back with its reason in words, and SHALL move nothing until the user confirms. After confirm it SHALL show how many skills were restored and each skill that was not, and reload the page. A failed restore SHALL NOT reload.
+
+#### Scenario: Preview before restore
+
+- **WHEN** the user selects Restore all
+- **THEN** the dialog SHALL list each archived skill with its original folder and SHALL move no folder
+
+#### Scenario: Confirm restores the skills that can go back
+
+- **WHEN** the user confirms and one skill's original folder is taken
+- **THEN** OMMS SHALL restore the other skills, say how many it restored, and list the skill that stayed archived with its reason
+
+#### Scenario: No archived skill
+
+- **WHEN** no skill is archived
+- **THEN** the Archived skills list SHALL NOT show Restore all

@@ -54,6 +54,12 @@ export const SKILL_OPERATION_HELP: Array<{
   { mode: "unlock", args: "skill", description: "Clear a skill's lock" },
   { mode: "restore", args: "id", description: "Restore an archived skill to its original folder" },
   {
+    mode: "restore-all",
+    args: "confirm?",
+    description:
+      "Preview or restore every archived skill to its original folder (confirm: true to restore)",
+  },
+  {
     mode: "delete",
     args: "skill | id, confirm?",
     description: "Preview or permanently delete a skill (confirm must equal the exact skill name)",

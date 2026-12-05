@@ -80,6 +80,7 @@ describe("registration", () => {
       "lock",
       "unlock",
       "restore",
+      "restore-all",
       "delete",
       "workflows",
       "promote-workflow",
@@ -310,7 +311,7 @@ describe("calls", () => {
       const reason = textOf(await $.tool.call({ tool: FULL as any, mode }));
       expect(reason).toContain(`Unknown mode "${mode}"`);
       expect(reason).toContain(
-        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, archive-all, auto-archive, lock, unlock, restore, delete, workflows, promote-workflow, help"
+        "list, ideas, draft, evidence, propose, proposals, show, apply, reject, undo, archived, archive, archive-all, auto-archive, lock, unlock, restore, restore-all, delete, workflows, promote-workflow, help"
       );
     }
     expect(runs).toHaveLength(0);
@@ -401,6 +402,16 @@ describe("calls", () => {
     // Grouping by similarity waits for the local embedding model.
     expect(runs.map((run) => run.timeoutMs)).toEqual([
       60_000, 60_000, 60_000, 180_000, 60_000, 60_000,
+    ]);
+  });
+
+  test("passes restore-all, with --yes only on confirm", async ($, on) => {
+    const { runs } = await start($, on);
+    await $.tool.call({ tool: FULL as any, mode: "restore-all" });
+    await $.tool.call({ tool: FULL as any, mode: "restore-all", confirm: true });
+    expect(runs.map(skillsArgs)).toEqual([
+      ["skills", "restore-all", "--json"],
+      ["skills", "restore-all", "--yes", "--json"],
     ]);
   });
 

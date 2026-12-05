@@ -69,3 +69,5 @@ Local decision records for OMMS maintainers.
 | [063](063-workflow-promotion-ui-placement-in-ideas-and-profile.md)        | Workflow promotion UI placement in Skills Ideas and User profile                            | 2026-12-03 | Accepted           |
 | [064](064-grouped-skill-archive-and-bulk-archive.md)                      | Grouped skill archive and bulk archive with locks                                           | 2026-12-03 | Accepted           |
 | [065](065-antigravity-mcp-tools-visible-recall-and-hook-parity.md)        | Antigravity MCP tools, visible recall, and hook parity                                      | 2026-12-04 | Accepted           |
+| [066](066-skill-history-follows-moved-skill-folders.md)                   | Skill history follows a moved skill folder                                                  | 2026-12-05 | Accepted           |
+| [067](067-restore-all-archived-skills.md)                                 | Restore all archived skills                                                                 | 2026-12-05 | Accepted           |

@@ -33,6 +33,7 @@ Modes:
   lock <skill>              Lock a skill so archive-all and auto-archive skip it
   unlock <skill>            Remove the lock from a skill
   restore <id>              Restore an archived skill to its original folder
+  restore-all [--yes]       Preview or restore every archived skill to its original folder
   delete <skill|id> [--confirm <name>]
                             Preview or permanently delete a skill (--confirm <name> required)
   workflows                 List active profile workflows ranked for promotion into loop skills
@@ -65,7 +66,7 @@ Options for the modes from list to help:
   --state <state>           pending, applied, stale, rejected or undone (proposals)
   --order <order>           uses (default) or attention (list)
   --id <id>                 Proposal id (show, apply, reject, undo) or archive id (restore, delete)
-  --yes                     Confirm archiving (archive, archive-all, auto-archive)
+  --yes                     Confirm (archive, archive-all, auto-archive, restore-all)
   --confirm <name>          Exact skill name to confirm permanent deletion (delete)
   --workflow <id|n|text>    Profile workflow id, 1-based rank index or description (promote-workflow)
   --name <skill-name>       Custom kebab-case skill name (promote-workflow)
@@ -78,8 +79,8 @@ Options for the modes from list to help:
   --directory <path>        Project folder (default: the working folder)
   --json                   Print the result as one JSON document
 
-Without --yes or --confirm, archive, archive-all, auto-archive, delete, record-past and delete-turns
-print a preview and change nothing.
+Without --yes or --confirm, archive, archive-all, auto-archive, restore-all, delete, record-past
+and delete-turns print a preview and change nothing.
 Run record-past or delete-turns with --help to see its options.`;
 
 type Print = (line: string) => void;
@@ -102,6 +103,7 @@ const OPERATION_MODES = new Set([
   "lock",
   "unlock",
   "restore",
+  "restore-all",
   "delete",
   "workflows",
   "promote-workflow",
@@ -118,7 +120,7 @@ const POSITIONAL_MODES = new Set([
 ]);
 
 /** Modes that `--yes` confirms. Delete needs `--confirm <name>` instead. */
-const YES_MODES = new Set(["archive", "archive-all", "auto-archive"]);
+const YES_MODES = new Set(["archive", "archive-all", "auto-archive", "restore-all"]);
 
 const VALUE_FLAGS = new Set([
   "--skill",

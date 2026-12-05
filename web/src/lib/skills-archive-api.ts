@@ -12,6 +12,15 @@ import {
   type GroupingMethod,
 } from "./skills-bulk-archive";
 
+/** An archived skill that Restore all cannot put back, with the refusal code. */
+export type RestoreRefusal = { name: string; id: string; code: string; message: string };
+/** Restore all preview: each skill with its original folder. Empty when nothing is archived. */
+export type RestoreAllPreview = {
+  skills?: { name: string; id: string; target: string }[];
+  refused?: RestoreRefusal[];
+};
+export type RestoreAllDone = { restored: number; refused?: RestoreRefusal[] };
+
 /**
  * Lock calls for the Unused list. A locked skill is skipped by Archive all and
  * Auto archive; its own Archive and Delete still work. `skill` is the path of its SKILL.md.
@@ -36,4 +45,6 @@ export const skillsArchiveApi = {
       "/api/skills/auto-archive",
       autoArchiveConfirmBody(scope, method, groups, skills)
     ),
+  restoreAllPreview: () => skillsCall<RestoreAllPreview>("/api/skills/restore-all", {}),
+  restoreAllConfirm: () => skillsCall<RestoreAllDone>("/api/skills/restore-all", { confirm: true }),
 };
