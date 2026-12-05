@@ -2,7 +2,7 @@ import type { SkillOperationArgs, SkillOperationResult } from "../core/skill-ope
 import type { RouteResult } from "./chat/chat-routes.js";
 
 /**
- * Archive, Archive all, Auto archive, lock, restore and delete HTTP routes under
+ * Archive, Archive all, Auto archive, lock, restore, Restore all and delete HTTP routes under
  * `/api/skills/` (ADR-057, ADR-064).
  * Every route delegates to `runSkillOperation` so the web page, CLI and agent
  * tool share one code path and identical refusal codes.
@@ -89,6 +89,11 @@ export async function routeSkillArchive(
     const id = text(body.id);
     if (!id) return fail("invalid-args", "Give id");
     return fromOperation(await run("restore", { id }));
+  }
+
+  if (path === "/api/skills/restore-all") {
+    const body = await readBody();
+    return fromOperation(await run("restore-all", { confirm: body.confirm === true }));
   }
 
   if (path === "/api/skills/delete-skill") {

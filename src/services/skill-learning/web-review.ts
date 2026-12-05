@@ -1,7 +1,7 @@
 import type { ChatRuntimeConfig } from "../chat/chat-runtime.js";
 import { skillReviewLease, startAutoReviewLoop, type AutoReviewDeps } from "./auto-review.js";
 import { skillStoragePath, watchedSkillFolders } from "./skill-folders.js";
-import { getSkillIndex } from "./skill-index.js";
+import { relinkedSkillIndex } from "./moved-skills.js";
 import { skillModel } from "./skill-model.js";
 import { SkillStore, skillsDbPath } from "../storage/skills/store.js";
 
@@ -49,7 +49,9 @@ export function webReviewDeps(
     }
     const folders = watchedSkillFolders(config);
     const { store, lease } = await openStore(storagePath);
-    return { store, lease, folders, index: getSkillIndex(folders), model: skillModel(config) };
+    // Moved skills follow first, so the review reads the paths on disk.
+    const index = await relinkedSkillIndex(store, folders);
+    return { store, lease, folders, index, model: skillModel(config) };
   };
 }
 

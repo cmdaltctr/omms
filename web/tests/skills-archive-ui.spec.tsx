@@ -156,9 +156,13 @@ describe("Group 8: folders, unused skills, archive and delete UI", () => {
     expect(html).toContain("Archived by hand");
     expect(html).toContain("Restore");
     expect(html).toContain("Delete permanently");
+    expect(html).toContain("Restore all");
+    // The heading takes focus back when Restore all empties the list and its button goes.
+    expect(html).toMatch(/<h3[^>]*tabindex="-1"[^>]*>Archived skills<\/h3>/);
 
     const empty = renderToStaticMarkup(<ArchivedSkills entries={[]} onChanged={() => {}} />);
     expect(empty).toContain("No archived skills.");
+    expect(empty).not.toContain("Restore all");
 
     const loadingHtml = renderToStaticMarkup(
       <ArchivedSkills entries={[]} loading onChanged={() => {}} />

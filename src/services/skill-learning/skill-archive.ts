@@ -292,6 +292,23 @@ export function findArchivedSkill(
   );
 }
 
+/** Why an archived skill cannot go back to its original folder now, or null when it can. */
+export function restoreBlock(
+  entry: ArchivedSkillEntry,
+  folders: readonly string[]
+): "parent-missing" | "outside-watched" | "target-exists" | null {
+  const parent = dirname(entry.originalPath);
+  if (!existsSync(parent)) return "parent-missing";
+  const realParent = realPathOrSelf(parent);
+  const insideWatched = folders.some((folder) => {
+    const realFolder = realPathOrSelf(folder);
+    return realParent === realFolder || isUnder(realParent, realFolder);
+  });
+  if (!insideWatched) return "outside-watched";
+  if (existsSync(entry.originalPath)) return "target-exists";
+  return null;
+}
+
 /** Restores an archived skill back to its original path and renames `SKILL.md.archived` to `SKILL.md`. */
 export function restoreArchivedSkill(
   id: string,
@@ -301,22 +318,20 @@ export function restoreArchivedSkill(
   const home = options.home ?? homedir();
   const entry = findArchivedSkill(id, folders, home);
   if (!entry) return { ok: false, code: "not-found", message: blockReasonMessage("not-found") };
+  return restoreArchivedEntry(entry, folders, options);
+}
 
-  const parent = dirname(entry.originalPath);
-  if (!existsSync(parent)) {
-    return { ok: false, code: "parent-missing", message: blockReasonMessage("parent-missing") };
-  }
-  const realParent = realPathOrSelf(parent);
-  const insideWatched = folders.some((folder) => {
-    const realFolder = realPathOrSelf(folder);
-    return realParent === realFolder || isUnder(realParent, realFolder);
-  });
-  if (!insideWatched) {
-    return { ok: false, code: "outside-watched", message: blockReasonMessage("outside-watched") };
-  }
-  if (existsSync(entry.originalPath)) {
-    return { ok: false, code: "target-exists", message: blockReasonMessage("target-exists") };
-  }
+/**
+ * Restores one entry from `listArchivedSkills`, with the same live checks as
+ * `restoreArchivedSkill`. Restore all lists the archive once and calls this for each.
+ */
+export function restoreArchivedEntry(
+  entry: ArchivedSkillEntry,
+  folders: readonly string[],
+  options: ArchiveOptions = {}
+): { ok: true; entry: ArchivedSkillEntry } | { ok: false; code: ArchiveOpCode; message: string } {
+  const blocked = restoreBlock(entry, folders);
+  if (blocked) return { ok: false, code: blocked, message: blockReasonMessage(blocked) };
 
   moveDirectory(entry.archivePath, entry.originalPath, options.renameDir);
   const archivedFile = join(entry.originalPath, ARCHIVED_SKILL_FILE);
@@ -327,7 +342,11 @@ export function restoreArchivedSkill(
   rmSync(join(entry.originalPath, ARCHIVED_META_FILE), { force: true });
   removeEmptyGroupFolder(entry.archivePath, entry.group);
   clearSkillIndexCache();
-  log("skills archive: restored", { code: "restored", files: entry.files });
+  try {
+    log("skills archive: restored", { code: "restored", files: entry.files });
+  } catch {
+    // The skill is back; a log that cannot be written must not report it as failed.
+  }
   return { ok: true, entry };
 }
 

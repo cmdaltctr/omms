@@ -405,6 +405,8 @@ export const translations = {
       'Finds category names that mean the same thing, such as "Execution" and "Direct execution", and gives each group one name. It only renames categories. No memory is merged or removed. You review the groups first, and you can undo the last cleanup.',
     "help-archive-all":
       "Moves every unlocked unused skill that this list shows into the archived folder, one folder per skill. Locked skills are skipped. Nothing moves until you confirm the preview. You can restore any skill later from Archived skills in the Watched folders section.",
+    "help-refresh-skills":
+      "Reads your watched folders again and reloads the lists on this page. Use it after you add, move or rename a skill folder while this page is open.",
     "help-auto-archive":
       "Sorts the unused skills that this list shows into folders inside archived, grouped by similar meaning or by shared name words. You can rename or remove a group in the preview. Locked skills are skipped. Nothing moves until you confirm the preview. You can restore any skill later from Archived skills in the Watched folders section.",
     "migration-found-tags": "Found {count} memories needing technical tags.",
@@ -802,6 +804,8 @@ export const translations = {
       "找出意思相同的分类名称，例如“Execution”和“Direct execution”，并为每组选定一个名称。它只重命名分类，不合并或删除任何记忆。你可以先查看各组，并可撤销上次整理。",
     "help-archive-all":
       "把此列表显示的所有未锁定的未使用技能移入 archived 文件夹，每个技能一个文件夹。已锁定的技能会被跳过。确认预览之前不会移动任何内容。之后可在“监视的文件夹”部分的“已归档技能”中恢复任何技能。",
+    "help-refresh-skills":
+      "重新读取你监视的文件夹，并重新加载此页面上的列表。在此页面打开期间添加、移动或重命名技能文件夹后使用。",
     "help-auto-archive":
       "把此列表显示的未使用技能按含义相近或名称中的共同词分组，放入 archived 内的文件夹。你可以在预览中重命名或移除分组。已锁定的技能会被跳过。确认预览之前不会移动任何内容。之后可在“监视的文件夹”部分的“已归档技能”中恢复任何技能。",
     "profile-actions": "操作",
@@ -1251,6 +1255,8 @@ export const translations = {
       "يجد أسماء الفئات التي لها المعنى نفسه، مثل «Execution» و«Direct execution»، ويعطي كل مجموعة اسمًا واحدًا. يعيد تسمية الفئات فقط، ولا يدمج أو يحذف أي ذكرى. تراجع المجموعات أولًا، ويمكنك التراجع عن آخر تنظيف.",
     "help-archive-all":
       "ينقل كل مهارة غير مستخدمة وغير مقفلة تعرضها هذه القائمة إلى مجلد archived، في مجلد مستقل لكل مهارة. تُتخطى المهارات المقفلة. لا يُنقل شيء قبل أن تؤكد المعاينة. يمكنك استعادة أي مهارة لاحقاً من المهارات المؤرشفة في قسم المجلدات المراقبة.",
+    "help-refresh-skills":
+      "يعيد قراءة المجلدات المراقبة ويعيد تحميل القوائم في هذه الصفحة. استخدمه بعد إضافة مجلد مهارة أو نقله أو إعادة تسميته والصفحة مفتوحة.",
     "help-auto-archive":
       "يوزّع المهارات غير المستخدمة التي تعرضها هذه القائمة على مجلدات داخل archived، بحسب تقارب المعنى أو الكلمات المشتركة في الاسم. يمكنك إعادة تسمية مجموعة أو إزالتها في المعاينة. تُتخطى المهارات المقفلة. لا يُنقل شيء قبل أن تؤكد المعاينة. يمكنك استعادة أي مهارة لاحقاً من المهارات المؤرشفة في قسم المجلدات المراقبة.",
 

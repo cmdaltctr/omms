@@ -120,6 +120,31 @@ describe("skill archive HTTP routes", () => {
     expect(out.betaGone).toBe(true);
   });
 
+  it("previews Restore all without moving files, then restores every archived skill on confirm", async () => {
+    const out = await scenario(`
+      await call("/api/skills/archive", "POST", { path: alphaPath });
+      await call("/api/skills/archive", "POST", { path: betaPath });
+      const preview = await call("/api/skills/restore-all", "POST", {});
+      const stillArchived = !existsSync(alphaPath) && !existsSync(betaPath);
+      const restored = await call("/api/skills/restore-all", "POST", { confirm: true });
+      const back = existsSync(alphaPath) && existsSync(betaPath);
+      const listed = await call("/api/skills/archive");
+      return { preview, stillArchived, restored, back, listed };
+    `);
+    expect(out.preview.status).toBe(200);
+    expect(out.preview.body.code).toBe("preview");
+    expect(out.preview.body.data.skills.map((s: { name: string }) => s.name).sort()).toEqual([
+      "alpha",
+      "beta",
+    ]);
+    expect(out.stillArchived).toBe(true);
+    expect(out.restored.status).toBe(200);
+    expect(out.restored.body.code).toBe("restored");
+    expect(out.restored.body.data.restored).toBe(2);
+    expect(out.back).toBe(true);
+    expect(out.listed.body.data.archived).toEqual([]);
+  });
+
   it("reports realSkills separately from symlinked skills per watched folder", async () => {
     const out = await scenario(
       `

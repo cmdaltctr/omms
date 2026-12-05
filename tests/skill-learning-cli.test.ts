@@ -327,6 +327,13 @@ describe("skills archive-all, auto-archive, lock and unlock", () => {
     expect(run.text).toContain("unlock <skill>");
   });
 
+  it("restore-all is in the help text and confirms only with --yes", async () => {
+    const run = await command(["--help"]);
+    expect(run.text).toContain("restore-all [--yes]");
+    expect(parseOperationArgs(["--json"], "restore-all").args.confirm).toBeUndefined();
+    expect(parseOperationArgs(["--yes"], "restore-all").args.confirm).toBe(true);
+  });
+
   it("archive-all passes folder, query and days, and confirms only with --yes", () => {
     const preview = parseOperationArgs(
       ["--folder", "/skills", "--query", "cloud", "--days", "30", "--json"],

@@ -236,6 +236,36 @@ describe("the agent previews delete and archives through the host tool", () => {
   });
 });
 
+describe("every host's skills tool has restore-all", () => {
+  it("lists the mode and tells the agent to preview first", async () => {
+    const { SKILLS_TOOL_MODES, SKILLS_TOOL_DESCRIPTION } =
+      await import("../src/core/skills-tool.js");
+    const claude = await import("../hooks/omms-skills-tool.jsx");
+    const agy = await import("../src/adapters/antigravity/mcp-skills-tool.js");
+    expect(SKILLS_TOOL_MODES).toContain("restore-all");
+    expect(claude.INPUT_SCHEMA.properties.mode.enum).toContain("restore-all");
+    expect(agy.SKILLS_TOOL_DEFINITION.inputSchema.properties.mode.enum).toContain("restore-all");
+    for (const description of [
+      SKILLS_TOOL_DESCRIPTION,
+      claude.DESCRIPTION,
+      agy.SKILLS_TOOL_DEFINITION.description,
+    ]) {
+      expect(description).toContain('"restore-all" (confirm)');
+    }
+    expect(agy.buildSkillsCliInvocation({ mode: "restore-all" }).args).toEqual([
+      "skills",
+      "restore-all",
+      "--json",
+    ]);
+    expect(agy.buildSkillsCliInvocation({ mode: "restore-all", confirm: true }).args).toEqual([
+      "skills",
+      "restore-all",
+      "--yes",
+      "--json",
+    ]);
+  });
+});
+
 // Host parity: Pi, OpenCode V2 and Claude Code list the same modes and arguments.
 describe("every host's skills tool has the bulk archive and lock modes", () => {
   const BULK_MODES = ["archive-all", "auto-archive", "lock", "unlock"];

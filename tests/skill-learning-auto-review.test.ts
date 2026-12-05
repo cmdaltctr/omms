@@ -100,6 +100,20 @@ describe("automatic skill review", () => {
     expect(readFileSync(skillPath, "utf8")).toBe(OLD);
   });
 
+  it("reviews an automatic skill that moved into a subfolder", async () => {
+    const s = await setup();
+    await prepare(s, 10);
+    const { renameSync } = await import("node:fs");
+    mkdirSync(join(skillsDir, "vendor"));
+    renameSync(join(skillsDir, "s-web-search"), join(skillsDir, "vendor", "s-web-search"));
+    const moved = join(skillsDir, "vendor", "s-web-search", "SKILL.md");
+    const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+
+    const report = await s.runAutoReview({ ...s.deps, index: buildSkillIndex([skillsDir]) }, clock);
+    expect(report.reviews).toEqual([{ skillPath: moved, code: "applied" }]);
+    expect(readFileSync(moved, "utf8")).toBe(NEW);
+  });
+
   it("drafts and applies after 10 new uses and 30 hours", async () => {
     const s = await setup();
     await prepare(s, 10);

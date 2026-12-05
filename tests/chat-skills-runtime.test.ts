@@ -52,6 +52,39 @@ describe("chat skill facts runtime", () => {
     expect(existsSync(join(baseDir, "skills.db"))).toBe(false);
   });
 
+  it("ranks a skill moved within the cache minute at its new path with its uses", async () => {
+    const { renameSync } = await import("node:fs");
+    const { SkillStore, skillsDbPath } = await import("../src/services/storage/skills/store.js");
+    const { getSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    const store = new SkillStore(skillsDbPath(baseDir));
+    await store.init();
+    const oldPath = join(skillsDir, "alpha", "SKILL.md");
+    await store.insertTurn({
+      turnKey: "pi:s1:m1",
+      host: "pi",
+      sessionId: "s1",
+      projectTag: null,
+      projectName: null,
+      provider: null,
+      model: null,
+      createdAt: Date.now() - 1000,
+      prompt: "p",
+      replies: ["r"],
+      redacted: true,
+      toolCalls: [],
+      skillUses: [{ name: "alpha", path: oldPath, method: "tool" }],
+    });
+    getSkillIndex([skillsDir]); // a warm cache from before the move
+    mkdirSync(join(skillsDir, "vendor"));
+    renameSync(join(skillsDir, "alpha"), join(skillsDir, "vendor", "alpha"));
+
+    const { chatServiceDeps } = await import("../src/services/chat/chat-runtime.js");
+    const rows = await (await chatServiceDeps(await runtimeConfig())).skills!.rank();
+    expect(rows.map((row) => [row.name, row.uses, row.path])).toEqual([
+      ["alpha", 1, join(skillsDir, "vendor", "alpha", "SKILL.md")],
+    ]);
+  });
+
   it("fails with newer_schema for a newer skills.db and leaves its bytes alone", async () => {
     const { SkillStore, skillsDbPath, SKILL_SCHEMA_VERSION } =
       await import("../src/services/storage/skills/store.js");

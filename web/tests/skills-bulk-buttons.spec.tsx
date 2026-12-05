@@ -14,6 +14,8 @@ installReact();
 const { UnusedSkills } = await import("../src/lib/components/skills/UnusedSkills.tsx");
 const { UnusedSkillRow } = await import("../src/lib/components/skills/UnusedSkillRow.tsx");
 const { BulkArchiveButtons } = await import("../src/lib/components/skills/BulkArchiveButtons.tsx");
+const { RefreshSkillsButton } =
+  await import("../src/lib/components/skills/RefreshSkillsButton.tsx");
 const { SkillsSections } = await import("../src/lib/components/skills/SkillsSections.tsx");
 const { ArchiveAllDialog } = await import("../src/lib/components/skills/ArchiveAllDialog.tsx");
 const { AutoArchiveDialog } = await import("../src/lib/components/skills/AutoArchiveDialog.tsx");
@@ -39,6 +41,7 @@ const own = [
   UnusedSkills,
   UnusedSkillRow,
   BulkArchiveButtons,
+  RefreshSkillsButton,
   SkillsSections,
   ArchiveAllDialog,
   AutoArchiveDialog,
@@ -329,6 +332,109 @@ describe("SkillsSections wiring", () => {
       await settle(el, own);
       expect(requests).toHaveLength(1);
       expect(requests[0]!.body).toEqual({ folder: home, query: "run", ...fields });
+    }
+  });
+});
+
+describe("Refresh button", () => {
+  let reloads = 0;
+  const withRefresh = () => (
+    <UnusedSkills
+      skills={[row("s-rare", false)]}
+      folders={folders}
+      period="the last 30 days"
+      lastDays
+      onOpen={() => {}}
+      onArchive={() => {}}
+      onDelete={() => {}}
+      onLockChanged={() => {}}
+      onBulk={() => {}}
+      onRefreshed={() => (reloads += 1)}
+    />
+  );
+  const refreshButton = (tree: Tree) =>
+    byType(tree, "button").find((b) => /Refresh|刷新|تحديث/.test(String(b.props.children)))!;
+
+  it("asks the server to read the folders again, then reloads the page", async () => {
+    reloads = 0;
+    const requests = installFetch(() => ({ body: { success: true, data: {} } }));
+    const tree = await settle(withRefresh(), own);
+    await (refreshButton(tree).props.onClick as () => Promise<void>)();
+    expect(requests.map((r) => [r.method, r.path])).toEqual([["POST", "/api/skills/refresh"]]);
+    expect(reloads).toBe(1);
+  });
+
+  it("does not reload when the refresh call fails, and can be used again", async () => {
+    reloads = 0;
+    installFetch(() => ({ status: 500, body: { success: false, error: "boom" } }));
+    let tree = await settle(withRefresh(), own);
+    await (refreshButton(tree).props.onClick as () => Promise<void>)();
+    tree = await settle(withRefresh(), own);
+    expect(reloads).toBe(0);
+    expect(refreshButton(tree).props.disabled).toBeFalsy();
+    // The reason shows, so the reader knows the list was not read again.
+    expect(tree.some((n) => n.props.role === "alert" && allText([n]).includes("boom"))).toBe(true);
+  });
+
+  it("says it is refreshing while the call runs", async () => {
+    let release: () => void = () => {};
+    installFetch(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ body: { success: true, data: {} } });
+        })
+    );
+    let tree = await settle(withRefresh(), own);
+    const pending = (refreshButton(tree).props.onClick as () => Promise<void>)();
+    tree = await settle(withRefresh(), own);
+    expect(
+      tree.some((n) => n.props.role === "status" && allText([n]).includes("Refreshing…"))
+    ).toBe(true);
+    expect(refreshButton(tree).props.disabled).toBe(true);
+    release();
+    await pending;
+  });
+
+  it("shows on the empty Unused list too", async () => {
+    installFetch(() => ({ body: { success: true, data: {} } }));
+    const tree = await settle(
+      <UnusedSkills
+        skills={[]}
+        folders={folders}
+        period="the last 30 days"
+        lastDays
+        onOpen={() => {}}
+        onArchive={() => {}}
+        onDelete={() => {}}
+        onLockChanged={() => {}}
+        onBulk={() => {}}
+        onRefreshed={() => {}}
+      />,
+      own
+    );
+    expect(allText(tree)).toContain("Every watched skill was used in the last 30 days.");
+    expect(refreshButton(tree)).toBeDefined();
+  });
+
+  it("has an i panel that says when to use it, in each language", async () => {
+    installFetch(() => ({ body: { success: true, data: {} } }));
+    const expected = {
+      en: ["(Refresh)", "after you add, move or rename a skill folder"],
+      zh: ["(刷新)", "添加、移动或重命名技能文件夹后使用"],
+      ar: ["(تحديث)", "ويعيد تحميل القوائم في هذه الصفحة"],
+    } as const;
+    for (const language of ["en", "zh", "ar"] as const) {
+      resetRender();
+      lang(language);
+      const [label, help] = expected[language];
+      let tree = await settle(withRefresh(), own);
+      expect(refreshButton(tree)).toBeDefined();
+      const panel = byType(tree, "button").find((b) =>
+        String(b.props["aria-label"] ?? "").endsWith(label)
+      )!;
+      (panel.props.onClick as () => void)();
+      tree = await settle(withRefresh(), own);
+      expect(allText(tree)).toContain(help);
     }
   });
 });
