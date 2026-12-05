@@ -549,8 +549,9 @@ describe("skill ranking", () => {
       const queries = await count(many);
       const rows = await rankSkills(store, many, NOW);
       expect(rows.filter((r) => r.modified)).toHaveLength(3);
-      // The ranking query reads proposals for last_proposal; the modified lookup adds one query.
-      expect(queries).toBe(2);
+      // The ranking query reads proposals for last_proposal; the modified lookup adds one query;
+      // the moved-skill check reads the recorded paths once per index.
+      expect(queries).toBe(3);
     });
   });
 });

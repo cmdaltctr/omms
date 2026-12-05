@@ -30,7 +30,7 @@ export async function chatSkillsDep(config: ChatSkillsConfig): Promise<ChatSkill
     await Promise.all([
       import("../storage/skills/store.js"),
       import("../skill-learning/skill-folders.js"),
-      import("../skill-learning/skill-index.js"),
+      import("../skill-learning/moved-skills.js"),
       import("../skill-learning/ranking.js"),
       import("../skill-learning/history.js"),
     ]);
@@ -41,7 +41,9 @@ export async function chatSkillsDep(config: ChatSkillsConfig): Promise<ChatSkill
     rank: async () => {
       if (await hasNewerSkillSchema(store)) throw new SkillFactsError("newer_schema");
       const now = Date.now();
-      return ranking.rankSkills(store, indexModule.getSkillIndex(watched, now), now, "uses");
+      // Moved skills follow first, so the ranking matches the paths on disk.
+      const index = await indexModule.relinkedSkillIndex(store, watched, now);
+      return ranking.rankSkills(store, index, now, "uses");
     },
     history: async (row: SkillRow) =>
       (

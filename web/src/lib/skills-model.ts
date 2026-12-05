@@ -101,6 +101,21 @@ export function fileSizeText(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * The folders between a watched folder and a skill's own folder, ending in the
+ * path's separator (`s-skills/`), or null when the skill sits directly in the
+ * watched folder.
+ */
+export function subfolderOf(skillPath: string, folderPath: string): string | null {
+  const root = folderPath.replace(/[\\/]+$/, "");
+  const rest = skillPath.slice(root.length);
+  if (!skillPath.startsWith(root) || !/^[\\/]/.test(rest)) return null;
+  const parts = rest.split(/[\\/]/).filter((part) => part !== "");
+  if (parts.length <= 2) return null;
+  const sep = skillPath.includes("/") ? "/" : "\\";
+  return parts.slice(0, -2).join(sep) + sep;
+}
+
 /** The watched folders after adding a path. A path already listed stays listed once. */
 export function withFolder(folders: string[], path: string): string[] {
   const clean = path.trim();

@@ -49,6 +49,25 @@ describe("web review deps", () => {
     expect(await tick()).toBeNull();
   });
 
+  it("hands the review an index that includes a skill moved within the cache minute", async () => {
+    const { renameSync, writeFileSync } = await import("node:fs");
+    const { getSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+    baseDir = mkdtempSync(join(tmpdir(), "skill-web-review-"));
+    CONFIG.storagePath = baseDir;
+    const folder = join(baseDir, "skills");
+    mkdirSync(join(folder, "alpha"), { recursive: true });
+    writeFileSync(join(folder, "alpha", "SKILL.md"), "---\nname: alpha\n---\nBody\n");
+    await new SkillStore(skillsDbPath(baseDir)).init();
+    getSkillIndex([folder]); // a warm cache from before the move
+    mkdirSync(join(folder, "vendor"));
+    renameSync(join(folder, "alpha"), join(folder, "vendor", "alpha"));
+
+    const deps = await webReviewDeps(() => config(true, [folder]))();
+    expect(deps!.index.entries.map((e) => e.path)).toEqual([
+      join(folder, "vendor", "alpha", "SKILL.md"),
+    ]);
+  });
+
   it("builds no deps and creates no skills.db before a turn is recorded", async () => {
     baseDir = mkdtempSync(join(tmpdir(), "skill-web-review-"));
     CONFIG.storagePath = baseDir;

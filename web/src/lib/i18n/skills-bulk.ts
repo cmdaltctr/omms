@@ -7,6 +7,7 @@
 export const skillBulkText = {
   "Archive all": ["全部归档", "أرشفة الكل"],
   "Auto archive": ["自动归档", "الأرشفة التلقائية"],
+  Refresh: ["刷新", "تحديث"],
   "Every skill shown is locked. Unlock one to use this button.": [
     "显示的技能都已锁定。请先解锁一个技能，再使用此按钮。",
     "كل المهارات المعروضة مقفلة. افتح قفل إحداها لاستخدام هذا الزر.",

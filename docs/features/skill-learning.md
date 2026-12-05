@@ -58,7 +58,7 @@ History imports also record skill turns when recording is on. Use `--skip-skills
 
 ## Watched folders
 
-OMMS reads skills from the folders it watches. By default these are `~/.agents/skills` and the `skills` folder in the Claude Code folder, each when it exists. Skills in nested category folders are found, up to four levels deep.
+OMMS reads skills from the folders it watches. By default these are `~/.agents/skills` and the `skills` folder in the Claude Code folder, each when it exists. Skills in nested category folders are found, up to four levels deep. If you move a skill folder inside a watched folder, its recorded uses, proposals, mode and lock follow it, as long as no other watched skill has the same folder name. The **Unused** list shows the subfolder after the watched folder, for example `~/.agents/skills · s-skills/`. Each read of the Skills page checks the folders again. If the page is open when you move a skill folder, select **Refresh** above the **Unused** list.
 
 On the **Skills** page, under **Watched folders**, you can add a folder by path, remove one, or select **Reset default**. OMMS writes skill files only inside a watched folder.
 

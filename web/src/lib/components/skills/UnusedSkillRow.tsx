@@ -4,7 +4,7 @@ import { Tooltip } from "$lib/components/ui/tooltip";
 import { formatDateOnly } from "$lib/format";
 import { useSettingsText } from "$lib/i18n/settings";
 import { folderDisplay, type FolderRow, type SkillRow } from "$lib/skills-api";
-import { fill } from "$lib/skills-model";
+import { fill, subfolderOf } from "$lib/skills-model";
 import { SkillInfo } from "./SkillInfo";
 import { folderOf } from "./SkillList";
 import { SkillLockToggle } from "./SkillLockToggle";
@@ -13,9 +13,10 @@ import { SkillLockToggle } from "./SkillLockToggle";
 export type UnusedSkillRowData = SkillRow & { locked: boolean };
 
 /**
- * One row of the Unused list: name with its "i" button and lock mark, folder
- * and last use, then Lock, Archive and Delete. A locked skill keeps its own
- * Archive and Delete, which ask first as before.
+ * One row of the Unused list: name with its "i" button and lock mark, folder,
+ * the subfolder that holds the skill when there is one, and last use, then
+ * Lock, Archive and Delete. A locked skill keeps its own Archive and Delete,
+ * which ask first as before.
  */
 export function UnusedSkillRow({
   skill,
@@ -36,6 +37,7 @@ export function UnusedSkillRow({
   const folderPath = folderOf(skill, folders);
   const matchedFolder = folders.find((f) => f.path === folderPath);
   const display = matchedFolder ? folderDisplay(matchedFolder) : folderPath;
+  const subfolder = folderPath && skill.path ? subfolderOf(skill.path, folderPath) : null;
   const lockedText = s("Locked: Archive all and Auto archive skip this skill.");
   return (
     <li className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -69,6 +71,14 @@ export function UnusedSkillRow({
                 {display}
               </bdi>
               {" · "}
+              {subfolder ? (
+                <>
+                  <bdi dir="ltr" className="font-mono">
+                    {subfolder}
+                  </bdi>
+                  {" · "}
+                </>
+              ) : null}
             </>
           ) : null}
           {skill.lastUsedAt

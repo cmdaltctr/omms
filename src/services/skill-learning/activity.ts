@@ -23,6 +23,7 @@ import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { listSkillLocks, pruneSkillLocks } from "../storage/skills/locks.js";
 import { indexPayloadJson } from "./archive-rule.js";
+import { relinkMovedSkills } from "./moved-skills.js";
 import { publicDescription, type SkillIndex } from "./skill-index.js";
 import type { SkillStore, SkillUseMethod } from "../storage/skills/store.js";
 
@@ -125,9 +126,9 @@ const asDays = (series: PeriodUses[]): DailyUses[] =>
 const lockIsStale = (path: string): boolean =>
   !existsSync(path) && existsSync(dirname(dirname(path)));
 
-/** The locked paths. Locks of skills that no longer exist are removed first. */
-async function lockedPaths(store: SkillStore): Promise<Set<string>> {
-  await pruneSkillLocks(store, lockIsStale);
+/** The locked paths. With `prune`, locks of skills that no longer exist are removed first. */
+async function lockedPaths(store: SkillStore, prune: boolean): Promise<Set<string>> {
+  if (prune) await pruneSkillLocks(store, lockIsStale);
   return new Set((await listSkillLocks(store)).map((l) => l.skillPath));
 }
 
@@ -174,6 +175,8 @@ export async function skillActivity(
 ): Promise<SkillActivity> {
   const query: ActivityQuery =
     typeof request === "number" ? { bucket: "day", days: request } : request;
+  // A failed relink leaves moved locks at their old paths; pruning would delete them.
+  const relinked = await relinkMovedSkills(store, index);
   const db = await store.existingDb();
   const json = entriesJson(index);
   const available = await availablePeriods(db, json, now);
@@ -205,7 +208,7 @@ export async function skillActivity(
     failed: Number(r.failed),
   }));
   const usedPaths = new Set(skills.map((s) => s.path).filter((p): p is string => p !== null));
-  const locked = await lockedPaths(store);
+  const locked = await lockedPaths(store, relinked);
   const unused: UnusedSkill[] = index.entries
     .filter((entry) => !usedPaths.has(entry.path))
     .map((entry) => ({

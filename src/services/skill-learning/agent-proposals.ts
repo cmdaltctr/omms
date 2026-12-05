@@ -20,6 +20,7 @@ import {
   withFinalNewline,
 } from "./drafting.js";
 import { lineDiff } from "./line-diff.js";
+import { relinkMovedSkills } from "./moved-skills.js";
 import { createProposal, setSkillReview, type SkillProposal } from "../storage/skills/proposals.js";
 import { readFrontMatter, type SkillIndex } from "./skill-index.js";
 import type { SkillStore } from "../storage/skills/store.js";
@@ -115,6 +116,7 @@ export async function skillEvidence(
 ): Promise<EvidenceResult> {
   const skill = readSkill(path, deps.index);
   if (!skill.ok) return skill;
+  await relinkMovedSkills(deps.store, deps.index);
   const db = await deps.store.existingDb();
   const recent = db ? await recentSkillTurns(db, skill.ref, limit) : [];
   const facts =

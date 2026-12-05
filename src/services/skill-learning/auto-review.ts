@@ -5,6 +5,7 @@ import { automaticSkillSettings, setSkillReview } from "../storage/skills/propos
 import type { SkillReviewLease } from "../storage/skills/store.js";
 import { applyProposal } from "./apply.js";
 import { countSkillUses, skillRef } from "./draft-turns.js";
+import { relinkMovedSkills } from "./moved-skills.js";
 import { draftImprovement, type DraftDeps } from "./drafting.js";
 
 export { SKILL_REVIEW_LEASE_TABLE, skillReviewLease } from "../storage/skills/store.js";
@@ -36,6 +37,7 @@ interface DueSkill {
 
 /** Automatic skills with 10 new uses and 24 hours since their last review. Reads only. */
 async function dueSkills(deps: AutoReviewDeps, now: number): Promise<DueSkill[]> {
+  await relinkMovedSkills(deps.store, deps.index);
   const db = await deps.store.existingDb();
   if (!db) return [];
   const due: DueSkill[] = [];

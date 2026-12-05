@@ -6,6 +6,7 @@ import {
 } from "../storage/skills/turn-queries.js";
 import type { SkillMode } from "../storage/skills/proposals.js";
 import { indexPayloadJson } from "./archive-rule.js";
+import { relinkMovedSkills } from "./moved-skills.js";
 import { publicDescription, type SkillIndex } from "./skill-index.js";
 import type { SkillStore } from "../storage/skills/store.js";
 
@@ -90,6 +91,7 @@ export async function rankSkills(
   now: number,
   order: SkillOrder = "uses"
 ): Promise<SkillRanking[]> {
+  await relinkMovedSkills(store, index);
   const db = await store.existingDb();
   const payload = indexPayloadJson(index);
   // The index already read each SKILL.md, so the description costs no file read.

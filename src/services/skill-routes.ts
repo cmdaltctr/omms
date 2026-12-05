@@ -10,6 +10,7 @@ import {
 import type { RouteResult } from "./chat/chat-routes.js";
 import { log } from "./logger.js";
 import { skillActivity, skillDaily } from "./skill-learning/activity.js";
+import { relinkedSkillIndex } from "./skill-learning/moved-skills.js";
 import { parseActivityQuery, topParam } from "./skill-learning/activity-range.js";
 import { undoProposal } from "./skill-learning/apply.js";
 import { turnFailures, skillFailureGroups } from "./skill-learning/failures.js";
@@ -32,7 +33,11 @@ import { intParam } from "./skill-learning/query-params.js";
 import { SKILL_ORDERS, rankSkills, type SkillOrder } from "./skill-learning/ranking.js";
 import { skillTurnSettingsFor, type SkillConfigModule } from "./skill-learning/settings-for.js";
 import { skillModel } from "./skill-learning/skill-model.js";
-import { getSkillIndex, type SkillIndex } from "./skill-learning/skill-index.js";
+import {
+  clearSkillIndexCache,
+  getSkillIndex,
+  type SkillIndex,
+} from "./skill-learning/skill-index.js";
 import { SkillStore, SkillStoreError, skillsDbPath } from "./storage/skills/store.js";
 import {
   RECENT_TURN_LIMIT,
@@ -188,6 +193,14 @@ export async function routeSkills(
   }
 }
 
+/** POST routes that only run a skill operation, which relinks moved skills itself. */
+const OPERATION_ROUTES = new Set([
+  "/api/skills/draft",
+  "/api/skills/ideas",
+  "/api/skills/apply",
+  "/api/skills/reject",
+]);
+
 async function dispatch(
   path: string,
   method: string,
@@ -198,7 +211,11 @@ async function dispatch(
   const settings = skillTurnSettingsFor(ctx.cwd, ctx.configModule);
   const store = new SkillStore(skillsDbPath(settings.storagePath));
   const now = Date.now();
-  const index = () => getSkillIndex(settings.folders, now);
+  // Refresh drops the cached walk; the page reload that follows walks the folders again.
+  if (method === "POST" && path === "/api/skills/refresh") {
+    clearSkillIndexCache();
+    return ok("ok", {});
+  }
 
   const runOp = (mode: string, args: SkillOperationArgs) =>
     runSkillOperation(
@@ -223,6 +240,14 @@ async function dispatch(
     text,
   });
   if (workflowRoute) return workflowRoute;
+
+  // Routes that read recorded skill paths see moved skills follow first. Stats reads
+  // none, and the routes above and the operation routes relink in runSkillOperation.
+  const viaOperation = method === "POST" && OPERATION_ROUTES.has(path);
+  if (path !== "/api/skills/stats" && !viaOperation) {
+    await relinkedSkillIndex(store, settings.folders, now);
+  }
+  const index = () => getSkillIndex(settings.folders, now);
 
   if (method === "GET") {
     if (path === "/api/skills") {

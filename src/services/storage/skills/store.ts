@@ -170,6 +170,11 @@ export class SkillStore {
     private readonly connect: GetConnection = (path) => tursoConnectionManager.getConnection(path)
   ) {}
 
+  /** The file this store reads, so callers can tell two stores of one file apart. */
+  filePath(): string {
+    return this.dbPath;
+  }
+
   /** The open connection. `proposals.ts` and `ranking.ts` share it. */
   db(): Promise<TursoDb> {
     return this.connect(this.dbPath);

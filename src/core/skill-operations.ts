@@ -43,6 +43,7 @@ import {
   type WorkflowOperationArgs,
 } from "./skill-workflow-operations.js";
 import { reply, resolveSkillPath, watchedTarget } from "./skill-operation-reply.js";
+import { relinkedSkillIndex } from "../services/skill-learning/moved-skills.js";
 import type { UserProfileWorkflow } from "../services/user-profile/types.js";
 
 /**
@@ -427,6 +428,8 @@ export async function runSkillOperation(
     return reply(name, false, "recording-off", RECORDING_OFF_TEXT);
   }
   const now = (deps.now ?? Date.now)();
+  // Every mode reads or writes recorded skill paths; moved skills follow first.
+  if (name !== "help") await relinkedSkillIndex(deps.store, deps.folders, now);
   try {
     switch (name as SkillOperationMode) {
       case "list":
