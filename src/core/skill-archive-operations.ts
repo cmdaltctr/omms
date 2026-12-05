@@ -9,6 +9,7 @@ import {
   findArchivedSkill,
   listArchivedSkills,
   previewSkillArchive,
+  restoreArchivedEntry,
   restoreArchivedSkill,
   restoreBlock,
   type ArchivedSkillEntry,
@@ -205,15 +206,19 @@ export function restoreAllMode(
   for (const entry of entries) {
     // A thrown move error becomes this skill's refusal; the rest still go back.
     try {
-      const result = restoreArchivedSkill(entry.id, deps.folders, { home });
+      const result = restoreArchivedEntry(entry, deps.folders, { home });
       if (result.ok) restored.push(result.entry);
       else refused.push(refusal(entry, result.code, result.message));
     } catch (error) {
-      log(
-        "skills restore-all: restore failed",
-        { code: "error", name: (error as Error)?.name },
-        "warn"
-      );
+      try {
+        log(
+          "skills restore-all: restore failed",
+          { code: "error", name: (error as Error)?.name },
+          "warn"
+        );
+      } catch {
+        // A log that cannot be written must not stop the other restores.
+      }
       const raw = error instanceof Error ? error.message : String(error);
       refused.push(refusal(entry, "error", redactSecrets(raw)));
     }

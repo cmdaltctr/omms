@@ -192,7 +192,7 @@ In **Automatic** mode, OMMS drafts and applies an improvement on its own once th
 
 ## Agents and the terminal
 
-Pi, OpenCode and Claude Code have a `skills` tool. An agent can list skills, find ideas, draft, list and show proposals, apply, reject or undo them, and list archived skills, archive, restore (one or all) or permanently delete a skill. It can also archive many unused skills at once, and lock or unlock a skill. An agent applies a proposal, archives, restores, deletes, locks or unlocks a skill only when you ask.
+Pi, OpenCode, Claude Code and Antigravity have a `skills` tool. An agent can list skills, find ideas, draft, list and show proposals, apply, reject or undo them, and list archived skills, archive, restore (one or all) or permanently delete a skill. It can also archive many unused skills at once, and lock or unlock a skill. An agent applies a proposal, archives, restores, deletes, locks or unlocks a skill only when you ask.
 
 - `archived`: lists archived skills across watched folders.
 - `archive` (`skill`, optional `confirm: true`): without `confirm: true`, returns a preview of the real path, target `archived/` folder, file count and symlinks without moving files. Show the preview to the user before confirming.

@@ -107,6 +107,22 @@ describe("RestoreAllDialog", () => {
     ).toBe(true);
   });
 
+  it("passes a close-focus handler to the dialog", async () => {
+    server();
+    let called = 0;
+    const tree = await settle(
+      <RestoreAllDialog
+        onDone={() => {}}
+        onClose={() => {}}
+        onCloseAutoFocus={() => (called += 1)}
+      />,
+      own
+    );
+    const content = tree.find((n) => typeof n.props.onCloseAutoFocus === "function");
+    (content!.props.onCloseAutoFocus as () => void)();
+    expect(called).toBe(1);
+  });
+
   it("keeps the page as it is when the restore fails", async () => {
     server({ success: false, code: "read-only", error: "Read-only store" });
     let done = 0;

@@ -318,6 +318,18 @@ export function restoreArchivedSkill(
   const home = options.home ?? homedir();
   const entry = findArchivedSkill(id, folders, home);
   if (!entry) return { ok: false, code: "not-found", message: blockReasonMessage("not-found") };
+  return restoreArchivedEntry(entry, folders, options);
+}
+
+/**
+ * Restores one entry from `listArchivedSkills`, with the same live checks as
+ * `restoreArchivedSkill`. Restore all lists the archive once and calls this for each.
+ */
+export function restoreArchivedEntry(
+  entry: ArchivedSkillEntry,
+  folders: readonly string[],
+  options: ArchiveOptions = {}
+): { ok: true; entry: ArchivedSkillEntry } | { ok: false; code: ArchiveOpCode; message: string } {
   const blocked = restoreBlock(entry, folders);
   if (blocked) return { ok: false, code: blocked, message: blockReasonMessage(blocked) };
 
@@ -330,7 +342,11 @@ export function restoreArchivedSkill(
   rmSync(join(entry.originalPath, ARCHIVED_META_FILE), { force: true });
   removeEmptyGroupFolder(entry.archivePath, entry.group);
   clearSkillIndexCache();
-  log("skills archive: restored", { code: "restored", files: entry.files });
+  try {
+    log("skills archive: restored", { code: "restored", files: entry.files });
+  } catch {
+    // The skill is back; a log that cannot be written must not report it as failed.
+  }
   return { ok: true, entry };
 }
 

@@ -26,7 +26,7 @@
 
 ## 3. Refresh button
 
-- [x] 3.1 Route test: a skill added after a list read shows only after `POST /api/skills/refresh`
+- [x] 3.1 Route test: each list read walks the watched folders again, and `POST /api/skills/refresh` clears the cached index
 - [x] 3.2 Add the route, `skillsApi.refresh`, `RefreshSkillsButton` with an "i" panel in the Unused header, and English, Chinese and Arabic text
 - [x] 3.3 Component tests for the call, the reload and the panel text in three languages; 4 mutants killed
 

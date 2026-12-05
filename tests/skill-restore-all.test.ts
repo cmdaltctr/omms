@@ -1,10 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import * as fs from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanupTursoTestDirectory } from "./turso-test-utils.js";
 
-mock.module("../src/services/logger.js", () => ({ log: () => {} }));
+let logThrows = false;
+mock.module("../src/services/logger.js", () => ({
+  log: () => {
+    if (logThrows) throw new Error("ENOSPC");
+  },
+}));
 
 // Restore all puts every archived skill back where it was, from Archive, Archive all
 // or Auto archive alike. A skill that cannot go back is reported and stays archived.
@@ -43,6 +49,17 @@ function addGroupedEntry(group: string, name: string, originalPath: string): str
   return dir;
 }
 
+/** Makes the folder move of one archived skill throw, the same way on every system. */
+function failMoveOf(name: string) {
+  const real = fs.renameSync;
+  return spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    if (String(from).endsWith(join("archived", name))) {
+      throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    }
+    return real(from, to);
+  });
+}
+
 async function setup() {
   const { CONFIG } = await import("../src/config.js");
   CONFIG.storagePath = join(baseDir, "store");
@@ -70,6 +87,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  logThrows = false;
   await cleanupTursoTestDirectory(baseDir);
 });
 
@@ -154,10 +172,10 @@ describe("restore all archived skills", () => {
     addSkill("s-c");
     const run = await setup();
     for (const name of ["s-a", "s-b", "s-c"]) await run("archive", { skill: name, confirm: true });
-    // A dangling link at s-b's old place: existsSync says free, but the move throws.
-    symlinkSync(join(baseDir, "nowhere"), join(watched, "s-b"));
+    const spy = failMoveOf("s-b");
 
     const done = await run("restore-all", { confirm: true });
+    spy.mockRestore();
     expect(done.success).toBe(true);
     expect(done.code).toBe("restored");
     expect((done.data as { restored: number }).restored).toBe(2);
@@ -165,6 +183,24 @@ describe("restore all archived skills", () => {
     expect(existsSync(join(watched, "s-c", "SKILL.md"))).toBe(true);
     const refused = (done.data as { refused: { name: string; code: string }[] }).refused;
     expect(refused.map((r) => [r.name, r.code])).toEqual([["s-b", "error"]]);
+  });
+
+  it("restores every skill when the log cannot be written", async () => {
+    addSkill("s-a");
+    addSkill("s-b");
+    const run = await setup();
+    await run("archive", { skill: "s-a", confirm: true });
+    await run("archive", { skill: "s-b", confirm: true });
+    const spy = failMoveOf("s-a");
+    logThrows = true;
+
+    const done = await run("restore-all", { confirm: true });
+    spy.mockRestore();
+    expect(done.success).toBe(true);
+    expect(existsSync(join(watched, "s-b", "SKILL.md"))).toBe(true);
+    const refused = (done.data as { refused: { name: string; code: string }[] }).refused;
+    expect(refused.map((r) => [r.name, r.code])).toEqual([["s-a", "error"]]);
+    expect((done.data as { restored: number }).restored).toBe(1);
   });
 
   it("says so when no skill is archived", async () => {

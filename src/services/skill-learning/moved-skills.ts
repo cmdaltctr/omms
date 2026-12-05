@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative } from "node:path";
 import {
   recordedSkillPaths,
@@ -26,6 +26,20 @@ const isInside = (folder: string, path: string): boolean => {
 const folderName = (skillPath: string): string => basename(dirname(skillPath));
 
 /**
+ * Whether a path may still exist. Only a definite "not found" counts as gone:
+ * a permission or disk error keeps the recorded history where it is.
+ */
+export function mayExist(path: string): boolean {
+  try {
+    statSync(path);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    return code !== "ENOENT" && code !== "ENOTDIR";
+  }
+}
+
+/**
  * The recorded paths that moved, each with its new path. A path moved when
  * its file is gone, it sat inside a watched folder that still exists, it is
  * not an archived skill, and exactly one watched skill has its folder name.
@@ -35,7 +49,7 @@ const folderName = (skillPath: string): string => basename(dirname(skillPath));
 export function movedSkillPaths(
   index: SkillIndex,
   recorded: readonly string[],
-  exists: (path: string) => boolean = existsSync
+  exists: (path: string) => boolean = mayExist
 ): SkillPathMove[] {
   const indexed = new Set(index.entries.map((e) => e.path));
   const byFolderName = new Map<string, string[]>();

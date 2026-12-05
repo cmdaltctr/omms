@@ -7,6 +7,7 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  chmodSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -526,4 +527,28 @@ describe("moved skill paths", () => {
     await m.rankSkills(m.store, m.buildSkillIndex([skillsDir]), NOW);
     expect(await m.recordedSkillPaths(m.store)).toEqual([outsidePath]);
   });
+});
+
+describe("a skill folder that cannot be read", () => {
+  const canTest = process.platform !== "win32" && process.getuid?.() !== 0;
+  it.skipIf(!canTest)(
+    "keeps the history when the old path fails with a permission error",
+    async () => {
+      const watched = join(baseDir, "skills");
+      for (const dir of ["restricted/alpha", "vendor/alpha"]) {
+        mkdirSync(join(watched, dir), { recursive: true });
+        writeFileSync(join(watched, dir, "SKILL.md"), "---\nname: alpha\ndescription: a\n---\n");
+      }
+      const { buildSkillIndex } = await import("../src/services/skill-learning/skill-index.js");
+      const { movedSkillPaths } = await import("../src/services/skill-learning/moved-skills.js");
+      const restricted = join(watched, "restricted");
+      chmodSync(restricted, 0o000);
+      try {
+        const index = buildSkillIndex([watched]);
+        expect(movedSkillPaths(index, [join(restricted, "alpha", "SKILL.md")])).toEqual([]);
+      } finally {
+        chmodSync(restricted, 0o755);
+      }
+    }
+  );
 });

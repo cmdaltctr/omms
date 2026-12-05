@@ -47,7 +47,16 @@ function refusedList(
  * any skill that cannot go back, and restores them only after Confirm. `onDone`
  * reloads the page; the dialog stays open on the result until the reader closes it.
  */
-export function RestoreAllDialog({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+export function RestoreAllDialog({
+  onDone,
+  onClose,
+  onCloseAutoFocus,
+}: {
+  onDone: () => void;
+  onClose: () => void;
+  /** Lets the page move focus when the button that opened the dialog is gone. */
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const s = useSettingsText();
   const hintId = useId();
   const cancelHintId = useId();
@@ -98,7 +107,7 @@ export function RestoreAllDialog({ onDone, onClose }: { onDone: () => void; onCl
 
   return (
     <Dialog open onOpenChange={(open) => (open || running ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-xl" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{s("Restore all archived skills?")}</DialogTitle>
           <DialogDescription>

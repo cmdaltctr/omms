@@ -2,7 +2,7 @@
 
 ### Requirement: Recorded paths follow a moved skill
 
-Before any skill operation or Skills page request, and before the automatic review, it SHALL move each recorded skill path whose file is gone to the one watched skill with the same folder name, in the recorded uses, proposals, versions, modes and locks. It SHALL move nothing for a path outside the watched folders, in a missing watched folder, of an archived skill, or whose folder name two watched skills share.
+Before any skill operation or Skills page request (except the stats request, which reads no skill path), and before the automatic review, it SHALL move each recorded skill path whose file is gone to the one watched skill with the same folder name, in the recorded uses, proposals, versions, modes and locks. It SHALL move nothing for a path outside the watched folders, in a missing watched folder, of an archived skill, or whose folder name two watched skills share.
 
 #### Scenario: A skill moved into a subfolder
 

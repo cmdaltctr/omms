@@ -372,6 +372,27 @@ describe("Refresh button", () => {
     tree = await settle(withRefresh(), own);
     expect(reloads).toBe(0);
     expect(refreshButton(tree).props.disabled).toBeFalsy();
+    // The reason shows, so the reader knows the list was not read again.
+    expect(tree.some((n) => n.props.role === "alert" && allText([n]).includes("boom"))).toBe(true);
+  });
+
+  it("says it is refreshing while the call runs", async () => {
+    let release: () => void = () => {};
+    installFetch(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ body: { success: true, data: {} } });
+        })
+    );
+    let tree = await settle(withRefresh(), own);
+    const pending = (refreshButton(tree).props.onClick as () => Promise<void>)();
+    tree = await settle(withRefresh(), own);
+    expect(
+      tree.some((n) => n.props.role === "status" && allText([n]).includes("Refreshing…"))
+    ).toBe(true);
+    expect(refreshButton(tree).props.disabled).toBe(true);
+    release();
+    await pending;
   });
 
   it("shows on the empty Unused list too", async () => {
