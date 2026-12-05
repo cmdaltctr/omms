@@ -133,9 +133,14 @@ export function getSkillIndex(folders: readonly string[], now = Date.now()): Ski
   const key = JSON.stringify(folders);
   const hit = cache.get(key);
   if (hit && now - hit.builtAt < SKILL_INDEX_CACHE_MS) return hit.index;
+  return freshSkillIndex(folders, now);
+}
+
+/** A new walk of these folders, which also replaces the cached index. */
+export function freshSkillIndex(folders: readonly string[], now = Date.now()): SkillIndex {
   const index = buildSkillIndex(folders);
   cache.clear();
-  cache.set(key, { builtAt: now, index });
+  cache.set(JSON.stringify(folders), { builtAt: now, index });
   return index;
 }
 

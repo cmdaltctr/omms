@@ -107,6 +107,7 @@ it("registers the skills tool beside memory and runs the shared operations as th
     "lock",
     "unlock",
     "restore",
+    "restore-all",
     "delete",
     "workflows",
     "promote-workflow",

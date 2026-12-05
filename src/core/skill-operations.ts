@@ -28,7 +28,13 @@ import { getSkillIndex } from "../services/skill-learning/skill-index.js";
 import type { SkillStore } from "../services/storage/skills/store.js";
 import { evidence, propose, undo } from "./skill-agent-modes.js";
 import { redactSecrets } from "../utils/redact-secrets.js";
-import { archivedMode, archiveMode, deleteMode, restoreMode } from "./skill-archive-operations.js";
+import {
+  archivedMode,
+  archiveMode,
+  deleteMode,
+  restoreAllMode,
+  restoreMode,
+} from "./skill-archive-operations.js";
 import {
   archiveAllMode,
   autoArchiveMode,
@@ -43,6 +49,7 @@ import {
   type WorkflowOperationArgs,
 } from "./skill-workflow-operations.js";
 import { reply, resolveSkillPath, watchedTarget } from "./skill-operation-reply.js";
+import { relinkedSkillIndex } from "../services/skill-learning/moved-skills.js";
 import type { UserProfileWorkflow } from "../services/user-profile/types.js";
 
 /**
@@ -69,6 +76,7 @@ export const SKILL_OPERATION_MODES = [
   "lock",
   "unlock",
   "restore",
+  "restore-all",
   "delete",
   "workflows",
   "promote-workflow",
@@ -427,6 +435,8 @@ export async function runSkillOperation(
     return reply(name, false, "recording-off", RECORDING_OFF_TEXT);
   }
   const now = (deps.now ?? Date.now)();
+  // Every mode reads or writes recorded skill paths; moved skills follow first.
+  if (name !== "help") await relinkedSkillIndex(deps.store, deps.folders, now);
   try {
     switch (name as SkillOperationMode) {
       case "list":
@@ -463,6 +473,8 @@ export async function runSkillOperation(
         return await lockMode("unlock", args, deps, now);
       case "restore":
         return restoreMode(args, deps);
+      case "restore-all":
+        return restoreAllMode(args, deps);
       case "delete":
         return deleteMode(args, deps);
       case "workflows":

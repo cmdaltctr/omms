@@ -223,6 +223,7 @@ export function SkillsSections({
               onArchive={setArchiving}
               onDelete={setDeleting}
               onLockChanged={onReload}
+              onRefreshed={onReload}
               onBulk={(kind) =>
                 setBulk({ kind, scope: { folder: activeFolder, query, range: shownRange } })
               }

@@ -419,6 +419,8 @@ export const skillsApi = {
   draftNew: (idea: SkillIdea, folder: string) =>
     skillsCall<{ proposal?: Proposal }>("/api/skills/draft", { idea, folder }),
   ideas: () => skillsCall<{ ideas: SkillIdea[] }>("/api/skills/ideas", {}),
+  /** Reads the watched folders again instead of the cached list. */
+  refresh: () => skillsCall<Record<string, never>>("/api/skills/refresh", {}),
   apply: (id: string) =>
     skillsCall<{ proposal: Proposal; path: string }>("/api/skills/apply", { id }),
   reject: (id: string) => skillsCall<{ proposal: Proposal }>("/api/skills/reject", { id }),

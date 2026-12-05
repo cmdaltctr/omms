@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArchiveRestore, Loader, Trash2 } from "lucide-react";
 import { PagedList, usePagedList, type SortOption } from "$lib/components/paged-list";
 import { Button } from "$lib/components/ui/button";
@@ -17,6 +17,7 @@ import { archiveReasonText, skillsApi, type ArchivedSkillEntry } from "$lib/skil
 import { countText, fill } from "$lib/skills-model";
 import { Callout, fillBdi } from "./Callout";
 import { HuePill } from "./HuePill";
+import { RestoreAllDialog } from "./RestoreAllDialog";
 import { SkillDeleteDialog } from "./SkillDeleteDialog";
 
 const ARCHIVED_SORTS: readonly SortOption<"archivedAt" | "name", ArchivedSkillEntry>[] = [
@@ -122,6 +123,9 @@ export function ArchivedSkills({
   const s = useSettingsText();
   const [restoring, setRestoring] = useState<ArchivedSkillEntry | null>(null);
   const [deleting, setDeleting] = useState<ArchivedSkillEntry | null>(null);
+  const [restoringAll, setRestoringAll] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const restoreAllRef = useRef<HTMLButtonElement>(null);
 
   const indexById = new Map(entries.map((entry, idx) => [entry.id, idx]));
   const { view, pageItems, sorted } = usePagedList({
@@ -141,7 +145,27 @@ export function ArchivedSkills({
 
   return (
     <section className="space-y-3" aria-label={s("Archived skills")}>
-      <h3 className="text-subsection-title font-semibold">{s("Archived skills")}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-subsection-title font-semibold outline-none"
+        >
+          {s("Archived skills")}
+        </h3>
+        {entries.length > 0 ? (
+          <Button
+            ref={restoreAllRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setRestoringAll(true)}
+          >
+            <ArchiveRestore aria-hidden="true" />
+            {s("Restore all")}
+          </Button>
+        ) : null}
+      </div>
       {error ? (
         <Callout tone="danger">
           <p role="alert">{error}</p>
@@ -230,6 +254,18 @@ export function ArchivedSkills({
           entry={restoring}
           onDone={onChanged}
           onClose={() => setRestoring(null)}
+        />
+      ) : null}
+      {restoringAll ? (
+        <RestoreAllDialog
+          onDone={onChanged}
+          onClose={() => setRestoringAll(false)}
+          onCloseAutoFocus={(event) => {
+            // Restoring everything removes the button; the heading keeps the reader's place.
+            if (restoreAllRef.current?.isConnected) return;
+            event.preventDefault();
+            headingRef.current?.focus();
+          }}
         />
       ) : null}
       {deleting ? (

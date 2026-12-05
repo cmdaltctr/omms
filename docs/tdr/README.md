@@ -120,6 +120,7 @@ TDRs capture **implementation-level technical decisions** such as platform-speci
 | [099](099-login-item-self-restart-sigterm-and-handoff-takeover.md)           | Login-item self-restart SIGTERM and fast handoff takeover               | Accepted              | 2026-12-03 |
 | [100](100-workflow-loop-skill-live-harness-verification.md)                  | Workflow loop-skill live harness verification in a scratch HOME         | Accepted              | 2026-12-03 |
 | [101](101-antigravity-mcp-and-hook-parity-live-findings.md)                  | Antigravity MCP and hook parity live findings                           | Accepted              | 2026-12-04 |
+| [102](102-recorded-skill-paths-follow-moved-skills.md)                       | Recorded skill paths follow a skill that moved inside a watched folder  | Accepted              | 2026-12-04 |
 
 ## Status values
 

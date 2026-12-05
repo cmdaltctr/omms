@@ -167,6 +167,96 @@ describe("skills routes with recording on", () => {
     expect(result.bad.status).toBe(400);
   });
 
+  it("shows the proposal history of a moved skill before the list is read", async () => {
+    const { result } = await scenario(
+      `
+      const { mkdirSync, renameSync } = await import("node:fs");
+      const store = new SkillStore(dbPath);
+      await store.init();
+      const { createProposal } = await import(${src("services/storage/skills/proposals.ts")});
+      const made = await createProposal(store, { kind: "improve", skillName: "alpha", skillPath: alphaPath,
+        baseHash: "h", content: "c", diff: "", summary: "", evidenceTurnIds: [] }, 1000);
+      mkdirSync(join(skills, "vendor"));
+      renameSync(join(skills, "a"), join(skills, "vendor", "a"));
+      const moved = join(skills, "vendor", "a", "SKILL.md");
+      const history = await call("/api/skills/history?path=" + encodeURIComponent(moved));
+      return { id: made.id, history: history.body.data };
+    `,
+      on
+    );
+    expect(JSON.stringify(result.history)).toContain(result.id);
+  });
+
+  it("reads fresh folders on each list read, and refresh clears the cached index", async () => {
+    const { result } = await scenario(
+      `
+      const { mkdirSync } = await import("node:fs");
+      const { getSkillIndex } = await import(${src("services/skill-learning/skill-index.ts")});
+      const names = async () => (await call("/api/skills")).body.data.skills.map((s) => s.name).sort();
+      const before = await names();
+      mkdirSync(join(skills, "c"));
+      writeFileSync(join(skills, "c", "SKILL.md"), "---\\nname: gamma\\ndescription: Third\\n---\\nBody\\n");
+      const listed = await names();
+      mkdirSync(join(skills, "d"));
+      writeFileSync(join(skills, "d", "SKILL.md"), "---\\nname: delta\\ndescription: Fourth\\n---\\nBody\\n");
+      const cachedBefore = getSkillIndex([skills]).entries.map((e) => e.name).sort();
+      const refresh = await call("/api/skills/refresh", "POST", {});
+      const cachedAfter = getSkillIndex([skills]).entries.map((e) => e.name).sort();
+      return { before, listed, cachedBefore, refresh, cachedAfter };
+    `,
+      on
+    );
+    expect(result.before).toEqual(["alpha", "beta"]);
+    expect(result.listed).toEqual(["alpha", "beta", "gamma"]);
+    expect(result.cachedBefore).toEqual(["alpha", "beta", "gamma"]);
+    expect(result.refresh.status).toBe(200);
+    expect(result.cachedAfter).toEqual(["alpha", "beta", "delta", "gamma"]);
+  });
+
+  it("relinks once for a route that runs a skill operation", async () => {
+    const { result } = await scenario(
+      `
+      const store = new SkillStore(dbPath);
+      await store.init();
+      const relinkPath = ${src("services/storage/skills/relink.ts")};
+      const real = { ...(await import(relinkPath)) };
+      let relinks = 0;
+      mock.module(relinkPath, () => ({
+        ...real,
+        recordedSkillPaths: (s) => { relinks += 1; return real.recordedSkillPaths(s); },
+      }));
+      const archived = await call("/api/skills/archive");
+      return { status: archived.status, relinks };
+    `,
+      on
+    );
+    expect(result.status).toBe(200);
+    expect(result.relinks).toBe(1);
+  });
+
+  it("reads the stats without relinking moved skills", async () => {
+    const { result } = await scenario(
+      `
+      const { mkdirSync, renameSync } = await import("node:fs");
+      const { recordedSkillPaths } = await import(${src("services/storage/skills/relink.ts")});
+      const store = new SkillStore(dbPath);
+      await store.init();
+      await store.insertTurn(turn("alpha", alphaPath, false));
+      mkdirSync(join(skills, "vendor"));
+      renameSync(join(skills, "a"), join(skills, "vendor", "a"));
+      const stats = await call("/api/skills/stats");
+      const afterStats = await recordedSkillPaths(store);
+      await call("/api/skills");
+      return { status: stats.status, afterStats, afterList: await recordedSkillPaths(store),
+        old: alphaPath, moved: join(skills, "vendor", "a", "SKILL.md") };
+    `,
+      on
+    );
+    expect(result.status).toBe(200);
+    expect(result.afterStats).toEqual([result.old]);
+    expect(result.afterList).toEqual([result.moved]);
+  });
+
   it("adds modified and lastAppliedAt to the list and to one skill", async () => {
     const { result } = await scenario(
       `

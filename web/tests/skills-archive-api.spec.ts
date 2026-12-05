@@ -95,3 +95,13 @@ it("posts the method to auto-archive, then the edited groups and every previewed
     },
   ]);
 });
+
+it("posts restore-all as a preview, then with confirm", async () => {
+  const calls = capture();
+  await skillsArchiveApi.restoreAllPreview();
+  await skillsArchiveApi.restoreAllConfirm();
+  expect(calls).toEqual([
+    { path: "/api/skills/restore-all", method: "POST", body: {} },
+    { path: "/api/skills/restore-all", method: "POST", body: { confirm: true } },
+  ]);
+});

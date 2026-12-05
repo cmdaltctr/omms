@@ -3,6 +3,7 @@ import { useSettingsText } from "$lib/i18n/settings";
 import type { FolderRow, SkillRow } from "$lib/skills-api";
 import { fill } from "$lib/skills-model";
 import { BulkArchiveButtons, type BulkKind } from "./BulkArchiveButtons";
+import { RefreshSkillsButton } from "./RefreshSkillsButton";
 import { UnusedSkillRow, type UnusedSkillRowData } from "./UnusedSkillRow";
 
 const UNUSED_SORTS: readonly SortOption<"name" | "lastUsed", UnusedSkillRowData>[] = [
@@ -34,6 +35,7 @@ export function UnusedSkills({
   onDelete,
   onLockChanged,
   onBulk,
+  onRefreshed,
 }: {
   skills: UnusedSkillRowData[];
   folders: FolderRow[];
@@ -46,6 +48,7 @@ export function UnusedSkills({
   onDelete: (skill: SkillRow) => void;
   onLockChanged: () => void;
   onBulk: (kind: BulkKind) => void;
+  onRefreshed?: () => void;
 }) {
   const s = useSettingsText();
   const { view, pageItems } = usePagedList({
@@ -57,13 +60,16 @@ export function UnusedSkills({
 
   if (skills.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {query.trim() || folderFilter
-          ? s("No unused skill matches this filter.")
-          : lastDays
-            ? s("Every watched skill was used in the last 30 days.")
-            : fill(s("Every watched skill was used in {period}."), { period })}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {query.trim() || folderFilter
+            ? s("No unused skill matches this filter.")
+            : lastDays
+              ? s("Every watched skill was used in the last 30 days.")
+              : fill(s("Every watched skill was used in {period}."), { period })}
+        </p>
+        {onRefreshed ? <RefreshSkillsButton onRefreshed={onRefreshed} /> : null}
+      </div>
     );
   }
 
@@ -76,7 +82,10 @@ export function UnusedSkills({
             period: lastDays ? s("the last 30 days") : period,
           })}
         </p>
-        <BulkArchiveButtons skills={skills} onBulk={onBulk} />
+        <div className="flex flex-wrap items-center gap-2">
+          <BulkArchiveButtons skills={skills} onBulk={onBulk} />
+          {onRefreshed ? <RefreshSkillsButton onRefreshed={onRefreshed} /> : null}
+        </div>
       </div>
       <PagedList
         view={view}
