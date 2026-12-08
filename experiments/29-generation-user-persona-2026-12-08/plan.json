@@ -55,7 +55,7 @@
     "tools": ["read", "edit", "write", "bash", "grep", "find", "ls"],
     "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
     "omms": {
-      "capture_model": "claude-haiku-5-5",
+      "capture_model": "deepseek/deepseek-v4.1-flash-1017",
       "profile_learning": false,
       "profile_injection": false,
       "skill_learning": false,
@@ -64,7 +64,7 @@
       "retrieval": "shipped defaults"
     },
     "persona": {
-      "model": "claude-haiku-5-5",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
       "confirm_after_sessions": 2,
       "require_disjoint_files": true,
       "inject_budget_tokens": 400,
@@ -94,20 +94,20 @@
   },
   "budget": {
     "currency": "USD",
-    "ceiling": 280.0,
-    "ceilings_by_provider": { "anthropic": 190.0, "google": 90.0 },
+    "ceiling": 290.0,
+    "ceilings_by_provider": { "anthropic": 190.0, "google": 90.0, "openrouter": 10.0 },
     "side_call_reserve_usd": 10.0,
     "correction_turn_allowance": 1.25,
     "fallback": [
-      "For each model, let c be its mean pilot cost times 1.25. If 144 times c passes its provider's remaining ceiling (after the $10 Anthropic side-call reserve), drop arm N on that model.",
-      "If 108 times c still passes that provider's remaining ceiling, run 2 repeats on that model."
+      "For each model, let c be its mean pilot cost times 1.25. If 144 times c passes its provider's ceiling, drop arm N on that model.",
+      "If 108 times c still passes that provider's ceiling, run 2 repeats on that model."
     ],
     "reserve_per_turn_usd": { "claude-haiku-5-5": 0.6, "claude-sonnet-5-5": 4.0, "gemini-4-hydrogen": 3.0 }
   },
   "rate_card": {
-    "source": "https://platform.claude.com/docs/en/about-claude/pricing and https://ai.google.dev/gemini-api/docs/pricing",
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing, https://ai.google.dev/gemini-api/docs/pricing and https://openrouter.ai/models/deepseek/deepseek-v4.1-flash-1017",
     "read_on": "2026-12-08",
-    "note": "Anthropic prices verified 2026-12-08; Haiku 5.5 charges 5 times every tier on a request whose prompt (input plus cache reads plus cache writes) passes 100,000 tokens. Google Gemini 4 Hydrogen standard tier verified 2026-12-08 (matching Pi 1.8.0 google.json); thinking tokens bill at the output rate and implicit cache writes cost $0.",
+    "note": "Anthropic prices verified 2026-12-08; Haiku 5.5 charges 5 times every tier on a request whose prompt (input plus cache reads plus cache writes) passes 100,000 tokens. Google Gemini 4 Hydrogen standard tier verified 2026-12-08 (matching Pi 1.8.0 google.json); thinking tokens bill at the output rate and implicit cache writes cost $0. OpenRouter DeepSeek V4.1 Flash 1017 verified 2026-12-08 (matching Pi 1.8.0 openrouter.json).",
     "unit": "USD per million tokens",
     "claude-sonnet-5-5": { "provider": "anthropic", "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4.0 },
     "claude-haiku-5-5": {
@@ -120,7 +120,8 @@
       "long_prompt_threshold_tokens": 100000,
       "long_prompt_multiplier": 5
     },
-    "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write_5m": 0.0, "cache_write_1h": 0.0 }
+    "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write_5m": 0.0, "cache_write_1h": 0.0 },
+    "deepseek/deepseek-v4.1-flash-1017": { "provider": "openrouter", "input": 0.02, "output": 0.2, "cache_read": 0.001, "cache_write_5m": 0.0, "cache_write_1h": 0.0 }
   },
   "frozen": [],
   "runtime": {
@@ -136,7 +137,8 @@
     "references": [
       { "role": "agent", "provider": "anthropic", "model": "claude-sonnet-5-5" },
       { "role": "agent", "provider": "google", "model": "gemini-4-hydrogen" },
-      { "role": "capture, persona and check", "provider": "anthropic", "model": "claude-haiku-5-5" }
+      { "role": "capture and persona", "provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1017" },
+      { "role": "mechanics check", "provider": "anthropic", "model": "claude-haiku-5-5" }
     ],
     "tolerance": []
   },

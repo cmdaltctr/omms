@@ -21,7 +21,12 @@ from pathlib import Path
 
 TIERS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 USAGE_KEYS = (*TIERS, "requests")
-PROVIDER_ENV = {"anthropic": "ANTHROPIC_API_KEY", "google": "GEMINI_API_KEY"}
+PROVIDER_CREDS = {"anthropic": ("ANTHROPIC_API_KEY", "anthropic.key"),
+                  "google": ("GEMINI_API_KEY", "gemini.key"),
+                  "openrouter": ("OPENROUTER_API_KEY", "openrouter.key")}
+PROVIDER_ENV = {p: env for p, (env, _) in PROVIDER_CREDS.items()}
+OMMS_PROVIDERS = {"anthropic": ("anthropic", "https://api.anthropic.com/v1", "env://ANTHROPIC_API_KEY"),
+                  "openrouter": ("openai-chat", "https://openrouter.ai/api/v1", "env://OPENROUTER_API_KEY")}
 IMAGE_TEMPLATE = "swebench/sweb.eval.x86_64.{key}:latest"
 WINDOW_RULE = (
     "Per repository, sort the tasks by created_at then instance_id. The main window is the "
@@ -40,18 +45,13 @@ def _day(created_at: str) -> datetime.date:
 
 
 def pick_windows(rows: list[dict], size: int = 4) -> tuple[dict, dict]:
-    """Return (main, pilot): per repository, two disjoint runs of `size` consecutive tasks.
-
-    Span is calendar days between the first and last task of a window. Ties go to the
-    earlier start. The pilot window may not share a task with the main window.
-    """
+    """Return (main, pilot): per repo, two disjoint `size`-task runs (shortest day span, earliest start)."""
     by_repo: dict[str, list[dict]] = {}
     for row in rows:
         by_repo.setdefault(row["repo"], []).append(row)
     main, pilot = {}, {}
     for repo in sorted(by_repo):
         items = sorted(by_repo[repo], key=lambda r: (_day(r["created_at"]), r["created_at"], r["instance_id"]))
-        # (span, start) tuples: min() picks the shortest span, then the earliest start.
         spans = [((_day(items[i + size - 1]["created_at"]) - _day(items[i]["created_at"])).days, i)
                  for i in range(len(items) - size + 1)]
         if not spans:
@@ -61,8 +61,7 @@ def pick_windows(rows: list[dict], size: int = 4) -> tuple[dict, dict]:
         if not apart:
             raise ValueError(f"{repo} has no pilot window apart from the main window")
         other = min(apart)[1]
-        main[repo] = items[start:start + size]
-        pilot[repo] = items[other:other + size]
+        main[repo], pilot[repo] = items[start:start + size], items[other:other + size]
     return main, pilot
 
 
@@ -96,14 +95,9 @@ def rotate(items: list, k: int) -> list:
 
 
 def request_from_usage(usage: dict) -> dict:
-    """One request in the five price tiers, from Pi's usage or a snake_case record.
-
-    Pi reports cacheWrite as all cache writes and cacheWrite1h as the 1-hour part of it,
-    so the 5-minute writes are the difference.
-    """
+    """One request in the five price tiers (Pi cacheWrite includes cacheWrite1h, so 5m is the difference)."""
     if "cacheRead" in usage or "cacheWrite" in usage:
-        write = usage.get("cacheWrite") or 0
-        one_hour = usage.get("cacheWrite1h") or 0
+        write, one_hour = usage.get("cacheWrite") or 0, usage.get("cacheWrite1h") or 0
         return {"input": usage.get("input") or 0, "output": usage.get("output") or 0,
                 "cache_read": usage.get("cacheRead") or 0,
                 "cache_write_5m": write - one_hour, "cache_write_1h": one_hour}
@@ -111,20 +105,14 @@ def request_from_usage(usage: dict) -> dict:
 
 
 def price(usage: list[dict], model: str, rate_card: dict, *, long_prompt: bool = True) -> float:
-    """USD cost of a list of requests on one model's card.
-
-    The long-prompt rule is per request: a request whose prompt (input plus cache read
-    plus cache writes) passes the threshold pays the multiplier on the whole request.
-    `long_prompt=False` skips the rule, for records that sum several requests.
-    """
+    """USD cost on one model's card (per-request long-prompt multiplier unless long_prompt=False)."""
     card = rate_card[model]
     threshold = card.get("long_prompt_threshold_tokens") if long_prompt else None
     multiplier = card.get("long_prompt_multiplier", 1)
     total = 0.0
     for req in usage:
         cost = sum(req.get(k, 0) * card[k] for k in TIERS) / 1_000_000
-        prompt = req.get("input", 0) + req.get("cache_read", 0) + req.get("cache_write_5m", 0) \
-            + req.get("cache_write_1h", 0)
+        prompt = sum(req.get(k, 0) for k in ("input", "cache_read", "cache_write_5m", "cache_write_1h"))
         if threshold is not None and prompt > threshold:
             cost *= multiplier
         total += cost
@@ -150,11 +138,7 @@ def sum_usage(requests: list[dict] | None) -> dict | None:
 
 
 def parse_pi_events(text: str) -> dict:
-    """Read Pi's JSON-lines stdout: session id, one request per assistant message, final text.
-
-    `error` holds Pi's error message when the last assistant message stopped on an API
-    error. Pi exits 0 even then, so the runner must look here.
-    """
+    """Read Pi JSON-lines stdout: session id, assistant requests, final text and stop error."""
     session_id, requests, final_text, error = None, [], "", None
     for line in text.splitlines():
         try:
@@ -179,22 +163,32 @@ def parse_pi_events(text: str) -> dict:
 # ---------------------------------------------------------------- Pi launch
 
 
-def omms_config(capture_model: str, env_key_present: bool) -> dict:
-    """OMMS global config for a scratch home: capture on, learning, injection and backfill off.
+def resolve_credentials(providers: set[str], environ: dict, secrets_dir: Path) -> tuple[dict[str, str], str | None]:
+    """Load provider API keys from env first, then mode-600 files in secrets_dir. Never prints values."""
+    keys, from_file, missing = {}, False, False
+    for p in sorted(providers):
+        if p not in PROVIDER_CREDS:
+            continue
+        env_name, file_name = PROVIDER_CREDS[p]
+        val = (environ.get(env_name) or "").strip()
+        if val:
+            keys[env_name] = val
+        elif (path := secrets_dir / file_name).is_file() and (fval := path.read_text(encoding="utf-8").strip()):
+            keys[env_name], from_file = fval, True
+        else:
+            missing = True
+    return keys, (None if missing else ("secrets" if from_file else "env"))
 
-    With ANTHROPIC_API_KEY in the environment OMMS calls the Messages API itself;
-    without it, the Pi host model keys make OMMS borrow Pi's own credential.
-    """
-    config = {
-        "userProfileAnalysisInterval": 0, "injectProfile": False, "skillLearning": False,
-        "autoBackfill": False, "captureRetryRetentionHours": 0,
-        "webServerEnabled": False, "webServerAutoStart": False,
-    }
-    if env_key_present:
-        config.update({"memoryProvider": "anthropic", "memoryApiUrl": "https://api.anthropic.com/v1",
-                       "memoryModel": capture_model, "memoryApiKey": "env://ANTHROPIC_API_KEY"})
+
+def omms_config(capture_model: str, env_key_present: bool, provider: str = "anthropic") -> dict:
+    """OMMS global config for a scratch home: capture on; learning, injection, backfill and retry queue off."""
+    config = {"userProfileAnalysisInterval": 0, "injectProfile": False, "skillLearning": False, "autoBackfill": False,
+              "captureRetryRetentionHours": 0, "webServerEnabled": False, "webServerAutoStart": False}
+    if env_key_present and provider in OMMS_PROVIDERS:
+        mp, url, key_ref = OMMS_PROVIDERS[provider]
+        config.update({"memoryProvider": mp, "memoryApiUrl": url, "memoryModel": capture_model, "memoryApiKey": key_ref})
     else:
-        config.update({"piProvider": "anthropic", "piModel": capture_model})
+        config.update({"piProvider": provider, "piModel": capture_model})
     return config
 
 
@@ -207,7 +201,7 @@ def model_provider(model: str, rate_card: dict) -> str:
 def pi_argv(pi_bin: str, *, model: str, thinking: str, tools: list[str], session_dir: str,
             extensions: list[str], prompt: str, session: str | None = None, provider: str = "anthropic") -> list[str]:
     """Clean headless Pi command line. Extension order is handler order."""
-    ref = model if "/" in model else f"{provider}/{model}"
+    ref = model if model.startswith(f"{provider}/") else f"{provider}/{model}"
     argv = [pi_bin, "-p", "--mode", "json", "--offline", "--no-extensions", "--no-skills",
             "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes", "--no-approve",
             "--session-dir", session_dir, "--model", ref, "--thinking", thinking, "--tools", ",".join(tools)]
@@ -218,20 +212,23 @@ def pi_argv(pi_bin: str, *, model: str, thinking: str, tools: list[str], session
     return argv + [prompt]
 
 
-def pi_env(base: dict, *, home: str, study_dir: str, persona: bool, container: str,
-           docker_bin: str, persona_settings: dict, persona_provider: str = "anthropic") -> dict:
+def pi_env(base: dict, *, home: str, study_dir: str, persona: bool, container: str, docker_bin: str,
+           persona_settings: dict, persona_provider: str = "anthropic", extra_env: dict[str, str] | None = None) -> dict:
     """Environment for one Pi turn: scratch home, study switches, OMMS background work off."""
     drop = {"ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "STUDY_PERSONA", "STUDY_ACTIVATE"}
     env = {k: v for k, v in base.items() if k not in drop}
+    pmodel = persona_settings["model"]
+    pref = pmodel if pmodel.startswith(f"{persona_provider}/") else f"{persona_provider}/{pmodel}"
     env.update({
         "HOME": home, "PI_CODING_AGENT_DIR": f"{home}/.pi/agent", "STUDY_DIR": study_dir,
-        "STUDY_CONTAINER": container, "DOCKER_BIN": docker_bin,
-        "STUDY_PERSONA_MODEL": f"{persona_provider}/{persona_settings['model']}",
+        "STUDY_CONTAINER": container, "DOCKER_BIN": docker_bin, "STUDY_PERSONA_MODEL": pref,
         "STUDY_PERSONA_BUDGET": str(persona_settings["inject_budget_tokens"]),
         "STUDY_PERSONA_CONFIRM_AFTER": str(persona_settings["confirm_after_sessions"]),
         "STUDY_PERSONA_DISJOINT": "on" if persona_settings["require_disjoint_files"] else "off",
         "OMMS_DISABLE_AUTO_BACKFILL": "1", "OMMS_DISABLE_UPDATE_CHECK": "1", "OMMS_DISABLE_WEB_AUTOSTART": "1",
     })
+    if extra_env:
+        env.update(extra_env)
     if persona:
         env["STUDY_PERSONA"] = "on"
     return env
@@ -315,10 +312,7 @@ def build_manifest(rows: list[dict], design: dict, dataset: str, fetched_on: str
 
 
 def capture_requests(db: Path, session_id: str) -> list[dict] | None:
-    """OMMS capture attempts of one session as priced requests; None when no file or table.
-
-    Opens the database read-only, so the runner never changes the scratch store.
-    """
+    """OMMS capture attempts of one session (read-only); None when no file or table."""
     if not db.exists():
         return None
     conn = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)
@@ -394,11 +388,7 @@ def file_checksums(folder: Path) -> dict:
 
 
 def warm_cache(cache: Path, home: Path, node_bin: str, cli: Path) -> bool:
-    """Fill an empty embedding cache with one OMMS search in a scratch home; True when it holds files.
-
-    With a cold cache OMMS downloads the model (about 530 MB) into every scratch home, and the
-    first recall of each sequence times out while it downloads. One shared, filled cache avoids both.
-    """
+    """Fill an empty shared embedding cache once via a scratch OMMS search; True when populated."""
     if not any(p.is_file() for p in cache.rglob("*")):
         data = home / ".omms" / "data"
         data.mkdir(parents=True, exist_ok=True)

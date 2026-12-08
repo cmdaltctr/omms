@@ -21,6 +21,7 @@ import run  # noqa: E402
 import runlib  # noqa: E402
 
 HAIKU, SONNET, HYDROGEN = "claude-haiku-5-5", "claude-sonnet-5-5", "gemini-4-hydrogen"
+DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
 PLAN = json.loads((E / "plan.json").read_text(encoding="utf-8"))
 POOL = [p["id"] for p in rules.load_preferences()]
 
@@ -37,7 +38,8 @@ prompt = argv[-1]
 session = argv[argv.index("--session") + 1] if "--session" in argv else None
 keys = ("HOME", "PI_CODING_AGENT_DIR", "STUDY_DIR", "STUDY_PERSONA", "STUDY_CONTAINER", "ANTHROPIC_BASE_URL",
         "OMMS_DISABLE_AUTO_BACKFILL", "STUDY_PERSONA_MODEL", "STUDY_PERSONA_BUDGET",
-        "STUDY_PERSONA_CONFIRM_AFTER", "STUDY_PERSONA_DISJOINT")
+        "STUDY_PERSONA_CONFIRM_AFTER", "STUDY_PERSONA_DISJOINT",
+        "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY")
 with open(os.environ["FAKE_PI_LOG"], "a") as log:
     log.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "stdin_eof": eof,
                           "env": {k: os.environ.get(k) for k in keys}}) + "\n")
@@ -183,8 +185,10 @@ def exp(tmp_path, monkeypatch, request):
     monkeypatch.setattr(run, "OMMS_EXT", omms)
     monkeypatch.setattr(run, "REPO_ROOT", root)
     monkeypatch.setattr(run, "REAL_PI_AGENT_DIR", real_pi)
+    monkeypatch.setattr(run, "SECRETS_DIR", tmp_path / "no-secrets")
     monkeypatch.setattr(run, "REAL_EMBED_CACHE", tmp_path / "no-cache")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for env_key in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(env_key, raising=False)
     for key, value in {"PI_BIN": tmp_path / "fake-pi", "DOCKER_BIN": tmp_path / "fake-docker",
                        "FAKE_PI_LOG": tmp_path / "pi.log", "FAKE_DOCKER_LOG": tmp_path / "docker.log",
                        "NODE_BIN": tmp_path / "fake-node", "FAKE_NODE_LOG": tmp_path / "node.log",
@@ -339,16 +343,16 @@ def test_main_arms_extensions_persona_and_oracle(exp):
     assert rows["P"]["injected"] == {"omms_chars": 55, "persona_item_ids": ["p1"], "persona_est_tokens": 12}
     assert rows["N"]["injected"] == {"omms_chars": None, "persona_item_ids": [], "persona_est_tokens": 0}
     persona = PLAN["settings"]["persona"]
-    assert calls["P-r1"]["env"]["STUDY_PERSONA_MODEL"] == f"anthropic/{persona['model']}"
+    assert calls["P-r1"]["env"]["STUDY_PERSONA_MODEL"] == f"openrouter/{persona['model']}"
     assert calls["P-r1"]["env"]["STUDY_PERSONA_BUDGET"] == str(persona["inject_budget_tokens"])
     assert calls["P-r1"]["env"]["STUDY_PERSONA_CONFIRM_AFTER"] == str(persona["confirm_after_sessions"])
     assert calls["P-r1"]["env"]["STUDY_PERSONA_DISJOINT"] == "on"
     assert rows["P"]["side_calls"] == {"capture_outcomes": {"saved": 1}, "persona_failed": 0}
     assert rows["N"]["side_calls"] == {"capture_outcomes": {}, "persona_failed": 0}
-    # 800 input and 100 output on the Haiku card: the persona call is priced, not only counted.
-    assert rows["P"]["cost_usd"]["persona"] == pytest.approx((800 * 0.1 + 100 * 0.5) / 1e6)
+    # 800 input and 100 output on the OpenRouter DeepSeek card: the persona call is priced, not only counted.
+    assert rows["P"]["cost_usd"]["persona"] == pytest.approx((800 * 0.02 + 100 * 0.2) / 1e6)
     config = json.loads((exp.dir / "output/main" / HAIKU / "M-r1/home/.config/omms/omms.json").read_text())
-    assert config["piModel"] == HAIKU and "memoryApiKey" not in config
+    assert config["piProvider"] == "openrouter" and config["piModel"] == DEEPSEEK and "memoryApiKey" not in config
 
 
 def test_failed_persona_call_shows_in_the_row(exp, monkeypatch):
@@ -544,9 +548,9 @@ def test_retry_restores_memory_from_before_the_task(exp, monkeypatch, tmp_path):
     study = exp.dir / "output/main" / HAIKU / "P-r1/study"
     assert len((study / "injections.jsonl").read_text().splitlines()) == 1
     assert len((study / "persona-usage.jsonl").read_text().splitlines()) == 1
-    # Agent 890, capture 2000*0.1 + 100*0.5 = 250, persona 800*0.1 + 100*0.5 = 130 per million.
-    assert row["cost_usd"]["failed_attempts"] == pytest.approx(1270 / 1e6)
-    assert row["cost_usd"]["total"] == pytest.approx(1270 / 1e6)
+    # Agent 890 (Haiku), capture 2000*0.02 + 100*0.2 = 60, persona 800*0.02 + 100*0.2 = 36 per million.
+    assert row["cost_usd"]["failed_attempts"] == pytest.approx(986 / 1e6)
+    assert row["cost_usd"]["total"] == pytest.approx(986 / 1e6)
     assert exp.ledger_total() == pytest.approx(row["cost_usd"]["total"] + row["cost_usd"]["failed_attempts"])
     link = exp.dir / "output/main" / HAIKU / "P-r1/home/.omms/data/.cache"
     assert link.is_symlink() and link.resolve() == (exp.dir / "output" / "embedding-cache").resolve()
@@ -584,7 +588,9 @@ def test_agent_commit_still_shows_in_the_patch(exp, monkeypatch):
 
 
 def test_capture_priced_without_the_long_prompt_rule(exp, monkeypatch):
-    exp.plan(arms=["M"])
+    plan = exp.plan(arms=["M"])
+    plan["settings"]["omms"]["capture_model"] = HAIKU
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
     exp.freeze(["regression_test"])
     monkeypatch.setenv("FAKE_CAPTURE", "150000,100,1000,4000")
     assert run.main(["main", "--limit", "1"]) == 0
@@ -787,6 +793,82 @@ def test_provider_ceiling_stops_before_exceeding_google_credit(exp, monkeypatch)
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
     assert run.main(["main", "--limit", "1"]) == 3
     assert exp.pi_calls() == [] and exp.rows() == []
+
+
+def test_resolve_credentials_prefers_env_then_secrets_dir(tmp_path):
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "openrouter.key").write_text("or-from-file\n")
+    keys, source = runlib.resolve_credentials({"anthropic", "openrouter"}, {}, secrets)
+    assert keys == {"OPENROUTER_API_KEY": "or-from-file"} and source is None
+    (secrets / "anthropic.key").write_text("  ant-from-file \n")
+    (secrets / "gemini.key").write_text("gem-from-file\n")
+    keys, source = runlib.resolve_credentials({"anthropic", "google", "openrouter"}, {}, secrets)
+    assert source == "secrets"
+    assert keys == {"ANTHROPIC_API_KEY": "ant-from-file", "GEMINI_API_KEY": "gem-from-file", "OPENROUTER_API_KEY": "or-from-file"}
+    keys, source = runlib.resolve_credentials({"anthropic", "openrouter"}, {"ANTHROPIC_API_KEY": "ant-env"}, secrets)
+    assert source == "secrets" and keys["ANTHROPIC_API_KEY"] == "ant-env"
+    keys, source = runlib.resolve_credentials({"openrouter"}, {"OPENROUTER_API_KEY": "or-env"}, secrets)
+    assert source == "env" and keys == {"OPENROUTER_API_KEY": "or-env"}
+
+
+def test_omms_config_openrouter_uses_openai_chat_and_env_ref():
+    cfg = runlib.omms_config(DEEPSEEK, True, "openrouter")
+    assert cfg["memoryProvider"] == "openai-chat"
+    assert cfg["memoryApiUrl"] == "https://openrouter.ai/api/v1"
+    assert cfg["memoryModel"] == DEEPSEEK
+    assert cfg["memoryApiKey"] == "env://OPENROUTER_API_KEY"
+    assert cfg["captureRetryRetentionHours"] == 0
+    fallback = runlib.omms_config(DEEPSEEK, False, "openrouter")
+    assert fallback["piProvider"] == "openrouter" and fallback["piModel"] == DEEPSEEK and "memoryApiKey" not in fallback
+
+
+def test_pi_argv_and_env_preserve_openrouter_model_slash():
+    argv = runlib.pi_argv("pi", model=DEEPSEEK, thinking="off", tools=["read"], session_dir="/tmp/s",
+                          extensions=[], prompt="hi", provider="openrouter")
+    assert argv[argv.index("--model") + 1] == f"openrouter/{DEEPSEEK}"
+    env = runlib.pi_env({}, home="/tmp/h", study_dir="/tmp/s", persona=True, container="c", docker_bin="docker",
+                        persona_settings={**PLAN["settings"]["persona"], "model": DEEPSEEK},
+                        persona_provider="openrouter", extra_env={"OPENROUTER_API_KEY": "fake-or"})
+    assert env["STUDY_PERSONA_MODEL"] == f"openrouter/{DEEPSEEK}"
+    assert env["OPENROUTER_API_KEY"] == "fake-or"
+
+
+def test_price_openrouter_deepseek_v41_flash():
+    usage = [req(input=2000, output=100, cache_read=1000, cache_write_5m=0, cache_write_1h=0)]
+    # 2000*0.02 + 100*0.2 + 1000*0.001 = 61 per million
+    assert runlib.price(usage, DEEPSEEK, PLAN["rate_card"]) == pytest.approx(61 / 1e6)
+
+
+def test_secrets_dir_loads_keys_without_auth_link_or_leaking_values(exp, monkeypatch, tmp_path):
+    exp.plan(models=[HYDROGEN], arms=["P"])
+    exp.freeze(["regression_test"])
+    (exp.dir.parent / "real-pi" / "auth.json").unlink()
+    secrets = tmp_path / "secrets"
+    secrets.mkdir(exist_ok=True)
+    (secrets / "gemini.key").write_text("fake-gem-secret-val\n")
+    (secrets / "openrouter.key").write_text("fake-or-secret-val\n")
+    monkeypatch.setattr(run, "SECRETS_DIR", secrets)
+    assert run.main(["main", "--limit", "1"]) == 0
+    (call,) = exp.pi_calls()
+    assert call["env"]["GEMINI_API_KEY"] == "fake-gem-secret-val"
+    assert call["env"]["OPENROUTER_API_KEY"] == "fake-or-secret-val"
+    assert call["env"]["STUDY_PERSONA_MODEL"] == f"openrouter/{DEEPSEEK}"
+    auth = exp.dir / "output/main" / HYDROGEN / "P-r1/home/.pi/agent/auth.json"
+    assert not os.path.lexists(auth)
+    omms_text = (exp.dir / "output/main" / HYDROGEN / "P-r1/home/.config/omms/omms.json").read_text()
+    assert "fake-or-secret-val" not in omms_text and "fake-gem-secret-val" not in omms_text
+    omms_cfg = json.loads(omms_text)
+    assert omms_cfg["memoryProvider"] == "openai-chat" and omms_cfg["memoryApiUrl"] == "https://openrouter.ai/api/v1"
+    assert omms_cfg["memoryModel"] == DEEPSEEK and omms_cfg["memoryApiKey"] == "env://OPENROUTER_API_KEY"
+    records = (exp.dir / "output/run-records.jsonl").read_text()
+    assert json.loads(records.splitlines()[0])["credential"] == "secrets"
+    assert "fake-or-secret-val" not in records and "fake-gem-secret-val" not in records
+    or_spent = sum(json.loads((exp.dir / "output/spending-openrouter.json").read_text())["calls"].values())
+    row = exp.rows()[0]
+    assert or_spent == pytest.approx(row["cost_usd"]["capture"] + row["cost_usd"]["persona"])
+    assert or_spent > 0
+
 
 
 

@@ -42,8 +42,8 @@ The container shell extension loads first in every arm.
 
 - Pi coding agent, headless, one new session per task, version recorded in each run record.
 - Agent models `claude-sonnet-5-5` (Anthropic) and `gemini-4-hydrogen` (Google), thinking level pinned in `plan.json`.
-- OMMS at the commit recorded in each run record, shipped retrieval and embedding defaults, capture model `claude-haiku-5-5`. Profile learning, profile injection, skill learning, backfill and the update check are off.
-- Persona model `claude-haiku-5-5`, confirmation after 2 sessions with non-overlapping changed files, 400-token injection budget. `plan.json` holds these values and the runner passes them to the extension.
+- OMMS at the commit recorded in each run record, shipped retrieval and embedding defaults, capture model `deepseek/deepseek-v4.1-flash-1017` via OpenRouter (`openai-chat` at `https://openrouter.ai/api/v1`). Profile learning, profile injection, skill learning, backfill and the update check are off.
+- Persona model `deepseek/deepseek-v4.1-flash-1017` via OpenRouter, confirmation after 2 sessions with non-overlapping changed files, 400-token injection budget. `plan.json` holds these values and the runner passes them to the extension.
 - One scratch home per sequence. Every scratch home links to one embedding cache, which the runner fills before the first sequence with OMMS. The agent's shell runs in the task's SWE-bench container with no network.
 
 ## 4. Data
@@ -76,10 +76,11 @@ Run every command from the repository root. Each paid step needs the operator's 
 3. Prepare the machine:
    - Start the container engine. Set `DOCKER_BIN` if the command is not `docker`, and `DOCKER_HOST` if the engine's socket is not the default.
    - If `docker pull` fails with a credential-helper error, point `DOCKER_CONFIG` at an empty folder.
-   - Export `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in the shell that starts the runner. The scratch homes then hold no link to Pi's credential file, which the agent's file tools could otherwise follow. Without the variables the runner falls back to that link. The run record says which route was used.
-   - Check both credentials with one cheap request each (paid, under one cent each):
+   - Put provider keys in mode-600 single-line files under `~/.config/omms/secrets/` (`anthropic.key`, `gemini.key`, `openrouter.key`) or export `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENROUTER_API_KEY` in the shell (environment variables win over files; override the folder with `OMMS_SECRETS_DIR`). Scratch `omms.json` stores `env://OPENROUTER_API_KEY` only, and scratch homes hold no link to Pi's credential file when all required keys are present. Without them the runner falls back to Pi's credential link. The run record says which route was used (`env`, `secrets` or `pi-auth-link`).
+   - Check all three credentials with one cheap request each (paid, under one cent each):
      `env -u ANTHROPIC_BASE_URL -u ANTHROPIC_OAUTH_TOKEN pi -p --mode json --offline --no-extensions --model anthropic/claude-haiku-5-5 --thinking off --tools read "Reply with OK." </dev/null`
      `pi -p --mode json --offline --no-extensions --model google/gemini-4-hydrogen --thinking medium --tools read "Reply with OK." </dev/null`
+     `pi -p --mode json --offline --no-extensions --model openrouter/deepseek/deepseek-v4.1-flash-1017 --thinking off --tools read "Reply with OK." </dev/null`
      The last assistant message must not have `stopReason` `error`.
 4. Build the task manifest (network, no cost): `python3 experiments/29-generation-user-persona-2026-12-08/run.py manifest`
 5. Pin the manifest checksum in `plan.json` (`frozen`: `{"file": "tasks.json", "sha256": …}`, the `tasks_sha256` value in the file), then commit `protocol.md`, `plan.json` and `tasks.json`. The runner refuses to start without a matching pin.

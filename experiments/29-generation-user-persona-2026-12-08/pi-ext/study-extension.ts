@@ -4,7 +4,7 @@
  * Environment only:
  *   STUDY_DIR             folder for every file below; unset means the extension does nothing
  *   STUDY_PERSONA         "on" or "off" (default off)
- *   STUDY_PERSONA_MODEL   provider/id of the persona model (default anthropic/claude-haiku-5-5)
+ *   STUDY_PERSONA_MODEL   provider/id of the persona model (default openrouter/deepseek/deepseek-v4.1-flash-1017)
  *   STUDY_PERSONA_BUDGET  injection budget in estimated tokens (default 400)
  *   STUDY_PERSONA_CONFIRM_AFTER  sessions of support that confirm an item (default 3)
  *   STUDY_PERSONA_DISJOINT       "off" drops the non-overlapping-files rule (default on)
@@ -31,7 +31,7 @@ import {
   selectForInjection,
 } from "./persona-core.js";
 
-const DEFAULT_MODEL = "anthropic/claude-haiku-5-5";
+const DEFAULT_MODEL = "openrouter/deepseek/deepseek-v4.1-flash-1017";
 const DEFAULT_BUDGET = 400;
 const REPLY_MAX_TOKENS = 1024;
 const OMMS_BLOCK = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/g;

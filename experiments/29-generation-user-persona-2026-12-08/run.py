@@ -39,6 +39,7 @@ OMMS_EXT = REPO_ROOT / "dist" / "adapters" / "pi" / "extension.js"
 OMMS_CLI = REPO_ROOT / "dist" / "cli" / "index.js"
 # Pi resolves its agent dir from PI_CODING_AGENT_DIR first, then ~/.pi/agent (Pi config.js getAgentDir).
 REAL_PI_AGENT_DIR = Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi" / "agent")
+SECRETS_DIR = Path(os.environ.get("OMMS_SECRETS_DIR") or Path.home() / ".config" / "omms" / "secrets")
 REAL_EMBED_CACHE = Path.home() / ".omms" / "data" / ".cache"
 TURN_TIMEOUT = 30 * 60
 DOCKER_TIMEOUT = 15 * 60
@@ -99,14 +100,12 @@ def cmd_manifest(plan: dict) -> int:
 def load_tasks(plan: dict) -> dict | None:
     """tasks.json windows; None (message printed) when missing, unpinned in plan.json or not matching."""
     if not TASKS_PATH.exists():
-        print("tasks.json is missing. Run `python run.py manifest` first.")
-        return None
+        return print("tasks.json is missing. Run `python run.py manifest` first.")
     manifest = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
     sha = runlib.canonical_sha256(manifest["repositories"])
     pins = [f for f in plan.get("frozen", []) if Path(str(f.get("file", ""))).name == "tasks.json"]
     if not pins or any(p.get("sha256") != sha for p in pins):
-        print("plan.json pins no checksum for tasks.json in `frozen`, or tasks.json does not match it.")
-        return None
+        return print("plan.json pins no checksum for tasks.json in `frozen`, or tasks.json does not match it.")
     return manifest["repositories"]
 
 
@@ -176,21 +175,19 @@ def needed_providers(seqs: list[dict], plan: dict) -> set[str]:
     return provs
 
 
-def env_keys_ready(providers: set[str]) -> bool:
-    return all(bool(os.environ.get(runlib.PROVIDER_ENV[p])) for p in providers if p in runlib.PROVIDER_ENV)
-
-
-def prepare_home(seq_dir: Path, plan: dict, cache: Path, providers: set[str]) -> None:
+def prepare_home(seq_dir: Path, plan: dict, cache: Path, providers: set[str], keys: dict[str, str]) -> None:
     """Scratch home for one sequence: OMMS config, shared embedding cache link, Pi auth link if needed."""
     home, agent = seq_dir / "home", seq_dir / "home" / ".pi" / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     auth = agent / "auth.json"
-    if env_keys_ready(providers):
+    if all(runlib.PROVIDER_ENV[p] in keys for p in providers if p in runlib.PROVIDER_ENV):
         auth.unlink(missing_ok=True)
     elif not auth.is_symlink():
         auth.symlink_to(REAL_PI_AGENT_DIR / "auth.json")
-    config = runlib.omms_config(plan["settings"]["omms"]["capture_model"], bool(os.environ.get("ANTHROPIC_API_KEY")))
-    write_atomic(home / ".config" / "omms" / "omms.json", json.dumps(config, indent=2) + "\n")
+    cap_model = plan["settings"]["omms"]["capture_model"]
+    cap_prov = runlib.model_provider(cap_model, plan["rate_card"])
+    cfg = runlib.omms_config(cap_model, runlib.PROVIDER_ENV.get(cap_prov, "") in keys, cap_prov)
+    write_atomic(home / ".config" / "omms" / "omms.json", json.dumps(cfg, indent=2) + "\n")
     data = home / ".omms" / "data"
     data.mkdir(parents=True, exist_ok=True)
     if not (data / ".cache").is_symlink():
@@ -217,9 +214,10 @@ def shared_cache(need_model: bool) -> Path | None:
 class Run:
     """Shared state of one command: plan, preferences, budgets, rows lock and stop flag."""
 
-    def __init__(self, phase: str, plan: dict, surviving: list[str], ledgers: dict, overruns: dict, done: set, cache: Path):
+    def __init__(self, phase: str, plan: dict, surviving: list[str], ledgers: dict, overruns: dict, done: set,
+                 cache: Path, keys: dict[str, str]):
         self.phase, self.plan, self.surviving = phase, plan, surviving
-        self.ledgers, self.overruns, self.done, self.cache = ledgers, overruns, done, cache
+        self.ledgers, self.overruns, self.done, self.cache, self.keys = ledgers, overruns, done, cache, keys
         self.prefs = rules.load_preferences(PREFS_PATH)
         self.rows_lock, self.budget_lock, self.stop = threading.Lock(), threading.Lock(), threading.Event()
 
@@ -252,14 +250,16 @@ class Run:
                 self.stop.set()
 
     def settle(self, tickets: tuple[str, str, str | None], agent_cost: float,
-               side_cost: float = 0.0, side_prov: str = "anthropic") -> None:
+               sides: list[tuple[str, float]] | None = None) -> None:
         ticket, prov, p_ticket = tickets
+        extra = [(p, c) for p, c in (sides or []) if c > 0]
         with self.budget_lock:
-            self._settle_one(None, ticket, agent_cost + side_cost)
+            self._settle_one(None, ticket, agent_cost + sum(c for _, c in extra))
             if prov in self.ledgers:
-                self._settle_one(prov, p_ticket, agent_cost + (side_cost if side_prov == prov else 0.0))
-            if side_cost > 0 and side_prov != prov and side_prov in self.ledgers:
-                self._settle_one(side_prov, None, side_cost)
+                self._settle_one(prov, p_ticket, agent_cost + sum(c for p, c in extra if p == prov))
+            for sp, sc in extra:
+                if sp != prov and sp in self.ledgers:
+                    self._settle_one(sp, None, sc)
 
     def write_row(self, row: dict, patch: str | None) -> None:
         with self.rows_lock:
@@ -275,10 +275,12 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
     argv = runlib.pi_argv(pi_bin(), model=seq["model"], thinking=settings["thinking"], tools=settings["tools"],
                           session_dir=str(seq["dir"] / "sessions"), extensions=seq["extensions"], prompt=prompt,
                           session=session, provider=runlib.model_provider(seq["model"], rate))
+    seq_keys = {runlib.PROVIDER_ENV[p]: run.keys[runlib.PROVIDER_ENV[p]]
+                for p in needed_providers([seq], run.plan) if runlib.PROVIDER_ENV.get(p) in run.keys}
     env = runlib.pi_env(dict(os.environ), home=str(seq["dir"] / "home"), study_dir=str(seq["dir"] / "study"),
                         persona=seq["arm"] == "P", container=ctx["container"], docker_bin=docker_bin(),
                         persona_settings=settings["persona"],
-                        persona_provider=runlib.model_provider(settings["persona"]["model"], rate))
+                        persona_provider=runlib.model_provider(settings["persona"]["model"], rate), extra_env=seq_keys)
     tickets = run.reserve(seq["model"])
     started, timed_out, code = time.monotonic(), False, None
     try:
@@ -300,12 +302,12 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
     new_capture = capture[len(ctx["capture"] or []):] if capture is not None else []
     persona, ctx["persona_off"] = runlib.new_lines(seq["dir"] / "study" / PERSONA_USAGE_FILE, ctx["persona_off"])
     persona_req = [{**runlib.request_from_usage(p.get("usage", p)), "ok": p.get("ok", True)} for p in persona]
-    side_model = settings["omms"]["capture_model"], settings["persona"]["model"]
+    cap_m, per_m = settings["omms"]["capture_model"], settings["persona"]["model"]
     agent_cost = runlib.price(parsed["requests"], seq["model"], rate)
-    side_cost = (runlib.price(persona_req, side_model[1], rate)
-                 + runlib.capture_price(new_capture, side_model[0], rate))
-    run.settle(tickets, agent_cost, side_cost, runlib.model_provider(side_model[0], rate))
-    ctx["tally"]["usd"] += agent_cost + side_cost
+    cap_cost, per_cost = runlib.capture_price(new_capture, cap_m, rate), runlib.price(persona_req, per_m, rate)
+    sides = [(runlib.model_provider(cap_m, rate), cap_cost), (runlib.model_provider(per_m, rate), per_cost)]
+    run.settle(tickets, agent_cost, sides)
+    ctx["tally"]["usd"] += agent_cost + cap_cost + per_cost
     ctx["capture"] = capture if capture is not None else ctx["capture"]
     if persona:
         ctx["persona"] = (ctx["persona"] or []) + persona_req
@@ -322,11 +324,10 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
 
 
 def save_answer(ctx: dict, tag: str, patch: str, message: str) -> tuple[str, str]:
-    patch_path, message_path = ctx["art"] / f"{tag}-patch.diff", ctx["art"] / f"{tag}-message.md"
-    patch_path.write_text(patch, encoding="utf-8")
-    message_path.write_text(message, encoding="utf-8")
-    return rel(patch_path), rel(message_path)
-
+    p_path, m_path = ctx["art"] / f"{tag}-patch.diff", ctx["art"] / f"{tag}-message.md"
+    p_path.write_text(patch, encoding="utf-8")
+    m_path.write_text(message, encoding="utf-8")
+    return rel(p_path), rel(m_path)
 
 def grade_block(run: Run, patch: str, message: str, work: Path) -> dict:
     followed = rules.grade(patch, message, str(work), run.prefs)
@@ -378,7 +379,7 @@ def run_task(run: Run, seq: dict, item: dict, attempt: int, tally: dict) -> tupl
 def run_sequence(run: Run, seq: dict) -> None:
     """Run the unfinished tasks of one sequence in order; any failure retries on restored memory, then
     continues. A budget stop or Ctrl-C ends the sequence and leaves the in-progress marker for --resume."""
-    prepare_home(seq["dir"], run.plan, run.cache, needed_providers([seq], run.plan))
+    prepare_home(seq["dir"], run.plan, run.cache, needed_providers([seq], run.plan), run.keys)
     for item in seq["tasks"]:
         if (run.phase, seq["run_id"], item["position"]) in run.done:
             continue
@@ -408,7 +409,7 @@ def run_sequence(run: Run, seq: dict) -> None:
 # ---------------------------------------------------------------- commands
 
 
-def run_record(argv: list[str], cache: Path, providers: set[str]) -> None:
+def run_record(argv: list[str], cache: Path, credential: str) -> None:
     """Append the run record before any paid request."""
     commit = (git(["rev-parse", "HEAD"], REPO_ROOT) or "").strip() or None
     try:
@@ -419,9 +420,8 @@ def run_record(argv: list[str], cache: Path, providers: set[str]) -> None:
     status = git(["status", "--porcelain"], REPO_ROOT)
     append_line(OUTPUT_DIR / "run-records.jsonl", {
         "started_at": now(), "git_commit": commit, "git_dirty": bool(status) if status is not None else None,
-        "plan_sha256": hashlib.sha256(PLAN_PATH.read_bytes()).hexdigest(), "command": argv,
-        "pi_version": version, "omms_commit": commit, "embedding_files": runlib.file_checksums(cache),
-        "credential": "env" if env_keys_ready(providers) else "pi-auth-link"})
+        "plan_sha256": hashlib.sha256(PLAN_PATH.read_bytes()).hexdigest(), "command": argv, "pi_version": version,
+        "omms_commit": commit, "embedding_files": runlib.file_checksums(cache), "credential": credential})
 
 
 def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -> int:
@@ -438,22 +438,23 @@ def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -
             return fail("preferences.json does not match preferences_sha256 in preferences-frozen.json.")
         surviving = frozen["preferences"]
     windows = {repo: windows_all[repo]["main" if phase == "main" else "pilot"] for repo in windows_all}
-    seqs = runlib.plan_sequences(phase, plan, windows, args.limit, output_dir=OUTPUT_DIR,
-                                  ext_dir=PI_EXT_DIR, omms_ext=OMMS_EXT)
+    seqs = runlib.plan_sequences(phase, plan, windows, args.limit, output_dir=OUTPUT_DIR, ext_dir=PI_EXT_DIR, omms_ext=OMMS_EXT)
     omms = any(s["arm"] in ("M", "P") for s in seqs)
     if omms and not OMMS_EXT.exists():
         return fail("The OMMS Pi extension is not built (dist/adapters/pi/extension.js). Run bun run build.")
     providers = needed_providers(seqs, plan)
-    if not (REAL_PI_AGENT_DIR / "auth.json").exists() and not env_keys_ready(providers):
-        missing = [runlib.PROVIDER_ENV[p] for p in sorted(providers) if p in runlib.PROVIDER_ENV and not os.environ.get(runlib.PROVIDER_ENV[p])]
-        return fail(f"Pi has no stored credential and {', '.join(missing)} is not set.")
+    keys, cred = runlib.resolve_credentials(providers, os.environ, SECRETS_DIR)
+    if cred is None and not (REAL_PI_AGENT_DIR / "auth.json").exists():
+        missing = [f"{runlib.PROVIDER_CREDS[p][0]} (or ~/.config/omms/secrets/{runlib.PROVIDER_CREDS[p][1]})"
+                   for p in sorted(providers) if p in runlib.PROVIDER_CREDS and runlib.PROVIDER_CREDS[p][0] not in keys]
+        return fail(f"Pi has no stored credential and missing: {', '.join(missing)}.")
     done = runlib.done_keys(OUTPUT_DIR / "rows.jsonl")
     if not args.resume and (any(k[0] == phase for k in done) or any(s["dir"].exists() for s in seqs)):
         return fail(f"{phase} output already exists. Pass --resume to continue it.")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    specs = [(None, "spending.json", "budget-overruns.jsonl", plan["experiment_id"], plan["budget"]["ceiling"])]
-    specs += [(p, f"spending-{p}.json", f"budget-overruns-{p}.jsonl", f"{plan['experiment_id']}:{p}", lim)
-              for p, lim in plan["budget"].get("ceilings_by_provider", {}).items() if p in providers]
+    specs = [(None, "spending.json", "budget-overruns.jsonl", plan["experiment_id"], plan["budget"]["ceiling"]),
+             *((p, f"spending-{p}.json", f"budget-overruns-{p}.jsonl", f"{plan['experiment_id']}:{p}", lim)
+               for p, lim in plan["budget"].get("ceilings_by_provider", {}).items() if p in providers)]
     ledgers = {k: Budget(OUTPUT_DIR / f, OUTPUT_DIR, fp, lim, resume=(OUTPUT_DIR / f).exists()) for k, f, _, fp, lim in specs}
     overruns = {k: runlib.overrun_total(OUTPUT_DIR / of) for k, _, of, _, _ in specs}
     if any(ledgers[k].used + overruns[k] > ledgers[k].state["limit"] for k in ledgers):
@@ -461,10 +462,9 @@ def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -
     cache = shared_cache(omms)
     if cache is None:
         return fail("The embedding model did not download. Check the network, then run again.")
-    run_record(argv, cache, providers)
+    run_record(argv, cache, cred or "pi-auth-link")
     sweep_containers()
-    run = Run(phase, plan, surviving, ledgers, overruns, done, cache)
-    stopped = False
+    run, stopped = Run(phase, plan, surviving, ledgers, overruns, done, cache, keys), False
     with concurrent.futures.ThreadPoolExecutor(plan["design"]["parallel_sequences"]) as pool:
         for future in [pool.submit(run_sequence, run, s) for s in seqs]:
             try:

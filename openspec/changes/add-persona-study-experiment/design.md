@@ -6,7 +6,7 @@ Experiment 29 asks one question: does a persona learned from a user's correction
 
 OMMS has a user profile today. It cannot stand in for the persona. It injects a profile item only when a project memory also matched the prompt and the item passes a similarity check against the prompt (`src/core/retrieval.ts`, `src/services/user-profile/profile-context.ts`). A standing preference such as "add a regression test" seldom resembles an issue description, so it would seldom be injected.
 
-The study runs on one host, the Pi coding agent, across two model providers (`anthropic/claude-sonnet-5-5` and `google/gemini-4-hydrogen`, with `anthropic/claude-haiku-5-5` fixed for capture, persona extraction and the mechanics check). OMMS runs as shipped. Nothing in `src/` or `web/` changes.
+The study runs on one host, the Pi coding agent, across two agent providers (`anthropic/claude-sonnet-5-5` and `google/gemini-4-hydrogen`), with vendor-neutral `openrouter/deepseek/deepseek-v4.1-flash-1017` fixed for OMMS capture and persona extraction (matching live OMMS configuration) and `anthropic/claude-haiku-5-5` for the mechanics check. OMMS runs as shipped. Nothing in `src/` or `web/` changes.
 
 ## Goals / Non-Goals
 
@@ -73,7 +73,7 @@ Evidence lives beside it in `persona-evidence.jsonl`, one line per support event
 
 Learning runs once per finished prompt, in the Pi event that fires when the agent has settled. The extension takes the user messages of the session that it has not yet processed and sends them to the persona model with the current item list. It makes no call when there is no new user message. The task prompt goes through the same step as any other user text; the model is told to return only standing preferences about how the user wants work done, and nothing about the task at hand. The model returns JSON: for each standing preference it found, either the id of the item it supports, the id of the item it contradicts, or the text of a new item. `persona-core.ts` validates the JSON and applies the lifecycle. A reply that fails validation changes nothing and is logged. An item gains at most one support event per session.
 
-The persona model is fixed at `claude-haiku-5-5` for every agent model. The extension calls it through Pi's model registry, so it uses the credential Pi holds and needs no key of its own. Each call appends one line to `persona-usage.jsonl`: time, session id, model, the five token counts, `ok`, and an error code when it failed. A failed call changes no state, and the agent run carries on.
+The persona model is fixed at `openrouter/deepseek/deepseek-v4.1-flash-1017` for every agent model, keeping extraction vendor-neutral across the Anthropic and Google agent arms. The extension calls it through Pi's model registry using `OPENROUTER_API_KEY` passed by the runner (from the environment or `~/.config/omms/secrets/openrouter.key`). Each call appends one line to `persona-usage.jsonl`: time, session id, model, the five token counts, `ok`, and an error code when it failed. A failed call changes no state, and the agent run carries on.
 
 The persona sees conversation text only. It never sees the rule checkers, their names or their results.
 
@@ -101,7 +101,7 @@ Every prompt, in every arm, appends one line to `injections.jsonl`: time, sessio
 | P   | OMMS, then study extension, persona on  | task prompt                                 |
 | O   | study extension, persona off            | task prompt plus every surviving preference |
 
-OMMS in arms M and P runs with its shipped retrieval defaults. Profile learning, profile injection, skill learning, backfill, the capture retry queue and the update check are off, so that "project memory" means project memory only and every capture attempt stays tied to its own session. The OMMS capture model is fixed at `claude-haiku-5-5`.
+OMMS in arms M and P runs with its shipped retrieval defaults. Profile learning, profile injection, skill learning, backfill, the capture retry queue and the update check are off, so that "project memory" means project memory only and every capture attempt stays tied to its own session. The OMMS capture model is fixed at `deepseek/deepseek-v4.1-flash-1017` via OpenRouter (`openai-chat` at `https://openrouter.ai/api/v1`, `memoryApiKey: "env://OPENROUTER_API_KEY"`).
 
 Extensions load in this order: `container-shell.ts`, then OMMS in arms M and P, then `study-extension.ts`. The container shell and the study extension load in every arm, so that the shell and the logging are the same everywhere.
 
@@ -148,7 +148,7 @@ pi -p --mode json --offline --no-extensions --no-skills --no-prompt-templates --
    [--session <id>] "<prompt>"
 ```
 
-`HOME` and `PI_CODING_AGENT_DIR` point into the sequence's scratch home. That home holds an OMMS config file, a link to the shared embedding cache and nothing else from the operator's machine, when the required API keys (`ANTHROPIC_API_KEY`, and `GEMINI_API_KEY` for Google models) are set. This is the recommended route: Pi's file tools run on the host and could follow a link. Without the environment keys the home also holds a link to Pi's credential file. The run record says which route was used (`credential`).
+`HOME` and `PI_CODING_AGENT_DIR` point into the sequence's scratch home. That home holds an OMMS config file (`env://` key reference only, never a raw secret), a link to the shared embedding cache and nothing else from the operator's machine, when the required provider keys are available in the environment (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`) or in mode-600 single-line files under `~/.config/omms/secrets/` (`anthropic.key`, `gemini.key`, `openrouter.key`, overridable with `OMMS_SECRETS_DIR`). Environment variables take precedence over files. This is the recommended route: Pi's file tools run on the host and could follow a link. Without those keys the home also holds a link to Pi's credential file. The run record says which route was used (`credential`: `env`, `secrets` or `pi-auth-link`).
 
 Every scratch home links to one embedding cache, `output/embedding-cache/`. Before any sequence with OMMS starts, the runner fills an empty cache with one OMMS search in a scratch home (`node dist/cli/index.js memory search warm`), and stops if the model does not arrive. The run record holds the SHA-256 of each model file.
 
