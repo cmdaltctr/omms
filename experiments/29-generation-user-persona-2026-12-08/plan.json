@@ -123,7 +123,12 @@
     "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write_5m": 0.0, "cache_write_1h": 0.0 },
     "deepseek/deepseek-v4.1-flash-1017": { "provider": "openrouter", "input": 0.02, "output": 0.2, "cache_read": 0.001, "cache_write_5m": 0.0, "cache_write_1h": 0.0 }
   },
-  "frozen": [],
+  "frozen": [
+    {
+      "file": "tasks.json",
+      "sha256": "abc4c51f944942ae25333d8a8632b451bc655e4ebf559a5b985c69b61ac557ea"
+    }
+  ],
   "runtime": {
     "runtime_under_test": false,
     "models": [
