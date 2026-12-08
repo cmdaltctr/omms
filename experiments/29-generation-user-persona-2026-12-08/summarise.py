@@ -177,7 +177,9 @@ def pilot(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
     models = sorted({r["model"] for r in rows})
     if not models:
         raise StudyError("No pilot rows for arm N. Run the pilot first.")
-    usable = {m: [r for r in rows if r["model"] == m and r["status"] in USABLE] for m in models}
+    # Keep the latest usable row per (model, position), matching index_cells() in main.
+    usable = {m: list({r["position"]: r for r in rows if r["model"] == m and r["status"] in USABLE}.values())
+              for m in models}
     empty = [m for m, rs in usable.items() if not rs]
     if empty:
         raise StudyError(f"No usable pilot rows for model {', '.join(empty)}. The filter needs every model.")
@@ -296,12 +298,16 @@ def summarise_main(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
         res["leave_one_repository_out"] = {
             repo: estimate([d for (p, _), d in zip(prs, diffs) if p["repo"] != repo]) for repo in repos
         }
+        res["per_repeat"] = {
+            str(rep): {"n": len(rd), "repo": next(p["repo"] for p, _ in prs if p["repeat"] == rep), "mean": fmean(rd)}
+            for rep in REPEATS if (rd := [d for (p, _), d in zip(prs, diffs) if p["repeat"] == rep])
+        }
         res["p_holm"], res["supported"] = None, False
         h1[m] = res
-    tested = [m for m in models if h1[m]["p"] is not None]
-    for m, adj in zip(tested, holm([h1[m]["p"] for m in tested])):
-        h1[m]["p_holm"] = adj
-        h1[m]["supported"] = adj < ALPHA and h1[m]["mean"] < 0
+    for m, adj in zip(models, holm([1.0 if h1[m]["p"] is None else h1[m]["p"] for m in models])):
+        if h1[m]["p"] is not None:
+            h1[m]["p_holm"] = adj
+            h1[m]["supported"] = adj < ALPHA and h1[m]["mean"] < 0
     n_supported = sum(h1[m]["supported"] for m in models)
     need = min_pairs(len(models))
     thin = [f"{m} has {h1[m]['n']} H1 pairs" for m in models if h1[m]["n"] < need]
@@ -408,6 +414,10 @@ def tables(s: dict) -> str:
                   [[m, r["n"], r["mean"], r["ci95"], r["p"], r["p_holm"], r["supported"]]
                    for m, r in h1["per_model"].items()],
                   "H1 compares violations per task in block 3; a negative difference means the persona helped.")
+    out += table(["Model", "Repeat", "Repository", "Pairs", "Mean P minus M"],
+                 [[m, rep, e["repo"], e["n"], e["mean"]] for m, r in h1["per_model"].items()
+                  for rep, e in r["per_repeat"].items()],
+                 "Per-repeat block 3 means show whether every sequence agrees in direction.")
     out += table(["Model", "Arm", "Persona failed", "Capture outcomes"],
                  [[m, a, e["persona_failed"],
                    ", ".join(f"{k}={v}" for k, v in sorted(e["capture_outcomes"].items())) or "none"]

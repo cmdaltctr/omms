@@ -326,6 +326,9 @@ def test_main_model_with_no_pairs_withholds_not_unclear(tmp_path):
     assert summary["h1"]["per_model"]["m1"]["supported"] is True
     assert summary["h1"]["verdict"] == "withheld"
     assert "m2" in summary["h1"]["reason"] and "0 " in summary["h1"]["reason"]
+    # Even when m2 has 0 pairs, m1's Holm p-value must still adjust for both models.
+    r1 = summary["h1"]["per_model"]["m1"]
+    assert r1["p_holm"] == pytest.approx(min(1.0, 2 * r1["p"]))
 
 
 def test_main_wrong_direction_is_not_supported_and_fails(tmp_path):
@@ -423,3 +426,27 @@ def test_analysis_runs_with_results(tmp_path, capsys):
     runpy.run_path(str(tmp_path / "analysis.py"))
     out = capsys.readouterr().out
     assert "no results yet" not in out and "H1" in out
+
+
+def test_main_reports_per_repeat_block3_means(tmp_path):
+    code, summary = run_main(tmp_path, grid(three_in_m))
+    assert code == 0
+    rep_means = summary["h1"]["per_model"]["m1"]["per_repeat"]
+    assert set(rep_means) == {"1", "2", "3"}
+    assert all(v["n"] == 4 and v["mean"] == -3.0 for v in rep_means.values())
+    md = (tmp_path / "output" / "summary.md").read_text()
+    assert "Per-repeat block 3" in md
+
+
+def test_pilot_deduplicates_repeated_usable_rows_by_position(tmp_path):
+    pool = ["edge", "a", "b", "c", "d", "e"]
+    always = {p: 12 for p in "abcde"}
+    # edge broken on 5 of 12 positions (below 0.5); repeating position 1 broken must not lift it to 6/13 or 6/12.
+    rows = pilot_rows("m1", {"edge": 5, **always}, pool)
+    rows.append(make_row("pilot", "m1", "N", 1, 1, ["edge", *always], pool=pool))
+    rows_path, out = pilot_setup(tmp_path, pool, rows)
+    assert run_pilot(tmp_path, rows_path, out) == 0
+    frozen = json.loads((tmp_path / s.FROZEN_NAME).read_text())
+    assert frozen["pilot_rows"] == {"m1": 12}
+    assert "edge" not in frozen["preferences"]
+
