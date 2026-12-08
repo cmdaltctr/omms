@@ -56,6 +56,7 @@
     "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
     "omms": {
       "capture_model": "deepseek/deepseek-v4.1-flash-1017",
+      "embedding": "OMMS shipped default (Xenova/nomic-embed-text-v1 via Transformers.js); not under test, shared across arms M and P, file SHA-256 logged in run-records.jsonl",
       "profile_learning": false,
       "profile_injection": false,
       "skill_learning": false,
@@ -131,21 +132,14 @@
   ],
   "runtime": {
     "runtime_under_test": false,
-    "models": [
-      {
-        "role": "embedding",
-        "repository": "Xenova/nomic-embed-text-v1",
-        "runtime": "OMMS shipped default (Transformers.js)",
-        "note": "Not llama.cpp. The embedding model is not under test; arms M and P use the same one. The run record stores the OMMS commit and the model files' SHA-256."
-      }
-    ],
+    "models": [],
     "references": [
       { "role": "agent", "provider": "anthropic", "model": "claude-sonnet-5-5" },
       { "role": "agent", "provider": "google", "model": "gemini-4-hydrogen" },
       { "role": "capture and persona", "provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1017" },
       { "role": "mechanics check", "provider": "anthropic", "model": "claude-haiku-5-5" }
     ],
-    "tolerance": []
+    "tolerance": [{ "metric": "violations", "max_abs_change": 0.0 }]
   },
   "amendments": []
 }

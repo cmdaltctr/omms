@@ -4,7 +4,7 @@
 - **Record**: [experiment.json](experiment.json) holds category, size and status.
 - **Date run**: not run
 - **Operator**: not run
-- **Plan**: [protocol.md](protocol.md) · [plan.json](plan.json)
+- **Plan**: [preregistration.md](preregistration.md) · [protocol.md](protocol.md) · [plan.json](plan.json)
 - **Source of every number**: `output/summary.json`
 
 ## Answer
