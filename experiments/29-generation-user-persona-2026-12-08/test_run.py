@@ -721,3 +721,23 @@ def test_exhausted_infra_error_restores_memory_before_next_task(exp, monkeypatch
     assert len((study / "persona-usage.jsonl").read_text().splitlines()) == 1
 
 
+def test_parse_pi_events_treats_aborted_as_error():
+    stream = "\n".join([
+        json.dumps({"type": "session", "id": "s1"}),
+        json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "toolUse",
+                    "content": [{"type": "toolCall"}],
+                    "usage": {"input": 100, "output": 20, "cacheRead": 0, "cacheWrite": 0}}}),
+        json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "aborted",
+                    "content": [], "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}}),
+    ])
+    parsed = runlib.parse_pi_events(stream)
+    assert parsed["error"] == "aborted"
+
+
+def test_omms_config_disables_capture_retry_queue():
+    for env_key in (False, True):
+        cfg = runlib.omms_config(HAIKU, env_key)
+        assert cfg["captureRetryRetentionHours"] == 0
+
+
+

@@ -171,7 +171,8 @@ def parse_pi_events(text: str) -> dict:
         requests.append(request_from_usage(message.get("usage") or {}))
         final_text = "".join(c.get("text", "") for c in message.get("content") or []
                              if isinstance(c, dict) and c.get("type") == "text")
-        error = (message.get("errorMessage") or "error") if message.get("stopReason") == "error" else None
+        stop = message.get("stopReason")
+        error = (message.get("errorMessage") or stop) if stop in ("error", "aborted") else None
     return {"session_id": session_id, "requests": requests, "final_text": final_text, "error": error}
 
 
@@ -185,12 +186,9 @@ def omms_config(capture_model: str, env_key_present: bool) -> dict:
     without it, the Pi host model keys make OMMS borrow Pi's own credential.
     """
     config = {
-        "userProfileAnalysisInterval": 0,
-        "injectProfile": False,
-        "skillLearning": False,
-        "autoBackfill": False,
-        "webServerEnabled": False,
-        "webServerAutoStart": False,
+        "userProfileAnalysisInterval": 0, "injectProfile": False, "skillLearning": False,
+        "autoBackfill": False, "captureRetryRetentionHours": 0,
+        "webServerEnabled": False, "webServerAutoStart": False,
     }
     if env_key_present:
         config.update({"memoryProvider": "anthropic", "memoryApiUrl": "https://api.anthropic.com/v1",
