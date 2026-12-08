@@ -13,7 +13,7 @@
 - **Answer**: Pending. The experiment has not run.
 - **Decision**: None yet.
 - **How sure**: Not applicable.
-- **Next step**: Run the pilot checks B-1 to B-8 in `protocol.md` after the operator approves the spend.
+- **Next step**: Run the pilot checks B-1 to B-9 in `protocol.md` after the operator approves the spend.
 
 ## Pilot checks
 
@@ -27,6 +27,7 @@
 | B-6   | Pending |          |
 | B-7   | Pending |          |
 | B-8   | Pending |          |
+| B-9   | Pending |          |
 
 ## Amendments and deviations
 

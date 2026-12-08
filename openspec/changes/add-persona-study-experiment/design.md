@@ -101,7 +101,7 @@ Every prompt, in every arm, appends one line to `injections.jsonl`: time, sessio
 | P   | OMMS, then study extension, persona on  | task prompt                                 |
 | O   | study extension, persona off            | task prompt plus every surviving preference |
 
-OMMS in arms M and P runs with its shipped retrieval defaults. Profile learning, profile injection, skill learning, backfill and the update check are off, so that "project memory" means project memory only. The OMMS capture model is fixed at `claude-haiku-5-5`.
+OMMS in arms M and P runs with its shipped retrieval defaults. Profile learning, profile injection, skill learning, backfill, the capture retry queue and the update check are off, so that "project memory" means project memory only and every capture attempt stays tied to its own session. The OMMS capture model is fixed at `claude-haiku-5-5`.
 
 Extensions load in this order: `container-shell.ts`, then OMMS in arms M and P, then `study-extension.ts`. The container shell and the study extension load in every arm, so that the shell and the logging are the same everywhere.
 
@@ -126,7 +126,7 @@ Each task is a new Pi session with at most two turns: the task prompt, then one 
 
 The runner never starts a paid request before it has appended a run record and reserved worst-case cost in the budget ledger (`experiments/spending.py`). It stops when the next reservation would pass the ceiling in `plan.json`. A turn that costs more than its reservation books the excess as a second ledger entry. If the ledger refuses that entry, the excess goes to `output/budget-overruns.jsonl`, counts as spent, and the runner stops. A later start refuses when the ledger plus the overruns pass the ceiling.
 
-Before each task the runner copies the OMMS store and the study files of the sequence to `task-snapshot/` and writes `in-progress.json`. It restores that copy before every retry, and on `--resume` when the marker names the same task. A retry therefore never builds on memory that a failed attempt wrote. The marker goes when the row is written. Any error inside one attempt counts as an infrastructure failure and the sequence carries on; a budget stop and an interrupt still end it.
+Before each task the runner copies the OMMS store and the study files of the sequence to `task-snapshot/` and writes `in-progress.json`. It restores that copy before every retry, after an exhausted `infra_error` task, and on `--resume` when the marker names the same task. Neither a retry nor a later task therefore builds on memory that a failed attempt wrote. The marker goes when the row is written. Any error inside one attempt counts as an infrastructure failure and the sequence carries on; a budget stop and an interrupt still end it.
 
 The runner refuses to start when:
 
@@ -235,7 +235,7 @@ One JSON object per task run in `output/rows.jsonl`:
 - H1, primary: surviving preferences broken in the first answer per task, block 3, P against M, paired by task and repeat. Exact paired sign-flip permutation test, two-sided, one test per model, Holm across the 2 tests. 95% interval by paired bootstrap, 10,000 draws.
 - Everything else is an estimate with an interval: net cost, the inside-one-project comparison, the learning curve, the share of the possible gain, and the pass rate.
 - Leave-one-repository-out for H1.
-- The summariser withholds a verdict when a cell is missing. A cell that a budget amendment removed (`design.main_cells_exclude`, `design.main_repeats_by_model` in `plan.json`) is not missing.
+- The summariser withholds a verdict when a cell that H1 needs is missing. A cell that a budget amendment removed (`design.main_cells_exclude`, `design.main_repeats_by_model` in `plan.json`) is not missing.
 - It also withholds the verdict when a model has too few complete block 3 pairs for the test to reach the Holm threshold. The verdict is then withheld, never "fail".
 - `summarise.py pilot` refuses to write the frozen file when the pilot rows do not cover every pilot task on every model.
 

@@ -19,7 +19,7 @@ Status: research proposal, version 2, 2026-12-08. It replaces the November draft
 
 **Design.** One sequence is 12 real issues from SWE-bench Verified: 4 from Django, 4 from scikit-learn, 4 from Sphinx. The repository changes twice. A scripted user sends at most one correction per task. Rules over the patch and the final message decide which preferences the first answer broke. Two models (`claude-haiku-5-5` and `claude-sonnet-5-5`), 4 arms, 3 repeats: 288 task runs.
 
-**What the paper claims.** A controlled, quantitative test of a learned preference file in a coding agent across a change of repository, with a no-memory control, a project-memory control and an oracle, graded by rules and priced by token tier. It does not claim the first such mechanism. VS Code Copilot "memories" already writes detected preferences into user-level instruction files. No evaluation of that mechanism was found (section 13).
+**What the paper claims.** A controlled, quantitative test of a learned preference file in a coding agent across a change of repository, with a no-memory control, a project-memory control and an oracle, graded by rules and priced by token tier. It does not claim the first such mechanism. Visual Studio Copilot "memories" already writes detected preferences into user-level instruction files, and VS Code Copilot keeps user-scoped memories across workspaces. No evaluation of either mechanism was found (section 13).
 
 **Honest labels.** The user is simulated. The preferences are a fixed list. The persona is a prototype. Block 3 gives 12 paired tasks per model, so only a large effect can be shown. Each of these goes in the paper's limitations.
 
@@ -126,6 +126,7 @@ From the SWE-bench Verified test split, per repository: sort by creation time, t
 | Stage | Runs                                                      | Models | Estimated API cost |
 | ----- | --------------------------------------------------------- | ------ | ------------------ |
 | Pilot | 12 tasks, arm N, no correction turn: 24 runs              | both   | $10 to $20         |
+| Check | 12 pilot tasks, arms M and P, with corrections: 24 runs   | Haiku  | $2 to $6           |
 | Main  | 12 tasks × 4 arms × 3 repeats: 144 runs, plus corrections | Haiku  | $10 to $40         |
 | Main  | 12 tasks × 4 arms × 3 repeats: 144 runs, plus corrections | Sonnet | $75 to $190        |
 
@@ -203,7 +204,7 @@ Everything is experiment code under `experiments/29-generation-user-persona-2026
 ## 12. Venue and open access
 
 - **First choice: UMAP 2027 short paper.** Abstract 22 January 2027, paper 29 January 2027, 4 pages plus 2 for references, ACM. The topic is user modelling. Risk: reviewers may want real users.
-- **Second choice: EASE 2027 Short Papers and Emerging Results.** Abstract 22 February 2027, paper 1 March 2027, 6 pages, ACM.
+- **Second choice: EASE 2027 Short Papers and Emerging Results.** Abstract 22 February 2027, paper 1 March 2027, 6 pages including references, ACM.
 - Both dates were read on the official pages on 2026-12-07. Check them again before writing.
 - The accepted manuscript is deposited in the university repository under CC BY within three months of acceptance.
 
@@ -215,24 +216,24 @@ Each identifier below was resolved through arXiv or CrossRef on 2026-11-04 or 20
 
 - _Do Personalized Skills Help Coding Agents?_ (arXiv 2608.10319) distils developer-specific skills from interaction traces and replays sessions with a simulated developer. Skills help mainly when preferences recur and tasks stay related. No state-tracked items, no change of project, no project-memory control.
 - _PersonaCodeBench_ (arXiv 2611.05739) turns persona preferences into checkable obligations in multi-turn coding. The persona is given, not learned.
-- _TARS_ (arXiv 2607.15948) is a VS Code agent that profiles the developer's preferences, evaluated with 18 participants.
+- _TARS_ (arXiv 2607.15948) is a VS Code agent for code comprehension that profiles the developer's expertise, role and stylistic preferences to adapt explanations, evaluated with 18 participants.
 - _MultiSessionCollab_ (arXiv 2601.02702) has agents learn preferences across sessions over coding, writing and problem solving. Free-form reflections; no graded change of repository.
 - _MPCoder_ (DOI 10.18653/v1/2024.acl-long.207) personalises code generation at training time.
 
 **Learned, readable preference text outside coding.**
 
-- _CIPHER/PRELUDE_ (arXiv 2404.15269; follow-up arXiv 2601.19055) infers a description of the user's preference from their edits and injects it. Summaries and emails, simulated users.
+- _CIPHER/PRELUDE_ (arXiv 2404.15269) infers a description of the user's preference from their edits and injects it; a follow-up (arXiv 2601.19055) instead fine-tunes weights from user edits. Summaries and emails, simulated users.
 - _PersonaAgent_ (arXiv 2506.06254) keeps a per-user system prompt over episodic and semantic memory.
 - _Me-Agent_ (arXiv 2601.20162) splits user-level memory from app-level memory for a mobile agent. The split mirrors persona against project memory.
 - _MemPABench_ (arXiv 2610.30485) finds that file-based memory learns interaction preferences and then over-applies them.
 
 **Instruction files.** Hand-written instruction files are the static contrast (arXiv 2602.11988, 2611.13709, 2605.10039, 2611.09802). One study reports that 90.1% of choices followed a stale instruction file (arXiv 2610.30571), which is the risk a persona without retirement would carry. _Do Context Files Help Coding Agents?_ (DOI 10.18653/2026.realm-1.5) is the closest in size: 17 tasks, 3 repositories, 3 repeats, 288 runs, with its detection limit stated plainly.
 
-**Project memory in coding agents.** _MemDev-Bench_ (arXiv 2610.27524), _REM_ (arXiv 2610.27377), _VibeMemBench_ (arXiv 2609.23570) and _CoReMem_ (arXiv 2611.17316) test memory plugins inside coding agents, and mostly find little gain in solved tasks. They motivate measuring something other than pass rate, and they are why this paper does not re-run their comparison.
+**Project memory in coding agents.** _VibeMemBench_ (arXiv 2609.23570) tests existing memory systems on real repository coding tasks and finds that 11 of 12 solver and system pairings fail to beat the memory-off baseline. _MemDev-Bench_ (arXiv 2610.27524) finds mixed results: history improves localisation and editing, yet misapplied memory also breaks otherwise solvable tasks. _REM_ (arXiv 2610.27377) improves resolution (27.6% against 24.9%) at 17% lower cost through lifecycle gating, whereas naive trajectory summaries do not; _CoReMem_ (arXiv 2611.17316) trains an RL actor with prospective valuation and lifts resolution from 21.0% to 25.7%. Together they show that task-level repository memory is already well studied, and they motivate measuring preference adherence across repositories instead of re-running task-resolution comparisons.
 
 **Lifecycle rule and cost accounting.** _TokenEconomizer_ (arXiv 2610.22732) supplies the three-task confirmation rule and the practice of pricing by cache tier.
 
-**Practice.** VS Code Copilot "memories" writes detected preferences into user-level instruction files. This is why the paper claims the evaluation and not the mechanism.
+**Practice.** Visual Studio Copilot "memories" writes detected preferences into user-level instruction files, and VS Code Copilot stores user-scoped memories across workspaces. This is why the paper claims the evaluation and not the mechanism.
 
 ## 14. What to release
 

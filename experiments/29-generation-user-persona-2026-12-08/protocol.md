@@ -117,7 +117,7 @@ Run every command from the repository root. Each paid step needs the operator's 
 - **Exclusions**: a run that fails for infrastructure reasons is retried up to 3 times, then excluded from paired comparisons and counted per arm. Each retry starts from the memory store and the persona files as they were before the task. A run where the agent fails cleanly keeps its grades and its cost.
 - **Missing data**: the summariser withholds the verdict when a cell that H1 needs is missing, or when a model has too few complete pairs for the test to reach the Holm threshold. A cell that a budget amendment removed is not missing.
 - **Pass**: H1 supported on both models: write up as effective.
-- **Fail**: H1 supported on neither: write up the null result.
-- **Unclear**: H1 supported on one model, or an interval that crosses zero: report as model-dependent or undetected at this size, never as "no effect".
+- **Fail**: H1 supported on neither: write up the null result (report any interval that crosses zero as undetected at this size, never as "no effect").
+- **Unclear**: H1 supported on one model: report as model-dependent.
 
 **Limits to state in the report.** Simulated user. Fixed preference list. Prototype persona. 12 pairs per model. One harness and one memory system. Arm M cannot cross projects by design.
