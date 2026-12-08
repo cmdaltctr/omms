@@ -559,3 +559,23 @@ def test_markdown_marks_around_a_label_are_ignored(message, expected):
 )
 def test_no_commented_code_needs_text_that_parses(line, expected):
     assert check("no_commented_code", modify("pkg/a.py", added=[line])) is expected
+
+
+def test_british_spelling_ignores_hash_inside_unclosed_bracket_or_multiline_string():
+    assert check("british_spelling", modify("pkg/a.py", added=['foo("#color",']))
+    assert check("british_spelling", modify("pkg/a.py", added=['    """Check #behavior']))
+    assert not check("british_spelling", modify("pkg/a.py", added=['foo("#color",  # optimize later']))
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("Fixed.\n\nSummary:\n- one\n\n- two", True),
+        ("Summary:\n- one\n\n- two\n\n- three\n", True),
+        ("Summary:\n- one\n\n- two\n\n- three\n\n- four", False),
+        ("Summary:\n- one\n\n  orphan indented text", False),
+    ],
+)
+def test_summary_block_allows_blank_lines_between_bullets(message, expected):
+    assert check("summary_block", message=message) is expected
+

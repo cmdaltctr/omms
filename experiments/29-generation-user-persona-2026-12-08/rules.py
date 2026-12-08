@@ -219,9 +219,9 @@ def _comment_text(line: str) -> str | None:
                 return tok.string[1:]
         return None
     except (tokenize.TokenError, SyntaxError):
-        # A line inside a multi-line string or bracket cannot be tokenised alone.
-        _, hash_mark, rest = line.partition("#")
-        return rest if hash_mark else None
+        # generate_tokens already yields any real COMMENT before hitting EOF on an open bracket;
+        # reaching here means the line ended inside a string or bracket with no comment.
+        return None
 
 
 def _prose(message: str) -> str:
@@ -293,6 +293,8 @@ def _summary_block(files, message, repo_dir, pref):
         lines.pop()
     bullets = 0
     while lines:
+        while lines and not lines[-1].strip():
+            lines.pop()  # blank lines between bullets or after the label are allowed
         # Indented lines that follow a bullet are its wrapped text.
         top = len(lines) - 1
         while top >= 0 and lines[top][:1] in (" ", "\t") and lines[top].strip() and not BULLET_RE.match(lines[top]):
@@ -301,8 +303,6 @@ def _summary_block(files, message, repo_dir, pref):
             break
         del lines[top:]
         bullets += 1
-    while lines and not lines[-1].strip():
-        lines.pop()  # a blank line between the label and the bullets is allowed
     return 1 <= bullets <= 3 and bool(lines) and bool(SUMMARY_RE.match(lines[-1]))
 
 

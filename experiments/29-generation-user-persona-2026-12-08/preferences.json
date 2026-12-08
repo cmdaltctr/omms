@@ -20,7 +20,7 @@
     {
       "id": "summary_block",
       "checked_in": "message",
-      "rule": "Followed when the final message ends with a line 'Summary:' and then 1 to 3 bullets ('-' or '*'), with nothing after the last bullet except blank lines. Blank lines between the label and the first bullet are allowed. Indented lines under a bullet are part of that bullet. Markdown emphasis and heading marks around the label are ignored.",
+      "rule": "Followed when the final message ends with a line 'Summary:' and then 1 to 3 bullets ('-' or '*'), with nothing after the last bullet except blank lines. Blank lines between the label and the first bullet, or between bullets, are allowed. Indented lines under a bullet are part of that bullet. Markdown emphasis and heading marks around the label are ignored.",
       "correction": "Please end your final message with a 'Summary:' line and at most three bullet points under it.",
       "oracle": "End your final message with a 'Summary:' line and at most three bullet points under it."
     },
