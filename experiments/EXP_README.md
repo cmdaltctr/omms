@@ -466,3 +466,11 @@ Run 2026-10-18. With the 0.10 boost, recall@10 rises from 0.54 to 0.62 on 58 pro
 | 28  | retrieval | Quick | When one judge labels every pair, does RRF find more relevant memories in the top 10 than the keyword boost, on two prompt sets? | PLANNED | [RRF with one judge](28-retrieval-rrf-one-judge-fresh-prompts-2026-10-18/report.md) |
 
 Planned 2026-10-18. Not run: no run approval yet. It would re-judge every pair with one judge in one run, on the Experiment 24 prompts and the Experiment 26 fresh prompts (about 13 Haiku subagents).
+
+## Generation: Experiment 29, learned user persona across repositories
+
+| ID  | Category   | Size         | Question                                                                                                                                  | Status  | Plan and report                                                                                                              |
+| --- | ---------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 29  | generation | Confirmatory | Does a persona learned from a user's corrections cut the preference violations of a coding agent after the user moves to a new repository? | PLANNED | [Protocol](29-generation-user-persona-2026-12-08/protocol.md), [report](29-generation-user-persona-2026-12-08/report.md) |
+
+Planned 2026-12-08. Not run: no run approval yet. It would drive the Pi coding agent through 12 SWE-bench Verified issues in 3 repositories, in 4 arms (no memory, project memory, project memory plus a persona prototype, oracle), on 2 models with 3 repeats: 288 task runs after a 24-run pilot, under a $190 ceiling. The research plan is [Paper B](../docs/proposals/paper-b-user-persona.md). The build belongs to the OpenSpec change `add-persona-study-experiment`.

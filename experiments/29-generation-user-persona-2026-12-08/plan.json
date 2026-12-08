@@ -1,0 +1,141 @@
+{
+  "experiment_id": "29-generation-user-persona-2026-12-08",
+  "protocol_version": 1,
+  "question": "Does a persona learned from a user's corrections cut the preference violations of a coding agent after the user moves to a new repository, where project memory starts empty?",
+  "decision": "Whether a user-level persona is worth building into OMMS, and the main result of a short paper.",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "role": "primary",
+      "statement": "In block 3, arm P breaks fewer surviving preferences in the first answer per task than arm M. Tested once per model.",
+      "null": "P breaks as many as M, or more."
+    }
+  ],
+  "decision_rule": "If H1 holds on both models after Holm's correction, write up the persona as effective and propose a product version. If it holds on one model, report it as model-dependent. If it holds on neither, report the null result and propose no product version.",
+  "stats": "expert",
+  "seed": 0,
+  "baseline": "M",
+  "candidate": "P",
+  "metrics": [
+    { "name": "violations", "binary": false, "primary": true },
+    { "name": "cost_usd_total", "binary": false, "primary": false },
+    { "name": "resolved", "binary": true, "primary": false }
+  ],
+  "gates": [
+    { "id": "G1", "metric": "pilot_surviving_preferences", "value": "count", "op": ">=", "threshold": 5 },
+    { "id": "G2", "metric": "rules_hand_agreement", "value": "share", "op": ">=", "threshold": 0.9 },
+    { "id": "G3", "metric": "h1_holm_p", "value": "per model", "op": "<", "threshold": 0.05 }
+  ],
+  "design": {
+    "arms": ["N", "M", "P", "O"],
+    "models": ["claude-haiku-5-5", "claude-sonnet-5-5"],
+    "repeats": 3,
+    "repositories": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+    "tasks_per_block": 4,
+    "block_order": {
+      "1": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+      "2": ["scikit-learn/scikit-learn", "sphinx-doc/sphinx", "django/django"],
+      "3": ["sphinx-doc/sphinx", "django/django", "scikit-learn/scikit-learn"]
+    },
+    "pilot": { "arms": ["N"], "repeats": 1, "correction_turn": false },
+    "check": {
+      "purpose": "Mechanics check before the freeze, on the pilot tasks. Its rows have phase check and never enter the analysis.",
+      "arms": ["M", "P"],
+      "models": ["claude-haiku-5-5"],
+      "repeats": 1,
+      "correction_turn": true
+    },
+    "main_cells": "every arm, model and repeat; an amendment narrows this if the budget fallback triggers",
+    "parallel_sequences": 4,
+    "infra_retries": 3
+  },
+  "settings": {
+    "harness": "pi",
+    "thinking": "medium",
+    "tools": ["read", "edit", "write", "bash", "grep", "find", "ls"],
+    "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
+    "omms": {
+      "capture_model": "claude-haiku-5-5",
+      "profile_learning": false,
+      "profile_injection": false,
+      "skill_learning": false,
+      "auto_backfill": false,
+      "update_check": false,
+      "retrieval": "shipped defaults"
+    },
+    "persona": {
+      "model": "claude-haiku-5-5",
+      "confirm_after_sessions": 3,
+      "require_disjoint_files": true,
+      "inject_budget_tokens": 400,
+      "token_estimate": "characters divided by 4"
+    },
+    "workspace": { "container_network": "none" }
+  },
+  "preference_filter": {
+    "pool": "preferences.json",
+    "survive_when_broken_share_at_least": 0.5,
+    "on_every_model": true,
+    "keep_at_most": 10,
+    "frozen_file": "preferences-frozen.json"
+  },
+  "analysis": {
+    "outcome": "count of surviving preferences with first.followed false",
+    "h1": {
+      "block": 3,
+      "contrast": "P minus M",
+      "pairing": ["model", "repeat", "position"],
+      "test": "exact two-sided paired sign-flip permutation test",
+      "multiplicity": "Holm across models, alpha 0.05",
+      "interval": "95% paired bootstrap, 10000 draws, seed 0",
+      "robustness": "leave one repository out"
+    },
+    "estimates": ["E1 cost ratio", "E2 inside one project", "E3 learning curve", "E4 share of possible gain", "E5 pass rate when graded"]
+  },
+  "budget": {
+    "currency": "USD",
+    "ceiling": 190.0,
+    "haiku_reserve": 40.0,
+    "correction_turn_allowance": 1.25,
+    "fallback": [
+      "If 144 times c passes what is left of the ceiling after the Haiku reserve, drop arm N on claude-sonnet-5-5.",
+      "If 108 times c still passes it, run 2 repeats on claude-sonnet-5-5."
+    ],
+    "reserve_per_turn_usd": { "claude-haiku-5-5": 0.6, "claude-sonnet-5-5": 4.0 }
+  },
+  "rate_card": {
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "read_on": "2026-12-07",
+    "note": "Read again on 2026-12-08: prices match. Haiku 5.5 charges 5 times every tier on a request whose prompt (input plus cache reads plus cache writes) passes 100,000 tokens.",
+    "unit": "USD per million tokens",
+    "claude-sonnet-5-5": { "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4.0 },
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write_5m": 0.125,
+      "cache_write_1h": 0.2,
+      "long_prompt_threshold_tokens": 100000,
+      "long_prompt_multiplier": 5
+    }
+  },
+  "frozen": [],
+  "runtime": {
+    "runtime_under_test": false,
+    "models": [
+      {
+        "role": "embedding",
+        "repository": "Xenova/nomic-embed-text-v1",
+        "runtime": "OMMS shipped default (Transformers.js)",
+        "note": "Not llama.cpp. The embedding model is not under test; arms M and P use the same one. The run record stores the OMMS commit and the model files' SHA-256."
+      }
+    ],
+    "references": [
+      { "role": "agent", "provider": "anthropic", "model": "claude-haiku-5-5" },
+      { "role": "agent", "provider": "anthropic", "model": "claude-sonnet-5-5" },
+      { "role": "capture and persona", "provider": "anthropic", "model": "claude-haiku-5-5" }
+    ],
+    "tolerance": []
+  },
+  "amendments": []
+}
