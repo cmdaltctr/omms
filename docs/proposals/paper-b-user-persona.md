@@ -205,9 +205,9 @@ Everything is experiment code under `experiments/29-generation-user-persona-2026
 
 ## 12. Venue and open access
 
-- **First choice: UMAP 2027 short paper.** Abstract 22 January 2027, paper 29 January 2027, 4 pages plus 2 for references, ACM. The topic is user modelling. Risk: reviewers may want real users.
-- **Second choice: EASE 2027 Short Papers and Emerging Results.** Abstract 22 February 2027, paper 1 March 2027, 6 pages including references, ACM.
-- Both dates were read on the official pages on 2026-12-07. Check them again before writing.
+- **Primary journal targets (£0 APC, no travel required):** _Journal of Systems and Software_ (Elsevier hybrid) or _Information and Software Technology_ (Elsevier hybrid) first, with _Empirical Software Engineering_ (Springer Nature hybrid) or _Automated Software Engineering_ (Springer Nature hybrid) as backup. Software engineering journals accept simulated-user coding benchmarks cleanly, carry an official Journal Impact Factor and guarantee £0 publication cost even if acceptance arrives after 13 April 2027 (Gold Open Access at £0 under the university's Elsevier and Springer Nature Read and Publish deals when eligible, or subscription at £0 plus repository deposit under CC BY rights retention).
+- **Conference option (if travel funding or co-author presentation is confirmed):** **EASE 2027 Research Papers** (10 pages plus 2 pages for references; abstract 15 January 2027, paper 22 January 2027, notification 12 March 2027, camera-ready early April 2027, conference 15 to 18 June 2027 in Hanoi, Vietnam; ACM). EASE 2027 welcomes negative or non-significant results and gives an acceptance decision one month before 13 April 2027, though in-person registration and attendance in June are required.
+- Dates were read on the official conference pages on 2026-12-08. Check them again before submitting.
 - The accepted manuscript is deposited in the university repository under CC BY within three months of acceptance.
 
 ## 13. Related work
@@ -245,12 +245,12 @@ The preference pool and rules, the task manifest, the frozen plan, the persona f
 
 Recorded 2026-12-08. Items 1 to 5 may change before the main run and not after.
 
-| #   | Decision     | Choice                                                     | Reason                                                                                                               |
-| --- | ------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| 1   | Harness      | Pi only                                                    | Capture finishes before the process exits; one harness to build.                                                     |
-| 2   | Models       | `claude-sonnet-5-5` and `gemini-4-hydrogen`                | Cross-provider generality at the same tier; vendor-neutral DeepSeek V4.1 Flash (OpenRouter) for capture and persona. |
-| 3   | Persona home | Experiment code, not `src/`                                | Answers the question with no product change.                                                                         |
-| 4   | Preferences  | Pool of 16, pilot keeps at most 10                         | Removes preferences with nothing to learn and keeps patch rules in the pool.                                         |
-| 5   | Budget       | $190 Anthropic + $90 Google + $10 OpenRouter with fallback | Separate per-provider ledgers; OpenRouter keeps side calls off the Anthropic credit.                                 |
-| 6   | Ethics       | Public tasks and a simulated user need no approval         | No volunteer data.                                                                                                   |
-| 7   | Venue        | UMAP 2027 short paper, then EASE 2027 short papers         | Topic fit, then tolerance of simulated users.                                                                        |
+| #   | Decision     | Choice                                                                                          | Reason                                                                                                                            |
+| --- | ------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Harness      | Pi only                                                                                         | Capture finishes before the process exits; one harness to build.                                                                  |
+| 2   | Models       | `claude-sonnet-5-5` and `gemini-4-hydrogen`                                                     | Cross-provider generality at the same tier; vendor-neutral DeepSeek V4.1 Flash (OpenRouter) for capture and persona.              |
+| 3   | Persona home | Experiment code, not `src/`                                                                     | Answers the question with no product change.                                                                                      |
+| 4   | Preferences  | Pool of 16, pilot keeps at most 10                                                              | Removes preferences with nothing to learn and keeps patch rules in the pool.                                                      |
+| 5   | Budget       | $190 Anthropic + $90 Google + $10 OpenRouter with fallback                                      | Separate per-provider ledgers; OpenRouter keeps side calls off the Anthropic credit.                                              |
+| 6   | Ethics       | Public tasks and a simulated user need no approval                                              | No volunteer data.                                                                                                                |
+| 7   | Venue        | Hybrid SE journals (JSS / IST, backup EMSE / ASEJ); conference option EASE 2027 Research Papers | £0 APC and zero travel after 13 April 2027; EASE Research Papers offers a 12 March 2027 decision if June Hanoi travel is covered. |
