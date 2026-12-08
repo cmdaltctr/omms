@@ -258,6 +258,8 @@ def test_main_counts_failed_side_calls(tmp_path):
     _, summary = run_main(tmp_path, rows)
     assert summary["side_calls"]["m1"]["P"] == {"persona_failed": 12, "capture_outcomes": {"saved": 6, "failed": 6}}
     assert summary["side_calls"]["m2"]["P"] == {"persona_failed": 0, "capture_outcomes": {}}
+    md = (tmp_path / "output" / "summary.md").read_text()
+    assert "Persona failed" in md and "failed=6, saved=6" in md
 
 
 def test_main_missing_cell_withholds_verdict(tmp_path):

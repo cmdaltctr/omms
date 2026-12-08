@@ -408,6 +408,11 @@ def tables(s: dict) -> str:
                   [[m, r["n"], r["mean"], r["ci95"], r["p"], r["p_holm"], r["supported"]]
                    for m, r in h1["per_model"].items()],
                   "H1 compares violations per task in block 3; a negative difference means the persona helped.")
+    out += table(["Model", "Arm", "Persona failed", "Capture outcomes"],
+                 [[m, a, e["persona_failed"],
+                   ", ".join(f"{k}={v}" for k, v in sorted(e["capture_outcomes"].items())) or "none"]
+                  for m in models for a, e in s["side_calls"][m].items()],
+                 "Side-call health per arm; failed capture or persona calls weaken an arm.")
     out += table(["Model", "Repository left out", "Pairs", "Mean P minus M", "95% interval"],
                  [[m, repo, e["n"], e["mean"], e["ci95"]] for m, r in h1["per_model"].items()
                   for repo, e in r["leave_one_repository_out"].items()],
