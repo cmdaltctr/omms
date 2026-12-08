@@ -62,21 +62,11 @@ class BudgetStop(Exception):
     """A reservation was refused: stop cleanly before the next turn."""
 
 
-def pi_bin() -> str:
-    return os.environ.get("PI_BIN", "pi")
-
-
-def docker_bin() -> str:
-    return os.environ.get("DOCKER_BIN", "docker")
-
-
-def now() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def rel(path: Path) -> str:
-    """Artefact path as the row stores it, starting at output/."""
-    return str(path.relative_to(OUTPUT_DIR.parent))
+def pi_bin() -> str: return os.environ.get("PI_BIN", "pi")
+def docker_bin() -> str: return os.environ.get("DOCKER_BIN", "docker")
+def now() -> str: return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def rel(path: Path) -> str: return str(path.relative_to(OUTPUT_DIR.parent))
+def fail(message: str, code: int = 2) -> int: print(message); return code
 
 
 def git(args: list[str], cwd: Path) -> str | None:
@@ -97,14 +87,12 @@ append_line, write_atomic = runlib.append_line, runlib.write_atomic
 def cmd_manifest(plan: dict) -> int:
     """Write tasks.json (D11) and print the task-list SHA-256 for pinning in plan.json."""
     if TASKS_PATH.exists():
-        print("tasks.json already exists. It is a frozen input; this command never overwrites it.")
-        return 2
+        return fail("tasks.json already exists. It is a frozen input; this command never overwrites it.")
     design = plan["design"]
     rows = [r for r in runlib.fetch_rows(ROWS_URL, KEEP_FIELDS) if r["repo"] in design["repositories"]]
     manifest = runlib.build_manifest(rows, design, DATASET, now()[:10])
-    sha = manifest["tasks_sha256"]
     write_atomic(TASKS_PATH, json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    print(f"tasks_sha256 {sha}")
+    print(f"tasks_sha256 {manifest['tasks_sha256']}")
     return 0
 
 
@@ -178,15 +166,26 @@ def snapshot_patch(work: Path, base: str) -> str:
 # ---------------------------------------------------------------- scratch home
 
 
-def prepare_home(seq_dir: Path, plan: dict, cache: Path) -> None:
+def needed_providers(seqs: list[dict], plan: dict) -> set[str]:
+    rate = plan["rate_card"]
+    provs = {runlib.model_provider(s["model"], rate) for s in seqs}
+    if any(s["arm"] in ("M", "P") for s in seqs):
+        provs.add(runlib.model_provider(plan["settings"]["omms"]["capture_model"], rate))
+    if any(s["arm"] == "P" for s in seqs):
+        provs.add(runlib.model_provider(plan["settings"]["persona"]["model"], rate))
+    return provs
+
+
+def env_keys_ready(providers: set[str]) -> bool:
+    return all(bool(os.environ.get(runlib.PROVIDER_ENV[p])) for p in providers if p in runlib.PROVIDER_ENV)
+
+
+def prepare_home(seq_dir: Path, plan: dict, cache: Path, providers: set[str]) -> None:
     """Scratch home for one sequence: OMMS config, shared embedding cache link, Pi auth link if needed."""
-    home = seq_dir / "home"
-    agent = home / ".pi" / "agent"
+    home, agent = seq_dir / "home", seq_dir / "home" / ".pi" / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     auth = agent / "auth.json"
-    # With the key in the environment Pi needs no auth.json, and a link would put the credential
-    # in reach of the agent's host file tools. The link (never opened here) is the fallback only.
-    if os.environ.get("ANTHROPIC_API_KEY"):
+    if env_keys_ready(providers):
         auth.unlink(missing_ok=True)
     elif not auth.is_symlink():
         auth.symlink_to(REAL_PI_AGENT_DIR / "auth.json")
@@ -196,8 +195,8 @@ def prepare_home(seq_dir: Path, plan: dict, cache: Path) -> None:
     data.mkdir(parents=True, exist_ok=True)
     if not (data / ".cache").is_symlink():
         (data / ".cache").symlink_to(cache)
-    (seq_dir / "study").mkdir(exist_ok=True)
-    (seq_dir / "sessions").mkdir(exist_ok=True)
+    for sub in ("study", "sessions"):
+        (seq_dir / sub).mkdir(exist_ok=True)
 
 
 def shared_cache(need_model: bool) -> Path | None:
@@ -216,44 +215,51 @@ def shared_cache(need_model: bool) -> Path | None:
 
 
 class Run:
-    """Shared state of one command: plan, preferences, budget, rows lock and stop flag."""
+    """Shared state of one command: plan, preferences, budgets, rows lock and stop flag."""
 
-    def __init__(self, phase: str, plan: dict, surviving: list[str], budget: Budget, done: set, cache: Path,
-                 overrun: float = 0.0):
-        self.phase, self.plan, self.surviving, self.budget = phase, plan, surviving, budget
-        self.done, self.cache, self.overrun = done, cache, overrun
+    def __init__(self, phase: str, plan: dict, surviving: list[str], ledgers: dict, overruns: dict, done: set, cache: Path):
+        self.phase, self.plan, self.surviving = phase, plan, surviving
+        self.ledgers, self.overruns, self.done, self.cache = ledgers, overruns, done, cache
         self.prefs = rules.load_preferences(PREFS_PATH)
         self.rows_lock, self.budget_lock, self.stop = threading.Lock(), threading.Lock(), threading.Event()
 
-    def reserve(self, model: str) -> str:
-        """Reserve the worst-case turn cost; a refusal stops every sequence. Spent includes overruns."""
+    def reserve(self, model: str) -> tuple[str, str, str | None]:
+        """Reserve worst-case turn cost on combined and provider ledgers; refusal stops all."""
         if self.stop.is_set():
             raise BudgetStop()
         amount = self.plan["budget"]["reserve_per_turn_usd"][model]
+        prov = runlib.model_provider(model, self.plan["rate_card"])
+        keys = [None, prov] if prov in self.ledgers else [None]
         with self.budget_lock:
-            try:
-                if self.budget.used + self.overrun + amount > self.budget.state["limit"]:
-                    raise ValueError("spending limit exceeded")
-                return self.budget.reserve(amount)
-            except ValueError as error:
-                if "limit exceeded" not in str(error):
-                    raise
+            if any(self.ledgers[k].used + self.overruns[k] + amount > self.ledgers[k].state["limit"] for k in keys):
                 self.stop.set()
-                raise BudgetStop() from None
+                raise BudgetStop()
+            return self.ledgers[None].reserve(amount), prov, (self.ledgers[prov].reserve(amount) if prov in self.ledgers else None)
 
-    def settle(self, ticket: str, cost: float) -> None:
-        """Settle at the real cost; the excess is booked as its own call. Budget offers no way to book
-        past the ceiling, so a refused excess goes to budget-overruns.jsonl, counts as spent, and stops."""
+    def _settle_one(self, key: str | None, ticket: str | None, cost: float) -> None:
+        ledger = self.ledgers[key]
+        reserved = ledger.state["calls"][ticket] if ticket else 0.0
+        if ticket:
+            ledger.settle(ticket, min(cost, reserved))
+        if cost > reserved:
+            excess = cost - reserved
+            try:
+                ledger.settle(ledger.reserve(excess), excess)
+            except ValueError:
+                name = "budget-overruns.jsonl" if key is None else f"budget-overruns-{key}.jsonl"
+                append_line(OUTPUT_DIR / name, {"at": now(), "usd": excess})
+                self.overruns[key] += excess
+                self.stop.set()
+
+    def settle(self, tickets: tuple[str, str, str | None], agent_cost: float,
+               side_cost: float = 0.0, side_prov: str = "anthropic") -> None:
+        ticket, prov, p_ticket = tickets
         with self.budget_lock:
-            reserved = self.budget.state["calls"][ticket]
-            self.budget.settle(ticket, min(cost, reserved))
-            if cost > reserved:
-                try:
-                    self.budget.settle(self.budget.reserve(cost - reserved), cost - reserved)
-                except ValueError:
-                    append_line(OUTPUT_DIR / "budget-overruns.jsonl", {"at": now(), "usd": cost - reserved})
-                    self.overrun += cost - reserved
-                    self.stop.set()
+            self._settle_one(None, ticket, agent_cost + side_cost)
+            if prov in self.ledgers:
+                self._settle_one(prov, p_ticket, agent_cost + (side_cost if side_prov == prov else 0.0))
+            if side_cost > 0 and side_prov != prov and side_prov in self.ledgers:
+                self._settle_one(side_prov, None, side_cost)
 
     def write_row(self, row: dict, patch: str | None) -> None:
         with self.rows_lock:
@@ -267,12 +273,13 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
     """One Pi turn: reserve, run with stdin closed, store the event stream, price, settle."""
     settings, rate = run.plan["settings"], run.plan["rate_card"]
     argv = runlib.pi_argv(pi_bin(), model=seq["model"], thinking=settings["thinking"], tools=settings["tools"],
-                          session_dir=str(seq["dir"] / "sessions"), extensions=seq["extensions"],
-                          prompt=prompt, session=session)
+                          session_dir=str(seq["dir"] / "sessions"), extensions=seq["extensions"], prompt=prompt,
+                          session=session, provider=runlib.model_provider(seq["model"], rate))
     env = runlib.pi_env(dict(os.environ), home=str(seq["dir"] / "home"), study_dir=str(seq["dir"] / "study"),
                         persona=seq["arm"] == "P", container=ctx["container"], docker_bin=docker_bin(),
-                        persona_settings=settings["persona"])
-    ticket = run.reserve(seq["model"])
+                        persona_settings=settings["persona"],
+                        persona_provider=runlib.model_provider(settings["persona"]["model"], rate))
+    tickets = run.reserve(seq["model"])
     started, timed_out, code = time.monotonic(), False, None
     try:
         proc = subprocess.run(argv, env=env, cwd=ctx["work"], stdin=subprocess.DEVNULL, capture_output=True,
@@ -281,7 +288,7 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
     except subprocess.TimeoutExpired as error:
         out, err, timed_out = error.stdout or b"", error.stderr or b"", True
     except OSError:
-        run.settle(ticket, 0.0)
+        run.settle(tickets, 0.0)
         raise InfraError("pi did not start") from None
     wall = time.monotonic() - started
     (ctx["art"] / f"{tag}-events.jsonl").write_bytes(out)
@@ -294,11 +301,11 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
     persona, ctx["persona_off"] = runlib.new_lines(seq["dir"] / "study" / PERSONA_USAGE_FILE, ctx["persona_off"])
     persona_req = [{**runlib.request_from_usage(p.get("usage", p)), "ok": p.get("ok", True)} for p in persona]
     side_model = settings["omms"]["capture_model"], settings["persona"]["model"]
-    # Capture rows are priced without the long-prompt rule (runlib.capture_price), as in the row.
-    cost = (runlib.price(parsed["requests"], seq["model"], rate) + runlib.price(persona_req, side_model[1], rate)
-            + runlib.capture_price(new_capture, side_model[0], rate))
-    run.settle(ticket, cost)
-    ctx["tally"]["usd"] += cost
+    agent_cost = runlib.price(parsed["requests"], seq["model"], rate)
+    side_cost = (runlib.price(persona_req, side_model[1], rate)
+                 + runlib.capture_price(new_capture, side_model[0], rate))
+    run.settle(tickets, agent_cost, side_cost, runlib.model_provider(side_model[0], rate))
+    ctx["tally"]["usd"] += agent_cost + side_cost
     ctx["capture"] = capture if capture is not None else ctx["capture"]
     if persona:
         ctx["persona"] = (ctx["persona"] or []) + persona_req
@@ -371,7 +378,7 @@ def run_task(run: Run, seq: dict, item: dict, attempt: int, tally: dict) -> tupl
 def run_sequence(run: Run, seq: dict) -> None:
     """Run the unfinished tasks of one sequence in order; any failure retries on restored memory, then
     continues. A budget stop or Ctrl-C ends the sequence and leaves the in-progress marker for --resume."""
-    prepare_home(seq["dir"], run.plan, run.cache)
+    prepare_home(seq["dir"], run.plan, run.cache, needed_providers([seq], run.plan))
     for item in seq["tasks"]:
         if (run.phase, seq["run_id"], item["position"]) in run.done:
             continue
@@ -401,7 +408,7 @@ def run_sequence(run: Run, seq: dict) -> None:
 # ---------------------------------------------------------------- commands
 
 
-def run_record(argv: list[str], cache: Path) -> None:
+def run_record(argv: list[str], cache: Path, providers: set[str]) -> None:
     """Append the run record before any paid request."""
     commit = (git(["rev-parse", "HEAD"], REPO_ROOT) or "").strip() or None
     try:
@@ -414,7 +421,7 @@ def run_record(argv: list[str], cache: Path) -> None:
         "started_at": now(), "git_commit": commit, "git_dirty": bool(status) if status is not None else None,
         "plan_sha256": hashlib.sha256(PLAN_PATH.read_bytes()).hexdigest(), "command": argv,
         "pi_version": version, "omms_commit": commit, "embedding_files": runlib.file_checksums(cache),
-        "credential": "env" if os.environ.get("ANTHROPIC_API_KEY") else "pi-auth-link"})
+        "credential": "env" if env_keys_ready(providers) else "pi-auth-link"})
 
 
 def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -> int:
@@ -425,41 +432,38 @@ def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -
     surviving = []
     if phase != "pilot":
         if not FROZEN_PATH.exists():
-            print("preferences-frozen.json is missing. Run the pilot and `python summarise.py pilot` first.")
-            return 2
+            return fail("preferences-frozen.json is missing. Run the pilot and `python summarise.py pilot` first.")
         frozen = json.loads(FROZEN_PATH.read_text(encoding="utf-8"))
         if frozen.get("preferences_sha256") != hashlib.sha256(PREFS_PATH.read_bytes()).hexdigest():
-            print("preferences.json does not match preferences_sha256 in preferences-frozen.json.")
-            return 2
+            return fail("preferences.json does not match preferences_sha256 in preferences-frozen.json.")
         surviving = frozen["preferences"]
     windows = {repo: windows_all[repo]["main" if phase == "main" else "pilot"] for repo in windows_all}
     seqs = runlib.plan_sequences(phase, plan, windows, args.limit, output_dir=OUTPUT_DIR,
                                   ext_dir=PI_EXT_DIR, omms_ext=OMMS_EXT)
     omms = any(s["arm"] in ("M", "P") for s in seqs)
     if omms and not OMMS_EXT.exists():
-        print("The OMMS Pi extension is not built (dist/adapters/pi/extension.js). Run bun run build.")
-        return 2
-    if not (REAL_PI_AGENT_DIR / "auth.json").exists() and not os.environ.get("ANTHROPIC_API_KEY"):
-        print("Pi has no stored credential and ANTHROPIC_API_KEY is not set.")
-        return 2
+        return fail("The OMMS Pi extension is not built (dist/adapters/pi/extension.js). Run bun run build.")
+    providers = needed_providers(seqs, plan)
+    if not (REAL_PI_AGENT_DIR / "auth.json").exists() and not env_keys_ready(providers):
+        missing = [runlib.PROVIDER_ENV[p] for p in sorted(providers) if p in runlib.PROVIDER_ENV and not os.environ.get(runlib.PROVIDER_ENV[p])]
+        return fail(f"Pi has no stored credential and {', '.join(missing)} is not set.")
     done = runlib.done_keys(OUTPUT_DIR / "rows.jsonl")
     if not args.resume and (any(k[0] == phase for k in done) or any(s["dir"].exists() for s in seqs)):
-        print(f"{phase} output already exists. Pass --resume to continue it.")
-        return 2
+        return fail(f"{phase} output already exists. Pass --resume to continue it.")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    ledger = OUTPUT_DIR / "spending.json"
-    budget = Budget(ledger, OUTPUT_DIR, plan["experiment_id"], plan["budget"]["ceiling"], resume=ledger.exists())
-    overrun = runlib.overrun_total(OUTPUT_DIR / "budget-overruns.jsonl")
-    if budget.used + overrun > plan["budget"]["ceiling"]:
-        print("Spent (ledger plus budget-overruns.jsonl) is past the budget ceiling. Not starting.")
-        return 3
+    specs = [(None, "spending.json", "budget-overruns.jsonl", plan["experiment_id"], plan["budget"]["ceiling"])]
+    specs += [(p, f"spending-{p}.json", f"budget-overruns-{p}.jsonl", f"{plan['experiment_id']}:{p}", lim)
+              for p, lim in plan["budget"].get("ceilings_by_provider", {}).items() if p in providers]
+    ledgers = {k: Budget(OUTPUT_DIR / f, OUTPUT_DIR, fp, lim, resume=(OUTPUT_DIR / f).exists()) for k, f, _, fp, lim in specs}
+    overruns = {k: runlib.overrun_total(OUTPUT_DIR / of) for k, _, of, _, _ in specs}
+    if any(ledgers[k].used + overruns[k] > ledgers[k].state["limit"] for k in ledgers):
+        return fail("Spent (ledger plus overruns) is past the budget ceiling. Not starting.", 3)
     cache = shared_cache(omms)
     if cache is None:
-        print("The embedding model did not download. Check the network, then run again.")
-        return 2
-    run_record(argv, cache)
+        return fail("The embedding model did not download. Check the network, then run again.")
+    run_record(argv, cache, providers)
     sweep_containers()
-    run = Run(phase, plan, surviving, budget, done, cache, overrun)
+    run = Run(phase, plan, surviving, ledgers, overruns, done, cache)
     stopped = False
     with concurrent.futures.ThreadPoolExecutor(plan["design"]["parallel_sequences"]) as pool:
         for future in [pool.submit(run_sequence, run, s) for s in seqs]:
@@ -467,10 +471,7 @@ def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -
                 future.result()
             except BudgetStop:
                 stopped = True
-    if stopped:
-        print("Budget ceiling reached: stopped before the next turn. Rows so far are kept.")
-        return 3
-    return 0
+    return fail("Budget ceiling reached: stopped before the next turn. Rows so far are kept.", 3) if stopped else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -489,8 +490,7 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_manifest(plan)
     lock = runlib.try_lock(OUTPUT_DIR / ".lock")
     if lock is None:
-        print("Another runner is already running on this output folder. Wait for it to finish.")
-        return 2
+        return fail("Another runner is already running on this output folder. Wait for it to finish.")
     with lock:
         return cmd_run(args.command, plan, args, argv)
 

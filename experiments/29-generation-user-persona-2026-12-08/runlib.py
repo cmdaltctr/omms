@@ -21,7 +21,7 @@ from pathlib import Path
 
 TIERS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 USAGE_KEYS = (*TIERS, "requests")
-# One constant for the SWE-bench image name; a container spike may change it.
+PROVIDER_ENV = {"anthropic": "ANTHROPIC_API_KEY", "google": "GEMINI_API_KEY"}
 IMAGE_TEMPLATE = "swebench/sweb.eval.x86_64.{key}:latest"
 WINDOW_RULE = (
     "Per repository, sort the tasks by created_at then instance_id. The main window is the "
@@ -198,13 +198,19 @@ def omms_config(capture_model: str, env_key_present: bool) -> dict:
     return config
 
 
+def model_provider(model: str, rate_card: dict) -> str:
+    """Provider prefix for Pi's --model flag and per-provider credentials/ceilings."""
+    entry = rate_card.get(model)
+    return entry.get("provider", "anthropic") if isinstance(entry, dict) else "anthropic"
+
+
 def pi_argv(pi_bin: str, *, model: str, thinking: str, tools: list[str], session_dir: str,
-            extensions: list[str], prompt: str, session: str | None = None) -> list[str]:
+            extensions: list[str], prompt: str, session: str | None = None, provider: str = "anthropic") -> list[str]:
     """Clean headless Pi command line. Extension order is handler order."""
+    ref = model if "/" in model else f"{provider}/{model}"
     argv = [pi_bin, "-p", "--mode", "json", "--offline", "--no-extensions", "--no-skills",
             "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes", "--no-approve",
-            "--session-dir", session_dir, "--model", f"anthropic/{model}", "--thinking", thinking,
-            "--tools", ",".join(tools)]
+            "--session-dir", session_dir, "--model", ref, "--thinking", thinking, "--tools", ",".join(tools)]
     for ext in extensions:
         argv += ["-e", ext]
     if session:
@@ -213,24 +219,18 @@ def pi_argv(pi_bin: str, *, model: str, thinking: str, tools: list[str], session
 
 
 def pi_env(base: dict, *, home: str, study_dir: str, persona: bool, container: str,
-           docker_bin: str, persona_settings: dict) -> dict:
+           docker_bin: str, persona_settings: dict, persona_provider: str = "anthropic") -> dict:
     """Environment for one Pi turn: scratch home, study switches, OMMS background work off."""
     drop = {"ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "STUDY_PERSONA", "STUDY_ACTIVATE"}
     env = {k: v for k, v in base.items() if k not in drop}
     env.update({
-        "HOME": home,
-        "PI_CODING_AGENT_DIR": f"{home}/.pi/agent",
-        "STUDY_DIR": study_dir,
-        "STUDY_CONTAINER": container,
-        # plan.json is the one source for the persona model and budget.
-        "STUDY_PERSONA_MODEL": f"anthropic/{persona_settings['model']}",
+        "HOME": home, "PI_CODING_AGENT_DIR": f"{home}/.pi/agent", "STUDY_DIR": study_dir,
+        "STUDY_CONTAINER": container, "DOCKER_BIN": docker_bin,
+        "STUDY_PERSONA_MODEL": f"{persona_provider}/{persona_settings['model']}",
         "STUDY_PERSONA_BUDGET": str(persona_settings["inject_budget_tokens"]),
         "STUDY_PERSONA_CONFIRM_AFTER": str(persona_settings["confirm_after_sessions"]),
         "STUDY_PERSONA_DISJOINT": "on" if persona_settings["require_disjoint_files"] else "off",
-        "DOCKER_BIN": docker_bin,
-        "OMMS_DISABLE_AUTO_BACKFILL": "1",
-        "OMMS_DISABLE_UPDATE_CHECK": "1",
-        "OMMS_DISABLE_WEB_AUTOSTART": "1",
+        "OMMS_DISABLE_AUTO_BACKFILL": "1", "OMMS_DISABLE_UPDATE_CHECK": "1", "OMMS_DISABLE_WEB_AUTOSTART": "1",
     })
     if persona:
         env["STUDY_PERSONA"] = "on"

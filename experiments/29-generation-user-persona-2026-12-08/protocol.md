@@ -41,7 +41,7 @@ The container shell extension loads first in every arm.
 **Fixed settings.**
 
 - Pi coding agent, headless, one new session per task, version recorded in each run record.
-- Agent models `claude-haiku-5-5` and `claude-sonnet-5-5`, thinking level pinned in `plan.json`.
+- Agent models `claude-sonnet-5-5` (Anthropic) and `gemini-4-hydrogen` (Google), thinking level pinned in `plan.json`.
 - OMMS at the commit recorded in each run record, shipped retrieval and embedding defaults, capture model `claude-haiku-5-5`. Profile learning, profile injection, skill learning, backfill and the update check are off.
 - Persona model `claude-haiku-5-5`, confirmation after 2 sessions with non-overlapping changed files, 400-token injection budget. `plan.json` holds these values and the runner passes them to the extension.
 - One scratch home per sequence. Every scratch home links to one embedding cache, which the runner fills before the first sequence with OMMS. The agent's shell runs in the task's SWE-bench container with no network.
@@ -76,9 +76,10 @@ Run every command from the repository root. Each paid step needs the operator's 
 3. Prepare the machine:
    - Start the container engine. Set `DOCKER_BIN` if the command is not `docker`, and `DOCKER_HOST` if the engine's socket is not the default.
    - If `docker pull` fails with a credential-helper error, point `DOCKER_CONFIG` at an empty folder.
-   - Export `ANTHROPIC_API_KEY` in the shell that starts the runner. The scratch homes then hold no link to Pi's credential file, which the agent's file tools could otherwise follow. Without the variable the runner falls back to that link. The run record says which route was used.
-   - Check the credential with one cheap request (paid, under one cent):
-     `env -u ANTHROPIC_BASE_URL pi -p --mode json --offline --no-extensions --model anthropic/claude-haiku-5-5 --thinking off --tools read "Reply with OK." </dev/null`
+   - Export `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in the shell that starts the runner. The scratch homes then hold no link to Pi's credential file, which the agent's file tools could otherwise follow. Without the variables the runner falls back to that link. The run record says which route was used.
+   - Check both credentials with one cheap request each (paid, under one cent each):
+     `env -u ANTHROPIC_BASE_URL -u ANTHROPIC_OAUTH_TOKEN pi -p --mode json --offline --no-extensions --model anthropic/claude-haiku-5-5 --thinking off --tools read "Reply with OK." </dev/null`
+     `pi -p --mode json --offline --no-extensions --model google/gemini-4-hydrogen --thinking medium --tools read "Reply with OK." </dev/null`
      The last assistant message must not have `stopReason` `error`.
 4. Build the task manifest (network, no cost): `python3 experiments/29-generation-user-persona-2026-12-08/run.py manifest`
 5. Pin the manifest checksum in `plan.json` (`frozen`: `{"file": "tasks.json", "sha256": …}`, the `tasks_sha256` value in the file), then commit `protocol.md`, `plan.json` and `tasks.json`. The runner refuses to start without a matching pin.

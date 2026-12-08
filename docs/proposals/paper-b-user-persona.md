@@ -17,7 +17,7 @@ Status: research proposal, version 2, 2026-12-08. It replaces the November draft
 | P. Persona        | Arm M plus the persona.                                                                            |
 | O. Oracle         | No memory. Every preference is written into every task prompt. This is the ceiling, and its price. |
 
-**Design.** One sequence is 12 real issues from SWE-bench Verified: 4 from Django, 4 from scikit-learn, 4 from Sphinx. The repository changes twice. A scripted user sends at most one correction per task. Rules over the patch and the final message decide which preferences the first answer broke. Two models (`claude-haiku-5-5` and `claude-sonnet-5-5`), 4 arms, 3 repeats: 288 task runs.
+**Design.** One sequence is 12 real issues from SWE-bench Verified: 4 from Django, 4 from scikit-learn, 4 from Sphinx. The repository changes twice. A scripted user sends at most one correction per task. Rules over the patch and the final message decide which preferences the first answer broke. Two coding models from two providers (`claude-sonnet-5-5` on Anthropic and `gemini-4-hydrogen` on Google), 4 arms, 3 repeats: 288 task runs.
 
 **What the paper claims.** A controlled, quantitative test of a learned preference file in a coding agent across a change of repository, with a no-memory control, a project-memory control and an oracle, graded by rules and priced by token tier. It does not claim the first such mechanism. Visual Studio Copilot "memories" already writes detected preferences into user-level instruction files, and VS Code Copilot keeps user-scoped memories across workspaces. No evaluation of either mechanism was found (section 13).
 
@@ -29,11 +29,11 @@ Status: research proposal, version 2, 2026-12-08. It replaces the November draft
 | ------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Depends on Paper A's harness, ledger and windows | Stands alone                                  | Paper A's main question was covered by four preprints in late 2026 (section 13).           |
 | Two harnesses: Pi and Claude Code                | Pi only                                       | Pi waits for memory capture before it exits. One harness halves the build.                 |
-| One model                                        | Two models                                    | Haiku runs cost a few cents, so a second model is nearly free and tests generality.        |
+| One model                                        | Two models across two providers               | Comparing Sonnet 5.5 and Gemini 4 Hydrogen tests generality across model families.         |
 | Persona built inside OMMS                        | Persona built as experiment code              | No product change is needed to answer the question. A product version can follow.          |
 | 10 fixed preferences                             | Pool of 16, filtered by a pilot to at most 10 | Several of the first 10 are rarely broken by default, so there was nothing to learn.       |
 | Pass rate as a required safety measure           | Pass rate graded locally from saved patches   | The harness already runs the task containers under Kiri; local grading costs no API spend. |
-| Capture model `deepseek-flash`                   | Capture model `claude-haiku-5-5`              | One provider, one key, one rate card.                                                      |
+| Capture model `deepseek-flash`                   | Capture model `claude-haiku-5-5`              | Cheap, fixed side-call model across every arm so capture and persona calls stay under $10. |
 
 ## 3. Hypotheses and tests
 
@@ -111,7 +111,7 @@ From the SWE-bench Verified test split, per repository: sort by creation time, t
 ## 5. Arms and settings
 
 - **Harness.** The Pi coding agent, headless, one new session per task. Version pinned and recorded.
-- **Agent models.** `claude-haiku-5-5` and `claude-sonnet-5-5`, through the Anthropic API, thinking level pinned.
+- **Agent models.** `claude-sonnet-5-5` (Anthropic API) and `gemini-4-hydrogen` (Google Gemini API), thinking level pinned to `medium`.
 - **OMMS (arms M and P).** As shipped, with its default retrieval and embedding settings. Profile learning, profile injection, skill learning, history backfill and the update check are off. The capture model is `claude-haiku-5-5`. One scratch home per sequence, so no real data is read or written.
 - **Why the shipped profile and global retrieval are off.** OMMS already learns a user profile, and can also search across all projects (`all-projects` scope). Both are retrieval-gated by similarity against the task prompt. A standing preference such as "state the test command" seldom resembles a bug description, and _MemPABench_ (arXiv 2610.30485) already shows that retrieval-based memory fails to outperform no memory on interaction preferences. The persona is a different mechanism (always-injected confirmed items under a small budget), so the shipped profile stays off to keep arm M clean.
 - **The persona (arm P).**
@@ -125,16 +125,16 @@ From the SWE-bench Verified test split, per repository: sort by creation time, t
 
 ## 6. Runs, budget and schedule
 
-| Stage | Runs                                                      | Models | Estimated API cost |
-| ----- | --------------------------------------------------------- | ------ | ------------------ |
-| Pilot | 12 tasks, arm N, no correction turn: 24 runs              | both   | $10 to $20         |
-| Check | 12 pilot tasks, arms M and P, with corrections: 24 runs   | Haiku  | $2 to $6           |
-| Main  | 12 tasks × 4 arms × 3 repeats: 144 runs, plus corrections | Haiku  | $10 to $40         |
-| Main  | 12 tasks × 4 arms × 3 repeats: 144 runs, plus corrections | Sonnet | $75 to $190        |
+| Stage | Runs                                                      | Models                     | Estimated API cost |
+| ----- | --------------------------------------------------------- | -------------------------- | ------------------ |
+| Pilot | 12 tasks, arm N, no correction turn: 24 runs              | Sonnet 5.5, Hydrogen       | $12 to $25         |
+| Check | 12 pilot tasks, arms M and P, with corrections: 24 runs   | Haiku 5.5                  | $2 to $6           |
+| Main  | 12 tasks × 4 arms × 3 repeats: 144 runs, plus corrections | Sonnet 5.5 (Anthropic)     | $75 to $180        |
+| Main  | 12 tasks × 4 arms × 3 repeats: 144 runs, plus corrections | Gemini 4 Hydrogen (Google) | $45 to $95         |
 
-The ceiling is $190 of a $200 credit. Prices are from the Anthropic rate card read on 2026-12-07: Sonnet 5.5 at $2.00 input, $10.00 output, $0.10 cache read, $2.50 and $4.00 cache write per million tokens; Haiku 5.5 at $0.10, $0.50, $0.01, $0.125 and $0.20. A Haiku request whose prompt passes 100,000 tokens costs 5 times as much.
+The ceilings are tracked per provider: $190 on Anthropic (including a $10 reserve for Haiku 5.5 capture, persona and check calls) and $90 on Google, for a $280 combined ceiling. Prices were verified on 2026-12-08: Sonnet 5.5 at $2.00 input, $10.00 output, $0.10 cache read, $2.50 and $4.00 cache write per million tokens; Haiku 5.5 at $0.10, $0.50, $0.01, $0.125 and $0.20 (5 times on prompts over 100,000 tokens); Gemini 4 Hydrogen at $1.50 input, $7.50 output (including thinking), $0.075 cache read and $0 cache write.
 
-**Fallback, fixed now.** Let c be the mean Sonnet cost per pilot run times 1.25, the allowance for a correction turn. If 144 × c would pass what is left of the ceiling after a $40 Haiku reserve, the Sonnet main run drops arm N (108 runs) and E4 is reported for Haiku only. If 108 × c still passes it, Sonnet runs 2 repeats. The change is recorded as a plan amendment before the main run.
+**Fallback, fixed now.** For each agent model, let c be its mean pilot cost times 1.25, the allowance for a correction turn. If 144 × c would pass that provider's remaining ceiling (after the $10 Anthropic side-call reserve), that model drops arm N (108 runs) and E4 is reported for the other model only. If 108 × c still passes it, that model runs 2 repeats. The change is recorded as a plan amendment before the main run.
 
 **Schedule.** Pilot and mechanics check on day 1 and 2. Freeze on day 3. Main runs on days 3 to 5, four sequences at a time. Reruns of failed infrastructure only on day 6.
 
@@ -245,12 +245,12 @@ The preference pool and rules, the task manifest, the frozen plan, the persona f
 
 Recorded 2026-12-08. Items 1 to 5 may change before the main run and not after.
 
-| #   | Decision     | Choice                                             | Reason                                                                       |
-| --- | ------------ | -------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 1   | Harness      | Pi only                                            | Capture finishes before the process exits; one harness to build.             |
-| 2   | Models       | `claude-haiku-5-5` and `claude-sonnet-5-5`         | Breadth for little cost.                                                     |
-| 3   | Persona home | Experiment code, not `src/`                        | Answers the question with no product change.                                 |
-| 4   | Preferences  | Pool of 16, pilot keeps at most 10                 | Removes preferences with nothing to learn and keeps patch rules in the pool. |
-| 5   | Budget       | $190 ceiling with a fixed fallback                 | A $200 credit that expires.                                                  |
-| 6   | Ethics       | Public tasks and a simulated user need no approval | No volunteer data.                                                           |
-| 7   | Venue        | UMAP 2027 short paper, then EASE 2027 short papers | Topic fit, then tolerance of simulated users.                                |
+| #   | Decision     | Choice                                             | Reason                                                                               |
+| --- | ------------ | -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1   | Harness      | Pi only                                            | Capture finishes before the process exits; one harness to build.                     |
+| 2   | Models       | `claude-sonnet-5-5` and `gemini-4-hydrogen`        | Cross-provider generality at the same coding-model tier; Haiku stays for side calls. |
+| 3   | Persona home | Experiment code, not `src/`                        | Answers the question with no product change.                                         |
+| 4   | Preferences  | Pool of 16, pilot keeps at most 10                 | Removes preferences with nothing to learn and keeps patch rules in the pool.         |
+| 5   | Budget       | $190 Anthropic + $90 Google ceilings with fallback | Separate Anthropic and Google credits with per-provider ledgers.                     |
+| 6   | Ethics       | Public tasks and a simulated user need no approval | No volunteer data.                                                                   |
+| 7   | Venue        | UMAP 2027 short paper, then EASE 2027 short papers | Topic fit, then tolerance of simulated users.                                        |

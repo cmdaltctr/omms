@@ -6,7 +6,7 @@ Experiment 29 asks one question: does a persona learned from a user's correction
 
 OMMS has a user profile today. It cannot stand in for the persona. It injects a profile item only when a project memory also matched the prompt and the item passes a similarity check against the prompt (`src/core/retrieval.ts`, `src/services/user-profile/profile-context.ts`). A standing preference such as "add a regression test" seldom resembles an issue description, so it would seldom be injected.
 
-The study runs on one host, the Pi coding agent, with an Anthropic API key. OMMS runs as shipped. Nothing in `src/` or `web/` changes.
+The study runs on one host, the Pi coding agent, across two model providers (`anthropic/claude-sonnet-5-5` and `google/gemini-4-hydrogen`, with `anthropic/claude-haiku-5-5` fixed for capture, persona extraction and the mechanics check). OMMS runs as shipped. Nothing in `src/` or `web/` changes.
 
 ## Goals / Non-Goals
 
@@ -124,7 +124,7 @@ Each task is a new Pi session with at most two turns: the task prompt, then one 
 7. reads token usage for both turns, the OMMS capture attempts and the persona usage, and prices them with the rate card in `plan.json`;
 8. appends one row to `output/rows.jsonl` and writes the checkpoint.
 
-The runner never starts a paid request before it has appended a run record and reserved worst-case cost in the budget ledger (`experiments/spending.py`). It stops when the next reservation would pass the ceiling in `plan.json`. A turn that costs more than its reservation books the excess as a second ledger entry. If the ledger refuses that entry, the excess goes to `output/budget-overruns.jsonl`, counts as spent, and the runner stops. A later start refuses when the ledger plus the overruns pass the ceiling.
+The runner never starts a paid request before it has appended a run record and reserved worst-case cost in the combined budget ledger (`experiments/spending.py`) and the matching per-provider ledger (`output/spending-<provider>.json` when `ceilings_by_provider` is set in `plan.json`). It stops when the next reservation would pass either ceiling. A turn that costs more than its reservation books the excess as a second ledger entry. If the ledger refuses that entry, the excess goes to `output/budget-overruns.jsonl` (and `budget-overruns-<provider>.jsonl`), counts as spent, and the runner stops. A later start refuses when any ledger plus its overruns pass its ceiling.
 
 Before each task the runner copies the OMMS store and the study files of the sequence to `task-snapshot/` and writes `in-progress.json`. It restores that copy before every retry, after an exhausted `infra_error` task, and on `--resume` when the marker names the same task. Neither a retry nor a later task therefore builds on memory that a failed attempt wrote. The marker goes when the row is written. Any error inside one attempt counts as an infrastructure failure and the sequence carries on; a budget stop and an interrupt still end it.
 
@@ -142,13 +142,13 @@ One Pi turn is this command, run in the task's working folder with standard inpu
 
 ```text
 pi -p --mode json --offline --no-extensions --no-skills --no-prompt-templates --no-context-files
-   --no-mcp --no-themes --no-approve --session-dir <sequence>/sessions --model anthropic/<model>
+   --no-mcp --no-themes --no-approve --session-dir <sequence>/sessions --model <provider>/<model>
    --thinking medium --tools read,edit,write,bash,grep,find,ls
    -e pi-ext/container-shell.ts [-e dist/adapters/pi/extension.js] -e pi-ext/study-extension.ts
    [--session <id>] "<prompt>"
 ```
 
-`HOME` and `PI_CODING_AGENT_DIR` point into the sequence's scratch home. That home holds an OMMS config file, a link to the shared embedding cache and nothing else from the operator's machine, when `ANTHROPIC_API_KEY` is set. This is the recommended route: Pi's file tools run on the host and could follow a link. Without the variable the home also holds a link to Pi's credential file. The run record says which route was used (`credential`).
+`HOME` and `PI_CODING_AGENT_DIR` point into the sequence's scratch home. That home holds an OMMS config file, a link to the shared embedding cache and nothing else from the operator's machine, when the required API keys (`ANTHROPIC_API_KEY`, and `GEMINI_API_KEY` for Google models) are set. This is the recommended route: Pi's file tools run on the host and could follow a link. Without the environment keys the home also holds a link to Pi's credential file. The run record says which route was used (`credential`).
 
 Every scratch home links to one embedding cache, `output/embedding-cache/`. Before any sequence with OMMS starts, the runner fills an empty cache with one OMMS search in a scratch home (`node dist/cli/index.js memory search warm`), and stops if the model does not arrive. The run record holds the SHA-256 of each model file.
 

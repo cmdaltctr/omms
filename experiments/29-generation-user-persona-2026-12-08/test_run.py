@@ -20,7 +20,7 @@ import rules  # noqa: E402
 import run  # noqa: E402
 import runlib  # noqa: E402
 
-HAIKU, SONNET = "claude-haiku-5-5", "claude-sonnet-5-5"
+HAIKU, SONNET, HYDROGEN = "claude-haiku-5-5", "claude-sonnet-5-5", "gemini-4-hydrogen"
 PLAN = json.loads((E / "plan.json").read_text(encoding="utf-8"))
 POOL = [p["id"] for p in rules.load_preferences()]
 
@@ -755,6 +755,39 @@ def test_pi_env_strips_anthropic_oauth_and_auth_tokens():
     assert env["ANTHROPIC_API_KEY"] == "k"
     for blocked in ("ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"):
         assert blocked not in env
+
+
+def test_price_gemini_hydrogen():
+    usage = [req(input=1000, output=2000, cache_read=10000, cache_write_5m=0, cache_write_1h=0)]
+    # 1000*1.5 + 2000*7.5 + 10000*0.075 = 17250 per million
+    assert runlib.price(usage, HYDROGEN, PLAN["rate_card"]) == pytest.approx(0.01725)
+
+
+def test_google_model_passes_google_provider_and_checks_gemini_key(exp, monkeypatch):
+    exp.plan(models=[HYDROGEN], arms=["N"])
+    exp.freeze(["regression_test"])
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    (exp.dir.parent / "real-pi" / "auth.json").unlink()
+    assert run.main(["main", "--limit", "1"]) == 2
+    assert exp.pi_calls() == []
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    assert run.main(["main", "--limit", "1"]) == 0
+    (call,) = exp.pi_calls()
+    assert call["argv"][call["argv"].index("--model") + 1] == f"google/{HYDROGEN}"
+    auth = exp.dir / "output/main" / HYDROGEN / "N-r1/home/.pi/agent/auth.json"
+    assert not os.path.lexists(auth)
+
+
+def test_provider_ceiling_stops_before_exceeding_google_credit(exp, monkeypatch):
+    plan = exp.plan(models=[HYDROGEN], arms=["N"])
+    plan["budget"]["ceiling"] = 280.0
+    plan["budget"]["ceilings_by_provider"] = {"anthropic": 190.0, "google": 1.0}  # below Hydrogen reserve
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
+    exp.freeze(["regression_test"])
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    assert run.main(["main", "--limit", "1"]) == 3
+    assert exp.pi_calls() == [] and exp.rows() == []
+
 
 
 
