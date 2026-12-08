@@ -695,3 +695,29 @@ def test_injected_is_the_first_turns_line(exp, monkeypatch):
     (row,) = exp.rows()
     assert row["correction_sent"] is True and row["injected"]["omms_chars"] == 55
 
+
+def test_exhausted_infra_error_restores_memory_before_next_task(exp, monkeypatch):
+    exp.plan(arms=["P"])
+    exp.freeze(["regression_test"])
+    real_grade = rules.grade
+    calls = 0
+
+    def fail_task_one(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        # Two attempts on task 1 fail after turn 1 has already written capture and study state.
+        if calls <= 2:
+            raise RuntimeError("post-turn failure")
+        return real_grade(*args, **kwargs)
+
+    monkeypatch.setattr(rules, "grade", fail_task_one)
+    assert run.main(["main", "--limit", "2"]) == 0
+    rows = exp.rows()
+    assert [r["status"] for r in rows] == ["infra_error", "ok"]
+    # Task 1's failed attempts must not leak into the sequence's OMMS store or study logs.
+    assert exp.capture_rows("P") == 1
+    study = exp.dir / "output/main" / HAIKU / "P-r1/study"
+    assert len((study / "injections.jsonl").read_text().splitlines()) == 1
+    assert len((study / "persona-usage.jsonl").read_text().splitlines()) == 1
+
+

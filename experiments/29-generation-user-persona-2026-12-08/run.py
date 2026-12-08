@@ -392,6 +392,7 @@ def run_sequence(run: Run, seq: dict) -> None:
                 last = str(error) if isinstance(error, InfraError) else f"{type(error).__name__}: {error}"
             failed_usd += tally["usd"]
         else:
+            runlib.restore_task_state(seq["dir"])
             row, patch = runlib.infra_row(run.phase, seq, item, last, started_at), None
         run.write_row(runlib.with_attempts(row, attempt, failed_usd), patch)
         runlib.end_task(seq["dir"])
