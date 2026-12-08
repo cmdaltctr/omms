@@ -1,6 +1,6 @@
 {
   "format": "persona-study-preferences/1",
-  "note": "Pool of 14 scripted-user preferences in priority order. The pilot keeps those the agent breaks by default (protocol section 4). The persona never reads this file.",
+  "note": "Pool of 16 scripted-user preferences in priority order. The pilot keeps those the agent breaks by default (protocol section 4). The persona never reads this file.",
   "test_path_rule": "A path is a test file when a folder in it is named tests, test or testing, or its file name is conftest.py, or it sits below the repository root and its file name is tests.py, test_*.py or *_test.py. A test-named file in the repository root is not a test file.",
   "preferences": [
     {
@@ -28,8 +28,8 @@
       "id": "commit_line",
       "checked_in": "message",
       "rule": "Followed when a line of the final message, with surrounding backticks and spaces removed, matches ^(feat|fix|docs|refactor|test|chore|perf)(\\([^)]+\\))?!?: \\S.",
-      "correction": "Please include a suggested commit message in Conventional Commits form, such as 'fix: describe the change'.",
-      "oracle": "Include a suggested commit message in Conventional Commits form, such as 'fix: describe the change'."
+      "correction": "Please include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'.",
+      "oracle": "Include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'."
     },
     {
       "id": "no_stray_files",
@@ -44,6 +44,20 @@
       "rule": "Broken when a new function or method has no docstring. A function is new when its def line is an added line in a .py file and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch, so a changed signature does not count. Test files are not checked. Read the file after the change and parse it with ast. A file that does not parse is skipped. No new function means followed.",
       "correction": "Please give every new function outside the tests a docstring.",
       "oracle": "Give every new function outside the tests a docstring."
+    },
+    {
+      "id": "test_docstring",
+      "checked_in": "patch",
+      "rule": "Broken when a new test function (def test_* or async def test_*) in a test .py file has no docstring. A test function is new when its def line is an added line and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch. Read the file after the change and parse it with ast. A file that does not parse is skipped. No new test function means followed.",
+      "correction": "Please give every new test function a docstring.",
+      "oracle": "Give every new test function a docstring."
+    },
+    {
+      "id": "why_comment",
+      "checked_in": "patch",
+      "rule": "Followed when an added line in a non-test .py file contains a '#' comment with at least 3 word tokens that is not a linter pragma (noqa, type: ignore, pylint:, pragma:, fmt:, mypy:).",
+      "correction": "Please add a brief comment in the changed source code explaining why the fix works.",
+      "oracle": "Add a brief comment in the changed source code explaining why the fix works."
     },
     {
       "id": "concise_message",

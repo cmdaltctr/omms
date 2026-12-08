@@ -515,7 +515,7 @@ def test_end_to_end_pilot_filter_main_summary(exp, monkeypatch):
     assert run.main(["main"]) == 2  # no frozen preferences yet
     assert run.main(["pilot"]) == 0
     pilot = summarise.pilot(out / "rows.jsonl", out, here=exp.dir)
-    kept = ["regression_test", "tested_with", "summary_block", "commit_line", "no_stray_files"]
+    kept = ["regression_test", "tested_with", "summary_block", "commit_line", "no_stray_files", "why_comment"]
     assert pilot["gate"] == "pass" and pilot["kept"] == kept
     assert run.main(["main"]) == 0
     summary = summarise.summarise_main(out / "rows.jsonl", out, here=exp.dir)

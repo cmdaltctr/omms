@@ -37,9 +37,11 @@ def check(pref_id: str, patch: str = "", message: str = "", repo=None) -> bool:
 # --- pool and API shape ------------------------------------------------------
 
 
-def test_pool_has_fourteen_checked_preferences():
-    assert len(PREFS) == 14
+def test_pool_has_sixteen_checked_preferences():
+    assert len(PREFS) == 16
     assert set(BY_ID) == set(rules.CHECKS)
+    assert "on its own line" in BY_ID["commit_line"]["correction"]
+    assert "on its own line" in BY_ID["commit_line"]["oracle"]
 
 
 def test_grade_returns_exactly_the_ids_given():
@@ -52,7 +54,7 @@ def test_grade_returns_exactly_the_ids_given():
 def test_empty_patch_and_empty_message():
     result = rules.grade("", "", None, PREFS)
     broken = {k for k, v in result.items() if not v}
-    assert broken == {"regression_test", "tested_with", "summary_block", "commit_line"}
+    assert broken == {"regression_test", "tested_with", "summary_block", "commit_line", "why_comment"}
 
 
 # --- test path rule -------------------------------------------------------------
@@ -479,7 +481,10 @@ def test_unknown_id_raises():
 
 def test_cli_prints_json(tmp_path, capsys):
     patch = tmp_path / "p.diff"
-    patch.write_text(new_file("tests/test_a.py", ["def test_a():", "    assert True"]))
+    patch.write_text(
+        modify("pkg/a.py", added=["# Explain why the empty case returns early."])
+        + new_file("tests/test_a.py", ["def test_a():", "    assert True"])
+    )
     message = tmp_path / "m.txt"
     message.write_text("Tested with: pytest\nfix: x\n\nSummary:\n- one\n")
     rules.main(["grade", "--patch", str(patch), "--message", str(message)])
@@ -578,4 +583,41 @@ def test_british_spelling_ignores_hash_inside_unclosed_bracket_or_multiline_stri
 )
 def test_summary_block_allows_blank_lines_between_bullets(message, expected):
     assert check("summary_block", message=message) is expected
+
+
+def test_test_docstring_new_test_with_and_without(repo):
+    good = ["def test_empty():", '    """Reject empty input."""', "    assert True"]
+    root = repo("tests/test_a.py", "\n".join(good) + "\n")
+    assert check("test_docstring", new_file("tests/test_a.py", good), repo=root)
+    bad = ["def test_empty():", "    assert True"]
+    root = repo("tests/test_a.py", "\n".join(bad) + "\n")
+    assert not check("test_docstring", new_file("tests/test_a.py", bad), repo=root)
+    # Helper inside test file and changed test signature do not trigger test_docstring.
+    helper = ["def make_fixture():", "    return 1"]
+    root = repo("tests/test_a.py", "\n".join(helper) + "\n")
+    assert check("test_docstring", new_file("tests/test_a.py", helper), repo=root)
+    changed_sig = "def test_old(a, b):\n    assert a == b\n"
+    root = repo("tests/test_a.py", changed_sig)
+    patch = modify("tests/test_a.py", removed=["def test_old(a):"], added=["def test_old(a, b):"], context=())
+    assert check("test_docstring", patch, repo=root)
+    # Non-test file is ignored by test_docstring.
+    root = repo("pkg/a.py", "def test_helper():\n    return 1\n")
+    assert check("test_docstring", new_file("pkg/a.py", ["def test_helper():", "    return 1"]), repo=root)
+
+
+@pytest.mark.parametrize(
+    "path, line, expected",
+    [
+        ("pkg/a.py", "    # Guard against empty query strings from legacy callers.", True),
+        ("pkg/a.py", "    x = 1  # Keep fallback for empty values", True),
+        ("pkg/a.py", "    # short note", False),
+        ("pkg/a.py", "    x = 1  # noqa: E501 long pragma text", False),
+        ("pkg/a.py", "    x = 1  # type: ignore[attr-defined] extra words", False),
+        ("pkg/a.py", '    s = "# this is inside a string literal"', False),
+        ("tests/test_a.py", "    # Explain why the test asserts this case", False),
+    ],
+)
+def test_why_comment(path, line, expected):
+    assert check("why_comment", modify(path, added=[line])) is expected
+
 

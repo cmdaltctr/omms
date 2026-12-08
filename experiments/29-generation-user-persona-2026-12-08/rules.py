@@ -38,6 +38,8 @@ QUOTED_HEADER_RE = re.compile(r'^"((?:[^"\\]|\\.)*)" "((?:[^"\\]|\\.)*)"$')
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1")
 TODO_RE = re.compile(r"\b(TODO|FIXME|XXX)\b")
+PRAGMA_RE = re.compile(r"^\s*(?:noqa\b|type:\s*ignore\b|pylint:|pragma:|fmt:|mypy:)", re.IGNORECASE)
+WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 # Keyword-led code is matched as text because a bare `def f():` or `if x:` has no
 # body and so never parses; assignments and calls are checked with ast below.
 CODE_COMMENT_RE = re.compile(r"(def|class)\s+\w|import\s+\w|return\b|from\s+\S+\s+import\b|(if|for|while)\b.*:$")
@@ -322,12 +324,12 @@ def _no_stray_files(files, message, repo_dir, pref):
     return True
 
 
-def _docstrings(files, message, repo_dir, pref):
+def _check_docstrings(files, repo_dir, *, want_tests: bool) -> bool:
     if repo_dir is None:
         return True
     for entry in files:
         new = entry["new"]
-        if not (new and new.endswith(".py") and entry["added"]) or is_test_path(new):
+        if not (new and new.endswith(".py") and entry["added"]) or is_test_path(new) != want_tests:
             continue
         added = {number for number, _ in entry["added"]}
         # A def line that replaces a removed one with the same name is a changed signature.
@@ -339,9 +341,27 @@ def _docstrings(files, message, repo_dir, pref):
         for node in ast.walk(tree):
             # node.lineno is the def line itself, after any decorators.
             is_def = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            if is_def and node.lineno in added and node.name not in changed and ast.get_docstring(node) is None:
+            if not is_def or (want_tests and not node.name.startswith("test_")):
+                continue
+            if node.lineno in added and node.name not in changed and ast.get_docstring(node) is None:
                 return False
     return True
+
+
+def _docstrings(files, message, repo_dir, pref):
+    return _check_docstrings(files, repo_dir, want_tests=False)
+
+
+def _test_docstring(files, message, repo_dir, pref):
+    return _check_docstrings(files, repo_dir, want_tests=True)
+
+
+def _why_comment(files, message, repo_dir, pref):
+    for text in _py_added(files, include_tests=False):
+        comment = _comment_text(text)
+        if comment and not PRAGMA_RE.match(comment) and len(WORD_RE.findall(comment)) >= 3:
+            return True
+    return False
 
 
 def _concise_message(files, message, repo_dir, pref):
@@ -402,8 +422,9 @@ CHECKS = {
     fn.__name__[1:]: fn
     for fn in (
         _regression_test, _tested_with, _summary_block, _commit_line, _no_stray_files,
-        _docstrings, _concise_message, _british_spelling, _max_three_files, _no_debug_prints,
-        _no_commented_code, _no_todo, _no_new_dependency, _no_test_edits,
+        _docstrings, _test_docstring, _why_comment, _concise_message, _british_spelling,
+        _max_three_files, _no_debug_prints, _no_commented_code, _no_todo,
+        _no_new_dependency, _no_test_edits,
     )
 }
 
