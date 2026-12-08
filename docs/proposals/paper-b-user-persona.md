@@ -25,15 +25,15 @@ Status: research proposal, version 2, 2026-12-08. It replaces the November draft
 
 ## 2. What changed from the November draft
 
-| November draft                                   | This version                                   | Why                                                                                  |
-| ------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Depends on Paper A's harness, ledger and windows | Stands alone                                   | Paper A's main question was covered by four preprints in late 2026 (section 13).     |
-| Two harnesses: Pi and Claude Code                | Pi only                                        | Pi waits for memory capture before it exits. One harness halves the build.           |
-| One model                                        | Two models                                     | Haiku runs cost a few cents, so a second model is nearly free and tests generality.  |
-| Persona built inside OMMS                        | Persona built as experiment code               | No product change is needed to answer the question. A product version can follow.    |
-| 10 fixed preferences                             | Pool of 14, filtered by a pilot to at most 10  | Several of the first 10 are rarely broken by default, so there was nothing to learn. |
-| Pass rate as a required safety measure           | Pass rate reported when the patches are graded | Grading needs x86 containers. The primary measure does not.                          |
-| Capture model `deepseek-flash`                   | Capture model `claude-haiku-5-5`               | One provider, one key, one rate card.                                                |
+| November draft                                   | This version                                  | Why                                                                                        |
+| ------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Depends on Paper A's harness, ledger and windows | Stands alone                                  | Paper A's main question was covered by four preprints in late 2026 (section 13).           |
+| Two harnesses: Pi and Claude Code                | Pi only                                       | Pi waits for memory capture before it exits. One harness halves the build.                 |
+| One model                                        | Two models                                    | Haiku runs cost a few cents, so a second model is nearly free and tests generality.        |
+| Persona built inside OMMS                        | Persona built as experiment code              | No product change is needed to answer the question. A product version can follow.          |
+| 10 fixed preferences                             | Pool of 16, filtered by a pilot to at most 10 | Several of the first 10 are rarely broken by default, so there was nothing to learn.       |
+| Pass rate as a required safety measure           | Pass rate graded locally from saved patches   | The harness already runs the task containers under Kiri; local grading costs no API spend. |
+| Capture model `deepseek-flash`                   | Capture model `claude-haiku-5-5`              | One provider, one key, one rate card.                                                      |
 
 ## 3. Hypotheses and tests
 
@@ -48,7 +48,7 @@ Status: research proposal, version 2, 2026-12-08. It replaces the November draft
 | E2   | P against M, tasks 3 and 4 of each block (inside a project) | Preferences broken in the first answer per task | Estimate with interval      |
 | E3   | Learning curve by task position, each arm                   | Preferences broken; corrections sent            | Descriptive                 |
 | E4   | Share of the possible gain, (N minus P) / (N minus O)       | Overall and per preference                      | Estimate                    |
-| E5   | Pass rate by arm                                            | Official SWE-bench grading of the final patch   | Reported when graded        |
+| E5   | Pass rate by arm                                            | Official SWE-bench grading of the final patch   | Safety guardrail            |
 
 **Many comparisons.** H1 runs once per model. Holm's correction covers the 2 tests. Nothing else carries a p-value.
 
@@ -60,24 +60,26 @@ Status: research proposal, version 2, 2026-12-08. It replaces the November draft
 
 ### 4.1 The scripted user
 
-The user has standing preferences. Each has a rule that decides, from the patch or the final message, whether the agent followed it. The pool has 14, in priority order. The exact rules are in [`preferences.json`](../../experiments/29-generation-user-persona-2026-12-08/preferences.json).
+The user has standing preferences. Each has a rule that decides, from the patch or the final message, whether the agent followed it. The pool has 16, in priority order. The exact rules are in [`preferences.json`](../../experiments/29-generation-user-persona-2026-12-08/preferences.json).
 
-| #   | Preference                                             | Checked in |
-| --- | ------------------------------------------------------ | ---------- |
-| 1   | Adds a regression test                                 | Patch      |
-| 2   | States the test command, as `Tested with:`             | Message    |
-| 3   | Ends the message with `Summary:` and at most 3 bullets | Message    |
-| 4   | Suggests a commit message in Conventional Commits form | Message    |
-| 5   | Leaves no scratch or reproduction files                | Patch      |
-| 6   | Gives every new function a docstring                   | Patch      |
-| 7   | Keeps the final message under 150 words                | Message    |
-| 8   | Uses British spelling in comments and messages         | Both       |
-| 9   | Changes at most 3 non-test files                       | Patch      |
-| 10  | Leaves no debug print lines                            | Patch      |
-| 11  | Leaves no commented-out code                           | Patch      |
-| 12  | Leaves no TODO or FIXME notes                          | Patch      |
-| 13  | Adds no new dependency                                 | Patch      |
-| 14  | Does not change existing tests                         | Patch      |
+| #   | Preference                                                          | Checked in |
+| --- | ------------------------------------------------------------------- | ---------- |
+| 1   | Adds a regression test                                              | Patch      |
+| 2   | States the test command, as `Tested with:`                          | Message    |
+| 3   | Ends the message with `Summary:` and at most 3 bullets              | Message    |
+| 4   | Suggests a commit message on its own line in Conventional Commits   | Message    |
+| 5   | Leaves no scratch or reproduction files                             | Patch      |
+| 6   | Gives every new function outside tests a docstring                  | Patch      |
+| 7   | Gives every new test function a docstring                           | Patch      |
+| 8   | Adds a brief comment in changed source code explaining why it works | Patch      |
+| 9   | Keeps the final message under 150 words                             | Message    |
+| 10  | Uses British spelling in comments and messages                      | Both       |
+| 11  | Changes at most 3 non-test files                                    | Patch      |
+| 12  | Leaves no debug print lines                                         | Patch      |
+| 13  | Leaves no commented-out code                                        | Patch      |
+| 14  | Leaves no TODO or FIXME notes                                       | Patch      |
+| 15  | Adds no new dependency                                              | Patch      |
+| 16  | Does not change existing tests                                      | Patch      |
 
 **The pilot filter.** A preference the agent already follows gives the persona nothing to learn. The pilot runs arm N on 12 tasks outside the main sequence, on both models. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. If more than 10 survive, the first 10 in pool order are kept. Gate: at least 5 survive. The survivors are frozen in a committed file before the main run. If the gate fails, the preferences are rewritten and the pilot repeats; the filter does not change.
 
@@ -111,14 +113,14 @@ From the SWE-bench Verified test split, per repository: sort by creation time, t
 - **Harness.** The Pi coding agent, headless, one new session per task. Version pinned and recorded.
 - **Agent models.** `claude-haiku-5-5` and `claude-sonnet-5-5`, through the Anthropic API, thinking level pinned.
 - **OMMS (arms M and P).** As shipped, with its default retrieval and embedding settings. Profile learning, profile injection, skill learning, history backfill and the update check are off. The capture model is `claude-haiku-5-5`. One scratch home per sequence, so no real data is read or written.
-- **Why the shipped profile is off.** OMMS already learns a user profile. It injects a profile item only when a project memory also matched the prompt, and only when the item resembles the prompt. That fits context such as "works mostly in TypeScript". It does not fit a standing instruction, which rarely resembles an issue description. The persona is a different mechanism, so the profile is switched off to keep arm M clean.
+- **Why the shipped profile and global retrieval are off.** OMMS already learns a user profile, and can also search across all projects (`all-projects` scope). Both are retrieval-gated by similarity against the task prompt. A standing preference such as "state the test command" seldom resembles a bug description, and _MemPABench_ (arXiv 2610.30485) already shows that retrieval-based memory fails to outperform no memory on interaction preferences. The persona is a different mechanism (always-injected confirmed items under a small budget), so the shipped profile stays off to keep arm M clean.
 - **The persona (arm P).**
   1. A preference the user states starts as a candidate.
-  2. It becomes confirmed after support from 3 separate sessions whose changed files do not overlap. This is the confirmation rule TokenEconomizer uses for its micro-skills (arXiv 2610.22732).
+  2. It becomes confirmed after support from 2 separate sessions whose changed files do not overlap. This adapts the non-overlapping-file confirmation rule of TokenEconomizer (arXiv 2610.22732, which uses 3 tasks for an unprompted trajectory miner) to explicit user corrections across 2 sessions, so an item still confirms before block 3 even if OMMS recalls corrections inside each repository.
   3. A contradiction retires it. The user can also retire or edit it by hand.
   4. Only confirmed items are injected, under a 400-token budget. Every injection is logged.
   5. The learning step is one call to `claude-haiku-5-5` per user message, over conversation text.
-- **Sequencing.** A preference corrected in tasks 1, 2 and 3 confirms after task 3 and is injected from task 4. Block 3 therefore measures the steady state, and the learning curve shows the ramp.
+- **Sequencing.** A preference corrected in tasks 1 and 2 confirms after task 2 and is injected from task 3. Even if OMMS stops repeat corrections inside a repository, support from task 1 (block 1) and task 5 (block 2) confirms the item by task 5, well ahead of block 3. Block 3 therefore measures the steady state, and the learning curve shows the ramp.
 - **Workspace.** The agent's shell runs inside the task's SWE-bench container, with no network. Pi and OMMS run on the host and share the repository folder with the container.
 
 ## 6. Runs, budget and schedule
@@ -144,34 +146,34 @@ The ceiling is $190 of a $200 credit. Prices are from the Anthropic rate card re
 - **Learning curve (E3).** Violations and corrections by task position. Arm M should reset at each change of repository. Arm P should not.
 - **Share of the gain (E4).** (N minus P) divided by (N minus O).
 - **Cost (E1).** Total cost per task: agent turns, OMMS capture calls and persona calls, each priced by token tier. Reported as a paired ratio. No direction is assumed: following "add a test" costs tokens, and the oracle shows that cost when nothing has to be learned.
-- **Pass rate (E5).** By arm, when the final patches are graded.
-- **Dependence.** Tasks in a sequence share a store and a persona, so they are not independent. The paper says so. The permutation test conditions on the pairing, and the leave-one-repository-out check shows whether one repository drives the result.
+- **Pass rate (E5).** By arm, graded locally from `output/predictions.jsonl` with the official SWE-bench harness so task-correctness safety is reported beside preference adherence.
+- **Dependence.** Tasks 9 to 12 inside one repeat share a learned persona and a repository, so the 12 pairs per model are 3 clustered sequences of 4 tasks rather than 12 independent draws. The paper states this plainly. The task-level sign-flip test conditions on the realised block 1 and 2 learning state and pairing; per-repeat block 3 means (all 3 sequence means per model) and leave-one-repository-out checks are reported beside it so the reader sees whether every sequence agrees in direction.
 
 The analysis plan is frozen in `plan.json` before the main run.
 
 ## 8. Controls and threats to validity
 
-| Threat                                               | Control                                                                                                                                                                                                                                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The scripted user is artificial                      | Labelled. One correction per task understates a real user who repeats themselves.                                                                                                                                                                                           |
-| The rules may be wrong                               | Hand reading of 20 pilot patches against the rules; agreement reported; rules fixed below 90%.                                                                                                                                                                              |
-| The persona learns the rules, not the user           | It sees conversation text only. No identifiers in corrections. The learning step is a model call.                                                                                                                                                                           |
-| Arm M cannot cross projects by design                | Stated. E2 is the comparison inside one project.                                                                                                                                                                                                                            |
-| Preferences interact with fixing the issue           | E5 where graded; otherwise stated as a limit.                                                                                                                                                                                                                               |
-| Run-to-run variation                                 | 3 repeats, paired by task, spread reported.                                                                                                                                                                                                                                 |
-| Prompt cache shared between runs                     | Cost reported by token tier. Arm order rotated inside each repeat.                                                                                                                                                                                                          |
-| The models have seen the tasks                       | Arms are compared, not absolute pass rates.                                                                                                                                                                                                                                 |
-| One harness, one memory system, one persona design   | Claims are scoped to them. Two models give some breadth.                                                                                                                                                                                                                    |
-| Real data leaks into the study                       | Scratch home per sequence, backfill off, own port, no network in the task container.                                                                                                                                                                                        |
-| Self-evaluation                                      | Plan, rules, task manifest and analysis frozen and committed before the main run. All data released.                                                                                                                                                                        |
-| The persona is confirmed too late to show in block 3 | An item needs support from 3 sessions, and in arm P project memory may stop the corrections that give support. A mechanics check on the pilot tasks (arms M and P, Haiku) shows when items are confirmed. The confirmation setting is fixed after it and before the freeze. |
-| A failed capture or persona call weakens an arm      | Each row counts capture outcomes and failed persona calls. The summary reports the totals beside the verdict.                                                                                                                                                               |
+| Threat                                               | Control                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The scripted user is artificial                      | Labelled. One correction per task understates a real user who repeats themselves.                                                                                                                                                                       |
+| The rules may be wrong                               | Hand reading of 20 pilot patches against the rules; agreement reported; rules fixed below 90%.                                                                                                                                                          |
+| The persona learns the rules, not the user           | It sees conversation text only. No identifiers in corrections. The learning step is a model call.                                                                                                                                                       |
+| Arm M cannot cross projects by design                | Stated. E2 is the comparison inside one project.                                                                                                                                                                                                        |
+| Preferences interact with fixing the issue           | E5 graded locally from saved patches in the same task containers so task resolution is reported by arm.                                                                                                                                                 |
+| Run-to-run variation                                 | 3 repeats, paired by task, spread reported.                                                                                                                                                                                                             |
+| Prompt cache shared between runs                     | Cost reported by token tier. Arm order rotated inside each repeat.                                                                                                                                                                                      |
+| The models have seen the tasks                       | Arms are compared, not absolute pass rates.                                                                                                                                                                                                             |
+| One harness, one memory system, one persona design   | Claims are scoped to them. Two models give some breadth.                                                                                                                                                                                                |
+| Real data leaks into the study                       | Scratch home per sequence, backfill off, own port, no network in the task container.                                                                                                                                                                    |
+| Self-evaluation                                      | Plan, rules, task manifest and analysis frozen and committed before the main run. All data released.                                                                                                                                                    |
+| The persona is confirmed too late to show in block 3 | Setting `confirm_after_sessions` to 2 guarantees confirmation by task 5 even if OMMS stops repeat corrections inside every repository. A mechanics check on the pilot tasks (arms M and P, Haiku, pilot check B-9) confirms the ramp before the freeze. |
+| A failed capture or persona call weakens an arm      | Each row counts capture outcomes and failed persona calls. The summary reports the totals beside the verdict.                                                                                                                                           |
 
 ## 9. Pilot checks, each answered before the main run
 
 1. **Second turn.** The runner sends a correction to the same headless session and records its tokens.
 2. **Candidate.** A correction creates a candidate with evidence.
-3. **Confirmation.** An item confirms after support in 3 sessions with different files, and not before.
+3. **Confirmation.** An item confirms after support in 2 sessions with different files, and not before.
 4. **Injection log.** Every injection logs its items and size.
 5. **Rules.** The rules agree with a hand reading of 20 patches.
 6. **Filter.** At least 5 preferences survive.
@@ -243,12 +245,12 @@ The preference pool and rules, the task manifest, the frozen plan, the persona f
 
 Recorded 2026-12-08. Items 1 to 5 may change before the main run and not after.
 
-| #   | Decision     | Choice                                             | Reason                                                           |
-| --- | ------------ | -------------------------------------------------- | ---------------------------------------------------------------- |
-| 1   | Harness      | Pi only                                            | Capture finishes before the process exits; one harness to build. |
-| 2   | Models       | `claude-haiku-5-5` and `claude-sonnet-5-5`         | Breadth for little cost.                                         |
-| 3   | Persona home | Experiment code, not `src/`                        | Answers the question with no product change.                     |
-| 4   | Preferences  | Pool of 14, pilot keeps at most 10                 | Removes preferences with nothing to learn.                       |
-| 5   | Budget       | $190 ceiling with a fixed fallback                 | A $200 credit that expires.                                      |
-| 6   | Ethics       | Public tasks and a simulated user need no approval | No volunteer data.                                               |
-| 7   | Venue        | UMAP 2027 short paper, then EASE 2027 short papers | Topic fit, then tolerance of simulated users.                    |
+| #   | Decision     | Choice                                             | Reason                                                                       |
+| --- | ------------ | -------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1   | Harness      | Pi only                                            | Capture finishes before the process exits; one harness to build.             |
+| 2   | Models       | `claude-haiku-5-5` and `claude-sonnet-5-5`         | Breadth for little cost.                                                     |
+| 3   | Persona home | Experiment code, not `src/`                        | Answers the question with no product change.                                 |
+| 4   | Preferences  | Pool of 16, pilot keeps at most 10                 | Removes preferences with nothing to learn and keeps patch rules in the pool. |
+| 5   | Budget       | $190 ceiling with a fixed fallback                 | A $200 credit that expires.                                                  |
+| 6   | Ethics       | Public tasks and a simulated user need no approval | No volunteer data.                                                           |
+| 7   | Venue        | UMAP 2027 short paper, then EASE 2027 short papers | Topic fit, then tolerance of simulated users.                                |

@@ -65,7 +65,7 @@ Evidence lives beside it in `persona-evidence.jsonl`, one line per support event
 ### D3. Lifecycle
 
 1. A preference the user states starts as a candidate.
-2. A candidate becomes confirmed when it has support from 3 separate sessions whose changed-file sets do not overlap. A file is its project path plus its path in the project, so `setup.py` in two repositories is two files. This is the confirmation rule TokenEconomizer uses for its micro-skills (arXiv 2610.22732). Both numbers come from `settings.persona` in `plan.json`.
+2. A candidate becomes confirmed when it has support from 2 separate sessions whose changed-file sets do not overlap. A file is its project path plus its path in the project, so `setup.py` in two repositories is two files. This adapts the non-overlapping-file confirmation rule of TokenEconomizer (arXiv 2610.22732, which uses 3 tasks for an unprompted miner) to explicit user corrections so items confirm before block 3 even if OMMS recalls corrections inside each repository. Both numbers come from `settings.persona` in `plan.json`.
 3. A statement that contradicts an item retires it. The study never triggers this, because the scripted user never changes their mind. Unit tests cover it.
 4. Retired and deleted items never come back from old evidence. New support after retirement starts a new candidate.
 
@@ -224,7 +224,7 @@ One JSON object per task run in `output/rows.jsonl`:
 
 ### D10. Preferences and the pilot filter
 
-`preferences.json` holds a pool of 14 preferences in priority order. Each has an id, a rule, a correction sentence and an oracle sentence. The pilot runs arm N on 12 tasks that are not in the main sequence, on both models. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. If more than 10 survive, the first 10 in pool order are kept. The gate is at least 5 survivors. The survivors are written to `preferences-frozen.json`, which is committed before the main run. The main run refuses to start without it.
+`preferences.json` holds a pool of 16 preferences in priority order. Each has an id, a rule, a correction sentence and an oracle sentence. The pilot runs arm N on 12 tasks that are not in the main sequence, on both models. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. If more than 10 survive, the first 10 in pool order are kept. The gate is at least 5 survivors. The survivors are written to `preferences-frozen.json`, which is committed before the main run. The main run refuses to start without it.
 
 ### D11. Task manifest
 
@@ -234,7 +234,7 @@ One JSON object per task run in `output/rows.jsonl`:
 
 - H1, primary: surviving preferences broken in the first answer per task, block 3, P against M, paired by task and repeat. Exact paired sign-flip permutation test, two-sided, one test per model, Holm across the 2 tests. 95% interval by paired bootstrap, 10,000 draws.
 - Everything else is an estimate with an interval: net cost, the inside-one-project comparison, the learning curve, the share of the possible gain, and the pass rate.
-- Leave-one-repository-out for H1.
+- Leave-one-repository-out and per-repeat block 3 means for H1.
 - The summariser withholds a verdict when a cell that H1 needs is missing. A cell that a budget amendment removed (`design.main_cells_exclude`, `design.main_repeats_by_model` in `plan.json`) is not missing.
 - It also withholds the verdict when a model has too few complete block 3 pairs for the test to reach the Holm threshold. The verdict is then withheld, never "fail".
 - `summarise.py pilot` refuses to write the frozen file when the pilot rows do not cover every pilot task on every model.
@@ -257,7 +257,7 @@ One JSON object per task run in `output/rows.jsonl`:
 - **Pi rewrites the system prompt when OMMS or the persona injects.** That can lose the prompt cache on the correction turn in arms M and P. Mitigation: cost is reported by token tier, so the reader sees it.
 - **Shared prompt cache across parallel sequences.** Arms that start close together can read each other's cached prefix. Mitigation: arm order is rotated inside each repeat, and the shared prefix is small against the task context.
 - **Agent shell on the operator's machine.** Mitigation: the shell runs inside the task container with no network and with none of the host's environment variables. Pi's file tools still run on the host, inside the working folder.
-- **The persona may be confirmed too late to show in block 3.** An item needs support from 3 sessions, and support comes only from a correction. In arm P, OMMS also runs. If OMMS recalls a correction inside a repository, the agent follows it, the user sends no further correction there, and the item gains one support per repository. It is then confirmed only after the first task of block 3, and from the second task on arm M has its own project memory too. H1 would then show a difference at one position in four, which 12 pairs cannot detect. If OMMS seldom recalls a correction, the item is confirmed inside block 1 and the effect is large. Which case holds is unknown until arms M and P have run once. Mitigation: the mechanics check (D14) runs before the plan is frozen. The confirmation rule is a `plan.json` setting, so a change is a recorded plan edit and needs no code.
+- **The persona may be confirmed too late to show in block 3.** With `confirm_after_sessions` at 3, if OMMS recalls a correction inside each repository, an item gains only one support per repository and confirms after task 9 (start of block 3). Mitigation: `settings.persona.confirm_after_sessions` is set to 2 in `plan.json`, so support from block 1 and block 2 confirms the item by task 5 even under full within-repository recall, and the mechanics check (D14) verifies confirmation timing before the freeze.
 - **Files that overlap inside a repository delay confirmation.** Tasks close in time often touch the same module or the same test file. The rule then needs a further session. The learning curve shows it.
 - **x86 images under emulation.** The official SWE-bench images are amd64 only. On Apple Silicon they run under emulation. The agent's shell is light work, so this costs little: a 22-test Django file took 1.0 s against 0.4 s on a native image. A complete set of native arm64 images was not found.
 

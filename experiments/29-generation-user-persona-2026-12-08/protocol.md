@@ -43,7 +43,7 @@ The container shell extension loads first in every arm.
 - Pi coding agent, headless, one new session per task, version recorded in each run record.
 - Agent models `claude-haiku-5-5` and `claude-sonnet-5-5`, thinking level pinned in `plan.json`.
 - OMMS at the commit recorded in each run record, shipped retrieval and embedding defaults, capture model `claude-haiku-5-5`. Profile learning, profile injection, skill learning, backfill and the update check are off.
-- Persona model `claude-haiku-5-5`, confirmation after 3 sessions with non-overlapping changed files, 400-token injection budget. `plan.json` holds these values and the runner passes them to the extension.
+- Persona model `claude-haiku-5-5`, confirmation after 2 sessions with non-overlapping changed files, 400-token injection budget. `plan.json` holds these values and the runner passes them to the extension.
 - One scratch home per sequence. Every scratch home links to one embedding cache, which the runner fills before the first sequence with OMMS. The agent's shell runs in the task's SWE-bench container with no network.
 
 ## 4. Data
@@ -61,7 +61,7 @@ The container shell extension loads first in every arm.
 
 **Sequence.** Block order rotates by repeat: repeat 1 is Django, scikit-learn, Sphinx; repeat 2 is scikit-learn, Sphinx, Django; repeat 3 is Sphinx, Django, scikit-learn. Inside a block the 4 tasks run in date order.
 
-**Preference pool and filter.** The pool has 14 preferences in priority order. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. At most 10 are kept, in pool order. `summarise.py pilot` writes `preferences-frozen.json`, which is committed before the main run.
+**Preference pool and filter.** The pool has 16 preferences in priority order. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. At most 10 are kept, in pool order. `summarise.py pilot` writes `preferences-frozen.json`, which is committed before the main run.
 
 **Correction.** At most one per task: the correction sentences of the surviving preferences the first answer broke, in pool order, sent to the same session.
 
@@ -90,7 +90,7 @@ Run every command from the repository root. Each paid step needs the operator's 
 10. Apply the budget fallback from section 6 of the proposal as a plan amendment if it triggers. Add `main_cells_exclude` (a list of `{model, arm}`) or `main_repeats_by_model` (a map of model to repeats) to `design` in `plan.json`, and record the change in `amendments`. The runner and the summariser both read these keys.
 11. Main run (paid): `python3 experiments/29-generation-user-persona-2026-12-08/run.py main --resume`
 12. Summarise: `python3 experiments/29-generation-user-persona-2026-12-08/summarise.py main`. Read `side_calls` in `output/summary.json` before the verdict: failed capture or persona calls weaken an arm.
-13. Optional grading with the official SWE-bench harness. `output/predictions.jsonl` holds every run; split it by `model_name_or_path` first, because instance ids repeat across runs. Write `output/grades.json` (`"<run_id>|<instance_id>": true or false`) and summarise again.
+13. Grade final patches locally with the official SWE-bench harness so E5 is reported alongside preference adherence. `output/predictions.jsonl` holds every run; split it by `model_name_or_path` first, because instance ids repeat across runs. Write `output/grades.json` (`"<run_id>|<instance_id>": true or false`) and summarise again.
 
 **Pilot checks.** Each is answered in `report.md` before step 11.
 
@@ -98,13 +98,13 @@ Run every command from the repository root. Each paid step needs the operator's 
 | ----- | ------------------------------------------------------------------------------------------------ |
 | B-1   | Does the correction reach the same headless session, and are its tokens recorded?                |
 | B-2   | Does a correction create a persona candidate with evidence?                                      |
-| B-3   | Does an item confirm after 3 sessions with different files, and not before?                      |
+| B-3   | Does an item confirm after 2 sessions with different files, and not before?                      |
 | B-4   | Does every injection log its items and size?                                                     |
 | B-5   | Do the rules agree with a hand reading of 20 pilot patches? Fix the rules below 90%.             |
 | B-6   | Do at least 5 preferences survive the filter?                                                    |
 | B-7   | What is the mean cost per run on each model, and does the budget fallback trigger?               |
 | B-8   | Does the agent's shell run in the task container, and do the task's tests run there?             |
-| B-9   | In the mechanics check, at which position is each item confirmed in arm P, and how often does arm M follow a preference after its first correction in a repository? If items are confirmed only in block 3, lower `confirm_after_sessions` before the freeze. |
+| B-9   | In the mechanics check, at which position is each item confirmed in arm P, and how often does arm M follow a preference after its first correction in a repository? Verify that items confirm before block 3 with `confirm_after_sessions = 2`. |
 
 ## 6. Analysis
 
@@ -112,7 +112,7 @@ Run every command from the repository root. Each paid step needs the operator's 
 - **Outcome**: per task run, the count of surviving preferences with `first.followed` false.
 - **Test H1**: block 3, P minus M, paired by repeat and position (12 pairs per model). Exact two-sided paired sign-flip permutation test. Holm's correction across the 2 models, family-wise alpha 0.05.
 - **Interval**: 95% paired bootstrap interval on the mean difference, 10,000 draws, seed 0.
-- **Robustness**: H1 with each repository left out in turn.
+- **Robustness**: Per-repeat block 3 means (showing whether all 3 sequences agree in direction) and H1 with each repository left out in turn.
 - **Estimates only**: E1 paired geometric mean cost ratio, P against M and P against O; E2 P minus M on positions 3 and 4 of each block; E3 violations and corrections by position and arm; E4 (N minus P) / (N minus O); E5 pass rate by arm when `output/grades.json` exists.
 - **Exclusions**: a run that fails for infrastructure reasons is retried up to 3 times, then excluded from paired comparisons and counted per arm. Each retry starts from the memory store and the persona files as they were before the task. A run where the agent fails cleanly keeps its grades and its cost.
 - **Missing data**: the summariser withholds the verdict when a cell that H1 needs is missing, or when a model has too few complete pairs for the test to reach the Holm threshold. A cell that a budget amendment removed is not missing.
