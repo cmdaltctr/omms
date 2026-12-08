@@ -215,7 +215,8 @@ def pi_argv(pi_bin: str, *, model: str, thinking: str, tools: list[str], session
 def pi_env(base: dict, *, home: str, study_dir: str, persona: bool, container: str,
            docker_bin: str, persona_settings: dict) -> dict:
     """Environment for one Pi turn: scratch home, study switches, OMMS background work off."""
-    env = {k: v for k, v in base.items() if k not in ("ANTHROPIC_BASE_URL", "STUDY_PERSONA", "STUDY_ACTIVATE")}
+    drop = {"ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "STUDY_PERSONA", "STUDY_ACTIVATE"}
+    env = {k: v for k, v in base.items() if k not in drop}
     env.update({
         "HOME": home,
         "PI_CODING_AGENT_DIR": f"{home}/.pi/agent",

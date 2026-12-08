@@ -34,7 +34,7 @@ import {
 const DEFAULT_MODEL = "anthropic/claude-haiku-5-5";
 const DEFAULT_BUDGET = 400;
 const REPLY_MAX_TOKENS = 1024;
-const OMMS_BLOCK = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/;
+const OMMS_BLOCK = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/g;
 
 interface Config {
   dir: string;
@@ -155,7 +155,7 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: Config): P
     const evidence = readEvidence(evidencePath);
     const file = parsePersona(readText(personaPath), evidence.map((event) => event.itemId));
     const knownIds = file.items.filter((item) => item.state !== "retired").map((item) => item.id);
-    const git = await pi.exec("git", ["status", "--porcelain"], { cwd: ctx.cwd, timeout: 10_000 });
+    const git = await pi.exec("git", ["status", "--porcelain", "-uall"], { cwd: ctx.cwd, timeout: 10_000 });
     // An empty list would count as disjoint from every session and switch the rule off.
     if (git.code !== 0) throw new StudyError("git_status_failed");
     const changedFiles = parsePorcelain(git.stdout);
@@ -212,7 +212,7 @@ export default function (pi: ExtensionAPI) {
   mkdirSync(config.dir, { recursive: true });
 
   pi.on("before_agent_start", async (event, ctx) => {
-    const omms = OMMS_BLOCK.exec(event.systemPrompt);
+    const ommsChars = [...event.systemPrompt.matchAll(OMMS_BLOCK)].reduce((sum, m) => sum + m[0].length, 0);
     let ids: string[] = [];
     let estTokens = 0;
     let block = "";
@@ -229,7 +229,7 @@ export default function (pi: ExtensionAPI) {
     appendJsonl(join(config.dir, "injections.jsonl"), {
       at: new Date().toISOString(),
       sessionId: ctx.sessionManager.getSessionId(),
-      ommsChars: omms ? omms[0].length : 0,
+      ommsChars,
       personaIds: ids,
       personaEstTokens: estTokens,
     });

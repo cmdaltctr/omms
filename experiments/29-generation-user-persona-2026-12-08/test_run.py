@@ -341,7 +341,8 @@ def test_main_arms_extensions_persona_and_oracle(exp):
     persona = PLAN["settings"]["persona"]
     assert calls["P-r1"]["env"]["STUDY_PERSONA_MODEL"] == f"anthropic/{persona['model']}"
     assert calls["P-r1"]["env"]["STUDY_PERSONA_BUDGET"] == str(persona["inject_budget_tokens"])
-    assert calls["P-r1"]["env"]["STUDY_PERSONA_CONFIRM_AFTER"] == "3" and calls["P-r1"]["env"]["STUDY_PERSONA_DISJOINT"] == "on"
+    assert calls["P-r1"]["env"]["STUDY_PERSONA_CONFIRM_AFTER"] == str(persona["confirm_after_sessions"])
+    assert calls["P-r1"]["env"]["STUDY_PERSONA_DISJOINT"] == "on"
     assert rows["P"]["side_calls"] == {"capture_outcomes": {"saved": 1}, "persona_failed": 0}
     assert rows["N"]["side_calls"] == {"capture_outcomes": {}, "persona_failed": 0}
     # 800 input and 100 output on the Haiku card: the persona call is priced, not only counted.
@@ -738,6 +739,23 @@ def test_omms_config_disables_capture_retry_queue():
     for env_key in (False, True):
         cfg = runlib.omms_config(HAIKU, env_key)
         assert cfg["captureRetryRetentionHours"] == 0
+
+
+def test_pi_env_strips_anthropic_oauth_and_auth_tokens():
+    base = {
+        "ANTHROPIC_API_KEY": "k",
+        "ANTHROPIC_BASE_URL": "http://proxy",
+        "ANTHROPIC_OAUTH_TOKEN": "oauth",
+        "ANTHROPIC_AUTH_TOKEN": "auth",
+    }
+    env = runlib.pi_env(
+        base, home="/tmp/h", study_dir="/tmp/s", persona=False, container="c",
+        docker_bin="docker", persona_settings=PLAN["settings"]["persona"],
+    )
+    assert env["ANTHROPIC_API_KEY"] == "k"
+    for blocked in ("ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"):
+        assert blocked not in env
+
 
 
 

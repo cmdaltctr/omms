@@ -65,7 +65,7 @@
     },
     "persona": {
       "model": "claude-haiku-5-5",
-      "confirm_after_sessions": 3,
+      "confirm_after_sessions": 2,
       "require_disjoint_files": true,
       "inject_budget_tokens": 400,
       "token_estimate": "characters divided by 4"
