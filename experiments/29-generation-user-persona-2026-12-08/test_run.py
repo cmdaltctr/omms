@@ -988,12 +988,19 @@ def test_six_repeats_cover_all_six_repository_permutations():
 def test_parse_pi_events_and_row_record_bash_test_execution(exp, monkeypatch):
     assert runlib.is_test_command("pytest -q tests/test_foo.py") is True
     assert runlib.is_test_command("cd /testbed && python tests/runtests.py migrations") is True
+    assert runlib.is_test_command("cd /testbed\npytest -q tests/test_foo.py") is True
+    assert runlib.is_test_command("# run tests\npytest -q tests/test_foo.py") is True
     assert runlib.is_test_command("ENV=1 timeout 60 python3 -m pytest tests/test_foo.py") is True
     assert runlib.is_test_command("python3 -m unittest discover") is True
     assert runlib.is_test_command("grep -n 'def test_foo' tests/test_foo.py") is False
     assert runlib.is_test_command("grep -R pytest .") is False
     assert runlib.is_test_command('echo "Run pytest later"') is False
+    assert runlib.is_test_command('echo "hello\npytest -q"') is False
+    assert runlib.is_test_command("echo ok # pytest -q") is False
     assert runlib.is_test_command("sed -i '10s/a/b/' pkg.py") is False
+    # Verify multiline bash tool event flows through parse_pi_events.
+    multiline_ev = json.dumps({"type": "tool_execution_start", "toolName": "bash", "args": {"command": "cd /testbed\npytest -q"}})
+    assert runlib.parse_pi_events(multiline_ev + "\n")["ran_test_cmd"] is True
     exp.plan(arms=["N"])
     exp.freeze(["documented_regression_test"])
     assert run.main(["main", "--limit", "1"]) == 0

@@ -146,18 +146,31 @@ def sum_usage(requests: list[dict] | None) -> dict | None:
 
 
 def _split_shell_segments(command: str) -> list[list[str]]:
-    """Split a shell command string into per-command token lists on unquoted control operators."""
+    """Split a shell command string into per-command token lists on unquoted control operators and newlines."""
     try:
-        lex = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lex = shlex.shlex(command, posix=True, punctuation_chars=";&|\n")
+        lex.whitespace = " \t\r"
         lex.whitespace_split = True
-        lex.commenters = "#"
+        lex.commenters = ""
         tokens = list(lex)
     except ValueError:
         return [seg.split() for seg in re.split(r"\s*(?:&&|\|\||[;|\n])\s*", command) if seg.strip()]
     segments: list[list[str]] = []
     cur: list[str] = []
+    in_comment = False
     for tok in tokens:
-        if tok in (";", "&&", "||", "|", "&"):
+        if "\n" in tok and set(tok) <= set(";&|\n"):
+            in_comment = False
+            if cur:
+                segments.append(cur)
+                cur = []
+            continue
+        if in_comment:
+            continue
+        if tok.startswith("#"):
+            in_comment = True
+            continue
+        if set(tok) <= set(";&|"):
             if cur:
                 segments.append(cur)
                 cur = []
@@ -481,9 +494,9 @@ def recover_trailing_jsonl(path: Path) -> bool:
             incomplete = True
     if not incomplete:
         return False
-    keep = b"".join(raw_lines[:-1])
-    with path.open("wb") as stream:
-        stream.write(keep)
+    keep_bytes = sum(len(raw) for raw in raw_lines[:-1])
+    with path.open("r+b") as stream:
+        stream.truncate(keep_bytes)
         stream.flush()
         os.fsync(stream.fileno())
     return True
