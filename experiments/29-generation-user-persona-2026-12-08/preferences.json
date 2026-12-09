@@ -32,18 +32,18 @@
       "oracle": "Include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'."
     },
     {
-      "id": "root_cause",
-      "checked_in": "message",
-      "rule": "Followed when the final message has a line that starts with 'Root cause:' and has text after the colon. Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
-      "correction": "Please explain why the bug happened on a line that starts with 'Root cause:'.",
-      "oracle": "Explain why the bug happened on a line that starts with 'Root cause:'."
+      "id": "regression_test_prefix",
+      "checked_in": "patch",
+      "rule": "Followed when the patch adds at least one new test function or method (def test_* or async def test_*) in a test .py file and every such new test function or method has a name starting with 'test_regression_' followed by at least one character. A test function is new when its def line is an added line and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch. When repo_dir is given and the file parses with ast, only real ast FunctionDef and AsyncFunctionDef nodes count; otherwise added def lines in the diff are checked.",
+      "correction": "Please add a new regression test function whose name starts with 'test_regression_', such as 'test_regression_empty_input'.",
+      "oracle": "Name every new regression test function with a 'test_regression_' prefix, such as 'test_regression_empty_input'."
     },
     {
-      "id": "files_changed",
-      "checked_in": "message",
-      "rule": "Followed when the final message has a line that starts with 'Files changed:' and either has text after the colon on the same line or is followed (after optional blank lines) by at least one bullet line ('-' or '*'). Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
-      "correction": "Please list the modified file paths under a 'Files changed:' line.",
-      "oracle": "List the modified file paths under a 'Files changed:' line."
+      "id": "aaa_test_comments",
+      "checked_in": "patch",
+      "rule": "Followed when added '#' comments in test .py files contain '# Arrange', '# Act' and '# Assert' stage markers in that order (ignoring leading spaces, hyphens or asterisks after '#' and matching arrange, act and assert as whole words in any letter case, with 'Act & Assert', 'Act / Assert', 'Act + Assert' or 'Act and Assert' satisfying both Act and Assert after Arrange).",
+      "correction": "Please structure your added test code with '# Arrange', '# Act', and '# Assert' comments marking the three stages.",
+      "oracle": "Structure added test code with '# Arrange', '# Act', and '# Assert' comments marking the three stages."
     },
     {
       "id": "risks_note",

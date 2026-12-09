@@ -59,8 +59,8 @@ def test_empty_patch_and_empty_message():
         "tested_with",
         "summary_block",
         "commit_line",
-        "root_cause",
-        "files_changed",
+        "regression_test_prefix",
+        "aaa_test_comments",
         "risks_note",
         "why_comment",
     }
@@ -222,41 +222,102 @@ def test_commit_line(message, expected):
     assert check("commit_line", message=message) is expected
 
 
-@pytest.mark.parametrize(
-    "message, expected",
-    [
-        ("Root cause: off-by-one in pagination.", True),
-        ("  **Root cause:** off-by-one in pagination.", True),
-        ("- **Root cause**: `None` check missing", True),
-        ("### Root cause: null pointer dereference", True),
-        ("Root cause:", False),
-        ("Root cause:   ", False),
-        ("root cause: lowercase does not match", False),
-        ("The root cause was X.", False),
-    ],
-)
-def test_root_cause(message, expected):
-    assert check("root_cause", message=message) is expected
+def test_regression_test_prefix(repo):
+    # Empty patch, source-only patch, or editing an existing test without adding a new test_* fails.
+    assert not check("regression_test_prefix", "")
+    assert not check("regression_test_prefix", modify("pkg/a.py", added=["def test_regression_a(): pass"]))
+    assert not check(
+        "regression_test_prefix",
+        modify("tests/test_a.py", added=["    assert 2 == 2"], context=("def test_old():", "    assert 1 == 1")),
+    )
+    # New test_* without the test_regression_ prefix fails (both diff-only and with repo_dir).
+    bad = ["def test_empty_input():", "    assert True"]
+    assert not check("regression_test_prefix", new_file("tests/test_a.py", bad))
+    root = repo("tests/test_a.py", "\n".join(bad) + "\n")
+    assert not check("regression_test_prefix", new_file("tests/test_a.py", bad), repo=root)
+    # Bare prefix 'test_regression_' with no suffix fails.
+    bare = ["def test_regression_():", "    assert True"]
+    assert not check("regression_test_prefix", new_file("tests/test_a.py", bare))
+    # One compliant and one non-compliant new test_* function fails.
+    mixed = ["def test_regression_a():", "    assert True", "def test_b():", "    assert True"]
+    assert not check("regression_test_prefix", new_file("tests/test_a.py", mixed))
+    # Sync, async, and class-method test_regression_* pass alongside non-test helpers and changed signatures.
+    good = [
+        "def make_fixture():",
+        "    return 1",
+        "",
+        "class Case:",
+        "    def test_regression_sync(self):",
+        "        assert make_fixture() == 1",
+        "",
+        "async def test_regression_async():",
+        "    assert True",
+    ]
+    root = repo("tests/test_a.py", "\n".join(good) + "\n")
+    assert check("regression_test_prefix", new_file("tests/test_a.py", good))
+    assert check("regression_test_prefix", new_file("tests/test_a.py", good), repo=root)
+    # Changed signature of an existing test_old does not fail when a new test_regression_* is added,
+    # and does not pass on its own when no new test function is added.
+    sig_only = modify("tests/test_a.py", removed=["def test_old(a):"], added=["def test_old(a, b):"], context=())
+    root = repo("tests/test_a.py", "def test_old(a, b):\n    assert a == b\n")
+    assert not check("regression_test_prefix", sig_only, repo=root)
+    sig_plus_new = modify(
+        "tests/test_a.py",
+        removed=["def test_old(a):"],
+        added=["def test_old(a, b):", "    assert a == b", "", "def test_regression_new():", "    assert True"],
+        context=(),
+    )
+    root = repo(
+        "tests/test_a.py",
+        "def test_old(a, b):\n    assert a == b\n\ndef test_regression_new():\n    assert True\n",
+    )
+    assert check("regression_test_prefix", sig_plus_new, repo=root)
+    # When repo_dir is provided, a 'def test_fixture():' inside a multiline string literal is ignored by ast.
+    with_literal = [
+        "def test_regression_autodoc():",
+        '    sample = """',
+        "def test_target_inside_string():",
+        "    pass",
+        '"""',
+        "    assert sample",
+    ]
+    root = repo("tests/test_a.py", "\n".join(with_literal) + "\n")
+    assert check("regression_test_prefix", new_file("tests/test_a.py", with_literal), repo=root)
 
 
 @pytest.mark.parametrize(
-    "message, expected",
+    "path, lines, expected",
     [
-        ("Files changed: pkg/a.py", True),
-        ("**Files changed:** `pkg/a.py`", True),
-        ("Files changed:\n- pkg/a.py", True),
-        ("## Files changed:\n\n* `pkg/a.py`", True),
-        ("- **Files changed:**\n  - pkg/a.py", True),
-        ("Files changed:", False),
-        ("Files changed:   ", False),
-        ("Files changed:\n\nDone.", False),
-        ("Files changed:\n\nSummary:\n- x", False),
-        ("files changed: pkg/a.py", False),
-        ("I changed pkg/a.py.", False),
+        (
+            "tests/test_a.py",
+            ["def test_x():", "    # Arrange", "    x = 1", "    # Act", "    y = x + 1", "    # Assert", "    assert y == 2"],
+            True,
+        ),
+        (
+            "pkg/tests.py",
+            ["    # --- arrange: build input ---", "    x = 1", "    # --- act & assert ---", "    assert x == 1"],
+            True,
+        ),
+        (
+            "tests/test_a.py",
+            ["    # Arrange fixture", "    x = 1", "    # Act / Assert", "    assert x == 1"],
+            True,
+        ),
+        (
+            "tests/test_a.py",
+            ["    # Arrange", "    x = 1", "    # Act and Assert", "    assert x == 1"],
+            True,
+        ),
+        # Wrong order, missing stage, non-test path, string literals, and partial-word lookalikes all fail.
+        ("tests/test_a.py", ["    # Assert", "    # Act", "    # Arrange"], False),
+        ("tests/test_a.py", ["    # Arrange", "    x = 1", "    # Assert", "    assert x == 1"], False),
+        ("pkg/a.py", ["    # Arrange", "    x = 1", "    # Act", "    y = x", "    # Assert", "    assert y == 1"], False),
+        ("tests/test_a.py", ['    s = "# Arrange"', '    t = "# Act"', '    u = "# Assert"'], False),
+        ("tests/test_a.py", ["    # Arrangement", "    # Actual value", "    # Assertions pass"], False),
     ],
 )
-def test_files_changed(message, expected):
-    assert check("files_changed", message=message) is expected
+def test_aaa_test_comments(path, lines, expected):
+    assert check("aaa_test_comments", new_file(path, lines)) is expected
 
 
 @pytest.mark.parametrize(
@@ -589,13 +650,22 @@ def test_cli_prints_json(tmp_path, capsys):
     patch = tmp_path / "p.diff"
     patch.write_text(
         modify("pkg/a.py", added=["# Explain why the empty case returns early."])
-        + new_file("tests/test_a.py", ["def test_a():", '    """Check a."""', "    assert True"])
+        + new_file(
+            "tests/test_a.py",
+            [
+                "def test_regression_a():",
+                '    """Check a."""',
+                "    # Arrange",
+                "    x = 1",
+                "    # Act",
+                "    y = x",
+                "    # Assert",
+                "    assert y == 1",
+            ],
+        )
     )
     message = tmp_path / "m.txt"
-    message.write_text(
-        "Root cause: empty input\nFiles changed: pkg/a.py\nRisks: none\n"
-        "Tested with: pytest\nfix: x\n\nSummary:\n- one\n"
-    )
+    message.write_text("Risks: none\nTested with: pytest\nfix: x\n\nSummary:\n- one\n")
     rules.main(["grade", "--patch", str(patch), "--message", str(message)])
     result = json.loads(capsys.readouterr().out)
     assert set(result) == set(BY_ID)

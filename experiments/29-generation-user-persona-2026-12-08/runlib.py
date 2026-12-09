@@ -548,8 +548,11 @@ def warm_cache(cache: Path, home: Path, node_bin: str, cli: Path) -> bool:
     if not any(p.is_file() for p in cache.rglob("*")):
         data = home / ".omms" / "data"
         data.mkdir(parents=True, exist_ok=True)
-        if not (data / ".cache").is_symlink():
-            (data / ".cache").symlink_to(cache)
+        link = data / ".cache"
+        if link.is_symlink() and link.resolve() != cache.resolve():
+            link.unlink()
+        if not link.is_symlink():
+            link.symlink_to(cache)
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_BASE_URL"}
         env.update({"HOME": str(home), "OMMS_DISABLE_AUTO_BACKFILL": "1", "OMMS_DISABLE_UPDATE_CHECK": "1",
                     "OMMS_DISABLE_WEB_AUTOSTART": "1"})

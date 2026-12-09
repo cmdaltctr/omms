@@ -1,7 +1,7 @@
 {
   "experiment_id": "29-generation-user-persona-2026-12-08",
   "protocol_version": 1,
-  "question": "Does a user-level preference file (user-preferences.md) learned from a user's corrections cut violations of explicit workflow and formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (Arm L) and project-scoped episodic memory (Arm M)?",
+  "question": "Does a user-level preference file (user-preferences.md) learned from a user's corrections cut violations of explicit code-patch and handoff-formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (Arm L) and project-scoped episodic memory (Arm M)?",
   "decision": "Whether learned user preferences are worth building into OMMS, and the main result of a short paper.",
   "hypotheses": [
     {
@@ -220,6 +220,13 @@
       "stage": "pre-freeze",
       "change": "Added repo-scoped control Arm L (OMMS + per-block user-preferences.md resetting at each repository switch) as the primary H1 baseline (P vs L in Block 3, with early 9-10 vs late 11-12 split and secondary P vs M / P vs O contrasts); expanded repeats from 3 cyclic shifts to all 6 repository permutations (720 main runs) with one pooled model-stratified exact sign-flip test across the 12 independent sequence means; rebalanced provider ceilings to $150 Anthropic / $130 Google / $10 OpenRouter ($290 total unchanged); added cache-neutral cost as the primary E1 measure alongside billed cost (both ratios and absolute dollar/token deltas); added `run.py grade` for reproducible local SWE-bench grading (E5) and `run.py main` refusal on dirty git trees or mismatched freeze_commit; changed E3 correction_share to count non-empty correction_prefs only; automated E7 Confirmed-promotion checking in summarise.py; added tool-log bash test-command verification for Tested-with claims in E8; reframed E6/E7 as descriptive lifecycle sanity checks (dropping P - O CI); added STUDY_BASE_COMMIT diff unioning in study-extension.ts; added pytest norecursedirs for output/ and corpus/; and documented construct/placement/rule boundaries and arXiv:2604.14004.",
       "reason": "Addresses pre-freeze methodological and harness review: separates preference-file mechanism (L vs M) from cross-repository carry-over (P vs L), eliminates task-level clustering pseudoreplication via 12 independent sequence pairs, accounts for Sonnet fix recall (10/12 pilot SWE-bench pass rate with 1/12 bash test runs vs 11/12 Gemini with 12/12 bash test runs), and prevents agent git commits from bypassing the disjoint-file confirmation gate."
+    },
+    {
+      "id": "A6",
+      "date": "2026-12-09",
+      "stage": "pre-freeze",
+      "change": "Rebalanced the 18-item preference pool in preferences.json and rules.py from 2 patch + 6 message survivors to 4 patch + 4 message survivors by replacing root_cause (#5) and files_changed (#6) with two idiosyncratic Python code-patch rules: regression_test_prefix (#5, requiring new def test_regression_* test functions/methods) and aaa_test_comments (#6, requiring ordered # Arrange, # Act and # Assert stage comments in added test .py lines). Re-scored the 24 saved Pilot Attempt 2 Arm N snapshots ($0.00, independent of preferences.json) and regenerated preferences-frozen.json via summarise.py pilot (Gate G1 passed with 8/18 survivors: 4 code-patch and 4 message conventions, shifting H1's 7 standing conventions to 4 code-patch [57%] and 3 message [43%]; Gate G2 verified at 159/160 = 99.4% strict intent and 160/160 literal wording). Fixed stale .cache symlink repointing in runlib.py and run.py when restoring archived output/ across worktrees, and ran a 15-run Haiku check across Django -> scikit-learn (run.py check --limit 5, $0.13, 15/15 ok) verifying live extraction, confirmation, positive-case grading (0/8 broken on all post-confirmation Arm L and Arm P turns) and Arm L block reset.",
+      "reason": "Strengthens construct validity before freeze so the majority of primary H1 standing conventions (4 of 7) require real AST- or token-verified edits to Python code and test files rather than message headings, while keeping pool size (18), frozen count (8), H1 standing count (7) and budget cap ($290) unchanged."
     }
   ]
 }

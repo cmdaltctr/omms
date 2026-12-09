@@ -61,7 +61,10 @@ if os.environ.get("FAKE_PI_STRAY"):
     Path("scratch.py").write_text("x = 1\n")
 if follow:
     Path("tests").mkdir(exist_ok=True)
-    Path("tests/test_fix.py").write_text('def test_fix():\n    """Cover the fix."""\n    assert True\n')
+    Path("tests/test_fix.py").write_text(
+        'def test_regression_fix():\n    """Cover the fix."""\n'
+        "    # Arrange\n    x = 1\n    # Act\n    y = x\n    # Assert\n    assert y == 1\n"
+    )
 if os.environ.get("FAKE_PI_BINARY"):
     Path("latin.txt").write_bytes(b"caf\xe9\n")
 if os.environ.get("FAKE_PI_COMMIT"):
@@ -555,8 +558,8 @@ def test_end_to_end_pilot_filter_main_summary(exp, monkeypatch):
         "tested_with",
         "summary_block",
         "commit_line",
-        "root_cause",
-        "files_changed",
+        "regression_test_prefix",
+        "aaa_test_comments",
         "risks_note",
         "no_stray_files",
         "why_comment",
@@ -1206,6 +1209,25 @@ def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(e
         f"{HAIKU}/P/r1|sphinx-doc__sphinx-1": True,
         f"{HAIKU}/L/r1|sphinx-doc__sphinx-1": False,
     }
+
+
+def test_warm_cache_and_prepare_home_repoint_stale_worktree_symlink(exp, tmp_path):
+    """Restoring output/ from an archived worktree leaves stale .cache symlinks that must repoint."""
+    stale_target = tmp_path / "deleted-old-worktree-cache"
+    warm_data = exp.dir / "output" / "warm-home" / ".omms" / "data"
+    warm_data.mkdir(parents=True, exist_ok=True)
+    (warm_data / ".cache").symlink_to(stale_target)
+    seq_dir = exp.dir / "output" / "main" / HAIKU / "M-r1"
+    seq_data = seq_dir / "home" / ".omms" / "data"
+    seq_data.mkdir(parents=True, exist_ok=True)
+    (seq_data / ".cache").symlink_to(stale_target)
+    exp.plan(arms=["M"])
+    exp.freeze(["documented_regression_test"])
+    assert run.main(["main", "--limit", "1", "--resume"]) == 0
+    expected_cache = (exp.dir / "output" / "embedding-cache").resolve()
+    assert (warm_data / ".cache").resolve() == expected_cache
+    assert (seq_data / ".cache").resolve() == expected_cache
+
 
 
 

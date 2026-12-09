@@ -188,8 +188,11 @@ def prepare_home(seq_dir: Path, plan: dict, cache: Path, providers: set[str], ke
     write_atomic(home / ".config" / "omms" / "omms.json", json.dumps(cfg, indent=2) + "\n")
     data = home / ".omms" / "data"
     data.mkdir(parents=True, exist_ok=True)
-    if not (data / ".cache").is_symlink():
-        (data / ".cache").symlink_to(cache)
+    link = data / ".cache"
+    if link.is_symlink() and link.resolve() != cache.resolve():
+        link.unlink()
+    if not link.is_symlink():
+        link.symlink_to(cache)
     for sub in ("study", "sessions"):
         (seq_dir / sub).mkdir(exist_ok=True)
 
