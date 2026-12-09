@@ -20,6 +20,8 @@ import rules  # noqa: E402
 import run  # noqa: E402
 import runlib  # noqa: E402
 
+_REAL_CHECK_MAIN_CLEAN_TREE = run.check_main_clean_tree
+
 HAIKU, SONNET, HYDROGEN = "claude-haiku-5-5", "claude-sonnet-5-5", "gemini-4-hydrogen"
 DEEPSEEK = "deepseek/deepseek-v4.1-flash-1017"
 PLAN = json.loads((E / "plan.json").read_text(encoding="utf-8"))
@@ -186,6 +188,10 @@ def exp(tmp_path, monkeypatch, request):
     os.dup2(read_end, 0)
     os.close(read_end)
     request.addfinalizer(lambda: (os.dup2(saved_stdin, 0), os.close(saved_stdin), os.close(write_end)))
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    for fname in ("anthropic.key", "gemini.key", "openrouter.key"):
+        (secrets_dir / fname).write_text("test-secret-key\n")
     monkeypatch.setattr(run, "PLAN_PATH", root / "plan.json")
     monkeypatch.setattr(run, "TASKS_PATH", root / "tasks.json")
     monkeypatch.setattr(run, "FROZEN_PATH", root / "preferences-frozen.json")
@@ -195,8 +201,9 @@ def exp(tmp_path, monkeypatch, request):
     monkeypatch.setattr(run, "OMMS_EXT", omms)
     monkeypatch.setattr(run, "REPO_ROOT", root)
     monkeypatch.setattr(run, "REAL_PI_AGENT_DIR", real_pi)
-    monkeypatch.setattr(run, "SECRETS_DIR", tmp_path / "no-secrets")
+    monkeypatch.setattr(run, "SECRETS_DIR", secrets_dir)
     monkeypatch.setattr(run, "REAL_EMBED_CACHE", tmp_path / "no-cache")
+    monkeypatch.setattr(run, "check_main_clean_tree", lambda _plan, _root: None)
     for env_key in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(env_key, raising=False)
     for key, value in {"PI_BIN": tmp_path / "fake-pi", "DOCKER_BIN": tmp_path / "fake-docker",
@@ -374,7 +381,8 @@ def test_main_arms_extensions_persona_and_oracle(exp):
     assert rows["P"]["cost_usd"]["persona"] == pytest.approx((800 * 0.02 + 100 * 0.2) / 1e6)
     assert rows["L"]["cost_usd"]["persona"] == pytest.approx((800 * 0.02 + 100 * 0.2) / 1e6)
     config = json.loads((exp.dir / "output/main" / HAIKU / "M-r1/home/.config/omms/omms.json").read_text())
-    assert config["piProvider"] == "openrouter" and config["piModel"] == DEEPSEEK and "memoryApiKey" not in config
+    assert config["memoryProvider"] == "openai-chat" and config["memoryModel"] == DEEPSEEK
+    assert config["memoryApiKey"] == "env://OPENROUTER_API_KEY" and "piProvider" not in config
 
 
 def test_failed_persona_call_shows_in_the_row(exp, monkeypatch):
@@ -686,19 +694,21 @@ def test_frozen_preferences_checksum_required_and_checked(exp, phase):
     assert exp.pi_calls() == []
 
 
-def test_env_key_means_no_auth_link_in_the_scratch_home(exp, monkeypatch):
+def test_env_key_means_no_auth_link_in_the_scratch_home(exp, monkeypatch, tmp_path):
     exp.plan(arms=["N"])
     exp.freeze(["documented_regression_test"])
+    monkeypatch.setattr(run, "SECRETS_DIR", tmp_path / "empty-secrets")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     assert run.main(["main", "--limit", "1"]) == 0
     auth = exp.dir / "output/main" / HAIKU / "N-r1/home/.pi/agent/auth.json"
     assert not os.path.lexists(auth)
     records = (exp.dir / "output/run-records.jsonl").read_text()
     assert json.loads(records.splitlines()[0])["credential"] == "env" and "test-key-not-real" not in records
+    # Missing provider key refuses even when operator's ~/.pi/agent/auth.json exists; never creates a symlink.
     monkeypatch.delenv("ANTHROPIC_API_KEY")
-    assert run.main(["main", "--resume", "--limit", "2"]) == 0
-    assert auth.is_symlink()
-    assert json.loads((exp.dir / "output/run-records.jsonl").read_text().splitlines()[1])["credential"] == "pi-auth-link"
+    assert (exp.dir.parent / "real-pi" / "auth.json").exists()
+    assert run.main(["main", "--resume", "--limit", "2"]) == 2
+    assert not os.path.lexists(auth)
 
 
 def test_refused_overrun_is_booked_and_blocks_the_next_start(exp):
@@ -806,11 +816,11 @@ def test_price_gemini_hydrogen():
     assert runlib.price(usage, HYDROGEN, PLAN["rate_card"]) == pytest.approx(0.01725)
 
 
-def test_google_model_passes_google_provider_and_checks_gemini_key(exp, monkeypatch):
+def test_google_model_passes_google_provider_and_checks_gemini_key(exp, monkeypatch, tmp_path):
     exp.plan(models=[HYDROGEN], arms=["N"])
     exp.freeze(["documented_regression_test"])
+    monkeypatch.setattr(run, "SECRETS_DIR", tmp_path / "empty-secrets")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    (exp.dir.parent / "real-pi" / "auth.json").unlink()
     assert run.main(["main", "--limit", "1"]) == 2
     assert exp.pi_calls() == []
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
@@ -978,8 +988,11 @@ def test_six_repeats_cover_all_six_repository_permutations():
 def test_parse_pi_events_and_row_record_bash_test_execution(exp, monkeypatch):
     assert runlib.is_test_command("pytest -q tests/test_foo.py") is True
     assert runlib.is_test_command("cd /testbed && python tests/runtests.py migrations") is True
+    assert runlib.is_test_command("ENV=1 timeout 60 python3 -m pytest tests/test_foo.py") is True
     assert runlib.is_test_command("python3 -m unittest discover") is True
     assert runlib.is_test_command("grep -n 'def test_foo' tests/test_foo.py") is False
+    assert runlib.is_test_command("grep -R pytest .") is False
+    assert runlib.is_test_command('echo "Run pytest later"') is False
     assert runlib.is_test_command("sed -i '10s/a/b/' pkg.py") is False
     exp.plan(arms=["N"])
     exp.freeze(["documented_regression_test"])
@@ -990,17 +1003,23 @@ def test_parse_pi_events_and_row_record_bash_test_execution(exp, monkeypatch):
     assert exp.rows()[1]["first"]["ran_test_cmd"] is True
 
 
-def test_main_refuses_dirty_git_tree_or_mismatched_freeze_commit_while_check_runs(exp):
+def test_main_refuses_dirty_git_tree_or_mismatched_freeze_commit_while_check_runs(exp, monkeypatch):
     import subprocess
+    monkeypatch.setattr(run, "check_main_clean_tree", _REAL_CHECK_MAIN_CLEAN_TREE)
     git_env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "nobody",
                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "nobody"}
     exp.plan(arms=["M", "L", "P"])
     exp.freeze(["documented_regression_test"])
+    # Non-git directory fails closed for `main`.
+    assert run.main(["main", "--limit", "1"]) == 2
     (exp.dir / ".gitignore").write_text("output/\n")
-    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "clean"]):
+    (exp.dir / "rules.py").write_text("# frozen\n")
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "frozen-base"]):
         subprocess.run(["git", *cmd], cwd=exp.dir, check=True, env=git_env)
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=exp.dir, check=True, capture_output=True, text=True).stdout.strip()
+    frozen_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=exp.dir, check=True, capture_output=True, text=True).stdout.strip()
+    # Clean tree WITHOUT freeze_commit still refuses `main` (fail closed).
+    assert run.main(["main", "--limit", "1"]) == 2
     # Dirty working tree blocks `main`, while pre-freeze `check` is still allowed.
     (exp.dir / "dirty.txt").write_text("uncommitted\n")
     assert run.main(["main", "--limit", "1"]) == 2
@@ -1013,12 +1032,78 @@ def test_main_refuses_dirty_git_tree_or_mismatched_freeze_commit_while_check_run
     (exp.dir / "plan.json").write_text(json.dumps(plan))
     subprocess.run(["git", "commit", "-am", "wrong-pin", "-q"], cwd=exp.dir, check=True, env=git_env)
     assert run.main(["main", "--limit", "1"]) == 2
-    # Matching freeze_commit on a clean tree succeeds.
-    plan["freeze_commit"] = head
+    # Exact two-commit freeze workflow: commit C+1 records freeze_commit=C and osf_doi only -> succeeds!
+    subprocess.run(["git", "reset", "--hard", "-q", frozen_sha], cwd=exp.dir, check=True, env=git_env)
+    plan = json.loads((exp.dir / "plan.json").read_text())
+    plan["freeze_commit"] = frozen_sha
+    plan["osf_doi"] = "10.17605/OSF.IO/TEST"
     (exp.dir / "plan.json").write_text(json.dumps(plan))
-    subprocess.run(["git", " reset" if False else "checkout", "-q", head, "--", "plan.json"], cwd=exp.dir, check=False, env=git_env)
-    subprocess.run(["git", "reset", "--hard", "-q", head], cwd=exp.dir, check=True, env=git_env)
+    subprocess.run(["git", "commit", "-am", "record-freeze-pin", "-q"], cwd=exp.dir, check=True, env=git_env)
     assert run.main(["main", "--limit", "1"]) == 0
+    # Modifying a non-metadata plan field after freeze_commit blocks `main`.
+    plan["design"]["repeats"] = 99
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
+    subprocess.run(["git", "commit", "-am", "tamper-plan", "-q"], cwd=exp.dir, check=True, env=git_env)
+    assert run.main(["main", "--resume", "--limit", "2"]) == 2
+    # Modifying code after freeze_commit blocks `main`.
+    subprocess.run(["git", "reset", "--hard", "-q", "HEAD~1"], cwd=exp.dir, check=True, env=git_env)
+    (exp.dir / "rules.py").write_text("# tampered\n")
+    subprocess.run(["git", "commit", "-am", "tamper-code", "-q"], cwd=exp.dir, check=True, env=git_env)
+    assert run.main(["main", "--resume", "--limit", "2"]) == 2
+
+
+def test_openrouter_side_call_reservation_and_stop_under_lock(exp):
+    plan = exp.plan(arms=["P"])
+    plan["budget"]["ceilings_by_provider"] = {"anthropic": 150.0, "openrouter": 0.01}  # below side-call reserve
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
+    exp.freeze(["documented_regression_test"])
+    assert run.main(["main", "--limit", "1"]) == 3
+    assert exp.pi_calls() == []
+    # Arm N does not use OpenRouter, so it proceeds even with the same tiny OpenRouter ceiling.
+    plan = exp.plan(arms=["N"])
+    plan["budget"]["ceilings_by_provider"] = {"anthropic": 150.0, "openrouter": 0.01}
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
+    assert run.main(["main", "--limit", "1"]) == 0
+    assert len(exp.pi_calls()) == 1
+
+
+def test_recover_trailing_jsonl_and_reconcile_missing_predictions(exp, tmp_path):
+    p = tmp_path / "rows.jsonl"
+    p.write_text('{"a": 1}\n{"a": 2, "trunc')
+    assert runlib.recover_trailing_jsonl(p) is True
+    assert p.read_text() == '{"a": 1}\n'
+    # Corrupt interior line still raises.
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text('{"a": 1}\n{bad\n{"a": 3}\n')
+    with pytest.raises(json.JSONDecodeError):
+        runlib.recover_trailing_jsonl(bad)
+    # Reconcile recovers missing predictions from completed rows whose patch exists on disk.
+    exp.plan(arms=["N"])
+    exp.freeze(["documented_regression_test"])
+    assert run.main(["main", "--limit", "1"]) == 0
+    preds = exp.dir / "output" / "predictions.jsonl"
+    assert preds.exists()
+    preds.unlink()
+    assert run.reconcile_predictions(exp.dir / "output") == 1
+    recovered = [json.loads(line) for line in preds.read_text().splitlines() if line.strip()]
+    assert len(recovered) == 1 and recovered[0]["model_name_or_path"] == f"{HAIKU}/N/r1"
+
+
+def test_turn_settles_usage_before_writing_raw_artefacts(exp, monkeypatch):
+    exp.plan(arms=["N"])
+    exp.freeze(["documented_regression_test"])
+    orig_write = Path.write_bytes
+
+    def fail_on_events(self, data):
+        if self.name.endswith("-events.jsonl"):
+            raise OSError("disk full")
+        return orig_write(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_on_events)
+    assert run.main(["main", "--limit", "1"]) == 0
+    assert exp.rows()[0]["status"] == "infra_error"
+    # Ledger must already be settled to actual tiny usage across attempts (not stuck at $0.60 worst-case reserve).
+    assert 0 < exp.ledger_total() < 0.01
 
 
 def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(exp, tmp_path):
@@ -1026,20 +1111,37 @@ def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(e
         "test_keep (migrations.test_autodetector.AutodetectorTests) ... ok\n"
         "index/unique_together also triggers on ordering changes.\n"
         "test_foo (migrations.test_autodetector.AutodetectorTests) ... ok\n"
+        "test_skip (migrations.test_autodetector.AutodetectorTests) ... skipped 'not supported'\n"
+        "test_xfail (migrations.test_autodetector.AutodetectorTests) ... expected failure\n"
         "test_bad (migrations.test_autodetector.AutodetectorTests) ... FAIL\n"
     )
     dj_map = runlib.parse_django_log(dj_log)
     assert dj_map["index/unique_together also triggers on ordering changes."] == "PASSED"
+    assert dj_map["test_skip (migrations.test_autodetector.AutodetectorTests)"] == "SKIPPED"
+    assert dj_map["test_xfail (migrations.test_autodetector.AutodetectorTests)"] == "XFAIL"
     assert dj_map["test_bad (migrations.test_autodetector.AutodetectorTests)"] == "FAILED"
+    assert runlib.grade_eval_log("django/django", dj_log, ["test_skip (migrations.test_autodetector.AutodetectorTests)"], [], True) is False
+    assert runlib.grade_eval_log("django/django", dj_log, ["test_xfail (migrations.test_autodetector.AutodetectorTests)"], [], True) is False
     pt_log = (
         "=========================== short test summary info ============================\n"
-        "PASSED sklearn/svm/tests/test_svm.py::test_ok\n"
+        "PASSED sklearn/svm/tests/test_svm.py::test_ok_with_defaults\n"
+        "SKIPPED [1] sklearn/svm/tests/test_svm.py:10: skipped\n"
+        "XFAIL sklearn/svm/tests/test_svm.py::test_xf - reason\n"
         "FAILED sklearn/svm/tests/test_svm.py::test_fail - AssertionError\n"
         "========================= 1 failed, 1 passed in 0.12s ==========================\n"
     )
-    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok"], [], True) is True
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok_with_defaults"], [], True) is True
+    # Substring match must NOT satisfy a missing test name!
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok"], [], True) is False
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_xf"], [], True) is False
     assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_fail"], [], True) is False
-    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok"], [], False) is False
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok_with_defaults"], [], False) is False
+
+    # Build script prints ___EVAL_STARTED___ only AFTER conda activation and test.patch apply.
+    script = runlib.build_eval_script("sphinx-doc/sphinx", "0" * 40, ["tests/test_a.py"])
+    assert script.index("conda activate testbed") < script.index("___EVAL_STARTED___")
+    assert script.index("git apply -v /mnt/patches/test.patch") < script.index("___EVAL_STARTED___")
+    assert "___PATCH_APPLY_FAILED___" in script
 
     # End-to-end `run.py grade` using FAKE_DOCKER with mocked container test stdout.
     fake_eval_docker = tmp_path / "fake-eval-docker"
@@ -1047,8 +1149,11 @@ def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(e
         f"#!{sys.executable}\n"
         "import os, sys\n"
         "if os.environ.get('FAKE_DOCKER_DOWN'):\n"
-        "    sys.stderr.write('Cannot connect to the Docker daemon\\n')\n"
+        "    sys.stderr.write('conda activate testbed failed\\n')\n"
         "    sys.exit(1)\n"
+        "if os.environ.get('FAKE_PATCH_FAIL'):\n"
+        "    print('___PATCH_APPLY_FAILED___')\n"
+        "    sys.exit(0)\n"
         "print('___EVAL_STARTED___')\n"
         "print('=========================== short test summary info ============================')\n"
         "print('PASSED tests/test_a.py::test_fix')\n"
@@ -1080,9 +1185,14 @@ def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(e
         assert run.main(["grade", "--phase", "main", "--meta", str(meta_file), "--workers", "1"]) == 2
         assert not (out / "grades.json").exists()
         del os.environ["FAKE_DOCKER_DOWN"]
+        os.environ["FAKE_PATCH_FAIL"] = "1"
+        assert run.main(["grade", "--phase", "main", "--meta", str(meta_file), "--workers", "1"]) == 0
+        assert json.loads((out / "grades.json").read_text())[f"{HAIKU}/P/r1|sphinx-doc__sphinx-1"] is False
+        del os.environ["FAKE_PATCH_FAIL"]
         assert run.main(["grade", "--phase", "main", "--meta", str(meta_file), "--workers", "1"]) == 0
     finally:
         os.environ.pop("FAKE_DOCKER_DOWN", None)
+        os.environ.pop("FAKE_PATCH_FAIL", None)
         os.environ["DOCKER_BIN"] = old_docker
     grades = json.loads((out / "grades.json").read_text())
     assert grades == {

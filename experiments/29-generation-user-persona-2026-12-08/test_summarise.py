@@ -284,11 +284,13 @@ def test_main_pooled_sequence_h1_passes_and_splits_early_late_block3(tmp_path):
 
 
 def test_main_model_dependent_verdict_is_unclear(tmp_path):
-    # m1 helps strongly (-3 across all 6 sequences, p=2/64 < 0.05); m2 is flat (0.0).
+    # m1 helps strongly (-3 across all 6 sequences); m2 moves in the opposite direction (+1 across all 6 sequences).
+    # Pooled mean is -1.0 with p < 0.05 and opposite stratum signs -> unclear.
     rows = [
         make_row(
             "main", m, a, rep, pos,
-            ["p1", "p2", "p3"] if (m == "m1" and a == "L" and pos in s.BLOCK3) else [],
+            ["p1", "p2", "p3"] if (m == "m1" and a == "L" and pos in s.BLOCK3)
+            else (["p1"] if (m == "m2" and a == "P" and pos in s.BLOCK3) else []),
         )
         for m in ("m1", "m2")
         for a in s.ARMS
@@ -298,7 +300,7 @@ def test_main_model_dependent_verdict_is_unclear(tmp_path):
     code, summary = run_main(tmp_path, rows)
     assert code == 0
     assert summary["h1"]["per_model"]["m1"]["mean"] == pytest.approx(-3.0)
-    assert summary["h1"]["per_model"]["m2"]["mean"] == pytest.approx(0.0)
+    assert summary["h1"]["per_model"]["m2"]["mean"] == pytest.approx(1.0)
     assert summary["h1"]["verdict"] == "unclear"
 
 
@@ -725,6 +727,69 @@ def test_e3_correction_share_ignores_scripted_only_turns_and_e7_checks_confirmed
     assert summary["e3_learning_curve"]["m1"]["L"][1]["correction_share"] == pytest.approx(1.0)
     e7_m1 = summary["e7_one_off_leakage"]["m1"]
     assert e7_m1["P"]["one_off_draft"]["confirmed_promotions"] == 0
+    assert e7_m1["P"]["one_off_draft"]["final_confirmed"] == 0
     assert e7_m1["P"]["one_off_draft"]["files_checked"] == 1
     assert e7_m1["L"]["one_off_fixme"]["confirmed_promotions"] == 1
+    assert e7_m1["L"]["one_off_fixme"]["final_confirmed"] == 1
     assert e7_m1["L"]["one_off_fixme"]["files_checked"] == 1
+
+
+def test_h1_verdict_returns_fail_when_pooled_sig_has_zero_stratum_not_opposite_sign(tmp_path):
+    # Model m1 has P - L = -3 across all 6 repeats; model m2 has P - L = 0 across all 6 repeats.
+    # Pooled p = 0.03125 < 0.05, neither both_neg nor opposite_signs holds -> preregistered verdict is fail.
+    rows = [
+        make_row(
+            "main", m, arm, rep, pos,
+            ["p1", "p2", "p3"] if (m == "m1" and arm == "L" and pos in s.BLOCK3) else [],
+        )
+        for m in ("m1", "m2")
+        for arm in s.ARMS
+        for rep in s.REPEATS
+        for pos in s.POSITIONS
+    ]
+    code, summary = run_main(tmp_path, rows)
+    assert code == 0
+    assert summary["h1"]["p"] == pytest.approx(0.03125)
+    assert summary["h1"]["verdict"] == "fail"
+
+
+def test_e7_detects_historical_confirmation_even_after_later_retirement(tmp_path):
+    design = {
+        "lifecycle_stress": {
+            "one_offs": [
+                {"id": "one_off_fixme", "position": 2, "checked_in": "patch", "message": "FIXME"},
+            ]
+        }
+    }
+    (tmp_path / "plan.json").write_text(json.dumps({"design": design}))
+    rows = grid(lambda arm, pos: [])
+    for r in rows:
+        r["first"]["one_offs"] = {"one_off_fixme": False}
+    p_dir = tmp_path / "output" / "main" / "m1" / "P-r1" / "study"
+    p_dir.mkdir(parents=True)
+    # Distractor was confirmed earlier, then retired from user-preferences.md.
+    (p_dir / "user-preferences.md").write_text(
+        "# User preferences\n\n## Confirmed\n\n## Candidates\n\n## Retired\n\n"
+        "- [p9] Leave a FIXME comment in changed code. (support: 2 sessions)\n"
+    )
+    (p_dir / "persona-evidence.jsonl").write_text(
+        json.dumps({"at": "2026-12-09T00:00:00Z", "itemId": "p9", "kind": "confirm",
+                    "sessionId": "s2", "projectPath": "/repo", "changedFiles": ["b.py"],
+                    "text": "Leave a FIXME comment in changed code."}) + "\n"
+    )
+    code, summary = run_main(tmp_path, rows)
+    assert code == 0
+    rec = summary["e7_one_off_leakage"]["m1"]["P"]["one_off_fixme"]
+    assert rec["final_confirmed"] == 0
+    assert rec["confirmed_promotions"] == 1
+
+
+def test_row_ran_test_cmd_fallback_rejects_grep_and_echo_mentions(tmp_path):
+    art = tmp_path / "output" / "artefacts" / "t1"
+    art.mkdir(parents=True)
+    (art / "turn1-events.jsonl").write_text(
+        json.dumps({"type": "tool_execution_start", "toolName": "bash", "args": {"command": "grep -R pytest ."}}) + "\n"
+        + json.dumps({"type": "tool_execution_start", "toolName": "bash", "args": {"command": 'echo "Run pytest later"'}}) + "\n"
+    )
+    r = {"artefacts": {"patch_first": "output/artefacts/t1/first-patch.diff"}}
+    assert s.row_ran_test_cmd(r, tmp_path / "output", tmp_path) is False

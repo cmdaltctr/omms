@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -25,9 +26,9 @@ USAGE_KEYS = (*TIERS, "requests")
 OMMS_ARMS = ("M", "L", "P")
 PERSONA_ARMS = ("L", "P")
 EVAL_FIELDS = ("instance_id", "repo", "base_commit", "test_patch", "FAIL_TO_PASS", "PASS_TO_PASS")
-TEST_CMD_RE = re.compile(
-    r"(?:^|[\s;&|(/])(?:pytest|py\.test|runtests\.py|tox|nox)\b|python[0-9.]*\s+-m\s+(?:pytest|unittest)\b"
-)
+_TEST_RUNNERS = {"pytest", "py.test", "runtests.py", "tox", "nox"}
+_CMD_WRAPPERS = {"env", "sudo", "time", "nice", "nohup", "xvfb-run", "timeout"}
+_ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 PROVIDER_CREDS = {"anthropic": ("ANTHROPIC_API_KEY", "anthropic.key"),
                   "google": ("GEMINI_API_KEY", "gemini.key"),
                   "openrouter": ("OPENROUTER_API_KEY", "openrouter.key")}
@@ -144,9 +145,63 @@ def sum_usage(requests: list[dict] | None) -> dict | None:
 # ---------------------------------------------------------------- Pi events
 
 
+def _split_shell_segments(command: str) -> list[list[str]]:
+    """Split a shell command string into per-command token lists on unquoted control operators."""
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lex.whitespace_split = True
+        lex.commenters = "#"
+        tokens = list(lex)
+    except ValueError:
+        return [seg.split() for seg in re.split(r"\s*(?:&&|\|\||[;|\n])\s*", command) if seg.strip()]
+    segments: list[list[str]] = []
+    cur: list[str] = []
+    for tok in tokens:
+        if tok in (";", "&&", "||", "|", "&"):
+            if cur:
+                segments.append(cur)
+                cur = []
+        else:
+            cur.append(tok)
+    if cur:
+        segments.append(cur)
+    return segments
+
+
 def is_test_command(command: str) -> bool:
-    """True when a bash tool command invokes a Python test runner."""
-    return bool(command and TEST_CMD_RE.search(command))
+    """True when a bash tool command executes a Python test runner (ignoring text args to grep/echo)."""
+    if not command:
+        return False
+    for seg in _split_shell_segments(command):
+        i = 0
+        while i < len(seg):
+            tok = seg[i]
+            if _ENV_ASSIGN_RE.match(tok):
+                i += 1
+                continue
+            base = Path(tok).name
+            if base in _CMD_WRAPPERS:
+                i += 1
+                while i < len(seg) and seg[i].startswith("-"):
+                    i += 1
+                if base == "timeout" and i < len(seg) and re.match(r"^[0-9.]+[smhd]?$", seg[i]):
+                    i += 1
+                continue
+            break
+        if i >= len(seg):
+            continue
+        exe = Path(seg[i]).name
+        rest = seg[i + 1:]
+        if exe in _TEST_RUNNERS:
+            return True
+        if re.match(r"^python[0-9.]*$", exe):
+            if "-m" in rest:
+                idx = rest.index("-m")
+                if idx + 1 < len(rest) and rest[idx + 1] in ("pytest", "unittest"):
+                    return True
+            if any(not a.startswith("-") and Path(a).name in _TEST_RUNNERS for a in rest):
+                return True
+    return False
 
 
 def parse_pi_events(text: str) -> dict:
@@ -402,6 +457,38 @@ def fetch_rows(url: str, fields: tuple, page: int = 100) -> list[dict]:
     return rows
 
 
+def recover_trailing_jsonl(path: Path) -> bool:
+    """Truncate an incomplete trailing JSON line left by a mid-write crash; reject corrupt interior lines."""
+    if not path.exists():
+        return False
+    raw_lines = path.read_bytes().splitlines(keepends=True)
+    if not raw_lines:
+        return False
+    for idx, raw in enumerate(raw_lines[:-1], start=1):
+        if raw.strip():
+            try:
+                json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as err:
+                raise json.JSONDecodeError(f"corrupt interior line {idx} in {path.name}: {err}", "", 0) from err
+    last = raw_lines[-1]
+    if not last.strip():
+        return False
+    incomplete = not last.endswith(b"\n")
+    if not incomplete:
+        try:
+            json.loads(last.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            incomplete = True
+    if not incomplete:
+        return False
+    keep = b"".join(raw_lines[:-1])
+    with path.open("wb") as stream:
+        stream.write(keep)
+        stream.flush()
+        os.fsync(stream.fileno())
+    return True
+
+
 def done_keys(path: Path) -> set:
     """Finished (phase, run_id, position) keys, rebuilt from rows.jsonl."""
     if not path.exists():
@@ -570,58 +657,70 @@ def django_directives(paths: list[str]) -> list[str]:
 
 
 def parse_django_log(log: str) -> dict[str, str]:
-    """Parse Django `runtests.py --verbosity 2` output into `{test_id_or_docstring: 'PASSED'|'FAILED'}`."""
+    """Parse Django `runtests.py --verbosity 2` output into exact test-record statuses."""
     status_map: dict[str, str] = {}
-    prev_line, prev2_line = "", ""
+    pending: list[str] = []
     for raw in log.splitlines():
         line = raw.strip()
-        if not line:
+        if not line or line.startswith(("----", "====", "Creating test database", "Destroying test database")):
+            pending = []
             continue
-        match = re.match(r"^(.*?)\s+\.\.\.\s+(ok|FAIL|ERROR|skipped.*|expected failure.*)$", line)
+        match = re.match(
+            r"^(.*?)\s+\.\.\.\s+(ok|FAIL|ERROR|skipped.*|expected failure.*|unexpected success.*)$", line
+        )
         if match:
             prefix, outcome = match.group(1).strip(), match.group(2).strip()
-            ok = outcome == "ok" or outcome.startswith(("skipped", "expected failure"))
-            status = "PASSED" if ok else "FAILED"
-            for key in (prefix, prev_line, f"{prev2_line} {prev_line}" if prev2_line and prev_line else ""):
+            if outcome == "ok":
+                status = "PASSED"
+            elif outcome.startswith("skipped"):
+                status = "SKIPPED"
+            elif outcome.startswith("expected failure"):
+                status = "XFAIL"
+            else:
+                status = "FAILED"
+            keys = [prefix, *pending]
+            if len(pending) >= 2:
+                keys.append(" ".join(pending[-2:]))
+            for key in keys:
                 if key:
                     status_map[key] = status
-        prev2_line, prev_line = prev_line, line
+            pending = []
+        else:
+            pending.append(line)
+            if len(pending) > 3:
+                pending = pending[-3:]
     return status_map
 
 
 def parse_pytest_log(log: str) -> dict[str, str]:
-    """Parse `pytest -rA` summary lines into `{nodeid: 'PASSED'|'FAILED'}`."""
+    """Parse `pytest -rA` summary lines into `{nodeid: 'PASSED'|'FAILED'|'SKIPPED'|'XFAIL'}`."""
     status_map: dict[str, str] = {}
     in_summary = False
+    tag_map = {"PASSED ": "PASSED", "SKIPPED ": "SKIPPED", "XFAIL ": "XFAIL",
+               "FAILED ": "FAILED", "ERROR ": "FAILED", "XPASS ": "FAILED"}
     for line in log.splitlines():
         if line.startswith("=========================== short test summary info ============================"):
             in_summary = True
             continue
         if in_summary and line.startswith("=") and line.endswith("=") and any(w in line for w in (" passed", " failed", " error")):
             break
-        for prefix in ("PASSED ", "FAILED ", "ERROR ", "SKIPPED ", "XFAIL ", "XPASS "):
+        for prefix, status in tag_map.items():
             if line.startswith(prefix):
                 rest = line[len(prefix):].strip()
-                nodeid = rest.split(" - ", 1)[0].strip() if prefix in ("FAILED ", "ERROR ") and " - " in rest else rest
-                status_map[nodeid] = "PASSED" if prefix in ("PASSED ", "SKIPPED ", "XFAIL ") else "FAILED"
+                nodeid = rest.split(" - ", 1)[0].strip() if prefix in ("FAILED ", "ERROR ", "XFAIL ", "XPASS ") and " - " in rest else rest
+                status_map[nodeid] = status
     return status_map
 
 
 def grade_eval_log(repo: str, log: str, fail_to_pass: list[str], pass_to_pass: list[str], has_patch: bool) -> bool:
-    """True when the model patch is non-empty and every FAIL_TO_PASS and PASS_TO_PASS test passed."""
+    """True when the model patch is non-empty and every FAIL_TO_PASS and PASS_TO_PASS test strictly PASSED."""
     if not has_patch:
         return False
     status_map = parse_django_log(log) if repo == "django/django" else parse_pytest_log(log)
-
-    def lookup(name: str) -> str:
-        if name in status_map:
-            return status_map[name]
-        for key, val in status_map.items():
-            if (name in key or key in name) and len(key) >= min(20, len(name)):
-                return val
-        return "MISSING"
-
-    return all(lookup(t) == "PASSED" for t in fail_to_pass) and all(lookup(t) == "PASSED" for t in pass_to_pass)
+    return (
+        all(status_map.get(t) == "PASSED" for t in fail_to_pass)
+        and all(status_map.get(t) == "PASSED" for t in pass_to_pass)
+    )
 
 
 def build_eval_script(repo: str, base_commit: str, tfiles: list[str]) -> str:
@@ -632,13 +731,17 @@ def build_eval_script(repo: str, base_commit: str, tfiles: list[str]) -> str:
         test_cmd = f"pytest --no-header -rA --tb=short {' '.join(tfiles)}"
     quoted = " ".join(f'"{f}"' for f in tfiles)
     return (
-        "#!/bin/bash\nset -eo pipefail\necho ___EVAL_STARTED___\n"
+        "#!/bin/bash\nset -eo pipefail\n"
         "source /opt/miniconda3/bin/activate\nconda activate testbed\ncd /testbed\n"
         "git config --global --add safe.directory /testbed\n"
         "if [ -s /mnt/patches/model.patch ]; then\n"
-        "  git apply -v /mnt/patches/model.patch || patch --batch --fuzz=5 -p1 -i /mnt/patches/model.patch\n"
+        "  if ! (git apply -v /mnt/patches/model.patch || patch --batch --fuzz=5 -p1 -i /mnt/patches/model.patch); then\n"
+        "    echo ___PATCH_APPLY_FAILED___\n"
+        "    exit 0\n"
+        "  fi\n"
         "fi\n"
         f"git checkout {base_commit} -- {quoted} 2>/dev/null || rm -f {quoted}\n"
         "git apply -v /mnt/patches/test.patch\n"
+        "echo ___EVAL_STARTED___\n"
         f"set +e\n{test_cmd}\nexit 0\n"
     )

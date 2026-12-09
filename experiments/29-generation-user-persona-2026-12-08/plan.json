@@ -142,7 +142,12 @@
       "For each model, let c be its mean pilot cost times 1.25. If 360 times c plus pre-freeze spend passes its provider's ceiling, drop arm N on that model (288 runs).",
       "If 288 times c plus pre-freeze spend still passes that provider's ceiling, run the first 3 cyclic repeats on that model (144 runs)."
     ],
-    "reserve_per_turn_usd": { "claude-haiku-5-5": 0.6, "claude-sonnet-5-5": 4.0, "gemini-4-hydrogen": 3.0 }
+    "reserve_per_turn_usd": {
+      "claude-haiku-5-5": 0.6,
+      "claude-sonnet-5-5": 4.0,
+      "gemini-4-hydrogen": 3.0,
+      "deepseek/deepseek-v4.1-flash-1017": 0.05
+    }
   },
   "rate_card": {
     "source": "https://platform.claude.com/docs/en/about-claude/pricing, https://ai.google.dev/gemini-api/docs/pricing and https://openrouter.ai/models/deepseek/deepseek-v4.1-flash-1017",

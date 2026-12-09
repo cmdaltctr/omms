@@ -221,7 +221,7 @@ All software versions, file hashes and random seeds frozen prior to `run.py main
 
 ## 14. Budget, Ceilings, Fallback Rule and Stop Rule
 
-Spending is tracked simultaneously on a combined ledger (`output/spending.json`) and three per-provider ledgers (`output/spending-anthropic.json`, `output/spending-google.json` and `output/spending-openrouter.json`) using `experiments/spending.py`. Before each Pi turn, the runner reserves worst-case turn cost (`$4.00` for Sonnet 5.5, `$3.00` for Gemini 4 Hydrogen, `$0.60` for Haiku 5.5) and settles actual token-tier cost afterwards. Any refused excess over a reservation is logged in `budget-overruns*.jsonl`, counted against the ceiling, and stops further turns cleanly with exit code 3.
+Spending is tracked simultaneously on a combined ledger (`output/spending.json`) and three per-provider ledgers (`output/spending-anthropic.json`, `output/spending-google.json` and `output/spending-openrouter.json`) using `experiments/spending.py`. Before each Pi turn, the runner reserves worst-case turn cost on the combined ledger, coding-model ledger (`$4.00` for Sonnet 5.5, `$3.00` for Gemini 4 Hydrogen, `$0.60` for Haiku 5.5) and any active side-call ledger (`$0.05` per active OpenRouter side role on Arms M, L and P), then settles actual token-tier cost afterwards. Any refused excess over a reservation is logged in `budget-overruns*.jsonl`, counted against the ceiling, and stops further turns cleanly with exit code 3.
 
 | Provider | Role | Ceiling (USD) | Verified Rate Card (USD per Million Tokens, 2026-12-08) |
 | --- | --- | ---: | --- |

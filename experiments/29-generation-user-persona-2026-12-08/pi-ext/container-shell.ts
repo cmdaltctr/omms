@@ -17,12 +17,31 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type BashOperations, createBashToolDefinition } from "@earendil-works/pi-coding-agent";
 
 const DEFAULT_ACTIVATE = "source /opt/miniconda3/bin/activate && conda activate testbed";
+const CLEANUP_TIMEOUT_MS = 5_000;
 
-function run(bin: string, args: string[]): Promise<number | null> {
+function run(bin: string, args: string[], timeoutMs?: number): Promise<number | null> {
 	return new Promise((resolve) => {
+		let settled = false;
+		const done = (code: number | null) => {
+			if (settled) return;
+			settled = true;
+			if (timer) clearTimeout(timer);
+			resolve(code);
+		};
 		const child = spawn(bin, args, { stdio: "ignore" });
-		child.on("error", () => resolve(null));
-		child.on("close", (code) => resolve(code));
+		const timer =
+			timeoutMs && timeoutMs > 0
+				? setTimeout(() => {
+						try {
+							child.kill("SIGKILL");
+						} catch {
+							// Best-effort local cleanup timeout.
+						}
+						done(null);
+					}, timeoutMs)
+				: undefined;
+		child.on("error", () => done(null));
+		child.on("close", (code) => done(code));
 	});
 }
 
@@ -44,15 +63,22 @@ function containerOps(container: string, dockerBin: string, activate: string): B
 				const killInside = async (why: "timeout" | "aborted") => {
 					if (reason) return;
 					reason = why;
-					await run(dockerBin, [
-						"exec",
-						container,
-						// bash, not sh: dash's kill rejects "--" and leaves the group running.
-						"bash",
-						"-c",
-						`kill -KILL -- -$(cat ${pidFile}) 2>/dev/null; rm -f ${pidFile}`,
-					]);
-					child.kill("SIGKILL");
+					try {
+						await run(
+							dockerBin,
+							[
+								"exec",
+								container,
+								// bash, not sh: dash's kill rejects "--" and leaves the group running.
+								"bash",
+								"-c",
+								`kill -KILL -- -$(cat ${pidFile}) 2>/dev/null; rm -f ${pidFile}`,
+							],
+							CLEANUP_TIMEOUT_MS,
+						);
+					} finally {
+						child.kill("SIGKILL");
+					}
 				};
 				const timer =
 					timeout && timeout > 0 ? setTimeout(() => void killInside("timeout"), timeout * 1000) : undefined;

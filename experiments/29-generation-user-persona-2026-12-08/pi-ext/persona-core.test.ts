@@ -274,3 +274,36 @@ test("mergeChangedFiles unions uncommitted porcelain paths with committed base-d
     "tests/new.py",
   ]);
 });
+
+test("confirming a candidate appends a confirm evidence event that survives later retirement", () => {
+  const opts = { confirmAfter: 2, requireDisjointFiles: true };
+  let file = { items: [] as Array<{ id: string; text: string; state: "confirmed" | "candidate" | "retired"; support: number }> };
+  let evidence: Array<{ at: string; itemId: string; kind: "support" | "contradict" | "confirm"; sessionId: string; projectPath: string; changedFiles: string[]; text: string }> = [];
+  const s1 = applyLearning(file, evidence, [{ new: "Leave a FIXME comment." }], {
+    sessionId: "s1",
+    projectPath: "/repo",
+    changedFiles: ["a.py"],
+    at: "2026-12-09T00:00:00Z",
+  }, opts);
+  file = s1.file;
+  evidence = [...evidence, ...s1.newEvidence];
+  expect(evidence.filter((e) => e.kind === "confirm")).toHaveLength(0);
+  const s2 = applyLearning(file, evidence, [{ supports: "p1" }], {
+    sessionId: "s2",
+    projectPath: "/repo",
+    changedFiles: ["b.py"],
+    at: "2026-12-09T00:01:00Z",
+  }, opts);
+  file = s2.file;
+  evidence = [...evidence, ...s2.newEvidence];
+  expect(s2.changes.confirmed).toEqual(["p1"]);
+  expect(evidence.filter((e) => e.kind === "confirm")).toHaveLength(1);
+  const s3 = applyLearning(file, evidence, [{ contradicts: "p1" }], {
+    sessionId: "s3",
+    projectPath: "/repo",
+    changedFiles: ["c.py"],
+    at: "2026-12-09T00:02:00Z",
+  }, opts);
+  expect(s3.file.items[0].state).toBe("retired");
+  expect([...evidence, ...s3.newEvidence].filter((e) => e.kind === "confirm")).toHaveLength(1);
+});

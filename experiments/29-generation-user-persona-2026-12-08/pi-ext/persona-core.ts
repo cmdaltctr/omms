@@ -25,7 +25,7 @@ export interface PersonaFile {
 export interface EvidenceEvent {
   at: string;
   itemId: string;
-  kind: "support" | "contradict";
+  kind: "support" | "contradict" | "confirm";
   sessionId: string;
   projectPath: string;
   changedFiles: string[];
@@ -221,6 +221,7 @@ export function applyLearning(
     item.support = supportCount(item.id, allEvidence);
     if (item.state === "candidate" && qualifies(item.id, allEvidence, options)) {
       item.state = "confirmed";
+      record(item, "confirm");
       changes.confirmed.push(item.id);
     }
   }

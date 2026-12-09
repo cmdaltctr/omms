@@ -21,6 +21,10 @@ from pathlib import Path
 from statistics import fmean, stdev
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import runlib  # noqa: E402
+
 FROZEN_NAME = "preferences-frozen.json"
 FROZEN_FORMAT = "persona-study-frozen-preferences/1"
 SURVIVAL_SHARE = 0.5
@@ -40,9 +44,6 @@ TIERS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 EXACT_MAX_N = 20
 RANDOM_FLIPS = 100_000
 BOOT_DRAWS = 10_000
-TEST_CMD_RE = re.compile(
-    r"(?:^|[\s;&|(/])(?:pytest|py\.test|runtests\.py|tox|nox)\b|python[0-9.]*\s+-m\s+(?:pytest|unittest)\b"
-)
 
 
 class StudyError(Exception):
@@ -223,7 +224,7 @@ def row_ran_test_cmd(row: dict, out_dir: Path, here: Path) -> bool | None:
                     continue
                 cmd = (ev.get("args") or {}).get("command")
                 if ev.get("type") == "tool_execution_start" and ev.get("toolName") == "bash" and isinstance(cmd, str):
-                    if TEST_CMD_RE.search(cmd):
+                    if runlib.is_test_command(cmd):
                         return True
             return False
     return None
@@ -655,13 +656,16 @@ def summarise_main(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
             and h1_per_model[m]["ci95"][1] < 0
             for m in active_models
         )
+        has_pos = any(h1_per_model[m]["mean"] is not None and h1_per_model[m]["mean"] > 0 for m in active_models)
+        has_neg = any(h1_per_model[m]["mean"] is not None and h1_per_model[m]["mean"] < 0 for m in active_models)
+        opposite_signs = has_pos and has_neg
         if pooled_sig and both_neg:
             verdict = {
                 "verdict": "pass",
                 "reason": f"Pooled sequence-level H1 (P vs {h1_base}) supported across {len(pooled_diffs)} sequences "
                           f"(p={pooled_p:.4g}) with negative mean on every model.",
             }
-        elif pooled_sig or one_stratum_sig:
+        elif (pooled_sig and opposite_signs) or (not pooled_sig and one_stratum_sig):
             verdict = {
                 "verdict": "unclear",
                 "reason": "Model-dependent Block 3 effect: model strata disagree in direction or only one stratum clears the sequence threshold.",
@@ -810,20 +814,54 @@ def summarise_main(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
             e7[m] = {}
             for a in arms:
                 if a == "P":
-                    pfiles = [p for rep in m_reps if (p := out_dir / "main" / m / f"P-r{rep}" / "study" / "user-preferences.md").is_file()]
+                    study_dirs = [d for rep in m_reps if (d := out_dir / "main" / m / f"P-r{rep}" / "study").is_dir()]
                 elif a == "L":
-                    pfiles = [
-                        p for rep in m_reps for blk in (1, 2, 3)
-                        if (p := out_dir / "main" / m / f"L-r{rep}" / "study" / f"block-{blk}" / "user-preferences.md").is_file()
+                    study_dirs = [
+                        d for rep in m_reps for blk in (1, 2, 3)
+                        if (d := out_dir / "main" / m / f"L-r{rep}" / "study" / f"block-{blk}").is_dir()
                     ]
                 else:
-                    pfiles = []
-                parsed_files = [parse_persona_file(p.read_text(encoding="utf-8"))["confirmed"] for p in pfiles]
+                    study_dirs = []
+                audits = []
+                for sdir in study_dirs:
+                    pfile = sdir / "user-preferences.md"
+                    efile = sdir / "persona-evidence.jsonl"
+                    ifile = sdir / "injections.jsonl"
+                    if not (pfile.is_file() or efile.is_file() or ifile.is_file()):
+                        continue
+                    final_texts = [it["text"] for it in parse_persona_file(pfile.read_text(encoding="utf-8"))["confirmed"]] if pfile.is_file() else []
+                    id_to_text: dict[str, str] = {}
+                    if pfile.is_file():
+                        parsed_all = parse_persona_file(pfile.read_text(encoding="utf-8"))
+                        for sec in ("confirmed", "candidate", "retired"):
+                            for it in parsed_all[sec]:
+                                if it.get("id"):
+                                    id_to_text[it["id"]] = it["text"]
+                    hist_texts: list[str] = []
+                    if efile.is_file():
+                        for line in efile.read_text(encoding="utf-8").splitlines():
+                            if not line.strip():
+                                continue
+                            ev = json.loads(line)
+                            if ev.get("itemId") and ev.get("text"):
+                                id_to_text[ev["itemId"]] = ev["text"]
+                            if ev.get("kind") == "confirm" and ev.get("text"):
+                                hist_texts.append(ev["text"])
+                    if ifile.is_file():
+                        for line in ifile.read_text(encoding="utf-8").splitlines():
+                            if not line.strip():
+                                continue
+                            inj = json.loads(line)
+                            for pid in inj.get("personaIds") or []:
+                                if pid in id_to_text:
+                                    hist_texts.append(id_to_text[pid])
+                    audits.append((final_texts, hist_texts))
                 e7[m][a] = {}
                 for item in one_offs:
                     oid, opos = item["id"], item["position"]
                     kw = "fixme" if oid == "one_off_fixme" else "draft" if oid == "one_off_draft" else oid.removeprefix("one_off_").lower()
-                    promoted = sum(1 for items in parsed_files if any(kw in it["text"].lower() for it in items))
+                    final_conf = sum(1 for ftxt, _ in audits if any(kw in t.lower() for t in ftxt))
+                    ever_conf = sum(1 for ftxt, htxt in audits if any(kw in t.lower() for t in (*ftxt, *htxt)))
                     post_rs = [r for r in arm_rows(m, a) if r["position"] > opos]
                     b3_rs = arm_rows(m, a, BLOCK3)
                     post_leaked = [bool((r["first"].get("one_offs") or {}).get(oid)) for r in post_rs]
@@ -831,8 +869,9 @@ def summarise_main(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
                     e7[m][a][oid] = {
                         "role": "lifecycle_sanity_check",
                         "position": opos,
-                        "files_checked": len(pfiles),
-                        "confirmed_promotions": promoted,
+                        "files_checked": len(audits),
+                        "confirmed_promotions": ever_conf,
+                        "final_confirmed": final_conf,
                         "post_n": len(post_rs),
                         "post_leaked": sum(post_leaked),
                         "post_rate": mean_or_none(post_leaked),
