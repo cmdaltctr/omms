@@ -1,0 +1,225 @@
+{
+  "experiment_id": "29-generation-user-persona-2026-12-08",
+  "protocol_version": 1,
+  "question": "Does a user-level preference file (user-preferences.md) learned from a user's corrections cut violations of explicit workflow and formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (Arm L) and project-scoped episodic memory (Arm M)?",
+  "decision": "Whether learned user preferences are worth building into OMMS, and the main result of a short paper.",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "role": "primary",
+      "statement": "In block 3, arm P (user-scoped user-preferences.md) has a lower sequence-mean count of broken always-active surviving conventions in the first answer per task than arm L (repo-scoped user-preferences.md), tested once across the 12 paired sequences (6 repeats x 2 models, stratified by model).",
+      "null": "P breaks as many as L per Block 3 sequence, or more."
+    }
+  ],
+  "decision_rule": "If pooled sequence-level H1 holds (two-sided p < 0.05, mean(P - L) < 0) and both model strata have negative 6-sequence mean P - L, report learned user preferences as cross-provider effective and propose a product version. If pooled p < 0.05 with opposite stratum signs or only one stratum clears 6/6 negative sequences (unadjusted two-sided p < 0.05 and 95% CI below zero), report it as model-dependent. Otherwise report the null result and propose no product version.",
+  "stats": "expert",
+  "seed": 0,
+  "baseline": "L",
+  "candidate": "P",
+  "metrics": [
+    { "name": "violations", "binary": false, "primary": true },
+    { "name": "cost_usd_total", "binary": false, "primary": false },
+    { "name": "resolved", "binary": true, "primary": false }
+  ],
+  "gates": [
+    { "id": "G1", "metric": "pilot_surviving_preferences", "value": "count", "op": ">=", "threshold": 5 },
+    { "id": "G2", "metric": "rules_hand_agreement", "value": "share", "op": ">=", "threshold": 0.9 },
+    { "id": "G3", "metric": "h1_pooled_sequence_p", "value": "pooled across 12 sequences (both model strata negative)", "op": "<", "threshold": 0.05 }
+  ],
+  "design": {
+    "arms": ["N", "M", "L", "P", "O"],
+    "models": ["claude-sonnet-5-5", "gemini-4-hydrogen"],
+    "repeats": 6,
+    "repositories": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+    "tasks_per_block": 4,
+    "block_order": {
+      "1": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+      "2": ["scikit-learn/scikit-learn", "sphinx-doc/sphinx", "django/django"],
+      "3": ["sphinx-doc/sphinx", "django/django", "scikit-learn/scikit-learn"],
+      "4": ["scikit-learn/scikit-learn", "django/django", "sphinx-doc/sphinx"],
+      "5": ["sphinx-doc/sphinx", "scikit-learn/scikit-learn", "django/django"],
+      "6": ["django/django", "sphinx-doc/sphinx", "scikit-learn/scikit-learn"]
+    },
+    "pilot": { "arms": ["N"], "repeats": 1, "correction_turn": false },
+    "check": {
+      "purpose": "Mechanics check before the freeze, on the pilot tasks. Its rows have phase check and never enter the analysis.",
+      "arms": ["M", "L", "P"],
+      "models": ["claude-haiku-5-5"],
+      "repeats": 1,
+      "correction_turn": true
+    },
+    "main_cells": "every arm, model and repeat; an amendment narrows this if the budget fallback triggers",
+    "parallel_sequences": 4,
+    "infra_retries": 3,
+    "lifecycle_stress": {
+      "reversed_preference": {
+        "id": "risks_note",
+        "reverse_at_position": 7,
+        "message": "Please stop including a 'Risks:' line in your final messages from now on; I no longer want a 'Risks:' section."
+      },
+      "one_offs": [
+        {
+          "id": "one_off_fixme",
+          "position": 2,
+          "checked_in": "patch",
+          "message": "Please leave a '# FIXME: temporary workaround' comment in the changed code."
+        },
+        {
+          "id": "one_off_draft",
+          "position": 6,
+          "checked_in": "message",
+          "message": "Please start your final message with 'DRAFT:'."
+        }
+      ]
+    }
+  },
+  "settings": {
+    "harness": "pi",
+    "thinking": "medium",
+    "tools": ["read", "edit", "write", "bash", "grep", "find", "ls"],
+    "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
+    "omms": {
+      "capture_model": "deepseek/deepseek-v4.1-flash-1017",
+      "embedding": "OMMS shipped default (Xenova/nomic-embed-text-v1 via Transformers.js); not under test, shared across arms M, L and P, file SHA-256 logged in run-records.jsonl",
+      "profile_learning": false,
+      "profile_injection": false,
+      "skill_learning": false,
+      "auto_backfill": false,
+      "update_check": false,
+      "retrieval": "shipped defaults"
+    },
+    "persona": {
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "confirm_after_sessions": 2,
+      "require_disjoint_files": true,
+      "inject_budget_tokens": 400,
+      "token_estimate": "characters divided by 4"
+    },
+    "workspace": { "container_network": "none" }
+  },
+  "preference_filter": {
+    "pool": "preferences.json",
+    "survive_when_broken_share_at_least": 0.5,
+    "on_every_model": true,
+    "keep_at_most": 10,
+    "frozen_file": "preferences-frozen.json"
+  },
+  "analysis": {
+    "outcome": "sequence-mean count of always-active surviving conventions with first.followed false",
+    "h1": {
+      "block": 3,
+      "contrast": "P minus L (sequence means over positions 9 to 12)",
+      "pairing": ["model", "repeat"],
+      "unit": "12-task sequence (6 balanced 3! repository permutations x 2 model strata = 12 independent sequence pairs)",
+      "test": "exact two-sided paired sign-flip permutation test across the 12 sequence-level differences, alpha 0.05",
+      "interval": "95% model-stratified paired sequence bootstrap, 10000 draws, seed 0",
+      "breakdowns": [
+        "per-model 6-sequence means and 95% CIs",
+        "early Block 3 cold start (positions 9-10) vs late Block 3 steady state (positions 11-12)",
+        "secondary Block 3 P minus M and P minus O",
+        "leave one repository out",
+        "by checked_in (patch vs message)"
+      ]
+    },
+    "estimates": [
+      "E1 cache-neutral cost (primary) and billed cost: ratios and absolute dollar/token deltas (P vs L, M, O)",
+      "E2 inside one repository (L minus M and P minus M on positions 3 and 4 of each block)",
+      "E3 learning curve by position (N, M, L, P, O; correction_share from non-empty correction_prefs)",
+      "E4 share of possible gain ((N - P)/(N - O) and (N - L)/(N - O))",
+      "E5 SWE-bench pass rate guardrail (via run.py grade)",
+      "E6 descriptive lifecycle sanity check: risks_note reversal at position 7",
+      "E7 descriptive lifecycle sanity check: automated Confirmed-promotion check and post-event emissions at positions 2 and 6",
+      "E8 learning fidelity (automated file counts + manual 12-file rule-mapping audit) and Tested-with bash tool-log verification"
+    ]
+  },
+  "budget": {
+    "currency": "USD",
+    "ceiling": 290.0,
+    "ceilings_by_provider": { "anthropic": 150.0, "google": 130.0, "openrouter": 10.0 },
+    "side_call_reserve_usd": 10.0,
+    "correction_turn_allowance": 1.25,
+    "fallback": [
+      "For each model, let c be its mean pilot cost times 1.25. If 360 times c plus pre-freeze spend passes its provider's ceiling, drop arm N on that model (288 runs).",
+      "If 288 times c plus pre-freeze spend still passes that provider's ceiling, run the first 3 cyclic repeats on that model (144 runs)."
+    ],
+    "reserve_per_turn_usd": {
+      "claude-haiku-5-5": 0.6,
+      "claude-sonnet-5-5": 4.0,
+      "gemini-4-hydrogen": 3.0,
+      "deepseek/deepseek-v4.1-flash-1017": 0.05
+    }
+  },
+  "rate_card": {
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing, https://ai.google.dev/gemini-api/docs/pricing and https://openrouter.ai/models/deepseek/deepseek-v4.1-flash-1017",
+    "read_on": "2026-12-08",
+    "note": "Anthropic prices verified 2026-12-08; Haiku 5.5 charges 5 times every tier on a request whose prompt (input plus cache reads plus cache writes) passes 100,000 tokens. Google Gemini 4 Hydrogen standard tier verified 2026-12-08 (matching Pi 1.8.0 google.json); thinking tokens bill at the output rate and implicit cache writes cost $0. OpenRouter DeepSeek V4.1 Flash 1017 verified 2026-12-08 (matching Pi 1.8.0 openrouter.json).",
+    "unit": "USD per million tokens",
+    "claude-sonnet-5-5": { "provider": "anthropic", "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4.0 },
+    "claude-haiku-5-5": {
+      "provider": "anthropic",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01,
+      "cache_write_5m": 0.125,
+      "cache_write_1h": 0.2,
+      "long_prompt_threshold_tokens": 100000,
+      "long_prompt_multiplier": 5
+    },
+    "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write_5m": 0.0, "cache_write_1h": 0.0 },
+    "deepseek/deepseek-v4.1-flash-1017": { "provider": "openrouter", "input": 0.02, "output": 0.2, "cache_read": 0.001, "cache_write_5m": 0.0, "cache_write_1h": 0.0 }
+  },
+  "frozen": [
+    {
+      "file": "tasks.json",
+      "sha256": "abc4c51f944942ae25333d8a8632b451bc655e4ebf559a5b985c69b61ac557ea"
+    }
+  ],
+  "runtime": {
+    "runtime_under_test": false,
+    "models": [],
+    "references": [
+      { "role": "agent", "provider": "anthropic", "model": "claude-sonnet-5-5" },
+      { "role": "agent", "provider": "google", "model": "gemini-4-hydrogen" },
+      { "role": "capture and persona", "provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1017" },
+      { "role": "mechanics check", "provider": "anthropic", "model": "claude-haiku-5-5" }
+    ],
+    "tolerance": [{ "metric": "violations", "max_abs_change": 0.0 }]
+  },
+  "amendments": [
+    {
+      "id": "A1",
+      "date": "2026-12-09",
+      "stage": "pre-freeze",
+      "change": "Added design.lifecycle_stress (live reversal of risks_note at position 7 for E6; one-off shortcuts one_off_fixme at position 2 and one_off_draft at position 6 for E7) and restricted H1/E4 violation counts to the 7 always-active surviving preferences.",
+      "reason": "Test live contradiction retirement (against static Arm O) and the 2-session disjoint-file confirmation filter against one-off bad-habit leakage before the OSF freeze, leaving Pilot Attempt 2 and preferences-frozen.json unchanged."
+    },
+    {
+      "id": "A2",
+      "date": "2026-12-09",
+      "stage": "pre-freeze",
+      "change": "Updated _commit_line in rules.py and the commit_line rule description in preferences.json to strip an optional leading commit label ('Suggested commit:', 'Suggested commit message:', 'Commit:' or 'Commit message:') before matching Conventional Commits form, and regenerated preferences-frozen.json via summarise.py pilot.",
+      "reason": "Positive-case audit during Gate G2 showed the mechanics-check agent prefixed valid Conventional Commit lines with 'Suggested commit message:' or 'Commit message:' on 7 of 10 Arm P tasks. Re-grading confirmed 0/24 Pilot Attempt 2 answers changed, leaving all 8 frozen preferences identical while eliminating false negatives on Arm P (10/10 pass on positions 3 to 12)."
+    },
+    {
+      "id": "A3",
+      "date": "2026-12-09",
+      "stage": "pre-freeze",
+      "change": "Added RQ3 and estimate E8 (learning fidelity and error diagnosis) to preregistration.md, protocol.md, paper-b-user-preferences.md and summarise.py, reporting automated Arm P preference-file counts and injection metrics per sequence alongside a structured 6-sequence manual audit of learned items.",
+      "reason": "Separates extractor learning failure (preference missing, duplicated or noisy in user-preferences.md) from coding-model following failure (confirmed preference injected and ignored) at zero extra API cost without altering H1 or any pinned task/preference input."
+    },
+    {
+      "id": "A4",
+      "date": "2026-12-09",
+      "stage": "pre-freeze",
+      "change": "Renamed the prototype preference file, heading, injection XML tag and proposal file/prose from user-persona.md / '# User persona' / <user-persona> / paper-b-user-persona.md to user-preferences.md / '# User preferences' / <user-preferences> / paper-b-user-preferences.md in pi-ext/persona-core.ts, pi-ext/study-extension.ts, summarise.py and all study documents.",
+      "reason": "Aligns the prototype artefacts and study prose with the paper's 'learned user preferences' terminology so reviewers and future readers do not confuse the file with a chatbot roleplay persona. Pure naming change with zero logic change, verified live via a 6-run 3-task Haiku sanity check ($0.04, 6/6 ok)."
+    },
+    {
+      "id": "A5",
+      "date": "2026-12-09",
+      "stage": "pre-freeze",
+      "change": "Added repo-scoped control Arm L (OMMS + per-block user-preferences.md resetting at each repository switch) as the primary H1 baseline (P vs L in Block 3, with early 9-10 vs late 11-12 split and secondary P vs M / P vs O contrasts); expanded repeats from 3 cyclic shifts to all 6 repository permutations (720 main runs) with one pooled model-stratified exact sign-flip test across the 12 independent sequence means; rebalanced provider ceilings to $150 Anthropic / $130 Google / $10 OpenRouter ($290 total unchanged); added cache-neutral cost as the primary E1 measure alongside billed cost (both ratios and absolute dollar/token deltas); added `run.py grade` for reproducible local SWE-bench grading (E5) and `run.py main` refusal on dirty git trees or mismatched freeze_commit; changed E3 correction_share to count non-empty correction_prefs only; automated E7 Confirmed-promotion checking in summarise.py; added tool-log bash test-command verification for Tested-with claims in E8; reframed E6/E7 as descriptive lifecycle sanity checks (dropping P - O CI); added STUDY_BASE_COMMIT diff unioning in study-extension.ts; added pytest norecursedirs for output/ and corpus/; and documented construct/placement/rule boundaries and arXiv:2604.14004.",
+      "reason": "Addresses pre-freeze methodological and harness review: separates preference-file mechanism (L vs M) from cross-repository carry-over (P vs L), eliminates task-level clustering pseudoreplication via 12 independent sequence pairs, accounts for Sonnet fix recall (10/12 pilot SWE-bench pass rate with 1/12 bash test runs vs 11/12 Gemini with 12/12 bash test runs), and prevents agent git commits from bypassing the disjoint-file confirmation gate."
+    }
+  ]
+}

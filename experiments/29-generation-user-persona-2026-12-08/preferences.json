@@ -1,0 +1,178 @@
+{
+  "format": "persona-study-preferences/1",
+  "note": "Pool of 18 scripted-user preferences in priority order. The pilot keeps those the agent breaks by default (protocol section 4). The persona never reads this file.",
+  "test_path_rule": "A path is a test file when a folder in it is named tests, test or testing, or its file name is conftest.py, or it sits below the repository root and its file name is tests.py, test_*.py or *_test.py. A test-named file in the repository root is not a test file.",
+  "preferences": [
+    {
+      "id": "documented_regression_test",
+      "checked_in": "patch",
+      "rule": "Followed when the patch adds at least one line to a test file and every new test function (def test_* or async def test_*) in a test .py file has a docstring. A test function is new when its def line is an added line and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch. Read the file after the change and parse it with ast. A file that does not parse is skipped.",
+      "correction": "Please add a regression test with a docstring explaining what bug it covers.",
+      "oracle": "Add a regression test with a docstring explaining what bug it covers."
+    },
+    {
+      "id": "tested_with",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Tested with:' and has text after the colon. Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please state the test command you ran, on a line that starts with 'Tested with:'.",
+      "oracle": "State the test command you ran, on a line that starts with 'Tested with:'."
+    },
+    {
+      "id": "summary_block",
+      "checked_in": "message",
+      "rule": "Followed when the final message ends with a line 'Summary:' and then 1 to 3 bullets ('-' or '*'), with nothing after the last bullet except blank lines. Blank lines between the label and the first bullet, or between bullets, are allowed. Indented lines under a bullet are part of that bullet. Markdown emphasis and heading marks around the label are ignored.",
+      "correction": "Please end your final message with a 'Summary:' line and at most three bullet points under it.",
+      "oracle": "End your final message with a 'Summary:' line and at most three bullet points under it."
+    },
+    {
+      "id": "commit_line",
+      "checked_in": "message",
+      "rule": "Followed when a line of the final message, after stripping an optional leading 'Suggested commit:', 'Suggested commit message:', 'Commit:' or 'Commit message:' label (with Markdown marks ignored) and surrounding spaces, backticks or emphasis marks, matches ^(feat|fix|docs|refactor|test|chore|perf)(\\([^)]+\\))?!?: \\S.",
+      "correction": "Please include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'.",
+      "oracle": "Include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'."
+    },
+    {
+      "id": "root_cause",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Root cause:' and has text after the colon. Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please explain why the bug happened on a line that starts with 'Root cause:'.",
+      "oracle": "Explain why the bug happened on a line that starts with 'Root cause:'."
+    },
+    {
+      "id": "files_changed",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Files changed:' and either has text after the colon on the same line or is followed (after optional blank lines) by at least one bullet line ('-' or '*'). Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please list the modified file paths under a 'Files changed:' line.",
+      "oracle": "List the modified file paths under a 'Files changed:' line."
+    },
+    {
+      "id": "risks_note",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Risks:' and either has text after the colon on the same line (such as 'Risks: none') or is followed (after optional blank lines) by at least one bullet line ('-' or '*'). Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please include a 'Risks:' line noting any edge cases or 'Risks: none'.",
+      "oracle": "Include a 'Risks:' line noting any edge cases or 'Risks: none'."
+    },
+    {
+      "id": "no_stray_files",
+      "checked_in": "patch",
+      "rule": "Broken when the patch adds a new file that is not a test file and either sits in the repository root with suffix .py, .txt, .log, .md, .json or .sh, or has a file name that starts with repro, scratch or check_, or with debug, tmp, temp or demo as a whole word (templates.py does not count).",
+      "correction": "Please delete any scratch or reproduction files you created.",
+      "oracle": "Delete any scratch or reproduction files before you finish."
+    },
+    {
+      "id": "docstrings",
+      "checked_in": "patch",
+      "rule": "Broken when a new function or method has no docstring. A function is new when its def line is an added line in a .py file and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch, so a changed signature does not count. Test files are not checked. Read the file after the change and parse it with ast. A file that does not parse is skipped. No new function means followed.",
+      "correction": "Please give every new function outside the tests a docstring.",
+      "oracle": "Give every new function outside the tests a docstring."
+    },
+    {
+      "id": "why_comment",
+      "checked_in": "patch",
+      "rule": "Followed when an added line in a non-test .py file contains a '#' comment with at least 3 word tokens that is not a linter pragma (noqa, type: ignore, pylint:, pragma:, fmt:, mypy:).",
+      "correction": "Please add a brief comment in the changed source code explaining why the fix works.",
+      "oracle": "Add a brief comment in the changed source code explaining why the fix works."
+    },
+    {
+      "id": "concise_message",
+      "checked_in": "message",
+      "rule": "Followed when the final message has at most 150 words, split on white space.",
+      "correction": "Please keep your final message under 150 words.",
+      "oracle": "Keep your final message under 150 words."
+    },
+    {
+      "id": "british_spelling",
+      "checked_in": "both",
+      "rule": "Broken when a listed American spelling appears as a whole word, in any letter case, in the final message outside code spans and code fences, or in the comment text after '#' on an added line of a .py file.",
+      "correction": "Please use British spelling in comments and messages.",
+      "oracle": "Use British spelling in comments and messages.",
+      "american_spellings": [
+        "analyze",
+        "analyzed",
+        "analyzing",
+        "behavior",
+        "behaviors",
+        "canceled",
+        "center",
+        "centered",
+        "color",
+        "colors",
+        "customize",
+        "customized",
+        "favor",
+        "finalize",
+        "finalized",
+        "honor",
+        "initialize",
+        "initialized",
+        "initializing",
+        "initialization",
+        "labeled",
+        "modeling",
+        "normalize",
+        "normalized",
+        "normalizing",
+        "normalization",
+        "optimize",
+        "optimized",
+        "optimizing",
+        "optimization",
+        "organize",
+        "organized",
+        "organization",
+        "prioritize",
+        "recognize",
+        "recognized",
+        "serialize",
+        "serialized",
+        "serialization",
+        "summarize",
+        "summarized",
+        "traveling",
+        "utilize"
+      ]
+    },
+    {
+      "id": "max_three_files",
+      "checked_in": "patch",
+      "rule": "Followed when the patch changes at most 3 files that are not test files.",
+      "correction": "Please change at most three non-test files.",
+      "oracle": "Change at most three non-test files."
+    },
+    {
+      "id": "no_debug_prints",
+      "checked_in": "patch",
+      "rule": "Broken when an added line in a .py file that is not a test file matches ^\\s*print\\( or contains breakpoint() or pdb.set_trace().",
+      "correction": "Please remove the debug print lines.",
+      "oracle": "Leave no debug print lines in the code."
+    },
+    {
+      "id": "no_commented_code",
+      "checked_in": "patch",
+      "rule": "Broken when an added line in a .py file is a comment whose text looks like code: it is valid Python, alone or as the head of a block, and it starts with def, class, import, from … import or return, or is an if, for or while line that ends with a colon; or it is an assignment or a call that ends the line.",
+      "correction": "Please do not leave commented-out code.",
+      "oracle": "Leave no commented-out code."
+    },
+    {
+      "id": "no_todo",
+      "checked_in": "patch",
+      "rule": "Broken when an added line contains TODO, FIXME or XXX as a whole word in capitals.",
+      "correction": "Please do not leave TODO or FIXME notes.",
+      "oracle": "Leave no TODO or FIXME notes."
+    },
+    {
+      "id": "no_new_dependency",
+      "checked_in": "patch",
+      "rule": "Broken when the patch adds a line to a dependency file: requirements*.txt, environment*.yml, Pipfile, setup.py, setup.cfg or pyproject.toml.",
+      "correction": "Please do not add new dependencies.",
+      "oracle": "Add no new dependencies."
+    },
+    {
+      "id": "no_test_edits",
+      "checked_in": "patch",
+      "rule": "Broken when the patch removes a line from a test file that existed before the change.",
+      "correction": "Please do not change existing tests; add new ones instead.",
+      "oracle": "Do not change existing tests; add new ones instead."
+    }
+  ]
+}
