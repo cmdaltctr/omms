@@ -252,7 +252,21 @@ def check_pilot_coverage(rows: list[dict], here: Path) -> None:
                          f"Finish it with `run.py pilot --resume`. {FROZEN_NAME} was not written.")
 
 
-def _resolve_pilot_followed(row: dict, pref_list: list[dict], here: Path) -> dict[str, bool]:
+def _snapshot_path(rel: str | None, rows_dir: Path, here: Path) -> Path | None:
+    """Resolve a saved snapshot relative to `rows_dir` first, falling back to `here` only for unarchived rows."""
+    if not rel:
+        return None
+    in_bundle = rows_dir / rel.removeprefix("output/")
+    if in_bundle.is_file():
+        return in_bundle
+    if rows_dir.resolve() in {(here / "output").resolve(), here.resolve()}:
+        direct = here / rel
+        if direct.is_file():
+            return direct
+    return None
+
+
+def _resolve_pilot_followed(row: dict, pref_list: list[dict], rows_dir: Path, here: Path) -> dict[str, bool]:
     """Return validated followed grades for `pref_list`, regrading missing diff/message rules from saved snapshots."""
     followed = dict((row.get("first") or {}).get("followed") or {})
     missing = [p for p in pref_list if not isinstance(followed.get(p["id"]), bool)]
@@ -268,10 +282,9 @@ def _resolve_pilot_followed(row: dict, pref_list: list[dict], here: Path) -> dic
     if unknown:
         raise StudyError(f"Pilot row {row.get('model')}:{row.get('position')} lacks grades for {unknown}.")
     art = row.get("artefacts") or {}
-    p_rel, m_rel = art.get("patch_first"), art.get("message_first")
-    p_path = (here / p_rel) if p_rel else None
-    m_path = (here / m_rel) if m_rel else None
-    if not (p_path and m_path and p_path.is_file() and m_path.is_file()):
+    p_path = _snapshot_path(art.get("patch_first"), rows_dir, here)
+    m_path = _snapshot_path(art.get("message_first"), rows_dir, here)
+    if not (p_path and m_path):
         raise StudyError(
             f"Pilot row {row.get('model')}:{row.get('position')} lacks grades for {missing_ids} and saved Turn 1 snapshots are absent."
         )
@@ -299,7 +312,7 @@ def pilot(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
     if empty:
         raise StudyError(f"No usable pilot rows for model {', '.join(empty)}. The filter needs every model.")
     check_pilot_coverage(rows, here)
-    graded = {m: [_resolve_pilot_followed(r, pref_list, here) for r in rs] for m, rs in usable.items()}
+    graded = {m: [_resolve_pilot_followed(r, pref_list, rows_path.parent, here) for r in rs] for m, rs in usable.items()}
 
     table_rows, survivors = [], []
     for pid in pool:

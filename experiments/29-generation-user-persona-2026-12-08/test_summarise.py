@@ -259,6 +259,48 @@ def test_pilot_regrades_missing_diff_rules_from_snapshots_and_rejects_missing_ar
     assert "docstrings" in capsys.readouterr().err
 
 
+def test_pilot_archived_rows_use_archived_bundle_snapshots_never_live_output(tmp_path, capsys):
+    shutil.copy2(HERE / "preferences.json", tmp_path / "preferences.json")
+    old_pool = [
+        p["id"]
+        for p in json.loads((HERE / "preferences.json").read_text())["preferences"]
+        if p["id"] not in ("regression_test_prefix", "aaa_test_comments")
+    ]
+    broken_old = ["documented_regression_test", "tested_with", "summary_block", "commit_line", "risks_note", "why_comment"]
+    rows = [make_row("pilot", "m1", "N", 1, i + 1, broken_old, pool=old_pool) for i in range(PILOT_POSITIONS)]
+    for r in rows:
+        r["artefacts"] = {"patch_first": "output/artefacts/p.diff", "message_first": "output/artefacts/m.md"}
+    (tmp_path / "plan.json").write_text(json.dumps({"design": {"models": ["m1"], "tasks_per_block": 4}}))
+
+    # Live output/artefacts has compliant new test rules, whereas the archived bundle has none yet -> must fail closed.
+    live_art = tmp_path / "output" / "artefacts"
+    live_art.mkdir(parents=True)
+    compliant_patch = (
+        "diff --git a/tests/test_a.py b/tests/test_a.py\nnew file mode 100644\n"
+        "--- /dev/null\n+++ b/tests/test_a.py\n@@ -0,0 +1,5 @@\n"
+        "+def test_regression_ok():\n+    # Arrange\n+    # Act\n+    # Assert\n+    assert True\n"
+    )
+    (live_art / "p.diff").write_text(compliant_patch)
+    (live_art / "m.md").write_text("Fixed it.\n")
+
+    arch_dir = tmp_path / "output" / "pilot-attempt-1"
+    arch_dir.mkdir(parents=True)
+    arch_rows = write_rows(arch_dir / "rows.jsonl", rows)
+    out = arch_dir / "summary-out"
+    assert run_pilot(tmp_path, arch_rows, out) == 1
+    assert "snapshots are absent" in capsys.readouterr().err
+
+    # Once the archived bundle contains its own non-compliant snapshots, only the archived snapshots are graded.
+    arch_art = arch_dir / "artefacts"
+    arch_art.mkdir(parents=True)
+    (arch_art / "p.diff").write_text("diff --git a/pkg/a.py b/pkg/a.py\n--- a/pkg/a.py\n+++ b/pkg/a.py\n@@ -1 +1 @@\n-x=1\n+x=2\n")
+    (arch_art / "m.md").write_text("Fixed it.\n")
+    assert run_pilot(tmp_path, arch_rows, out) == 0
+    frozen = json.loads((tmp_path / s.FROZEN_NAME).read_text())
+    assert "regression_test_prefix" in frozen["preferences"]
+    assert "aaa_test_comments" in frozen["preferences"]
+
+
 # ---------------------------------------------------------------- main
 
 
