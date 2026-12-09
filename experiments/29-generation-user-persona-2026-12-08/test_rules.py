@@ -308,16 +308,55 @@ def test_regression_test_prefix(repo):
             ["    # Arrange", "    x = 1", "    # Act and Assert", "    assert x == 1"],
             True,
         ),
-        # Wrong order, missing stage, non-test path, string literals, and partial-word lookalikes all fail.
+        # Wrong order, missing stage, non-test path, string literals, unseparated 'ActandAssert', and partial words fail.
         ("tests/test_a.py", ["    # Assert", "    # Act", "    # Arrange"], False),
         ("tests/test_a.py", ["    # Arrange", "    x = 1", "    # Assert", "    assert x == 1"], False),
         ("pkg/a.py", ["    # Arrange", "    x = 1", "    # Act", "    y = x", "    # Assert", "    assert y == 1"], False),
         ("tests/test_a.py", ['    s = "# Arrange"', '    t = "# Act"', '    u = "# Assert"'], False),
         ("tests/test_a.py", ["    # Arrangement", "    # Actual value", "    # Assertions pass"], False),
+        ("tests/test_a.py", ["    # Arrange", "    x = 1", "    # ActandAssert", "    assert x == 1"], False),
+        ("tests/test_a.py", ["    # Arrange", "    x = 1", "    # Act andAssert", "    assert x == 1"], False),
+        ("tests/test_a.py", ["    # Arrange", "    x = 1", "    # Actand Assert", "    assert x == 1"], False),
+        (
+            "tests/test_a.py",
+            ["def test_regression_doc():", '    """', "    # Arrange", "    # Act", "    # Assert", '    """', "    assert True"],
+            False,
+        ),
     ],
 )
 def test_aaa_test_comments(path, lines, expected):
     assert check("aaa_test_comments", new_file(path, lines)) is expected
+
+
+def test_aaa_test_comments_multiline_string_with_repo_dir(repo):
+    in_docstring = [
+        "def test_regression_example():",
+        '    """',
+        "    # Arrange",
+        "    # Act",
+        "    # Assert",
+        '    """',
+        "    assert True",
+    ]
+    root = repo("tests/test_a.py", "def test_old():\n    assert 1\n\n" + "\n".join(in_docstring) + "\n")
+    patch = modify("tests/test_a.py", added=in_docstring, context=("def test_old():", "    assert 1", ""))
+    assert not check("aaa_test_comments", patch, repo=root)
+    assert not check("aaa_test_comments", patch)
+
+    after_docstring = [
+        "def test_regression_example():",
+        '    """Docstring with # Arrange inside."""',
+        "    # Arrange",
+        "    x = 1",
+        "    # Act",
+        "    y = x + 1",
+        "    # Assert",
+        "    assert y == 2",
+    ]
+    root = repo("tests/test_a.py", "def test_old():\n    assert 1\n\n" + "\n".join(after_docstring) + "\n")
+    patch_ok = modify("tests/test_a.py", added=after_docstring, context=("def test_old():", "    assert 1", ""))
+    assert check("aaa_test_comments", patch_ok, repo=root)
+    assert check("aaa_test_comments", patch_ok)
 
 
 @pytest.mark.parametrize(

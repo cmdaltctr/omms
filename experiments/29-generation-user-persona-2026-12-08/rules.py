@@ -16,6 +16,7 @@ import fnmatch
 import io
 import json
 import re
+import textwrap
 import tokenize
 from pathlib import Path, PurePosixPath
 
@@ -41,7 +42,7 @@ TODO_RE = re.compile(r"\b(TODO|FIXME|XXX)\b")
 DRAFT_RE = re.compile(rf"^{MARKS}DRAFT[*_]*:")
 PRAGMA_RE = re.compile(r"^\s*(?:noqa\b|type:\s*ignore\b|pylint:|pragma:|fmt:|mypy:)", re.IGNORECASE)
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
-AAA_COMBINED_RE = re.compile(r"^[\s\-*]*act\s*(?:&|/|and|\+)\s*assert\b", re.IGNORECASE)
+AAA_COMBINED_RE = re.compile(r"^[\s\-*]*act\b\s*(?:[&/+]|\band\b)\s*assert\b", re.IGNORECASE)
 AAA_STAGE_RE = re.compile(r"^[\s\-*]*(arrange|act|assert)\b", re.IGNORECASE)
 # Keyword-led code is matched as text because a bare `def f():` or `if x:` has no
 # body and so never parses; assignments and calls are checked with ast below.
@@ -62,9 +63,10 @@ def grade(
 ) -> dict[str, bool]:
     """Grade one answer. Return {preference id: True when followed} for every preference given.
 
-    `repo_dir` is the working folder after the change; only the docstrings and
-    regression_test_prefix rules read it. With None, or a missing file, docstrings
-    skips that file and regression_test_prefix falls back to added def lines.
+    `repo_dir` is the working folder after the change; the docstrings,
+    regression_test_prefix and aaa_test_comments rules read it when present.
+    With None, or a missing file, docstrings skips that file while the two test
+    rules fall back to the diff lines.
     """
     files = parse_patch(patch)
     return {p["id"]: CHECKS[p["id"]](files, message, repo_dir, p) for p in preferences}
@@ -343,15 +345,36 @@ def _regression_test_prefix(files, message, repo_dir, pref):
     return bool(names) and all(n.startswith("test_regression_") and len(n) > 16 for n in names)
 
 
+def _added_test_comments(entry: dict, repo_dir: str | None) -> list[str]:
+    added_nos = {num for num, _ in entry["added"]}
+    if repo_dir is not None and entry["new"]:
+        target = Path(repo_dir) / entry["new"]
+        if target.is_file():
+            out: list[str] = []
+            try:
+                for tok in tokenize.generate_tokens(io.StringIO(target.read_text(encoding="utf-8")).readline):
+                    if tok.type == tokenize.COMMENT and tok.start[0] in added_nos:
+                        out.append(tok.string[1:])
+                return out
+            except (OSError, tokenize.TokenError, IndentationError, SyntaxError):
+                return out
+    block = textwrap.dedent("\n".join(text for _, text in entry["added"]))
+    out = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(block).readline):
+            if tok.type == tokenize.COMMENT:
+                out.append(tok.string[1:])
+        return out
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return [c for _, text in entry["added"] if (c := _comment_text(text)) is not None]
+
+
 def _aaa_test_comments(files, message, repo_dir, pref):
     state = 0
     for entry in files:
         if not (entry["new"] and entry["new"].endswith(".py") and entry["added"] and is_test_path(entry["new"])):
             continue
-        for _, text in entry["added"]:
-            comment = _comment_text(text)
-            if not comment:
-                continue
+        for comment in _added_test_comments(entry, repo_dir):
             if state >= 1 and AAA_COMBINED_RE.match(comment):
                 return True
             stage = m[1].lower() if (m := AAA_STAGE_RE.match(comment)) else ""

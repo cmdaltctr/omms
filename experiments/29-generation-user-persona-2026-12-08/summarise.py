@@ -23,10 +23,12 @@ from statistics import fmean, stdev
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import rules  # noqa: E402
 import runlib  # noqa: E402
 
 FROZEN_NAME = "preferences-frozen.json"
 FROZEN_FORMAT = "persona-study-frozen-preferences/1"
+REPO_REQUIRED_RULES = {"documented_regression_test", "docstrings"}
 SURVIVAL_SHARE = 0.5
 MAX_KEPT = 10
 MIN_SURVIVORS = 5
@@ -250,13 +252,43 @@ def check_pilot_coverage(rows: list[dict], here: Path) -> None:
                          f"Finish it with `run.py pilot --resume`. {FROZEN_NAME} was not written.")
 
 
+def _resolve_pilot_followed(row: dict, pref_list: list[dict], here: Path) -> dict[str, bool]:
+    """Return validated followed grades for `pref_list`, regrading missing diff/message rules from saved snapshots."""
+    followed = dict((row.get("first") or {}).get("followed") or {})
+    missing = [p for p in pref_list if not isinstance(followed.get(p["id"]), bool)]
+    if not missing:
+        return followed
+    missing_ids = [p["id"] for p in missing]
+    bad_repo = [pid for pid in missing_ids if pid in REPO_REQUIRED_RULES]
+    if bad_repo:
+        raise StudyError(
+            f"Pilot row {row.get('model')}:{row.get('position')} lacks AST-dependent grades {bad_repo}; rerun `run.py pilot`."
+        )
+    unknown = [pid for pid in missing_ids if pid not in rules.CHECKS]
+    if unknown:
+        raise StudyError(f"Pilot row {row.get('model')}:{row.get('position')} lacks grades for {unknown}.")
+    art = row.get("artefacts") or {}
+    p_rel, m_rel = art.get("patch_first"), art.get("message_first")
+    p_path = (here / p_rel) if p_rel else None
+    m_path = (here / m_rel) if m_rel else None
+    if not (p_path and m_path and p_path.is_file() and m_path.is_file()):
+        raise StudyError(
+            f"Pilot row {row.get('model')}:{row.get('position')} lacks grades for {missing_ids} and saved Turn 1 snapshots are absent."
+        )
+    followed.update(
+        rules.grade(p_path.read_text(encoding="utf-8"), m_path.read_text(encoding="utf-8"), None, missing)
+    )
+    return followed
+
+
 def pilot(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
     """Filter the pool on the arm-N pilot rows and freeze the survivors."""
     frozen_path = here / FROZEN_NAME
     if frozen_path.exists():
         raise StudyError(f"{FROZEN_NAME} already exists. It is a frozen input, so this command never overwrites it.")
     prefs_bytes = (here / "preferences.json").read_bytes()
-    pool = [p["id"] for p in json.loads(prefs_bytes)["preferences"]]
+    pref_list = json.loads(prefs_bytes)["preferences"]
+    pool = [p["id"] for p in pref_list]
     rows = [r for r in read_rows(rows_path) if r["phase"] == "pilot" and r["arm"] == "N"]
     models = sorted({r["model"] for r in rows})
     if not models:
@@ -267,14 +299,15 @@ def pilot(rows_path: Path, out_dir: Path, here: Path = HERE) -> dict:
     if empty:
         raise StudyError(f"No usable pilot rows for model {', '.join(empty)}. The filter needs every model.")
     check_pilot_coverage(rows, here)
+    graded = {m: [_resolve_pilot_followed(r, pref_list, here) for r in rs] for m, rs in usable.items()}
 
     table_rows, survivors = [], []
     for pid in pool:
         per_model = {}
-        for m, rs in usable.items():
-            broken = sum(is_broken(r, pid) for r in rs)
-            share = broken / len(rs)
-            per_model[m] = {"broken": broken, "n": len(rs), "share": share, "survives": share >= SURVIVAL_SHARE}
+        for m, f_list in graded.items():
+            broken = sum(f[pid] is False for f in f_list)
+            share = broken / len(f_list)
+            per_model[m] = {"broken": broken, "n": len(f_list), "share": share, "survives": share >= SURVIVAL_SHARE}
         survives = all(v["survives"] for v in per_model.values())
         table_rows.append({"id": pid, "per_model": per_model, "survives": survives})
         if survives:

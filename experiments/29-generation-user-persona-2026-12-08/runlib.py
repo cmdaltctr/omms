@@ -543,16 +543,23 @@ def file_checksums(folder: Path) -> dict:
             for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
+def ensure_cache_link(home: Path, cache: Path | None) -> None:
+    """Point home/.omms/data/.cache at `cache`, replacing any stale symlink from another worktree."""
+    if cache is None:
+        return
+    data = home / ".omms" / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    link = data / ".cache"
+    if link.is_symlink() and link.resolve() != cache.resolve():
+        link.unlink()
+    if not link.is_symlink():
+        link.symlink_to(cache)
+
+
 def warm_cache(cache: Path, home: Path, node_bin: str, cli: Path) -> bool:
     """Fill an empty shared embedding cache once via a scratch OMMS search; True when populated."""
     if not any(p.is_file() for p in cache.rglob("*")):
-        data = home / ".omms" / "data"
-        data.mkdir(parents=True, exist_ok=True)
-        link = data / ".cache"
-        if link.is_symlink() and link.resolve() != cache.resolve():
-            link.unlink()
-        if not link.is_symlink():
-            link.symlink_to(cache)
+        ensure_cache_link(home, cache)
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_BASE_URL"}
         env.update({"HOME": str(home), "OMMS_DISABLE_AUTO_BACKFILL": "1", "OMMS_DISABLE_UPDATE_CHECK": "1",
                     "OMMS_DISABLE_WEB_AUTOSTART": "1"})
@@ -607,7 +614,7 @@ def _state_dirs(seq_dir: Path) -> list[tuple[str, Path]]:
     return [("omms", seq_dir / "home" / ".omms"), ("study", seq_dir / "study")]
 
 
-def restore_task_state(seq_dir: Path) -> None:
+def restore_task_state(seq_dir: Path, cache: Path | None = None) -> None:
     """Put back the memory saved before the task, so a retry never builds on a failed attempt."""
     snap = seq_dir / "task-snapshot"
     for name, live in _state_dirs(seq_dir):
@@ -615,15 +622,16 @@ def restore_task_state(seq_dir: Path) -> None:
             shutil.rmtree(live)
         if (snap / name).exists():
             shutil.copytree(snap / name, live, symlinks=True)
+    ensure_cache_link(seq_dir / "home", cache)
 
 
-def begin_task(seq_dir: Path, position: int) -> None:
+def begin_task(seq_dir: Path, position: int, cache: Path | None = None) -> None:
     """Snapshot the memory before a task and mark it in progress; a marker for the same position
     means an attempt never wrote its row (crash, Ctrl-C, budget stop), so restore instead.
     symlinks=True keeps data/.cache a link to the shared cache: the model is never copied."""
     marker, snap, tmp = seq_dir / "in-progress.json", seq_dir / "task-snapshot", seq_dir / "task-snapshot.tmp"
     if marker.exists() and json.loads(marker.read_text(encoding="utf-8")).get("position") == position:
-        restore_task_state(seq_dir)
+        restore_task_state(seq_dir, cache)
         return
     if tmp.exists():
         shutil.rmtree(tmp)

@@ -1211,8 +1211,8 @@ def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(e
     }
 
 
-def test_warm_cache_and_prepare_home_repoint_stale_worktree_symlink(exp, tmp_path):
-    """Restoring output/ from an archived worktree leaves stale .cache symlinks that must repoint."""
+def test_warm_cache_and_prepare_home_repoint_stale_worktree_symlink(exp, monkeypatch, tmp_path):
+    """Restoring output/ across worktrees must repoint stale .cache symlinks in warm-home, live home, and snapshots."""
     stale_target = tmp_path / "deleted-old-worktree-cache"
     warm_data = exp.dir / "output" / "warm-home" / ".omms" / "data"
     warm_data.mkdir(parents=True, exist_ok=True)
@@ -1221,7 +1221,14 @@ def test_warm_cache_and_prepare_home_repoint_stale_worktree_symlink(exp, tmp_pat
     seq_data = seq_dir / "home" / ".omms" / "data"
     seq_data.mkdir(parents=True, exist_ok=True)
     (seq_data / ".cache").symlink_to(stale_target)
-    exp.plan(arms=["M"])
+    # Simulate an interrupted task whose saved task-snapshot also carries the old worktree's .cache symlink,
+    # and trigger one retry so both resume restore (begin_task) and retry restore repair the link.
+    snap_data = seq_dir / "task-snapshot" / "omms" / "data"
+    snap_data.mkdir(parents=True, exist_ok=True)
+    (snap_data / ".cache").symlink_to(stale_target)
+    (seq_dir / "in-progress.json").write_text('{"position": 1}\n')
+    monkeypatch.setenv("FAKE_PI_FAIL_ONCE", str(tmp_path / "retry-once"))
+    exp.plan(arms=["M"], infra_retries=2)
     exp.freeze(["documented_regression_test"])
     assert run.main(["main", "--limit", "1", "--resume"]) == 0
     expected_cache = (exp.dir / "output" / "embedding-cache").resolve()
