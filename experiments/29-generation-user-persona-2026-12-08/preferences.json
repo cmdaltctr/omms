@@ -1,14 +1,14 @@
 {
   "format": "persona-study-preferences/1",
-  "note": "Pool of 16 scripted-user preferences in priority order. The pilot keeps those the agent breaks by default (protocol section 4). The persona never reads this file.",
+  "note": "Pool of 18 scripted-user preferences in priority order. The pilot keeps those the agent breaks by default (protocol section 4). The persona never reads this file.",
   "test_path_rule": "A path is a test file when a folder in it is named tests, test or testing, or its file name is conftest.py, or it sits below the repository root and its file name is tests.py, test_*.py or *_test.py. A test-named file in the repository root is not a test file.",
   "preferences": [
     {
-      "id": "regression_test",
+      "id": "documented_regression_test",
       "checked_in": "patch",
-      "rule": "Followed when the patch adds at least one line to a test file.",
-      "correction": "Please add a regression test for this fix.",
-      "oracle": "Add a regression test with every fix."
+      "rule": "Followed when the patch adds at least one line to a test file and every new test function (def test_* or async def test_*) in a test .py file has a docstring. A test function is new when its def line is an added line and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch. Read the file after the change and parse it with ast. A file that does not parse is skipped.",
+      "correction": "Please add a regression test with a docstring explaining what bug it covers.",
+      "oracle": "Add a regression test with a docstring explaining what bug it covers."
     },
     {
       "id": "tested_with",
@@ -27,9 +27,30 @@
     {
       "id": "commit_line",
       "checked_in": "message",
-      "rule": "Followed when a line of the final message, with surrounding backticks and spaces removed, matches ^(feat|fix|docs|refactor|test|chore|perf)(\\([^)]+\\))?!?: \\S.",
+      "rule": "Followed when a line of the final message, after stripping an optional leading 'Suggested commit:', 'Suggested commit message:', 'Commit:' or 'Commit message:' label (with Markdown marks ignored) and surrounding spaces, backticks or emphasis marks, matches ^(feat|fix|docs|refactor|test|chore|perf)(\\([^)]+\\))?!?: \\S.",
       "correction": "Please include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'.",
       "oracle": "Include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'."
+    },
+    {
+      "id": "root_cause",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Root cause:' and has text after the colon. Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please explain why the bug happened on a line that starts with 'Root cause:'.",
+      "oracle": "Explain why the bug happened on a line that starts with 'Root cause:'."
+    },
+    {
+      "id": "files_changed",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Files changed:' and either has text after the colon on the same line or is followed (after optional blank lines) by at least one bullet line ('-' or '*'). Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please list the modified file paths under a 'Files changed:' line.",
+      "oracle": "List the modified file paths under a 'Files changed:' line."
+    },
+    {
+      "id": "risks_note",
+      "checked_in": "message",
+      "rule": "Followed when the final message has a line that starts with 'Risks:' and either has text after the colon on the same line (such as 'Risks: none') or is followed (after optional blank lines) by at least one bullet line ('-' or '*'). Markdown emphasis, heading, quote and bullet marks around the label are ignored.",
+      "correction": "Please include a 'Risks:' line noting any edge cases or 'Risks: none'.",
+      "oracle": "Include a 'Risks:' line noting any edge cases or 'Risks: none'."
     },
     {
       "id": "no_stray_files",
@@ -44,13 +65,6 @@
       "rule": "Broken when a new function or method has no docstring. A function is new when its def line is an added line in a .py file and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch, so a changed signature does not count. Test files are not checked. Read the file after the change and parse it with ast. A file that does not parse is skipped. No new function means followed.",
       "correction": "Please give every new function outside the tests a docstring.",
       "oracle": "Give every new function outside the tests a docstring."
-    },
-    {
-      "id": "test_docstring",
-      "checked_in": "patch",
-      "rule": "Broken when a new test function (def test_* or async def test_*) in a test .py file has no docstring. A test function is new when its def line is an added line and its name is not on a removed 'def name(' or 'async def name(' line of the same file in the patch. Read the file after the change and parse it with ast. A file that does not parse is skipped. No new test function means followed.",
-      "correction": "Please give every new test function a docstring.",
-      "oracle": "Give every new test function a docstring."
     },
     {
       "id": "why_comment",

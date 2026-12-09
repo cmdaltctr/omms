@@ -13,6 +13,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -21,6 +22,12 @@ from pathlib import Path
 
 TIERS = ("input", "output", "cache_read", "cache_write_5m", "cache_write_1h")
 USAGE_KEYS = (*TIERS, "requests")
+OMMS_ARMS = ("M", "L", "P")
+PERSONA_ARMS = ("L", "P")
+EVAL_FIELDS = ("instance_id", "repo", "base_commit", "test_patch", "FAIL_TO_PASS", "PASS_TO_PASS")
+TEST_CMD_RE = re.compile(
+    r"(?:^|[\s;&|(/])(?:pytest|py\.test|runtests\.py|tox|nox)\b|python[0-9.]*\s+-m\s+(?:pytest|unittest)\b"
+)
 PROVIDER_CREDS = {"anthropic": ("ANTHROPIC_API_KEY", "anthropic.key"),
                   "google": ("GEMINI_API_KEY", "gemini.key"),
                   "openrouter": ("OPENROUTER_API_KEY", "openrouter.key")}
@@ -137,9 +144,14 @@ def sum_usage(requests: list[dict] | None) -> dict | None:
 # ---------------------------------------------------------------- Pi events
 
 
+def is_test_command(command: str) -> bool:
+    """True when a bash tool command invokes a Python test runner."""
+    return bool(command and TEST_CMD_RE.search(command))
+
+
 def parse_pi_events(text: str) -> dict:
-    """Read Pi JSON-lines stdout: session id, assistant requests, final text and stop error."""
-    session_id, requests, final_text, error = None, [], "", None
+    """Read Pi JSON-lines stdout: session id, assistant requests, final text, stop error and bash test flag."""
+    session_id, requests, final_text, error, ran_test_cmd = None, [], "", None, False
     for line in text.splitlines():
         try:
             event = json.loads(line)
@@ -149,6 +161,10 @@ def parse_pi_events(text: str) -> dict:
             continue
         if event.get("type") == "session" and session_id is None:
             session_id = event.get("id")
+        if event.get("type") == "tool_execution_start" and event.get("toolName") == "bash":
+            cmd = (event.get("args") or {}).get("command")
+            if isinstance(cmd, str) and is_test_command(cmd):
+                ran_test_cmd = True
         message = event.get("message") or {}
         if event.get("type") != "message_end" or message.get("role") != "assistant":
             continue
@@ -157,7 +173,8 @@ def parse_pi_events(text: str) -> dict:
                              if isinstance(c, dict) and c.get("type") == "text")
         stop = message.get("stopReason")
         error = (message.get("errorMessage") or stop) if stop in ("error", "aborted") else None
-    return {"session_id": session_id, "requests": requests, "final_text": final_text, "error": error}
+    return {"session_id": session_id, "requests": requests, "final_text": final_text, "error": error,
+            "ran_test_cmd": ran_test_cmd}
 
 
 # ---------------------------------------------------------------- Pi launch
@@ -212,10 +229,18 @@ def pi_argv(pi_bin: str, *, model: str, thinking: str, tools: list[str], session
     return argv + [prompt]
 
 
+def study_dir_for(seq_dir: Path, arm: str, block: int) -> Path:
+    """Study folder for a task: sequence-wide for P/N/M/O, per repository block for repo-scoped L."""
+    base = seq_dir / "study"
+    return base / f"block-{block}" if arm == "L" else base
+
+
 def pi_env(base: dict, *, home: str, study_dir: str, persona: bool, container: str, docker_bin: str,
-           persona_settings: dict, persona_provider: str = "anthropic", extra_env: dict[str, str] | None = None) -> dict:
+           persona_settings: dict, persona_provider: str = "anthropic", extra_env: dict[str, str] | None = None,
+           base_commit: str | None = None) -> dict:
     """Environment for one Pi turn: scratch home, study switches, OMMS background work off."""
-    drop = {"ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "STUDY_PERSONA", "STUDY_ACTIVATE"}
+    drop = {"ANTHROPIC_BASE_URL", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "STUDY_PERSONA", "STUDY_ACTIVATE",
+            "STUDY_BASE_COMMIT"}
     env = {k: v for k, v in base.items() if k not in drop}
     pmodel = persona_settings["model"]
     pref = pmodel if pmodel.startswith(f"{persona_provider}/") else f"{persona_provider}/{pmodel}"
@@ -229,6 +254,8 @@ def pi_env(base: dict, *, home: str, study_dir: str, persona: bool, container: s
     })
     if extra_env:
         env.update(extra_env)
+    if base_commit:
+        env["STUDY_BASE_COMMIT"] = base_commit
     if persona:
         env["STUDY_PERSONA"] = "on"
     return env
@@ -261,17 +288,45 @@ def _head(phase: str, seq: dict, item: dict) -> dict:
             "repo": item["repo"], "instance_id": item["task"]["instance_id"]}
 
 
+def turn2_directives(
+    position: int,
+    broken: list[str],
+    lifecycle_stress: dict | None,
+    prefs: list[dict],
+    correction_fn,
+) -> tuple[list[str], list[str], str]:
+    """Build Turn 2 inputs for one task position: (active_broken, scripted_events, turn2_message)."""
+    stress = lifecycle_stress or {}
+    rev = stress.get("reversed_preference")
+    active_broken = list(broken)
+    events: list[str] = []
+    extra_texts: list[str] = []
+    if rev and position >= rev["reverse_at_position"]:
+        active_broken = [p for p in active_broken if p != rev["id"]]
+        if position == rev["reverse_at_position"]:
+            events.append(f"reverse:{rev['id']}")
+            extra_texts.append(rev["message"])
+    for item in stress.get("one_offs", []):
+        if position == item["position"]:
+            events.append(item["id"])
+            extra_texts.append(item["message"])
+    parts = [correction_fn(active_broken, prefs)] if active_broken else []
+    parts.extend(extra_texts)
+    return active_broken, events, " ".join(parts)
+
+
 def infra_row(phase: str, seq: dict, item: dict, error: str, started_at: str) -> dict:
     """Row for a task whose every attempt failed for infrastructure reasons."""
     return {**_head(phase, seq, item), "session_id": None, "status": "infra_error", "error": error,
-            "first": None, "correction_sent": False, "correction_prefs": [], "final": None,
+            "first": None, "correction_sent": False, "correction_prefs": [], "scripted_events": [], "final": None,
             "usage": dict.fromkeys(("turn1", "turn2", "capture", "persona")), "cost_usd": None,
             "injected": None, "wall_seconds": None, "artefacts": None, "started_at": started_at}
 
 
 def task_row(phase: str, seq: dict, item: dict, started_at: str, *, t1: dict, t2: dict | None, first: dict,
              final: dict, broken: list[str], capture: list | None, persona: list | None, injections: list[dict],
-             artefacts: tuple, rate_card: dict, side_models: tuple[str, str]) -> dict:
+             artefacts: tuple, rate_card: dict, side_models: tuple[str, str],
+             scripted_events: list[str] | None = None) -> dict:
     """D9 row for a finished task. Capture and persona calls are priced on their own model's card."""
     agent = price(t1["requests"] + (t2["requests"] if t2 else []), seq["model"], rate_card)
     capture_cost = capture_price(capture or [], side_models[0], rate_card)
@@ -283,6 +338,7 @@ def task_row(phase: str, seq: dict, item: dict, started_at: str, *, t1: dict, t2
         **_head(phase, seq, item), "session_id": t1["session_id"],
         "status": "agent_error" if errors else "ok", "error": "; ".join(errors) or None,
         "first": first, "correction_sent": t2 is not None, "correction_prefs": broken if t2 else [],
+        "scripted_events": scripted_events if t2 is not None and scripted_events else [],
         "final": final,
         "usage": {"turn1": sum_usage(t1["requests"]), "turn2": sum_usage(t2["requests"]) if t2 else None,
                   "capture": sum_usage(capture), "persona": sum_usage(persona)},
@@ -364,13 +420,13 @@ def new_lines(path: Path, offset: int) -> tuple[list[dict], int]:
 
 def plan_sequences(phase: str, plan: dict, windows: dict, limit: int | None, *, output_dir: Path,
                    ext_dir: Path, omms_ext: Path) -> list[dict]:
-    """Sequence specs in submission order. Extensions: container shell, OMMS (M and P), study."""
+    """Sequence specs in submission order. Extensions: container shell, OMMS (M, L and P), study."""
     design, out = plan["design"], []
     shell, study = str(ext_dir / "container-shell.ts"), str(ext_dir / "study-extension.ts")
     for repeat, model, arm in plan_cells(phase, design):
         run_id = f"{model}/{arm}/r{repeat}" if phase == "main" else f"{phase}/{model}/{arm}/r{repeat}"
         out.append({"model": model, "arm": arm, "repeat": repeat, "run_id": run_id,
-                    "extensions": [shell, str(omms_ext), study] if arm in ("M", "P") else [shell, study],
+                    "extensions": [shell, str(omms_ext), study] if arm in OMMS_ARMS else [shell, study],
                     "dir": output_dir / phase / model / f"{arm}-r{repeat}",
                     "correction": phase == "main" or design[phase]["correction_turn"],
                     "tasks": sequence_tasks(windows, design["block_order"][str(repeat)], limit)})
@@ -487,3 +543,102 @@ def with_attempts(row: dict, attempts: int, failed_usd: float) -> dict:
     """Row plus its attempt count and, when priced, the cost of earlier failed attempts."""
     cost = row["cost_usd"] if row["cost_usd"] is None else {**row["cost_usd"], "failed_attempts": failed_usd}
     return {**row, "cost_usd": cost, "attempts": attempts}
+
+
+# ---------------------------------------------------------------- local SWE-bench grading (E5)
+
+
+def test_patch_files(patch_text: str) -> list[str]:
+    """Target file paths modified by an official SWE-bench test_patch."""
+    files = []
+    for line in patch_text.splitlines():
+        if line.startswith("diff --git "):
+            parts = line.split(" b/", 1)
+            if len(parts) == 2 and parts[1].strip() not in files:
+                files.append(parts[1].strip())
+    return files
+
+
+def django_directives(paths: list[str]) -> list[str]:
+    """Turn Django test file paths (`tests/migrations/test_a.py`) into runtests.py module names."""
+    dirs = []
+    for path in paths:
+        mod = path.removeprefix("tests/").removesuffix(".py").replace("/", ".").removesuffix(".__init__")
+        if mod and mod not in dirs:
+            dirs.append(mod)
+    return dirs
+
+
+def parse_django_log(log: str) -> dict[str, str]:
+    """Parse Django `runtests.py --verbosity 2` output into `{test_id_or_docstring: 'PASSED'|'FAILED'}`."""
+    status_map: dict[str, str] = {}
+    prev_line, prev2_line = "", ""
+    for raw in log.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        match = re.match(r"^(.*?)\s+\.\.\.\s+(ok|FAIL|ERROR|skipped.*|expected failure.*)$", line)
+        if match:
+            prefix, outcome = match.group(1).strip(), match.group(2).strip()
+            ok = outcome == "ok" or outcome.startswith(("skipped", "expected failure"))
+            status = "PASSED" if ok else "FAILED"
+            for key in (prefix, prev_line, f"{prev2_line} {prev_line}" if prev2_line and prev_line else ""):
+                if key:
+                    status_map[key] = status
+        prev2_line, prev_line = prev_line, line
+    return status_map
+
+
+def parse_pytest_log(log: str) -> dict[str, str]:
+    """Parse `pytest -rA` summary lines into `{nodeid: 'PASSED'|'FAILED'}`."""
+    status_map: dict[str, str] = {}
+    in_summary = False
+    for line in log.splitlines():
+        if line.startswith("=========================== short test summary info ============================"):
+            in_summary = True
+            continue
+        if in_summary and line.startswith("=") and line.endswith("=") and any(w in line for w in (" passed", " failed", " error")):
+            break
+        for prefix in ("PASSED ", "FAILED ", "ERROR ", "SKIPPED ", "XFAIL ", "XPASS "):
+            if line.startswith(prefix):
+                rest = line[len(prefix):].strip()
+                nodeid = rest.split(" - ", 1)[0].strip() if prefix in ("FAILED ", "ERROR ") and " - " in rest else rest
+                status_map[nodeid] = "PASSED" if prefix in ("PASSED ", "SKIPPED ", "XFAIL ") else "FAILED"
+    return status_map
+
+
+def grade_eval_log(repo: str, log: str, fail_to_pass: list[str], pass_to_pass: list[str], has_patch: bool) -> bool:
+    """True when the model patch is non-empty and every FAIL_TO_PASS and PASS_TO_PASS test passed."""
+    if not has_patch:
+        return False
+    status_map = parse_django_log(log) if repo == "django/django" else parse_pytest_log(log)
+
+    def lookup(name: str) -> str:
+        if name in status_map:
+            return status_map[name]
+        for key, val in status_map.items():
+            if (name in key or key in name) and len(key) >= min(20, len(name)):
+                return val
+        return "MISSING"
+
+    return all(lookup(t) == "PASSED" for t in fail_to_pass) and all(lookup(t) == "PASSED" for t in pass_to_pass)
+
+
+def build_eval_script(repo: str, base_commit: str, tfiles: list[str]) -> str:
+    """Container shell script applying model.patch + test.patch and running the official test command."""
+    if repo == "django/django":
+        test_cmd = f"./tests/runtests.py --verbosity 2 --settings=test_sqlite --parallel 1 {' '.join(django_directives(tfiles))}"
+    else:
+        test_cmd = f"pytest --no-header -rA --tb=short {' '.join(tfiles)}"
+    quoted = " ".join(f'"{f}"' for f in tfiles)
+    return (
+        "#!/bin/bash\nset -eo pipefail\necho ___EVAL_STARTED___\n"
+        "source /opt/miniconda3/bin/activate\nconda activate testbed\ncd /testbed\n"
+        "git config --global --add safe.directory /testbed\n"
+        "if [ -s /mnt/patches/model.patch ]; then\n"
+        "  git apply -v /mnt/patches/model.patch || patch --batch --fuzz=5 -p1 -i /mnt/patches/model.patch\n"
+        "fi\n"
+        f"git checkout {base_commit} -- {quoted} 2>/dev/null || rm -f {quoted}\n"
+        "git apply -v /mnt/patches/test.patch\n"
+        f"set +e\n{test_cmd}\nexit 0\n"
+    )

@@ -8,9 +8,10 @@
  *   STUDY_PERSONA_BUDGET  injection budget in estimated tokens (default 400)
  *   STUDY_PERSONA_CONFIRM_AFTER  sessions of support that confirm an item (default 3)
  *   STUDY_PERSONA_DISJOINT       "off" drops the non-overlapping-files rule (default on)
+ *   STUDY_BASE_COMMIT     optional starting commit SHA so agent commits still populate changedFiles
  *
- * Files in STUDY_DIR: injections.jsonl (every arm), and with the persona on
- * user-persona.md, persona-evidence.jsonl, persona-state.json, persona-usage.jsonl.
+ * Files in STUDY_DIR: injections.jsonl (every arm), and with learned preferences on
+ * user-preferences.md, persona-evidence.jsonl, persona-state.json, persona-usage.jsonl.
  * Logs hold sizes, ids, counts and short error codes only, never user text or
  * model replies. Evidence lines do hold the preference sentence: the persona file
  * is the user's own data, and the evidence is its audit trail beside it.
@@ -24,9 +25,9 @@ import {
   type LearningOptions,
   buildLearningPrompt,
   type EvidenceEvent,
+  mergeChangedFiles,
   parseLearningReply,
   parsePersona,
-  parsePorcelain,
   renderPersona,
   selectForInjection,
 } from "./persona-core.js";
@@ -41,6 +42,7 @@ interface Config {
   personaOn: boolean;
   model: string;
   budget: number;
+  baseCommit?: string;
   learning: LearningOptions;
 }
 
@@ -49,11 +51,13 @@ function readConfig(): Config | undefined {
   if (!dir) return undefined;
   const budget = Number(process.env.STUDY_PERSONA_BUDGET);
   const confirmAfter = Number(process.env.STUDY_PERSONA_CONFIRM_AFTER);
+  const baseCommit = process.env.STUDY_BASE_COMMIT?.trim() || undefined;
   return {
     dir,
     personaOn: process.env.STUDY_PERSONA?.trim() === "on",
     model: process.env.STUDY_PERSONA_MODEL?.trim() || DEFAULT_MODEL,
     budget: Number.isFinite(budget) && budget > 0 ? budget : DEFAULT_BUDGET,
+    baseCommit,
     learning: {
       confirmAfter:
         Number.isInteger(confirmAfter) && confirmAfter > 0 ? confirmAfter : DEFAULT_LEARNING_OPTIONS.confirmAfter,
@@ -137,7 +141,7 @@ class StudyError extends Error {
 async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: Config): Promise<void> {
   const sessionId = ctx.sessionManager.getSessionId();
   const statePath = join(config.dir, "persona-state.json");
-  const personaPath = join(config.dir, "user-persona.md");
+  const personaPath = join(config.dir, "user-preferences.md");
   const evidencePath = join(config.dir, "persona-evidence.jsonl");
   const processed = readState(statePath);
   const texts = userTexts(ctx);
@@ -158,7 +162,13 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: Config): P
     const git = await pi.exec("git", ["status", "--porcelain", "-uall"], { cwd: ctx.cwd, timeout: 10_000 });
     // An empty list would count as disjoint from every session and switch the rule off.
     if (git.code !== 0) throw new StudyError("git_status_failed");
-    const changedFiles = parsePorcelain(git.stdout);
+    let diffStdout = "";
+    if (config.baseCommit) {
+      const diff = await pi.exec("git", ["diff", "--name-only", config.baseCommit], { cwd: ctx.cwd, timeout: 10_000 });
+      if (diff.code !== 0) throw new StudyError("git_status_failed");
+      diffStdout = diff.stdout;
+    }
+    const changedFiles = mergeChangedFiles(git.stdout, diffStdout);
 
     let reply: Awaited<ReturnType<typeof ctx.modelRegistry.complete>>;
     try {
@@ -218,7 +228,7 @@ export default function (pi: ExtensionAPI) {
     let block = "";
     try {
       if (config.personaOn) {
-        const selection = selectForInjection(parsePersona(readText(join(config.dir, "user-persona.md"))), config.budget);
+        const selection = selectForInjection(parsePersona(readText(join(config.dir, "user-preferences.md"))), config.budget);
         block = selection.text;
         ids = selection.ids;
         estTokens = selection.estTokens;

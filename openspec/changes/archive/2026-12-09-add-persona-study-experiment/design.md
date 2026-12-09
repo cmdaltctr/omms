@@ -2,7 +2,7 @@
 
 ## Context
 
-Experiment 29 asks one question: does a persona learned from a user's corrections cut the preference violations of a coding agent after the user moves to a new repository? The research plan is in [the proposal](../../../docs/proposals/paper-b-user-persona.md). The experiment plan is in [the protocol](../../../experiments/29-generation-user-persona-2026-12-08/protocol.md).
+Experiment 29 asks one question: does a user-level preference file (`user-preferences.md`) learned from a user's corrections cut the preference violations of a coding agent after the user moves to a new repository? The research plan is in [the proposal](../../../docs/proposals/paper-b-user-preferences.md). The experiment plan is in [the protocol](../../../experiments/29-generation-user-persona-2026-12-08/protocol.md).
 
 OMMS has a user profile today. It cannot stand in for the persona. It injects a profile item only when a project memory also matched the prompt and the item passes a similarity check against the prompt (`src/core/retrieval.ts`, `src/services/user-profile/profile-context.ts`). A standing preference such as "add a regression test" seldom resembles an issue description, so it would seldom be injected.
 
@@ -13,7 +13,7 @@ The study runs on one host, the Pi coding agent, across two agent providers (`an
 **Goals**
 
 - A persona prototype that works as a Pi extension: it learns preference items from what the user writes, tracks each item as candidate, confirmed or retired, keeps them in a file the user can read and edit, and injects confirmed items into the prompt.
-- A runner that plays a scripted user over a fixed sequence of SWE-bench Verified tasks, in four arms and two models, with one correction turn per task.
+- A runner that plays a scripted user over a fixed sequence of SWE-bench Verified tasks, in five arms (`N, M, L, P, O`), six balanced $3!$ repository permutations and two models, with one correction turn per task.
 - Rule checkers that decide from the patch and the final message which preferences the first answer broke.
 - A cost record per task that counts agent turns, OMMS capture calls and persona-building calls.
 - A summariser and an analysis file that run only the tests named in `plan.json`.
@@ -41,10 +41,10 @@ Alternative considered: Python logic behind a thin extension. Rejected because e
 
 ### D2. The persona file is the source of truth for state
 
-`user-persona.md` holds every item, its state and its support count. Only lines under `## Confirmed` are injected. A user who deletes a line or moves it under `## Retired` stops its injection, whatever the evidence says.
+`user-preferences.md` holds every item, its state and its support count. Only lines under `## Confirmed` are injected. A user who deletes a line or moves it under `## Retired` stops its injection, whatever the evidence says.
 
 ```markdown
-# User persona
+# User preferences
 
 Preferences learned from what you wrote. Edit or delete any line.
 Only the items under "Confirmed" are sent to the agent.
@@ -66,7 +66,7 @@ Evidence lives beside it in `persona-evidence.jsonl`, one line per support event
 
 1. A preference the user states starts as a candidate.
 2. A candidate becomes confirmed when it has support from 2 separate sessions whose changed-file sets do not overlap. A file is its project path plus its path in the project, so `setup.py` in two repositories is two files. This adapts the non-overlapping-file confirmation rule of TokenEconomizer (arXiv 2610.22732, which uses 3 tasks for an unprompted miner) to explicit user corrections so items confirm before block 3 even if OMMS recalls corrections inside each repository. Both numbers come from `settings.persona` in `plan.json`.
-3. A statement that contradicts an item retires it. The study never triggers this, because the scripted user never changes their mind. Unit tests cover it.
+3. A statement that contradicts an item retires it. Experiment 29 exercises this live by reversing `risks_note` at position 7 (`design.lifecycle_stress` in `plan.json`, measured by E6), and exercises the 2-session confirmation filter against false positives by injecting two one-off shortcuts at positions 2 and 6 (measured by E7). Unit tests cover every lifecycle transition.
 4. Retired and deleted items never come back from old evidence. New support after retirement starts a new candidate.
 
 ### D4. Learning step
@@ -79,13 +79,13 @@ The persona sees conversation text only. It never sees the rule checkers, their 
 
 ### D5. Injection
 
-On every prompt the extension reads `user-persona.md`, takes the confirmed items in file order, and stops before the estimated size passes the budget (default 400 tokens, estimated as characters divided by 4). It appends this block to the end of the system prompt:
+On every prompt the extension reads `user-preferences.md`, takes the confirmed items in file order, and stops before the estimated size passes the budget (default 400 tokens, estimated as characters divided by 4). It appends this block to the end of the system prompt:
 
 ```text
-<user-persona>
+<user-preferences>
 The user stated these standing preferences in earlier sessions. Follow them unless the current request says otherwise.
 - Add a regression test with every fix.
-</user-persona>
+</user-preferences>
 ```
 
 The extension returns the whole prompt with the block added, as OMMS does. It does not use a Pi prompt section. Pi 1.8.0 ignores every prompt section once an earlier extension has returned a whole prompt, so a section would be lost on each prompt where OMMS recalled a memory. A no-cost run with a stand-in for OMMS proved both orders give a prompt that holds both blocks, and proved that the section route loses the persona.
@@ -94,20 +94,21 @@ Every prompt, in every arm, appends one line to `injections.jsonl`: time, sessio
 
 ### D6. Arms
 
-| Arm | Extensions loaded                       | Prompt                                      |
-| --- | --------------------------------------- | ------------------------------------------- |
-| N   | study extension, persona off            | task prompt                                 |
-| M   | OMMS, then study extension, persona off | task prompt                                 |
-| P   | OMMS, then study extension, persona on  | task prompt                                 |
-| O   | study extension, persona off            | task prompt plus every surviving preference |
+| Arm | Extensions loaded                       | `STUDY_DIR` scope                  | Prompt                                      |
+| --- | --------------------------------------- | ---------------------------------- | ------------------------------------------- |
+| N   | study extension, persona off            | sequence (`study/`)                | task prompt                                 |
+| M   | OMMS, then study extension, persona off | sequence (`study/`)                | task prompt                                 |
+| L   | OMMS, then study extension, persona on  | per block (`study/block-{1,2,3}/`) | task prompt                                 |
+| P   | OMMS, then study extension, persona on  | sequence (`study/`)                | task prompt                                 |
+| O   | study extension, persona off            | sequence (`study/`)                | task prompt plus every surviving preference |
 
-OMMS in arms M and P runs with its shipped retrieval defaults. Profile learning, profile injection, skill learning, backfill, the capture retry queue and the update check are off, so that "project memory" means project memory only and every capture attempt stays tied to its own session. The OMMS capture model is fixed at `deepseek/deepseek-v4.1-flash-1017` via OpenRouter (`openai-chat` at `https://openrouter.ai/api/v1`, `memoryApiKey: "env://OPENROUTER_API_KEY"`).
+OMMS in arms M, L and P runs with its shipped retrieval defaults. Profile learning, profile injection, skill learning, backfill, the capture retry queue and the update check are off, so that "project memory" means project memory only and every capture attempt stays tied to its own session. The OMMS capture model is fixed at `deepseek/deepseek-v4.1-flash-1017` via OpenRouter (`openai-chat` at `https://openrouter.ai/api/v1`, `memoryApiKey: "env://OPENROUTER_API_KEY"`). Arm L points `STUDY_DIR` at a per-block subfolder (`study/block-1/`, `study/block-2/`, `study/block-3/`) so `user-preferences.md` resets at each repository switch while keeping the extraction, confirmation and injection mechanism identical to Arm P. `STUDY_BASE_COMMIT` passes the task's starting commit SHA so files committed by an agent still populate `changedFiles`.
 
-Extensions load in this order: `container-shell.ts`, then OMMS in arms M and P, then `study-extension.ts`. The container shell and the study extension load in every arm, so that the shell and the logging are the same everywhere.
+Extensions load in this order: `container-shell.ts`, then OMMS in arms M, L and P, then `study-extension.ts`. The container shell and the study extension load in every arm, so that the shell and the logging are the same everywhere.
 
 ### D7. Sequence
 
-One sequence is 12 tasks: 4 from each of Django, scikit-learn and Sphinx. Three repeats rotate the repository order so that each repository is the final block once. Every arm in a repeat sees the same tasks in the same order. One scratch home serves one sequence, so OMMS and the persona carry state across its 12 tasks and nowhere else.
+One sequence is 12 tasks: 4 from each of Django, scikit-learn and Sphinx. Six repeats cover all $3! = 6$ permutations of the three repositories so that every repository serves as Block 1 twice, Block 2 twice and Block 3 twice. Every arm in a repeat sees the same tasks in the same order. One scratch home serves one sequence, so OMMS and (in Arm P) `user-preferences.md` carry state across its 12 tasks and nowhere else.
 
 Each task is a new Pi session with at most two turns: the task prompt, then one bundled correction if the first answer broke a preference.
 
@@ -119,7 +120,7 @@ Each task is a new Pi session with at most two turns: the task prompt, then one 
 2. runs Pi headless on the task prompt and stores the event stream;
 3. snapshots the patch (tracked and untracked changes against the base commit, so a commit made by the agent still shows) and the final message;
 4. grades the snapshot with `rules.py`;
-5. if a surviving preference is broken, sends one correction message to the same session, built by `rules.correction_message`;
+5. if an active surviving preference is broken or a `lifecycle_stress` event is scheduled at that position (one-off shortcuts at positions 2 and 6; reversal of `risks_note` at position 7), sends one Turn 2 message to the same session built by `runlib.turn2_directives`;
 6. snapshots the final patch and writes one line of `predictions.jsonl` in SWE-bench format;
 7. reads token usage for both turns, the OMMS capture attempts and the persona usage, and prices them with the rate card in `plan.json`;
 8. appends one row to `output/rows.jsonl` and writes the checkpoint.
@@ -132,7 +133,10 @@ The runner refuses to start when:
 
 - `plan.json` pins no SHA-256 for `tasks.json` in `frozen`, or the file does not match the pin;
 - for the check and the main run, `preferences-frozen.json` is missing or its `preferences_sha256` does not match `preferences.json`;
+- for `main`, the git worktree has uncommitted changes (`git status --porcelain` non-empty) or `HEAD` differs from `plan.json` `freeze_commit` when pinned;
 - another runner holds the lock on `output/.lock`.
+
+`run.py grade` evaluates `output/predictions.jsonl` locally inside `--network none` Kiri containers against the official SWE-bench Verified `test_patch`, `FAIL_TO_PASS` and `PASS_TO_PASS` specs and writes `output/grades.json`.
 
 OMMS capture is priced without the long-prompt rule. One `capture_attempts` record sums several model rounds, so the size of a single request is unknown. The row and the budget use the same price.
 
@@ -181,10 +185,19 @@ One JSON object per task run in `output/rows.jsonl`:
   "session_id": "…",
   "status": "ok",
   "error": null,
-  "first": { "followed": { "regression_test": false }, "broken": ["regression_test"] },
+  "first": {
+    "followed": { "documented_regression_test": false },
+    "broken": ["documented_regression_test"],
+    "one_offs": { "one_off_fixme": false, "one_off_draft": false }
+  },
   "correction_sent": true,
-  "correction_prefs": ["regression_test"],
-  "final": { "followed": { "regression_test": true }, "broken": [] },
+  "correction_prefs": ["documented_regression_test"],
+  "scripted_events": [],
+  "final": {
+    "followed": { "documented_regression_test": true },
+    "broken": [],
+    "one_offs": { "one_off_fixme": false, "one_off_draft": false }
+  },
   "usage": {
     "turn1": {
       "input": 0,
@@ -224,7 +237,7 @@ One JSON object per task run in `output/rows.jsonl`:
 
 ### D10. Preferences and the pilot filter
 
-`preferences.json` holds a pool of 16 preferences in priority order. Each has an id, a rule, a correction sentence and an oracle sentence. The pilot runs arm N on 12 tasks that are not in the main sequence, on both models. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. If more than 10 survive, the first 10 in pool order are kept. The gate is at least 5 survivors. The survivors are written to `preferences-frozen.json`, which is committed before the main run. The main run refuses to start without it.
+`preferences.json` holds a pool of 18 preferences in priority order. Each has an id, a rule, a correction sentence and an oracle sentence. The pilot runs arm N on 12 tasks that are not in the main sequence, on both models. A preference survives when the first answer breaks it in at least half of the pilot runs on each model. If more than 10 survive, the first 10 in pool order are kept. The gate is at least 5 survivors. The survivors are written to `preferences-frozen.json`, which is committed before the main run. The main run refuses to start without it.
 
 ### D11. Task manifest
 
@@ -232,16 +245,15 @@ One JSON object per task run in `output/rows.jsonl`:
 
 ### D12. Analysis
 
-- H1, primary: surviving preferences broken in the first answer per task, block 3, P against M, paired by task and repeat. Exact paired sign-flip permutation test, two-sided, one test per model, Holm across the 2 tests. 95% interval by paired bootstrap, 10,000 draws.
-- Everything else is an estimate with an interval: net cost, the inside-one-project comparison, the learning curve, the share of the possible gain, and the pass rate.
-- Leave-one-repository-out and per-repeat block 3 means for H1.
-- The summariser withholds a verdict when a cell that H1 needs is missing. A cell that a budget amendment removed (`design.main_cells_exclude`, `design.main_repeats_by_model` in `plan.json`) is not missing.
-- It also withholds the verdict when a model has too few complete block 3 pairs for the test to reach the Holm threshold. The verdict is then withheld, never "fail".
+- H1, primary: sequence-mean always-active surviving conventions broken in the first answer across Block 3 (tasks 9 to 12, excluding reversed `risks_note`), `P against L`, paired by `(model, repeat)` across all 12 independent sequences (`6 balanced 3! permutations x 2 model strata`). Exact two-sided paired sign-flip permutation test ($\alpha = 0.05$), 95% model-stratified paired sequence bootstrap interval (10,000 draws, seed 0), per-model 6-sequence intervals, early (`9-10` cold-start) versus late (`11-12` steady-state) Block 3 split, and secondary Block 3 `P - M` / `P - O` sequence contrasts.
+- Secondary estimates and descriptive sanity checks (no p-values): primary cache-neutral cost (all prompt tokens at plain input rate) plus billed cost as sequence-clustered ratios and paired absolute dollar/token deltas (E1), inside-repository mechanism check `L - M` and `P - M` (E2), learning curve across all 5 arms with `correction_share` computed from non-empty `correction_prefs` (E3), share of possible gain overall and in Block 3 (E4), local SWE-bench pass rate via `run.py grade` (E5), descriptive lifecycle sanity checks for `risks_note` reversal (E6, no `P - O` interval) and automated `## Confirmed` file check plus post-event counts for single-occurrence distractors (E7), and automated learning-fidelity counts across 12 Arm P sequences and 36 Arm L blocks plus automated `bash` tool-log verification of `Tested with:` claims paired with a manual 12-file rule-mapping audit (E8).
+- Leave-one-repository-out and per-repeat Block 3 sequence means for H1.
+- The summariser withholds a verdict when a cell that H1 needs is missing, when an active model stratum has 0 usable H1 sequence pairs, or when total usable H1 sequence pairs fall below `min_pairs(1) = 6`. A cell that a budget amendment removed (`design.main_cells_exclude`, `design.main_repeats_by_model` in `plan.json`) is not missing.
 - `summarise.py pilot` refuses to write the frozen file when the pilot rows do not cover every pilot task on every model.
 
 ### D13. Where tests run
 
-- Python: `uv run --no-project --with pytest==8.4.2 python -m pytest experiments/29-generation-user-persona-2026-12-08`. Standard library only; no new dependency.
+- Python: `uv run --no-project --with pytest==8.4.2 python -m pytest experiments/29-generation-user-persona-2026-12-08`. `experiments/pyproject.toml` sets `norecursedirs = ["output", "corpus"]`. Standard library only; no new dependency.
 - TypeScript: `bash scripts/run-tests-isolated.sh experiments/29-generation-user-persona-2026-12-08/pi-ext/persona-core.test.ts`.
 - Neither joins `ci:local`, which globs `tests/*.test.ts` only. ESLint, Prettier and `tsc` already ignore `experiments/`.
 

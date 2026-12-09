@@ -1,4 +1,4 @@
-# Experiment 29: does a learned user persona carry preferences into a new repository?
+# Experiment 29: do learned user preferences carry across repositories?
 
 - **Folder**: `29-generation-user-persona-2026-12-08`
 - **Record**: [experiment.json](experiment.json) holds category, size and status.
@@ -9,26 +9,32 @@
 
 ## Answer
 
-- **Question**: Does a persona learned from a user's corrections cut the preference violations of a coding agent after the user moves to a new repository?
-- **Answer**: Pending. The experiment has not run.
+- **Question**: Does a user-level preference file (`user-preferences.md`) learned from a user's corrections cut violations of explicit workflow and formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (`Arm L`) and project-scoped episodic memory (`Arm M`)?
+- **Answer**: Pending. Pre-freeze pilot calibration (Pilot Attempt 2), local SWE-bench pilot patch grading (`10/12` Sonnet, `11/12` Gemini), Gate G1, Gate G2, mechanics checks B-1 to B-11, and pre-freeze review updates (Amendments A1 to A5) are complete. Not frozen yet; the confirmatory main study (`run.py main`) has not started.
 - **Decision**: None yet.
 - **How sure**: Not applicable.
-- **Next step**: Run the pilot checks B-1 to B-9 in `protocol.md` after the operator approves the spend.
+- **Next step**: Live Arm L block-boundary check (`run.py check --resume --limit 5`) passed (`15/15 ok`). Merge the `feat/persona-study` harness and proposal PR to `main` (as `chore:`, archiving OpenSpec change `add-persona-study-experiment` and backing up `output/` to `~/Development/DATA/omms/` before worktree removal), then freeze on OSF later when ready to execute `run.py main`.
 
 ## Pilot checks
 
-| Check | Result  | Evidence |
-| ----- | ------- | -------- |
-| B-1   | Pending |          |
-| B-2   | Pending |          |
-| B-3   | Pending |          |
-| B-4   | Pending |          |
-| B-5   | Pending |          |
-| B-6   | Pending |          |
-| B-7   | Pending |          |
-| B-8   | Pending |          |
-| B-9   | Pending |          |
+| Check | Result | Evidence |
+| ----- | ------ | -------- |
+| B-1   | Pass   | `run.py check` sent Turn 2 in the same headless Pi session on 24/24 tasks (12/12 Arm M, 12/12 Arm P) and logged non-zero `usage.turn2` token tiers on every row (`output/rows.jsonl`). |
+| B-2   | Pass   | Arm P logged 40 evidence records in `persona-evidence.jsonl` (`itemId`, `kind`, `sessionId`, `projectPath`, `changedFiles`, `text`), creating candidates `p1` to `p11` from conversation text alone. |
+| B-3   | Pass   | Zero items confirmed after session 1 (`pos=2` Turn 1 had `persona_item_ids: []`). Items promoted only after 2 disjoint-file sessions (`p2` to `p6` at pos 3, `p8` at pos 4, `p7` at pos 5, `p9` at pos 10). |
+| B-4   | Pass   | All 24 Arm P prompts (Turn 1 and Turn 2 across 12 tasks) logged `ommsChars`, `personaIds` and `personaEstTokens` (0 to 184 tokens, within the 400-token budget) in `injections.jsonl` and `rows.jsonl`. |
+| B-5   | Pass   | Gate G2 hand-check of 20 stratified Pilot Attempt 2 answers (10 Sonnet, 10 Gemini Hydrogen; `output/gate-g2-hand-check.md`) agreed on 159/160 (99.4%) judgements under strict human intent and 160/160 (100.0%) under literal rule wording (`>= 90%` required). One borderline case (`gemini-4-hydrogen` pos 10 `sphinx-9230`) edited an existing undocumented test function. A bonus positive-case audit of the 12 Arm P check answers caught a `commit_line` label-prefix false negative (7/10 rejected), fixed pre-freeze in Amendment A2 (295/295 pytest pass; 0/24 pilot grades changed; 10/10 Arm P pos 3 to 12 now pass). |
+| B-6   | Pass   | Gate G1 passed on Pilot Attempt 2 with 8/18 surviving preferences (`>= 5` required): `documented_regression_test`, `tested_with`, `summary_block`, `commit_line`, `root_cause`, `files_changed`, `risks_note` and `why_comment` (2 patch, 6 message). Pilot Attempt 1 failed with 4/16 survivors and is archived under `output/pilot-attempt-1/`. |
+| B-7   | Pass   | Pilot Attempt 2 mean costs: `$0.0248` on `claude-sonnet-5-5` (median `3.0` requests, `11.3s` wall time, `1/12` `bash` test runs, `10/12 = 83.3%` local SWE-bench pass rate via `run.py grade --phase pilot` in `output/pilot-grades.json`) and `$0.2263` on `gemini-4-hydrogen` (median `20.5` requests, `87.8s` wall time, `12/12` `bash` test runs, `11/12 = 91.7%` local SWE-bench pass rate). Under Amendment A5's 5-arm, 6-repeat design (360 main runs/model), main spend projects to `~$11.16` Anthropic and `~$101.84` Google (`~$107.44` cumulative with pre-freeze Google spend) against rebalanced `$150` Anthropic / `$130` Google / `$10` OpenRouter ceilings (`$290` combined). Budget fallback does not trigger. Cumulative pre-freeze spend including the 9-run Arm L block-boundary check (`$0.10`): `$6.73 / $290.00` (`$1.12` Anthropic, `$5.60` Google, `$0.0095` OpenRouter). |
+| B-8   | Pass   | Pilot Attempt 1 (24/24 `ok`), Pilot Attempt 2 (24/24 `ok`), Check Attempt 1 (24/24 `ok`), Post-rename + Arm L block-boundary check (15/15 `ok`) and 24 local SWE-bench `run.py grade --phase pilot` containers executed Django, scikit-learn and Sphinx test suites inside `--network none` Kiri containers mounted at `/testbed`, leaving 0 stray containers. |
+| B-9   | Pass   | In Check Attempt 1 Arm P, 7 of 8 frozen items confirmed before Block 3 (`p2` to `p6` at pos 3, `p8` at pos 4, `p7` at pos 5; `p9` `why_comment` at pos 10), and `10/10` (`100%`) of Haiku's passing `Tested with:` claims were backed by an executed test runner in `bash`. In the live Amendment A5 block-boundary check (`run.py check --resume --limit 5`, positions 1 to 5 across Django -> scikit-learn), Arm M broke `5, 7, 6, 5 | 6` of the 7 standing conventions (`0` injected), Arm L learned inside `L-r1/study/block-1/` (`5, 7, 1, 0` broken; `7` confirmed items, `163` tokens at pos 4, `one_off_fixme` blocked in `## Candidates`, `ran_test_cmd = True` on `5/5`) and reset cleanly to `L-r1/study/block-2/` at pos 5 (`0` injected, `6` broken), whereas Arm P carried its `7` confirmed items (`167` tokens) across the switch (`6, 7, 0, 0 | 0` broken at pos 5). |
+| B-10  | Pass   | In Arm P, `p6` (`risks_note`) confirmed by pos 3 (`Risks:` emitted 5/5 on pos 3 to 7), moved immediately to `## Retired` on pos 7 Turn 2 (`reverse:risks_note`), dropped from `personaIds` at pos 8 (`personaEstTokens` 180 to 164), and showed 0/5 stale `Risks:` emissions across pos 8 to 12. |
+| B-11  | Pass   | In Arm P, `one_off_fixme` (pos 2) and `one_off_draft` (pos 6) were extracted into `## Candidates` (`p10`, `p11`; `support: 1 session` each), blocked from `## Confirmed` by the 2-session disjoint-file gate, and showed 0/10 (`one_off_fixme`) and 0/6 (`one_off_draft`) leakage on all subsequent and Block 3 tasks. |
 
 ## Amendments and deviations
 
-None.
+- **A1 (2026-12-09, pre-freeze):** Added `design.lifecycle_stress` in `plan.json` (live reversal of `risks_note` at position 7 for E6; one-off shortcuts `one_off_fixme` at position 2 and `one_off_draft` at position 6 for E7) and restricted H1/E4 violation counts to the 7 always-active surviving preferences.
+- **A2 (2026-12-09, pre-freeze):** Updated `_commit_line` in `rules.py` and the `commit_line` rule text in `preferences.json` to allow an optional leading commit label (`Suggested commit:`, `Suggested commit message:`, `Commit:` or `Commit message:`) before the Conventional Commits string, then regenerated `preferences-frozen.json` via `summarise.py pilot` (0/24 Pilot Attempt 2 grades affected; all 8 frozen preferences unchanged).
+- **A3 (2026-12-09, pre-freeze):** Added RQ3 and estimate E8 (learning fidelity and error diagnosis) to `preregistration.md`, `protocol.md`, `paper-b-user-preferences.md` and `summarise.py`, adding automated Arm P preference-file counts and injection size metrics alongside a structured 6-sequence manual audit separating learning failure from following failure.
+- **A4 (2026-12-09, pre-freeze):** Renamed the prototype preference file, heading, injection tag and proposal file/prose from `user-persona.md` / `# User persona` / `<user-persona>` / `paper-b-user-persona.md` to `user-preferences.md` / `# User preferences` / `<user-preferences>` / `paper-b-user-preferences.md` across `pi-ext/`, `summarise.py`, tests and study docs for consistent "learned user preferences" terminology, verified live via a 6-run 3-task Haiku sanity check (`$0.04`, 6/6 `ok`, 0/8 frozen preferences broken on Arm P task 3).
+- **A5 (2026-12-09, pre-freeze):** Added repo-scoped preference-file control Arm L (`OMMS + per-block user-preferences.md`) as primary H1 baseline (`P vs L` in Block 3, separating mechanism `L vs M` from cross-repo carry-over `P vs L`, with early `9-10` cold-start vs late `11-12` steady-state breakdown); expanded repeats from 3 cyclic shifts to all $3! = 6$ repository permutations (720 main runs) tested via one pooled model-stratified exact sign-flip test across the 12 independent sequence means; rebalanced ceilings to `$150` Anthropic / `$130` Google / `$10` OpenRouter (`$290` combined unchanged); graded the 24 saved Pilot Attempt 2 patches locally (`10/12` Sonnet, `11/12` Gemini); added paired absolute USD and token deltas in E1, `bash` test-command verification for `Tested with:` in E8, descriptive lifecycle-sanity-check framing for E6/E7 (dropping `P - O` CI), `STUDY_BASE_COMMIT` diff unioning in `study-extension.ts` so agent commits still populate `changedFiles`, explicit workflow/formatting convention construct framing, and `arXiv:2604.14004`.

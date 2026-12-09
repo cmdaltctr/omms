@@ -14,7 +14,7 @@
 # ---
 
 # %% [markdown]
-# # Experiment 29: does a learned user persona carry preferences into a new repository?
+# # Experiment 29: do learned user preferences carry across repositories?
 # Reads `output/summary.json` and `output/rows.jsonl` only. It runs no experiment logic.
 # Run `python summarise.py main` first.
 
@@ -40,7 +40,7 @@ ROWS = (
     if (OUT / "rows.jsonl").exists()
     else []
 )
-ARMS = ("N", "M", "P", "O")
+ARMS = tuple(SUMMARY["arms"]) if SUMMARY and "arms" in SUMMARY else ("N", "M", "L", "P", "O")
 
 
 def fmt(x, digits=3):
@@ -50,7 +50,7 @@ def fmt(x, digits=3):
     if isinstance(x, list):
         return f"{fmt(x[0], digits)} to {fmt(x[1], digits)}"
     if isinstance(x, float) and 0 < abs(x) < 10**-digits:
-        return f"{x:.2e}"  # small p-values would otherwise print as 0.000
+        return f"{x:.2e}"
     return f"{x:.{digits}f}" if isinstance(x, float) else str(x)
 
 
@@ -70,17 +70,21 @@ else:
     print(f"Rows by phase and status: {dict(statuses)}")
 
 # %% [markdown]
-# ## H1: block 3, P against M
-# A negative mean means the persona arm broke fewer preferences than project memory alone.
+# ## H1: Block 3 sequence means, P against L (pooled across model strata)
+# A negative mean means user-level preference carry-over broke fewer conventions than repo-scoped preferences.
 
 # %%
 if SUMMARY:
     h1 = SUMMARY["h1"]
+    base = h1["baseline"]
     print(f"H1 verdict: {h1['verdict']}. {h1['reason']}")
     show(
-        "H1 per model",
-        ["Model", "Pairs", "Mean P-M", "95% interval", "p", "Holm p", "Supported"],
-        [[m, r["n"], r["mean"], r["ci95"], r["p"], r["p_holm"], r["supported"]] for m, r in h1["per_model"].items()],
+        f"H1 pooled and per model (P minus {base})",
+        ["Scope", "Sequences", f"Mean P-{base}", "95% interval", "Cohen's dz", "p"],
+        [
+            ["Pooled", h1["n_sequences"], h1["mean"], h1["ci95"], h1["cohens_dz"], h1["p"]],
+            *[[m, r["n"], r["mean"], r["ci95"], r["cohens_dz"], r["p_unadjusted"]] for m, r in h1["per_model"].items()],
+        ],
     )
 
 # %% [markdown]
@@ -100,7 +104,7 @@ if SUMMARY:
             for a in ARMS:
                 points = [(c["position"], c["mean_violations"]) for c in arms[a] if c["mean_violations"] is not None]
                 ax.plot([p for p, _ in points], [v for _, v in points], marker="o", label=a)
-            for edge in (4.5, 8.5):  # repository changes between blocks
+            for edge in (4.5, 8.5):
                 ax.axvline(edge, color="grey", linewidth=0.8, linestyle="--")
             ax.set_xlabel("Position in sequence")
             ax.set_ylabel("Mean violations, first answer")
@@ -110,32 +114,44 @@ if SUMMARY:
             plt.show()
 
 # %% [markdown]
-# ## Cost per task
-# Mean cost in US dollars by arm, and paired geometric mean ratios for the persona arm.
+# ## Cost per task (ratios and absolute dollar/token deltas)
+# Mean cost in US dollars by arm, paired geometric mean ratios, and paired absolute deltas.
 
 # %%
 if SUMMARY:
     e1 = SUMMARY["e1_cost"]
     show(
-        "Mean cost per task (USD)",
+        "Primary E1: cache-neutral cost per task (USD)",
+        ["Model", "Arm", "Tasks", "Total", "Agent", "Capture", "Persona"],
+        [[m, a, e["n"], *e["cache_neutral_usd"].values()] for m in e1 for a, e in e1[m]["arms"].items()],
+    )
+    show(
+        "Primary E1: cache-neutral cost ratios",
+        ["Model", "Comparison", "Sequences", "Ratio", "95% interval"],
+        [[m, k, e["n_sequences"], e["ratio"], e["ci95"]] for m in e1 for k, e in e1[m]["cache_neutral_ratios"].items()],
+    )
+    show(
+        "Billed cost per task (USD)",
         ["Model", "Arm", "Tasks", "Total", "Agent", "Capture", "Persona"],
         [[m, a, e["n"], *e["cost_usd"].values()] for m in e1 for a, e in e1[m]["arms"].items()],
     )
     show(
-        "Paired cost ratios",
-        ["Model", "Comparison", "Pairs", "Ratio", "95% interval"],
-        [[m, k, e["n"], e["ratio"], e["ci95"]] for m in e1 for k, e in e1[m]["ratios"].items()],
+        "Paired billed cost and token deltas",
+        ["Model", "Comparison", "Sequences", "Delta USD", "USD 95% CI", "Delta tokens"],
+        [[m, k, e["n_sequences"], e["usd"]["mean"], e["usd"]["ci95"], fmt(e["tokens"]["mean"], 0)]
+         for m in e1 for k, e in e1[m]["deltas"].items()],
     )
 
 # %% [markdown]
 # ## Leave one repository out
-# H1 with each repository's block-3 tasks removed in turn.
+# H1 per model with each repository's Block 3 sequences removed in turn.
 
 # %%
 if SUMMARY:
+    base = SUMMARY["h1"]["baseline"]
     show(
         "Leave-one-repository-out",
-        ["Model", "Left out", "Pairs", "Mean P-M", "95% interval"],
+        ["Model", "Left out", "Sequences", f"Mean P-{base}", "95% interval"],
         [
             [m, repo, e["n"], e["mean"], e["ci95"]]
             for m, r in SUMMARY["h1"]["per_model"].items()

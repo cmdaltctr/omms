@@ -6,9 +6,9 @@ OMMS stores memory per project, so a correction a user gives in one repository i
 
 ## What Changes
 
-- Add the research plan [`docs/proposals/paper-b-user-persona.md`](../../../docs/proposals/paper-b-user-persona.md), version 2 of the user-persona study.
+- Add the research plan [`docs/proposals/paper-b-user-preferences.md`](../../../docs/proposals/paper-b-user-preferences.md), version 3 of the learned user-preferences study (5 arms `N, M, L, P, O`, 6 balanced $3!$ repository permutations = 720 main runs, pooled sequence-level H1 `P vs L`).
 - Add `experiments/29-generation-user-persona-2026-12-08/` with its protocol, frozen plan, preference pool and folder rules.
-- Add a persona prototype as a Pi extension inside that folder: preference items with the states candidate, confirmed and retired, a `user-persona.md` file the user can read and edit, a learning step over the user's messages, and injection of confirmed items under a token budget.
+- Add a learned user-preferences prototype as a Pi extension inside that folder: preference items with the states candidate, confirmed and retired, a `user-preferences.md` file the user can read and edit, a learning step over the user's messages, and injection of confirmed items under a token budget.
 - Add a Pi extension that runs the agent's shell inside the task's SWE-bench container.
 - Add rule checkers for the scripted user's preferences, a correction message builder and an oracle prompt block.
 - Add a runner that builds the task manifest, drives the Pi coding agent headless through the sequences with one correction turn per task, records token usage by billing tier, prices it, checkpoints, and enforces a budget ceiling.

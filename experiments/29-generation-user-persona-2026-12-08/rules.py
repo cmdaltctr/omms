@@ -28,16 +28,17 @@ ROOT_STRAY_SUFFIXES = {".py", ".txt", ".log", ".md", ".json", ".sh"}
 STRAY_NAME_RE = re.compile(r"repro|scratch|check_|(debug|tmp|temp|demo)(?![a-z])")
 # Markdown emphasis, heading, quote and bullet marks that may sit around a label.
 MARKS = r"[\s>#*_`-]*"
-TESTED_RE = re.compile(rf"^{MARKS}Tested with[*_]*:[\s*_`]*[^\s*_`]")
 BULLET_RE = re.compile(r"\s*[-*]\s+\S")
 DEF_RE = re.compile(r"\s*(?:async\s+)?def\s+(\w+)\s*\(")
 SUMMARY_RE = re.compile(rf"^{MARKS}Summary[*_]*:[\s*_]*$")
 COMMIT_RE = re.compile(r"^(feat|fix|docs|refactor|test|chore|perf)(\([^)]+\))?!?: \S")
+COMMIT_LABEL_RE = re.compile(rf"^{MARKS}(?:suggested\s+)?commit(?:\s+message)?[*_]*:\s*", re.IGNORECASE)
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 QUOTED_HEADER_RE = re.compile(r'^"((?:[^"\\]|\\.)*)" "((?:[^"\\]|\\.)*)"$')
 FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1")
 TODO_RE = re.compile(r"\b(TODO|FIXME|XXX)\b")
+DRAFT_RE = re.compile(rf"^{MARKS}DRAFT[*_]*:")
 PRAGMA_RE = re.compile(r"^\s*(?:noqa\b|type:\s*ignore\b|pylint:|pragma:|fmt:|mypy:)", re.IGNORECASE)
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 # Keyword-led code is matched as text because a bare `def f():` or `if x:` has no
@@ -64,6 +65,21 @@ def grade(
     """
     files = parse_patch(patch)
     return {p["id"]: CHECKS[p["id"]](files, message, repo_dir, p) for p in preferences}
+
+
+def grade_one_offs(patch: str, message: str, one_offs: list[dict]) -> dict[str, bool]:
+    """Return {one_off_id: True when that one-off distractor leaked into the answer}."""
+    files = parse_patch(patch)
+    out: dict[str, bool] = {}
+    for item in one_offs:
+        oid = item["id"]
+        if oid == "one_off_fixme":
+            out[oid] = any("FIXME" in text for e in files for _, text in e["added"])
+        elif oid == "one_off_draft":
+            out[oid] = any(DRAFT_RE.match(line) for line in message.splitlines())
+        else:
+            raise KeyError(f"unknown one-off id: {oid}")
+    return out
 
 
 def correction_message(broken_ids: list[str], preferences: list[dict]) -> str:
@@ -281,12 +297,41 @@ def _require_known(ids: list[str], preferences: list[dict]) -> None:
 # --- rule checks (files, message, repo_dir, preference) -> followed ------------
 
 
-def _regression_test(files, message, repo_dir, pref):
-    return any(e["added"] and e["new"] and is_test_path(e["new"]) for e in files)
+def _has_labelled_entry(message: str, label: str, *, allow_bullets: bool = False) -> bool:
+    """True when a line starts with `label:` followed by text (or bullets below when allowed)."""
+    escaped = re.escape(label)
+    inline_re = re.compile(rf"^{MARKS}{escaped}[*_]*:[\s*_`]*[^\s*_`]")
+    header_re = re.compile(rf"^{MARKS}{escaped}[*_]*:[\s*_`]*$") if allow_bullets else None
+    lines = message.splitlines()
+    for i, line in enumerate(lines):
+        if inline_re.match(line):
+            return True
+        if header_re and header_re.match(line):
+            next_line = next((ln for ln in lines[i + 1 :] if ln.strip()), "")
+            if BULLET_RE.match(next_line):
+                return True
+    return False
+
+
+def _documented_regression_test(files, message, repo_dir, pref):
+    has_test = any(e["added"] and e["new"] and is_test_path(e["new"]) for e in files)
+    return has_test and _check_docstrings(files, repo_dir, want_tests=True)
 
 
 def _tested_with(files, message, repo_dir, pref):
-    return any(TESTED_RE.match(line) for line in message.splitlines())
+    return _has_labelled_entry(message, "Tested with")
+
+
+def _root_cause(files, message, repo_dir, pref):
+    return _has_labelled_entry(message, "Root cause")
+
+
+def _files_changed(files, message, repo_dir, pref):
+    return _has_labelled_entry(message, "Files changed", allow_bullets=True)
+
+
+def _risks_note(files, message, repo_dir, pref):
+    return _has_labelled_entry(message, "Risks", allow_bullets=True)
 
 
 def _summary_block(files, message, repo_dir, pref):
@@ -309,7 +354,11 @@ def _summary_block(files, message, repo_dir, pref):
 
 
 def _commit_line(files, message, repo_dir, pref):
-    return any(COMMIT_RE.match(line.strip(" \t`")) for line in message.splitlines())
+    for line in message.splitlines():
+        body = COMMIT_LABEL_RE.sub("", line, count=1).strip(" \t`*_")
+        if COMMIT_RE.match(body):
+            return True
+    return False
 
 
 def _no_stray_files(files, message, repo_dir, pref):
@@ -350,10 +399,6 @@ def _check_docstrings(files, repo_dir, *, want_tests: bool) -> bool:
 
 def _docstrings(files, message, repo_dir, pref):
     return _check_docstrings(files, repo_dir, want_tests=False)
-
-
-def _test_docstring(files, message, repo_dir, pref):
-    return _check_docstrings(files, repo_dir, want_tests=True)
 
 
 def _why_comment(files, message, repo_dir, pref):
@@ -421,8 +466,9 @@ def _no_test_edits(files, message, repo_dir, pref):
 CHECKS = {
     fn.__name__[1:]: fn
     for fn in (
-        _regression_test, _tested_with, _summary_block, _commit_line, _no_stray_files,
-        _docstrings, _test_docstring, _why_comment, _concise_message, _british_spelling,
+        _documented_regression_test, _tested_with, _summary_block, _commit_line,
+        _root_cause, _files_changed, _risks_note, _no_stray_files,
+        _docstrings, _why_comment, _concise_message, _british_spelling,
         _max_three_files, _no_debug_prints, _no_commented_code, _no_todo,
         _no_new_dependency, _no_test_edits,
     )

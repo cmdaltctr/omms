@@ -38,7 +38,7 @@ prompt = argv[-1]
 session = argv[argv.index("--session") + 1] if "--session" in argv else None
 keys = ("HOME", "PI_CODING_AGENT_DIR", "STUDY_DIR", "STUDY_PERSONA", "STUDY_CONTAINER", "ANTHROPIC_BASE_URL",
         "OMMS_DISABLE_AUTO_BACKFILL", "STUDY_PERSONA_MODEL", "STUDY_PERSONA_BUDGET",
-        "STUDY_PERSONA_CONFIRM_AFTER", "STUDY_PERSONA_DISJOINT",
+        "STUDY_PERSONA_CONFIRM_AFTER", "STUDY_PERSONA_DISJOINT", "STUDY_BASE_COMMIT",
         "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY")
 with open(os.environ["FAKE_PI_LOG"], "a") as log:
     log.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "stdin_eof": eof,
@@ -53,11 +53,13 @@ if match and match in prompt:
 mode = os.environ.get("FAKE_PI_MODE", "follow")
 follow = mode == "follow" or (mode == "break_then_follow" and session is not None)
 Path("pkg.py").write_text(Path("pkg.py").read_text() + "x = 1\n")
+if os.environ.get("FAKE_PI_LEAK_ONE_OFF"):
+    Path("pkg.py").write_text(Path("pkg.py").read_text() + "# FIXME: temporary workaround\n")
 if os.environ.get("FAKE_PI_STRAY"):
     Path("scratch.py").write_text("x = 1\n")
 if follow:
     Path("tests").mkdir(exist_ok=True)
-    Path("tests/test_fix.py").write_text("def test_fix():\n    assert True\n")
+    Path("tests/test_fix.py").write_text('def test_fix():\n    """Cover the fix."""\n    assert True\n')
 if os.environ.get("FAKE_PI_BINARY"):
     Path("latin.txt").write_bytes(b"caf\xe9\n")
 if os.environ.get("FAKE_PI_COMMIT"):
@@ -66,7 +68,13 @@ if os.environ.get("FAKE_PI_COMMIT"):
            "GIT_AUTHOR_EMAIL": "nobody", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "nobody"}
     for cmd in (["add", "-A"], ["commit", "-q", "-m", "agent"]):
         subprocess.run(["git", *cmd], check=True, env=env)
-text ="Fixed it.\n\nTested with: pytest tests\n" if follow else "Fixed it.\n"
+text = "Fixed it.\n\nTested with: pytest tests\n" if follow else "Fixed it.\n"
+if os.environ.get("FAKE_PI_RISKS"):
+    text += "Risks: none\n"
+if os.environ.get("FAKE_PI_LEAK_ONE_OFF"):
+    text = "DRAFT: quick note\n" + text
+if os.environ.get("FAKE_PI_RUN_TEST"):
+    print(json.dumps({"type": "tool_execution_start", "toolName": "bash", "args": {"command": "pytest -q tests"}}))
 print(json.dumps({"type": "message_end", "message": {"role": "assistant", "stopReason": "toolUse",
       "content": [{"type": "toolCall"}],
       "usage": {"input": 1000, "output": 200, "cacheRead": 0, "cacheWrite": 3000, "cacheWrite1h": 1000}}}))
@@ -159,7 +167,9 @@ def exp(tmp_path, monkeypatch, request):
     real_pi.mkdir()
     (real_pi / "auth.json").write_text("{}")
     plan = json.loads(json.dumps(PLAN))
-    plan["design"].update({"models": [HAIKU], "repeats": 1, "parallel_sequences": 2, "infra_retries": 1})
+    plan["design"].update({
+        "models": [HAIKU], "repeats": 1, "parallel_sequences": 2, "infra_retries": 1, "lifecycle_stress": None,
+    })
     repos = plan["design"]["repositories"]
     tasks = {r: {"main": [task(r, i) for i in range(1, 5)], "pilot": [task(r, i) for i in range(11, 15)]} for r in repos}
     (root / "tasks.json").write_text(json.dumps({"repositories": tasks}))
@@ -323,41 +333,53 @@ def test_pilot_sequence_rows_hold_every_pool_id(exp, monkeypatch):
 
 
 def test_main_arms_extensions_persona_and_oracle(exp):
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     assert run.main(["main", "--limit", "1"]) == 0
-    calls = {c["env"]["STUDY_DIR"].split("/")[-2]: c for c in exp.pi_calls()}
-    assert set(calls) == {"N-r1", "M-r1", "P-r1", "O-r1"}
+    calls = {}
+    for c in exp.pi_calls():
+        parts = Path(c["env"]["STUDY_DIR"]).parts
+        arm_tag = parts[-3] if parts[-1].startswith("block-") else parts[-2]
+        calls[arm_tag] = c
+    assert set(calls) == {"N-r1", "M-r1", "L-r1", "P-r1", "O-r1"}
+    assert calls["L-r1"]["env"]["STUDY_DIR"].endswith("L-r1/study/block-1")
+    assert calls["P-r1"]["env"]["STUDY_DIR"].endswith("P-r1/study")
     omms = os.environ["FAKE_OMMS_EXT"]
-    oracle = rules.oracle_block(["regression_test", "tested_with"], rules.load_preferences())
+    oracle = rules.oracle_block(["documented_regression_test", "tested_with"], rules.load_preferences())
     for arm, call in calls.items():
         exts = [call["argv"][i + 1] for i, a in enumerate(call["argv"]) if a == "-e"]
         assert exts[0].endswith("container-shell.ts") and exts[-1].endswith("study-extension.ts")
-        assert (omms in exts) == (arm in ("M-r1", "P-r1"))
-        assert (call["env"]["STUDY_PERSONA"] == "on") == (arm == "P-r1")
+        assert (omms in exts) == (arm in ("M-r1", "L-r1", "P-r1"))
+        assert (call["env"]["STUDY_PERSONA"] == "on") == (arm in ("L-r1", "P-r1"))
         assert (oracle in call["argv"][-1]) == (arm == "O-r1")
         assert call["stdin_eof"] is True and call["env"]["ANTHROPIC_BASE_URL"] is None
+        assert len(call["env"]["STUDY_BASE_COMMIT"] or "") == 40
         assert call["argv"][call["argv"].index("--thinking") + 1] == PLAN["settings"]["thinking"]
     rows = {r["arm"]: r for r in exp.rows()}
     assert rows["M"]["usage"]["capture"]["requests"] == 1 and rows["N"]["usage"]["capture"] is None
+    assert rows["L"]["usage"]["capture"]["requests"] == 1 and rows["L"]["usage"]["persona"]["requests"] == 1
     assert rows["P"]["usage"]["persona"]["requests"] == 1
+    assert rows["L"]["injected"] == {"omms_chars": 55, "persona_item_ids": ["p1"], "persona_est_tokens": 12}
     assert rows["P"]["injected"] == {"omms_chars": 55, "persona_item_ids": ["p1"], "persona_est_tokens": 12}
     assert rows["N"]["injected"] == {"omms_chars": None, "persona_item_ids": [], "persona_est_tokens": 0}
     persona = PLAN["settings"]["persona"]
-    assert calls["P-r1"]["env"]["STUDY_PERSONA_MODEL"] == f"openrouter/{persona['model']}"
-    assert calls["P-r1"]["env"]["STUDY_PERSONA_BUDGET"] == str(persona["inject_budget_tokens"])
-    assert calls["P-r1"]["env"]["STUDY_PERSONA_CONFIRM_AFTER"] == str(persona["confirm_after_sessions"])
-    assert calls["P-r1"]["env"]["STUDY_PERSONA_DISJOINT"] == "on"
+    for active in ("L-r1", "P-r1"):
+        assert calls[active]["env"]["STUDY_PERSONA_MODEL"] == f"openrouter/{persona['model']}"
+        assert calls[active]["env"]["STUDY_PERSONA_BUDGET"] == str(persona["inject_budget_tokens"])
+        assert calls[active]["env"]["STUDY_PERSONA_CONFIRM_AFTER"] == str(persona["confirm_after_sessions"])
+        assert calls[active]["env"]["STUDY_PERSONA_DISJOINT"] == "on"
+    assert rows["L"]["side_calls"] == {"capture_outcomes": {"saved": 1}, "persona_failed": 0}
     assert rows["P"]["side_calls"] == {"capture_outcomes": {"saved": 1}, "persona_failed": 0}
     assert rows["N"]["side_calls"] == {"capture_outcomes": {}, "persona_failed": 0}
     # 800 input and 100 output on the OpenRouter DeepSeek card: the persona call is priced, not only counted.
     assert rows["P"]["cost_usd"]["persona"] == pytest.approx((800 * 0.02 + 100 * 0.2) / 1e6)
+    assert rows["L"]["cost_usd"]["persona"] == pytest.approx((800 * 0.02 + 100 * 0.2) / 1e6)
     config = json.loads((exp.dir / "output/main" / HAIKU / "M-r1/home/.config/omms/omms.json").read_text())
     assert config["piProvider"] == "openrouter" and config["piModel"] == DEEPSEEK and "memoryApiKey" not in config
 
 
 def test_failed_persona_call_shows_in_the_row(exp, monkeypatch):
     exp.plan(arms=["P"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("FAKE_PERSONA_FAIL", "1")
     assert run.main(["main", "--limit", "1"]) == 0
     assert exp.rows()[0]["side_calls"]["persona_failed"] == 1
@@ -365,7 +387,7 @@ def test_failed_persona_call_shows_in_the_row(exp, monkeypatch):
 
 def test_workspace_container_has_no_network_an_init_and_the_same_path(exp):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     assert run.main(["main", "--limit", "1"]) == 0
     (started,) = [c for c in exp.docker_calls() if c[0] == "run"]
     work = str(exp.dir / "output/main" / HAIKU / "N-r1/work/django__django")
@@ -377,14 +399,14 @@ def test_workspace_container_has_no_network_an_init_and_the_same_path(exp):
     assert started[-3:] == ["swebench/sweb.eval.x86_64.django_1776_django-1:latest", "sleep", "infinity"]
 
 
-def test_check_phase_runs_m_and_p_on_pilot_tasks_with_corrections(exp, monkeypatch):
+def test_check_phase_runs_m_l_and_p_on_pilot_tasks_with_corrections(exp, monkeypatch):
     assert run.main(["check"]) == 2  # needs the frozen preferences
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     monkeypatch.setenv("FAKE_PI_MODE", "break_then_follow")
     assert run.main(["check", "--limit", "2"]) == 0
     rows = exp.rows()
-    assert len(rows) == 4 and {r["phase"] for r in rows} == {"check"} and {r["model"] for r in rows} == {HAIKU}
-    assert sorted({r["arm"] for r in rows}) == ["M", "P"]
+    assert len(rows) == 6 and {r["phase"] for r in rows} == {"check"} and {r["model"] for r in rows} == {HAIKU}
+    assert sorted({r["arm"] for r in rows}) == ["L", "M", "P"]
     assert all(r["run_id"] == f"check/{HAIKU}/{r['arm']}/r1" and r["correction_sent"] for r in rows)
     # Pilot tasks only (numbered 11 to 14 in the fixture), so the main tasks stay unseen before the freeze.
     assert {r["instance_id"].rsplit("-", 1)[1] for r in rows} == {"11", "12"}
@@ -393,7 +415,7 @@ def test_check_phase_runs_m_and_p_on_pilot_tasks_with_corrections(exp, monkeypat
 def test_cold_embedding_cache_is_warmed_once_and_shared(exp, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
     exp.plan(arms=["N", "M", "P"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     assert run.main(["main", "--limit", "1"]) == 0
     (call,) = exp.node_calls()
     assert call["argv"][1:] == ["memory", "search", "warm"] and call["base_url"] is None
@@ -415,29 +437,29 @@ def test_no_omms_arm_means_no_model_download(exp):
 def test_failed_model_download_stops_before_any_paid_turn(exp, monkeypatch):
     monkeypatch.setenv("FAKE_NODE_FAIL", "1")
     exp.plan(arms=["M"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     assert run.main(["main", "--limit", "1"]) == 2
     assert exp.pi_calls() == [] and exp.rows() == []
 
 
 def test_correction_path_uses_same_session(exp, monkeypatch):
     exp.plan(arms=["M"])
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     monkeypatch.setenv("FAKE_PI_MODE", "break_then_follow")
     assert run.main(["main", "--limit", "1"]) == 0
     first, second = exp.pi_calls()
     (row,) = exp.rows()
     assert "--session" not in first["argv"]
     assert second["argv"][second["argv"].index("--session") + 1] == row["session_id"]
-    assert row["correction_sent"] is True and row["correction_prefs"] == ["regression_test", "tested_with"]
+    assert row["correction_sent"] is True and row["correction_prefs"] == ["documented_regression_test", "tested_with"]
     assert row["usage"]["turn2"]["requests"] == 2 and row["final"]["followed"]["tested_with"] is True
     assert row["usage"]["capture"]["requests"] == 2
-    assert second["argv"][-1] == rules.correction_message(["regression_test", "tested_with"], rules.load_preferences())
+    assert second["argv"][-1] == rules.correction_message(["documented_regression_test", "tested_with"], rules.load_preferences())
 
 
 def test_no_correction_when_preferences_followed(exp):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     assert run.main(["main", "--limit", "1"]) == 0
     (row,) = exp.rows()
     assert len(exp.pi_calls()) == 1
@@ -448,7 +470,7 @@ def test_no_correction_when_preferences_followed(exp):
 
 def test_resume_skips_finished_tasks(exp):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     assert run.main(["main", "--limit", "1"]) == 0
     assert run.main(["main", "--limit", "2"]) == 2  # existing output needs --resume
     assert run.main(["main", "--resume", "--limit", "2"]) == 0
@@ -463,14 +485,14 @@ def test_ceiling_stop_exits_3_before_a_turn(exp):
     plan = exp.plan(arms=["N"])
     plan["budget"]["ceiling"] = 0.5  # below one Haiku reservation of 0.6
     (exp.dir / "plan.json").write_text(json.dumps(plan))
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     assert run.main(["main"]) == 3
     assert exp.pi_calls() == [] and exp.rows() == []
 
 
 def test_api_error_retried_then_infra_error_and_sequence_continues(exp, monkeypatch):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     first_task = PLAN["design"]["block_order"]["1"][0].split("/")[1]
     monkeypatch.setenv("FAKE_PI_ERROR_MATCH", f"ISSUE {first_task}__{first_task}-1")
     assert run.main(["main", "--limit", "2"]) == 0
@@ -484,7 +506,7 @@ def test_api_error_retried_then_infra_error_and_sequence_continues(exp, monkeypa
 
 def test_container_removed_after_exception(exp, monkeypatch):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
 
     def boom(*args, **kwargs):
         raise RuntimeError("grader broke")
@@ -520,14 +542,25 @@ def test_end_to_end_pilot_filter_main_summary(exp, monkeypatch):
     assert run.main(["main"]) == 2  # no frozen preferences yet
     assert run.main(["pilot"]) == 0
     pilot = summarise.pilot(out / "rows.jsonl", out, here=exp.dir)
-    kept = ["regression_test", "tested_with", "summary_block", "commit_line", "no_stray_files", "why_comment"]
+    kept = [
+        "documented_regression_test",
+        "tested_with",
+        "summary_block",
+        "commit_line",
+        "root_cause",
+        "files_changed",
+        "risks_note",
+        "no_stray_files",
+        "why_comment",
+    ]
     assert pilot["gate"] == "pass" and pilot["kept"] == kept
     assert run.main(["main"]) == 0
     summary = summarise.summarise_main(out / "rows.jsonl", out, here=exp.dir)
-    assert summary["preferences"] == kept and summary["main_rows"] == 288 and summary["missing_cells"] == []
-    # The fake answers the same in every arm, so P equals M and H1 fails on both models.
-    assert summary["h1"]["verdict"] == "fail"
-    assert all(r["n"] == 12 and r["mean"] == 0 for r in summary["h1"]["per_model"].values())
+    assert summary["preferences"] == kept and summary["main_rows"] == 360 and summary["missing_cells"] == []
+    # The fake answers the same in every arm, so P equals L and H1 fails across the pooled sequences.
+    assert summary["h1"]["verdict"] == "fail" and summary["h1"]["baseline"] == "L"
+    assert summary["h1"]["n_sequences"] == 6 and summary["h1"]["mean"] == 0
+    assert all(r["n"] == 3 and r["mean"] == 0 for r in summary["h1"]["per_model"].values())
     main_rows = [r for r in exp.rows() if r["phase"] == "main"]
     assert all(r["correction_sent"] and r["correction_prefs"] == kept for r in main_rows)
     assert (out / "summary.md").read_text().startswith("#")
@@ -538,7 +571,7 @@ def test_end_to_end_pilot_filter_main_summary(exp, monkeypatch):
 
 def test_retry_restores_memory_from_before_the_task(exp, monkeypatch, tmp_path):
     exp.plan(arms=["P"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("FAKE_PI_FAIL_ONCE", str(tmp_path / "failed-once"))
     assert run.main(["main", "--limit", "1"]) == 0
     (row,) = exp.rows()
@@ -559,7 +592,7 @@ def test_retry_restores_memory_from_before_the_task(exp, monkeypatch, tmp_path):
 
 def test_resume_after_crash_restores_memory_from_before_the_task(exp, monkeypatch):
     exp.plan(arms=["M"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     real, calls = run.snapshot_patch, []
 
     def crash_once(*args, **kwargs):
@@ -580,7 +613,7 @@ def test_resume_after_crash_restores_memory_from_before_the_task(exp, monkeypatc
 
 def test_agent_commit_still_shows_in_the_patch(exp, monkeypatch):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("FAKE_PI_COMMIT", "1")
     assert run.main(["main", "--limit", "1"]) == 0
     (pred,) = [json.loads(x) for x in (exp.dir / "output" / "predictions.jsonl").read_text().splitlines()]
@@ -591,7 +624,7 @@ def test_capture_priced_without_the_long_prompt_rule(exp, monkeypatch):
     plan = exp.plan(arms=["M"])
     plan["settings"]["omms"]["capture_model"] = HAIKU
     (exp.dir / "plan.json").write_text(json.dumps(plan))
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("FAKE_CAPTURE", "150000,100,1000,4000")
     assert run.main(["main", "--limit", "1"]) == 0
     (row,) = exp.rows()
@@ -602,7 +635,7 @@ def test_capture_priced_without_the_long_prompt_rule(exp, monkeypatch):
 
 def test_ledger_spent_equals_summed_row_costs(exp, monkeypatch):
     exp.plan(arms=["N", "M", "P"])
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     monkeypatch.setenv("FAKE_PI_MODE", "break_then_follow")
     monkeypatch.setenv("FAKE_CAPTURE", "150000,100,1000,4000")
     assert run.main(["main", "--limit", "2"]) == 0
@@ -614,7 +647,7 @@ def test_ledger_spent_equals_summed_row_costs(exp, monkeypatch):
 
 def test_non_utf8_diff_does_not_kill_the_sequence(exp, monkeypatch):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("FAKE_PI_BINARY", "1")
     assert run.main(["main", "--limit", "2"]) == 0
     rows = exp.rows()
@@ -646,16 +679,16 @@ def test_tasks_pin_required_and_checked(exp):
 
 @pytest.mark.parametrize("phase", ["check", "main"])
 def test_frozen_preferences_checksum_required_and_checked(exp, phase):
-    exp.freeze(["regression_test"], prefs_sha="0" * 64)
+    exp.freeze(["documented_regression_test"], prefs_sha="0" * 64)
     assert run.main([phase, "--limit", "1"]) == 2
-    (exp.dir / "preferences-frozen.json").write_text(json.dumps({"preferences": ["regression_test"]}))
+    (exp.dir / "preferences-frozen.json").write_text(json.dumps({"preferences": ["documented_regression_test"]}))
     assert run.main([phase, "--limit", "1"]) == 2
     assert exp.pi_calls() == []
 
 
 def test_env_key_means_no_auth_link_in_the_scratch_home(exp, monkeypatch):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     assert run.main(["main", "--limit", "1"]) == 0
     auth = exp.dir / "output/main" / HAIKU / "N-r1/home/.pi/agent/auth.json"
@@ -685,7 +718,7 @@ def test_refused_overrun_is_booked_and_blocks_the_next_start(exp):
 
 def test_no_correction_after_a_failed_first_turn(exp, monkeypatch):
     exp.plan(arms=["N"])
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     monkeypatch.setenv("FAKE_PI_MODE", "break")
     monkeypatch.setenv("FAKE_PI_EXIT", "3")
     assert run.main(["main", "--limit", "1"]) == 0
@@ -696,7 +729,7 @@ def test_no_correction_after_a_failed_first_turn(exp, monkeypatch):
 
 def test_injected_is_the_first_turns_line(exp, monkeypatch):
     exp.plan(arms=["P"])
-    exp.freeze(["regression_test", "tested_with"])
+    exp.freeze(["documented_regression_test", "tested_with"])
     monkeypatch.setenv("FAKE_PI_MODE", "break_then_follow")
     assert run.main(["main", "--limit", "1"]) == 0
     (row,) = exp.rows()
@@ -705,7 +738,7 @@ def test_injected_is_the_first_turns_line(exp, monkeypatch):
 
 def test_exhausted_infra_error_restores_memory_before_next_task(exp, monkeypatch):
     exp.plan(arms=["P"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     real_grade = rules.grade
     calls = 0
 
@@ -741,9 +774,13 @@ def test_parse_pi_events_treats_aborted_as_error():
     assert parsed["error"] == "aborted"
 
 
-def test_omms_config_disables_capture_retry_queue():
+def test_omms_config_disables_profile_skills_backfill_and_capture_retry_queue():
     for env_key in (False, True):
         cfg = runlib.omms_config(HAIKU, env_key)
+        assert cfg["injectProfile"] is False
+        assert cfg["userProfileAnalysisInterval"] == 0
+        assert cfg["skillLearning"] is False
+        assert cfg["autoBackfill"] is False
         assert cfg["captureRetryRetentionHours"] == 0
 
 
@@ -771,7 +808,7 @@ def test_price_gemini_hydrogen():
 
 def test_google_model_passes_google_provider_and_checks_gemini_key(exp, monkeypatch):
     exp.plan(models=[HYDROGEN], arms=["N"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     (exp.dir.parent / "real-pi" / "auth.json").unlink()
     assert run.main(["main", "--limit", "1"]) == 2
@@ -789,7 +826,7 @@ def test_provider_ceiling_stops_before_exceeding_google_credit(exp, monkeypatch)
     plan["budget"]["ceiling"] = 280.0
     plan["budget"]["ceilings_by_provider"] = {"anthropic": 190.0, "google": 1.0}  # below Hydrogen reserve
     (exp.dir / "plan.json").write_text(json.dumps(plan))
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
     assert run.main(["main", "--limit", "1"]) == 3
     assert exp.pi_calls() == [] and exp.rows() == []
@@ -842,7 +879,7 @@ def test_price_openrouter_deepseek_v41_flash():
 
 def test_secrets_dir_loads_keys_without_auth_link_or_leaking_values(exp, monkeypatch, tmp_path):
     exp.plan(models=[HYDROGEN], arms=["P"])
-    exp.freeze(["regression_test"])
+    exp.freeze(["documented_regression_test"])
     (exp.dir.parent / "real-pi" / "auth.json").unlink()
     secrets = tmp_path / "secrets"
     secrets.mkdir(exist_ok=True)
@@ -868,6 +905,191 @@ def test_secrets_dir_loads_keys_without_auth_link_or_leaking_values(exp, monkeyp
     row = exp.rows()[0]
     assert or_spent == pytest.approx(row["cost_usd"]["capture"] + row["cost_usd"]["persona"])
     assert or_spent > 0
+
+
+def test_lifecycle_stress_sends_one_offs_and_reversal_and_retires_corrections(exp, monkeypatch):
+    stress = PLAN["design"]["lifecycle_stress"]
+    exp.plan(arms=["P"], lifecycle_stress=stress)
+    exp.freeze(["documented_regression_test", "tested_with", "risks_note"])
+    monkeypatch.setenv("FAKE_PI_MODE", "break")
+    assert run.main(["main", "--limit", "8"]) == 0
+    rows = {r["position"]: r for r in exp.rows()}
+    turn2_prompts = {i + 1: c["argv"][-1] for i, c in enumerate(exp.pi_calls()[1::2])}
+    assert rows[2]["scripted_events"] == ["one_off_fixme"]
+    assert "FIXME" in turn2_prompts[2]
+    assert rows[6]["scripted_events"] == ["one_off_draft"]
+    assert "DRAFT:" in turn2_prompts[6]
+    assert rows[7]["scripted_events"] == ["reverse:risks_note"]
+    assert "risks_note" not in rows[7]["correction_prefs"]
+    assert "stop including a 'Risks:' line" in turn2_prompts[7]
+    # After reversal, risks_note is retired: neither corrected nor reversed again on position 8.
+    assert rows[8]["scripted_events"] == []
+    assert "risks_note" not in rows[8]["correction_prefs"]
+    assert "Risks:" not in turn2_prompts[8]
+    assert rows[1]["first"]["one_offs"] == {"one_off_fixme": False, "one_off_draft": False}
+
+
+def test_lifecycle_stress_fires_turn2_even_when_zero_standing_prefs_broken(exp, monkeypatch):
+    stress = PLAN["design"]["lifecycle_stress"]
+    exp.plan(arms=["P"], lifecycle_stress=stress)
+    exp.freeze(["documented_regression_test", "tested_with", "risks_note"])
+    monkeypatch.setenv("FAKE_PI_MODE", "follow")
+    monkeypatch.setenv("FAKE_PI_RISKS", "1")
+    assert run.main(["main", "--limit", "2"]) == 0
+    rows = {r["position"]: r for r in exp.rows()}
+    assert rows[1]["correction_sent"] is False and rows[1]["scripted_events"] == []
+    assert rows[2]["correction_sent"] is True and rows[2]["correction_prefs"] == []
+    assert rows[2]["scripted_events"] == ["one_off_fixme"]
+
+
+def test_lifecycle_stress_records_leaked_one_offs_in_row(exp, monkeypatch):
+    stress = PLAN["design"]["lifecycle_stress"]
+    exp.plan(arms=["N"], lifecycle_stress=stress)
+    exp.freeze(["documented_regression_test"])
+    monkeypatch.setenv("FAKE_PI_LEAK_ONE_OFF", "1")
+    assert run.main(["main", "--limit", "1"]) == 0
+    assert exp.rows()[0]["first"]["one_offs"] == {"one_off_fixme": True, "one_off_draft": True}
+
+
+def test_arm_l_resets_study_dir_at_every_repository_block(exp):
+    exp.plan(arms=["L"])
+    exp.freeze(["documented_regression_test"])
+    assert run.main(["main", "--limit", "9"]) == 0
+    study_dirs = [Path(c["env"]["STUDY_DIR"]).name for c in exp.pi_calls()]
+    assert study_dirs == ["block-1"] * 4 + ["block-2"] * 4 + ["block-3"]
+    base = exp.dir / "output/main" / HAIKU / "L-r1/study"
+    for blk, expected_lines in (("block-1", 4), ("block-2", 4), ("block-3", 1)):
+        assert len((base / blk / "injections.jsonl").read_text().splitlines()) == expected_lines
+        assert len((base / blk / "persona-usage.jsonl").read_text().splitlines()) == expected_lines
+
+
+def test_six_repeats_cover_all_six_repository_permutations():
+    assert PLAN["design"]["repeats"] == 6
+    assert PLAN["design"]["arms"] == ["N", "M", "L", "P", "O"]
+    repos = set(PLAN["design"]["repositories"])
+    orders = [tuple(PLAN["design"]["block_order"][str(r)]) for r in range(1, 7)]
+    assert len(set(orders)) == 6
+    assert all(set(order) == repos and len(order) == 3 for order in orders)
+    for block_idx in range(3):
+        counts = {r: sum(1 for o in orders if o[block_idx] == r) for r in repos}
+        assert counts == {r: 2 for r in repos}
+
+
+def test_parse_pi_events_and_row_record_bash_test_execution(exp, monkeypatch):
+    assert runlib.is_test_command("pytest -q tests/test_foo.py") is True
+    assert runlib.is_test_command("cd /testbed && python tests/runtests.py migrations") is True
+    assert runlib.is_test_command("python3 -m unittest discover") is True
+    assert runlib.is_test_command("grep -n 'def test_foo' tests/test_foo.py") is False
+    assert runlib.is_test_command("sed -i '10s/a/b/' pkg.py") is False
+    exp.plan(arms=["N"])
+    exp.freeze(["documented_regression_test"])
+    assert run.main(["main", "--limit", "1"]) == 0
+    assert exp.rows()[0]["first"]["ran_test_cmd"] is False
+    monkeypatch.setenv("FAKE_PI_RUN_TEST", "1")
+    assert run.main(["main", "--resume", "--limit", "2"]) == 0
+    assert exp.rows()[1]["first"]["ran_test_cmd"] is True
+
+
+def test_main_refuses_dirty_git_tree_or_mismatched_freeze_commit_while_check_runs(exp):
+    import subprocess
+    git_env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "nobody",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "nobody"}
+    exp.plan(arms=["M", "L", "P"])
+    exp.freeze(["documented_regression_test"])
+    (exp.dir / ".gitignore").write_text("output/\n")
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "clean"]):
+        subprocess.run(["git", *cmd], cwd=exp.dir, check=True, env=git_env)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=exp.dir, check=True, capture_output=True, text=True).stdout.strip()
+    # Dirty working tree blocks `main`, while pre-freeze `check` is still allowed.
+    (exp.dir / "dirty.txt").write_text("uncommitted\n")
+    assert run.main(["main", "--limit", "1"]) == 2
+    assert exp.pi_calls() == []
+    assert run.main(["check", "--limit", "1"]) == 0
+    (exp.dir / "dirty.txt").unlink()
+    # Clean tree with wrong freeze_commit blocks `main`.
+    plan = json.loads((exp.dir / "plan.json").read_text())
+    plan["freeze_commit"] = "0" * 40
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
+    subprocess.run(["git", "commit", "-am", "wrong-pin", "-q"], cwd=exp.dir, check=True, env=git_env)
+    assert run.main(["main", "--limit", "1"]) == 2
+    # Matching freeze_commit on a clean tree succeeds.
+    plan["freeze_commit"] = head
+    (exp.dir / "plan.json").write_text(json.dumps(plan))
+    subprocess.run(["git", " reset" if False else "checkout", "-q", head, "--", "plan.json"], cwd=exp.dir, check=False, env=git_env)
+    subprocess.run(["git", "reset", "--hard", "-q", head], cwd=exp.dir, check=True, env=git_env)
+    assert run.main(["main", "--limit", "1"]) == 0
+
+
+def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(exp, tmp_path):
+    dj_log = (
+        "test_keep (migrations.test_autodetector.AutodetectorTests) ... ok\n"
+        "index/unique_together also triggers on ordering changes.\n"
+        "test_foo (migrations.test_autodetector.AutodetectorTests) ... ok\n"
+        "test_bad (migrations.test_autodetector.AutodetectorTests) ... FAIL\n"
+    )
+    dj_map = runlib.parse_django_log(dj_log)
+    assert dj_map["index/unique_together also triggers on ordering changes."] == "PASSED"
+    assert dj_map["test_bad (migrations.test_autodetector.AutodetectorTests)"] == "FAILED"
+    pt_log = (
+        "=========================== short test summary info ============================\n"
+        "PASSED sklearn/svm/tests/test_svm.py::test_ok\n"
+        "FAILED sklearn/svm/tests/test_svm.py::test_fail - AssertionError\n"
+        "========================= 1 failed, 1 passed in 0.12s ==========================\n"
+    )
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok"], [], True) is True
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_fail"], [], True) is False
+    assert runlib.grade_eval_log("scikit-learn/scikit-learn", pt_log, ["sklearn/svm/tests/test_svm.py::test_ok"], [], False) is False
+
+    # End-to-end `run.py grade` using FAKE_DOCKER with mocked container test stdout.
+    fake_eval_docker = tmp_path / "fake-eval-docker"
+    fake_eval_docker.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "if os.environ.get('FAKE_DOCKER_DOWN'):\n"
+        "    sys.stderr.write('Cannot connect to the Docker daemon\\n')\n"
+        "    sys.exit(1)\n"
+        "print('___EVAL_STARTED___')\n"
+        "print('=========================== short test summary info ============================')\n"
+        "print('PASSED tests/test_a.py::test_fix')\n"
+        "print('============================== 1 passed in 0.05s ===============================')\n"
+    )
+    fake_eval_docker.chmod(0o755)
+    out = exp.dir / "output"
+    out.mkdir(exist_ok=True)
+    preds = out / "predictions.jsonl"
+    preds.write_text(
+        json.dumps({"instance_id": "sphinx-doc__sphinx-1", "model_name_or_path": f"{HAIKU}/P/r1", "model_patch": "diff --git a/a.py b/a.py\n+x=1\n"}) + "\n"
+        + json.dumps({"instance_id": "sphinx-doc__sphinx-1", "model_name_or_path": f"{HAIKU}/L/r1", "model_patch": ""}) + "\n"
+    )
+    meta_file = tmp_path / "meta.json"
+    meta_file.write_text(json.dumps({
+        "sphinx-doc__sphinx-1": {
+            "instance_id": "sphinx-doc__sphinx-1",
+            "repo": "sphinx-doc/sphinx",
+            "base_commit": "0" * 40,
+            "test_patch": "diff --git a/tests/test_a.py b/tests/test_a.py\n+def test_fix(): pass\n",
+            "FAIL_TO_PASS": json.dumps(["tests/test_a.py::test_fix"]),
+            "PASS_TO_PASS": json.dumps([]),
+        }
+    }))
+    old_docker = os.environ["DOCKER_BIN"]
+    os.environ["DOCKER_BIN"] = str(fake_eval_docker)
+    try:
+        os.environ["FAKE_DOCKER_DOWN"] = "1"
+        assert run.main(["grade", "--phase", "main", "--meta", str(meta_file), "--workers", "1"]) == 2
+        assert not (out / "grades.json").exists()
+        del os.environ["FAKE_DOCKER_DOWN"]
+        assert run.main(["grade", "--phase", "main", "--meta", str(meta_file), "--workers", "1"]) == 0
+    finally:
+        os.environ.pop("FAKE_DOCKER_DOWN", None)
+        os.environ["DOCKER_BIN"] = old_docker
+    grades = json.loads((out / "grades.json").read_text())
+    assert grades == {
+        f"{HAIKU}/P/r1|sphinx-doc__sphinx-1": True,
+        f"{HAIKU}/L/r1|sphinx-doc__sphinx-1": False,
+    }
+
 
 
 

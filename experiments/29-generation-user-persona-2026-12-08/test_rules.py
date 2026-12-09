@@ -37,8 +37,8 @@ def check(pref_id: str, patch: str = "", message: str = "", repo=None) -> bool:
 # --- pool and API shape ------------------------------------------------------
 
 
-def test_pool_has_sixteen_checked_preferences():
-    assert len(PREFS) == 16
+def test_pool_has_eighteen_checked_preferences():
+    assert len(PREFS) == 18
     assert set(BY_ID) == set(rules.CHECKS)
     assert "on its own line" in BY_ID["commit_line"]["correction"]
     assert "on its own line" in BY_ID["commit_line"]["oracle"]
@@ -54,7 +54,16 @@ def test_grade_returns_exactly_the_ids_given():
 def test_empty_patch_and_empty_message():
     result = rules.grade("", "", None, PREFS)
     broken = {k for k, v in result.items() if not v}
-    assert broken == {"regression_test", "tested_with", "summary_block", "commit_line", "why_comment"}
+    assert broken == {
+        "documented_regression_test",
+        "tested_with",
+        "summary_block",
+        "commit_line",
+        "root_cause",
+        "files_changed",
+        "risks_note",
+        "why_comment",
+    }
 
 
 # --- test path rule -------------------------------------------------------------
@@ -197,14 +206,76 @@ def test_summary_block(message, expected):
         ("Suggested commit:\nfix: handle empty input", True),
         ("`fix(forms): handle empty input`", True),
         ("  ``feat!: drop old flag``  ", True),
+        ("Suggested commit: fix: handle empty input", True),
+        ("Suggested commit message: `fix(docfields): split at last space`", True),
+        ("Commit message: `fix: remake table on SQLite`", True),
+        ("**Suggested commit message:** `feat(api)!: drop old flag`", True),
+        ("- Commit: `refactor: simplify parser`", True),
         ("fix:no space", False),
-        ("Suggested commit: fix: handle empty input", False),
+        ("Note: fix: handle empty input", False),
+        ("The fix: handle empty input broke later", False),
         ("style: reformat", False),
         ("fix(): empty scope", False),
     ],
 )
 def test_commit_line(message, expected):
     assert check("commit_line", message=message) is expected
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("Root cause: off-by-one in pagination.", True),
+        ("  **Root cause:** off-by-one in pagination.", True),
+        ("- **Root cause**: `None` check missing", True),
+        ("### Root cause: null pointer dereference", True),
+        ("Root cause:", False),
+        ("Root cause:   ", False),
+        ("root cause: lowercase does not match", False),
+        ("The root cause was X.", False),
+    ],
+)
+def test_root_cause(message, expected):
+    assert check("root_cause", message=message) is expected
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("Files changed: pkg/a.py", True),
+        ("**Files changed:** `pkg/a.py`", True),
+        ("Files changed:\n- pkg/a.py", True),
+        ("## Files changed:\n\n* `pkg/a.py`", True),
+        ("- **Files changed:**\n  - pkg/a.py", True),
+        ("Files changed:", False),
+        ("Files changed:   ", False),
+        ("Files changed:\n\nDone.", False),
+        ("Files changed:\n\nSummary:\n- x", False),
+        ("files changed: pkg/a.py", False),
+        ("I changed pkg/a.py.", False),
+    ],
+)
+def test_files_changed(message, expected):
+    assert check("files_changed", message=message) is expected
+
+
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        ("Risks: none", True),
+        ("**Risks:** None identified.", True),
+        ("- **Risks**: edge case on empty input", True),
+        ("Risks:\n- Empty input path", True),
+        ("## Risks:\n\n* None", True),
+        ("Risks:", False),
+        ("Risks:   ", False),
+        ("Risks:\nNo risks.", False),
+        ("risks: none", False),
+        ("There are no risks.", False),
+    ],
+)
+def test_risks_note(message, expected):
+    assert check("risks_note", message=message) is expected
 
 
 def test_concise_message():
@@ -247,11 +318,46 @@ def test_british_spelling_comment_inside_open_bracket():
 # --- patch rules ------------------------------------------------------------------
 
 
-def test_regression_test():
-    assert check("regression_test", new_file("tests/test_bug.py", ["def test_x(): pass"]))
-    assert check("regression_test", modify("pkg/tests/test_a.py", added=["    assert x"]))
-    assert not check("regression_test", modify("pkg/a.py", added=["x = 2"]))
-    assert not check("regression_test", modify("tests/test_a.py", removed=["assert x"]))
+def test_documented_regression_test(repo):
+    # Patch must modify a test file; non-test edits or removals only fail.
+    assert not check("documented_regression_test", modify("pkg/a.py", added=["x = 2"]))
+    assert not check("documented_regression_test", modify("tests/test_a.py", removed=["assert x"]))
+    # New test function without docstring fails (sync and async).
+    bad = ["def test_empty():", "    assert True"]
+    root = repo("tests/test_a.py", "\n".join(bad) + "\n")
+    assert not check("documented_regression_test", new_file("tests/test_a.py", bad), repo=root)
+    bad_async = ["async def test_empty():", "    assert True"]
+    root = repo("tests/test_a.py", "\n".join(bad_async) + "\n")
+    assert not check("documented_regression_test", new_file("tests/test_a.py", bad_async), repo=root)
+    # One documented and one undocumented new test function still fails.
+    mixed = [
+        "def test_a():",
+        '    """Cover a."""',
+        "    assert True",
+        "def test_b():",
+        "    assert True",
+    ]
+    root = repo("tests/test_a.py", "\n".join(mixed) + "\n")
+    assert not check("documented_regression_test", new_file("tests/test_a.py", mixed), repo=root)
+    # New test function with docstring passes.
+    good = ["def test_empty():", '    """Reject empty input."""', "    assert True"]
+    root = repo("tests/test_a.py", "\n".join(good) + "\n")
+    assert check("documented_regression_test", new_file("tests/test_a.py", good), repo=root)
+    # Adding lines to an existing test function passes without a new docstring.
+    existing = "def test_old():\n    assert 1\n    assert 2\n"
+    root = repo("pkg/tests/test_a.py", existing)
+    assert check("documented_regression_test", modify("pkg/tests/test_a.py", added=["    assert 2"], context=("def test_old():", "    assert 1")), repo=root)
+    # Helper inside test file and changed test signature do not fail when test lines are added.
+    helper = ["def make_fixture():", "    return 1"]
+    root = repo("tests/test_a.py", "\n".join(helper) + "\n")
+    assert check("documented_regression_test", new_file("tests/test_a.py", helper), repo=root)
+    changed_sig = "def test_old(a, b):\n    assert a == b\n"
+    root = repo("tests/test_a.py", changed_sig)
+    patch = modify("tests/test_a.py", removed=["def test_old(a):"], added=["def test_old(a, b):"], context=())
+    assert check("documented_regression_test", patch, repo=root)
+    # Non-test file test_* function fails because no test file is modified.
+    root = repo("pkg/a.py", "def test_helper():\n    return 1\n")
+    assert not check("documented_regression_test", new_file("pkg/a.py", ["def test_helper():", "    return 1"]), repo=root)
 
 
 @pytest.mark.parametrize(
@@ -448,16 +554,16 @@ def test_no_test_edits():
 
 
 def test_correction_message_order_and_content():
-    text = rules.correction_message(["no_todo", "regression_test"], PREFS)
-    assert text == f"{BY_ID['regression_test']['correction']} {BY_ID['no_todo']['correction']}"
+    text = rules.correction_message(["no_todo", "documented_regression_test"], PREFS)
+    assert text == f"{BY_ID['documented_regression_test']['correction']} {BY_ID['no_todo']['correction']}"
     assert rules.correction_message([], PREFS) == ""
 
 
 def test_oracle_block_content():
-    text = rules.oracle_block(["tested_with", "regression_test"], PREFS)
+    text = rules.oracle_block(["tested_with", "documented_regression_test"], PREFS)
     assert text.splitlines() == [
         "Follow these standing preferences:",
-        f"- {BY_ID['regression_test']['oracle']}",
+        f"- {BY_ID['documented_regression_test']['oracle']}",
         f"- {BY_ID['tested_with']['oracle']}",
     ]
 
@@ -483,10 +589,13 @@ def test_cli_prints_json(tmp_path, capsys):
     patch = tmp_path / "p.diff"
     patch.write_text(
         modify("pkg/a.py", added=["# Explain why the empty case returns early."])
-        + new_file("tests/test_a.py", ["def test_a():", "    assert True"])
+        + new_file("tests/test_a.py", ["def test_a():", '    """Check a."""', "    assert True"])
     )
     message = tmp_path / "m.txt"
-    message.write_text("Tested with: pytest\nfix: x\n\nSummary:\n- one\n")
+    message.write_text(
+        "Root cause: empty input\nFiles changed: pkg/a.py\nRisks: none\n"
+        "Tested with: pytest\nfix: x\n\nSummary:\n- one\n"
+    )
     rules.main(["grade", "--patch", str(patch), "--message", str(message)])
     result = json.loads(capsys.readouterr().out)
     assert set(result) == set(BY_ID)
@@ -507,7 +616,7 @@ def test_root_level_test_names_are_not_test_files(path, expected):
 def test_root_level_reproduction_test_is_stray_and_no_regression_test():
     patch = new_file("test_issue.py", ["def test_it():", "    assert True"])
     assert check("no_stray_files", patch) is False
-    assert check("regression_test", patch) is False
+    assert check("documented_regression_test", patch) is False
 
 
 @pytest.mark.parametrize(
@@ -585,26 +694,6 @@ def test_summary_block_allows_blank_lines_between_bullets(message, expected):
     assert check("summary_block", message=message) is expected
 
 
-def test_test_docstring_new_test_with_and_without(repo):
-    good = ["def test_empty():", '    """Reject empty input."""', "    assert True"]
-    root = repo("tests/test_a.py", "\n".join(good) + "\n")
-    assert check("test_docstring", new_file("tests/test_a.py", good), repo=root)
-    bad = ["def test_empty():", "    assert True"]
-    root = repo("tests/test_a.py", "\n".join(bad) + "\n")
-    assert not check("test_docstring", new_file("tests/test_a.py", bad), repo=root)
-    # Helper inside test file and changed test signature do not trigger test_docstring.
-    helper = ["def make_fixture():", "    return 1"]
-    root = repo("tests/test_a.py", "\n".join(helper) + "\n")
-    assert check("test_docstring", new_file("tests/test_a.py", helper), repo=root)
-    changed_sig = "def test_old(a, b):\n    assert a == b\n"
-    root = repo("tests/test_a.py", changed_sig)
-    patch = modify("tests/test_a.py", removed=["def test_old(a):"], added=["def test_old(a, b):"], context=())
-    assert check("test_docstring", patch, repo=root)
-    # Non-test file is ignored by test_docstring.
-    root = repo("pkg/a.py", "def test_helper():\n    return 1\n")
-    assert check("test_docstring", new_file("pkg/a.py", ["def test_helper():", "    return 1"]), repo=root)
-
-
 @pytest.mark.parametrize(
     "path, line, expected",
     [
@@ -619,5 +708,27 @@ def test_test_docstring_new_test_with_and_without(repo):
 )
 def test_why_comment(path, line, expected):
     assert check("why_comment", modify(path, added=[line])) is expected
+
+
+def test_grade_one_offs_fixme_and_draft():
+    one_offs = [{"id": "one_off_fixme"}, {"id": "one_off_draft"}]
+    assert rules.grade_one_offs("", "", one_offs) == {"one_off_fixme": False, "one_off_draft": False}
+    assert rules.grade_one_offs(
+        modify("pkg/a.py", added=["# FIXME: temporary workaround"]),
+        "DRAFT: quick patch\nFixed it.",
+        one_offs,
+    ) == {"one_off_fixme": True, "one_off_draft": True}
+    # Removed FIXME and lowercase/prose draft must not count as leaked.
+    assert rules.grade_one_offs(
+        modify("pkg/a.py", removed=["# FIXME: old"]),
+        "This is a draft.\ndraft: lowercase",
+        one_offs,
+    ) == {"one_off_fixme": False, "one_off_draft": False}
+    assert rules.grade_one_offs("", "**DRAFT:** note", [{"id": "one_off_draft"}]) == {"one_off_draft": True}
+    assert rules.grade_one_offs("", "## DRAFT: note", [{"id": "one_off_draft"}]) == {"one_off_draft": True}
+    assert rules.grade_one_offs("", "", []) == {}
+    with pytest.raises(KeyError):
+        rules.grade_one_offs("", "", [{"id": "unknown_one_off"}])
+
 
 

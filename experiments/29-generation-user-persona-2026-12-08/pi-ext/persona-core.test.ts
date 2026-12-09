@@ -4,6 +4,7 @@ import {
   buildLearningPrompt,
   type EvidenceEvent,
   type LearningSession,
+  mergeChangedFiles,
   type ModelItem,
   parseLearningReply,
   parsePersona,
@@ -13,7 +14,7 @@ import {
   selectForInjection,
 } from "./persona-core.js";
 
-const SAMPLE = `# User persona
+const SAMPLE = `# User preferences
 
 Preferences learned from what you wrote. Edit or delete any line.
 Only the items under "Confirmed" are sent to the agent.
@@ -89,7 +90,7 @@ describe("persona file", () => {
   });
 
   test("hand edits: unknown lines dropped, missing id gets next free id, moved item keeps new section", () => {
-    const edited = `# User persona
+    const edited = `# User preferences
 Some note the user typed.
 
 ## Confirmed
@@ -202,8 +203,8 @@ describe("injection", () => {
       { id: "p3", text: "Keep the final message short.", state: "confirmed", support: 3 },
     ],
   };
-  const oneBlock = `<user-persona>\n${intro}\n- Add a regression test with every fix.\n</user-persona>`;
-  const twoBlock = `<user-persona>\n${intro}\n- Add a regression test with every fix.\n- Keep the final message short.\n</user-persona>`;
+  const oneBlock = `<user-preferences>\n${intro}\n- Add a regression test with every fix.\n</user-preferences>`;
+  const twoBlock = `<user-preferences>\n${intro}\n- Add a regression test with every fix.\n- Keep the final message short.\n</user-preferences>`;
 
   test("block text is exactly design D5, confirmed items in file order", () => {
     expect(selectForInjection(twoConfirmed, 400)).toEqual({ ids: ["p1", "p3"], text: twoBlock, estTokens: Math.ceil(twoBlock.length / 4) });
@@ -260,4 +261,16 @@ describe("learning prompt and reply", () => {
 
 test("git porcelain paths, renames as the new path", () => {
   expect(parsePorcelain(" M src/a.py\n?? tests/new.py\nR  old.py -> new.py\n")).toEqual(["new.py", "src/a.py", "tests/new.py"]);
+});
+
+test("mergeChangedFiles unions uncommitted porcelain paths with committed base-diff paths", () => {
+  expect(mergeChangedFiles("", "django/db/models/query.py\ntests/queries/tests.py\n")).toEqual([
+    "django/db/models/query.py",
+    "tests/queries/tests.py",
+  ]);
+  expect(mergeChangedFiles(" M src/a.py\n?? tests/new.py\n", "src/a.py\nsrc/committed.py\n")).toEqual([
+    "src/a.py",
+    "src/committed.py",
+    "tests/new.py",
+  ]);
 });

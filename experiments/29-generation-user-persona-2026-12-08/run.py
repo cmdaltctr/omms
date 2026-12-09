@@ -3,6 +3,7 @@
 
     python run.py manifest                          # build tasks.json (network, no cost)
     python run.py pilot|check|main [--resume] [--limit N]
+    python run.py grade [--phase main|pilot|check]  # grade predictions.jsonl locally -> grades.json
 
 PI_BIN and DOCKER_BIN name the executables (defaults: pi, docker). Every write goes under
 output/. Exit code 3 means the budget ceiling stopped the run cleanly. See protocol.md.
@@ -19,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -168,9 +170,9 @@ def snapshot_patch(work: Path, base: str) -> str:
 def needed_providers(seqs: list[dict], plan: dict) -> set[str]:
     rate = plan["rate_card"]
     provs = {runlib.model_provider(s["model"], rate) for s in seqs}
-    if any(s["arm"] in ("M", "P") for s in seqs):
+    if any(s["arm"] in runlib.OMMS_ARMS for s in seqs):
         provs.add(runlib.model_provider(plan["settings"]["omms"]["capture_model"], rate))
-    if any(s["arm"] == "P" for s in seqs):
+    if any(s["arm"] in runlib.PERSONA_ARMS for s in seqs):
         provs.add(runlib.model_provider(plan["settings"]["persona"]["model"], rate))
     return provs
 
@@ -271,16 +273,17 @@ class Run:
 
 def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: str) -> dict:
     """One Pi turn: reserve, run with stdin closed, store the event stream, price, settle."""
-    settings, rate = run.plan["settings"], run.plan["rate_card"]
+    settings, rate, study_dir = run.plan["settings"], run.plan["rate_card"], ctx["study_dir"]
     argv = runlib.pi_argv(pi_bin(), model=seq["model"], thinking=settings["thinking"], tools=settings["tools"],
                           session_dir=str(seq["dir"] / "sessions"), extensions=seq["extensions"], prompt=prompt,
                           session=session, provider=runlib.model_provider(seq["model"], rate))
     seq_keys = {runlib.PROVIDER_ENV[p]: run.keys[runlib.PROVIDER_ENV[p]]
                 for p in needed_providers([seq], run.plan) if runlib.PROVIDER_ENV.get(p) in run.keys}
-    env = runlib.pi_env(dict(os.environ), home=str(seq["dir"] / "home"), study_dir=str(seq["dir"] / "study"),
-                        persona=seq["arm"] == "P", container=ctx["container"], docker_bin=docker_bin(),
+    env = runlib.pi_env(dict(os.environ), home=str(seq["dir"] / "home"), study_dir=str(study_dir),
+                        persona=seq["arm"] in runlib.PERSONA_ARMS, container=ctx["container"], docker_bin=docker_bin(),
                         persona_settings=settings["persona"],
-                        persona_provider=runlib.model_provider(settings["persona"]["model"], rate), extra_env=seq_keys)
+                        persona_provider=runlib.model_provider(settings["persona"]["model"], rate), extra_env=seq_keys,
+                        base_commit=ctx.get("base"))
     tickets = run.reserve(seq["model"])
     started, timed_out, code = time.monotonic(), False, None
     try:
@@ -298,9 +301,9 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
     parsed = runlib.parse_pi_events(out.decode("utf-8", "replace"))
     sid = parsed["session_id"] or session
     db = seq["dir"] / "home" / ".omms" / "data" / "user-prompts.db"
-    capture = runlib.capture_requests(db, sid) if sid and seq["arm"] in ("M", "P") else None
+    capture = runlib.capture_requests(db, sid) if sid and seq["arm"] in runlib.OMMS_ARMS else None
     new_capture = capture[len(ctx["capture"] or []):] if capture is not None else []
-    persona, ctx["persona_off"] = runlib.new_lines(seq["dir"] / "study" / PERSONA_USAGE_FILE, ctx["persona_off"])
+    persona, ctx["persona_off"] = runlib.new_lines(study_dir / PERSONA_USAGE_FILE, ctx["persona_off"])
     persona_req = [{**runlib.request_from_usage(p.get("usage", p)), "ok": p.get("ok", True)} for p in persona]
     cap_m, per_m = settings["omms"]["capture_model"], settings["persona"]["model"]
     agent_cost = runlib.price(parsed["requests"], seq["model"], rate)
@@ -320,7 +323,8 @@ def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: 
         raise InfraError("zero-token reply")
     clean = not timed_out and code == 0
     return {"session_id": sid, "requests": parsed["requests"], "text": parsed["final_text"], "wall": wall,
-            "clean": clean, "error": None if clean else ("turn timed out" if timed_out else f"pi exited {code}")}
+            "clean": clean, "ran_test_cmd": parsed["ran_test_cmd"],
+            "error": None if clean else ("turn timed out" if timed_out else f"pi exited {code}")}
 
 
 def save_answer(ctx: dict, tag: str, patch: str, message: str) -> tuple[str, str]:
@@ -329,9 +333,14 @@ def save_answer(ctx: dict, tag: str, patch: str, message: str) -> tuple[str, str
     m_path.write_text(message, encoding="utf-8")
     return rel(p_path), rel(m_path)
 
-def grade_block(run: Run, patch: str, message: str, work: Path) -> dict:
+def grade_block(run: Run, patch: str, message: str, work: Path, *, ran_test_cmd: bool = False) -> dict:
     followed = rules.grade(patch, message, str(work), run.prefs)
-    return {"followed": followed, "broken": [p["id"] for p in run.prefs if not followed[p["id"]]]}
+    one_offs_cfg = (run.plan["design"].get("lifecycle_stress") or {}).get("one_offs", [])
+    block: dict = {"followed": followed, "broken": [p["id"] for p in run.prefs if not followed[p["id"]]],
+                   "ran_test_cmd": ran_test_cmd}
+    if one_offs_cfg:
+        block["one_offs"] = rules.grade_one_offs(patch, message, one_offs_cfg)
+    return block
 
 
 def run_task(run: Run, seq: dict, item: dict, attempt: int, tally: dict) -> tuple[dict, str]:
@@ -340,39 +349,48 @@ def run_task(run: Run, seq: dict, item: dict, attempt: int, tally: dict) -> tupl
     work = seq["dir"] / "work" / item["repo"].replace("/", "__")
     art = OUTPUT_DIR / "artefacts" / seq["run_id"] / f"{item['position']}-{task['instance_id']}" / f"attempt-{attempt}"
     art.mkdir(parents=True, exist_ok=True)
-    inj_path = seq["dir"] / "study" / INJECTIONS_FILE
+    study_dir = runlib.study_dir_for(seq["dir"], seq["arm"], item["block"])
+    study_dir.mkdir(parents=True, exist_ok=True)
+    inj_path = study_dir / INJECTIONS_FILE
     inj_start = runlib.size(inj_path)
-    ctx = {"work": work, "art": art, "container": None, "capture": None, "persona": None, "tally": tally,
-           "persona_off": runlib.size(seq["dir"] / "study" / PERSONA_USAGE_FILE)}
+    ctx = {"work": work, "art": art, "study_dir": study_dir, "base": None, "container": None, "capture": None,
+           "persona": None, "tally": tally, "persona_off": runlib.size(study_dir / PERSONA_USAGE_FILE)}
     started_at = now()
     try:
         ctx["container"] = start_workspace(task["instance_id"], work)
         base = (git(["rev-parse", "HEAD"], work) or "").strip()
         if not base:
             raise InfraError("git rev-parse HEAD failed in the workspace")
+        ctx["base"] = base
         (art / "base-commit.txt").write_text(base + "\n", encoding="utf-8")
         prompt = settings["task_prompt"].replace("{problem_statement}", task["problem_statement"])
         if seq["arm"] == "O":
             prompt += "\n\n" + rules.oracle_block(run.surviving, run.prefs)
         t1 = turn(run, seq, ctx, prompt, None, "turn1")
         patch1 = snapshot_patch(work, base)
-        first = grade_block(run, patch1, t1["text"], work)
+        first = grade_block(run, patch1, t1["text"], work, ran_test_cmd=t1["ran_test_cmd"])
         art_first = save_answer(ctx, "first", patch1, t1["text"])
         broken = [p for p in first["broken"] if p in run.surviving]
+        stress = run.plan["design"].get("lifecycle_stress")
+        active_broken, events, turn2_msg = runlib.turn2_directives(
+            item["position"], broken, stress, run.prefs, rules.correction_message
+        )
         t2, patch_final, final, art_final = None, patch1, first, art_first
-        if broken and t1["clean"] and seq["correction"]:
-            t2 = turn(run, seq, ctx, rules.correction_message(broken, run.prefs), t1["session_id"], "turn2")
+        if turn2_msg and t1["clean"] and seq["correction"]:
+            t2 = turn(run, seq, ctx, turn2_msg, t1["session_id"], "turn2")
             patch_final = snapshot_patch(work, base)
-            final = grade_block(run, patch_final, t2["text"], work)
+            final = grade_block(run, patch_final, t2["text"], work,
+                                ran_test_cmd=t1["ran_test_cmd"] or t2["ran_test_cmd"])
             art_final = save_answer(ctx, "final", patch_final, t2["text"])
     finally:
         if ctx["container"]:
             docker("rm", "-f", ctx["container"])
     injections, _ = runlib.new_lines(inj_path, inj_start)
     side = (settings["omms"]["capture_model"], settings["persona"]["model"])
-    row = runlib.task_row(run.phase, seq, item, started_at, t1=t1, t2=t2, first=first, final=final, broken=broken,
-                          capture=ctx["capture"], persona=ctx["persona"], injections=injections,
-                          artefacts=(*art_first, *art_final), rate_card=run.plan["rate_card"], side_models=side)
+    row = runlib.task_row(run.phase, seq, item, started_at, t1=t1, t2=t2, first=first, final=final,
+                          broken=active_broken, capture=ctx["capture"], persona=ctx["persona"], injections=injections,
+                          artefacts=(*art_first, *art_final), rate_card=run.plan["rate_card"], side_models=side,
+                          scripted_events=events)
     return row, patch_final
 
 
@@ -424,8 +442,90 @@ def run_record(argv: list[str], cache: Path, credential: str) -> None:
         "omms_commit": commit, "embedding_files": runlib.file_checksums(cache), "credential": credential})
 
 
+def check_main_clean_tree(plan: dict, repo_root: Path) -> str | None:
+    """Refuse confirmatory `main` runs on a dirty git tree or when HEAD differs from freeze_commit."""
+    status = git(["status", "--porcelain"], repo_root)
+    if status is not None and status.strip():
+        return "The git worktree has uncommitted changes. Commit the frozen state before running `run.py main`."
+    pinned = plan.get("freeze_commit")
+    if pinned:
+        head = (git(["rev-parse", "HEAD"], repo_root) or "").strip()
+        if head != pinned:
+            return f"HEAD ({head or 'unknown'}) does not match plan.json freeze_commit ({pinned})."
+    return None
+
+
+def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
+    """Evaluate saved predictions locally inside `--network none` SWE-bench containers and write grades.json."""
+    preds_path = args.predictions or (OUTPUT_DIR / "predictions.jsonl")
+    if not preds_path.exists():
+        return fail(f"{preds_path.name} is missing. Run the runner first.")
+    out_path = args.out or (OUTPUT_DIR / ("grades.json" if args.phase == "main" else f"{args.phase}-grades.json"))
+    raw = [json.loads(line) for line in preds_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    wanted: dict[str, dict] = {}
+    for entry in raw:
+        rid, iid = entry["model_name_or_path"], entry["instance_id"]
+        in_phase = (not rid.startswith(("pilot/", "check/"))) if args.phase == "main" else rid.startswith(f"{args.phase}/")
+        if in_phase:
+            wanted[f"{rid}|{iid}"] = entry
+    if not wanted:
+        return fail(f"No predictions found for phase '{args.phase}' in {preds_path.name}.")
+    needed_ids = {e["instance_id"] for e in wanted.values()}
+    meta_path = args.meta or (OUTPUT_DIR / "swebench-eval-meta.json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    if not needed_ids.issubset(meta):
+        for row in runlib.fetch_rows(ROWS_URL, runlib.EVAL_FIELDS):
+            if row["repo"] in plan["design"]["repositories"]:
+                meta[row["instance_id"]] = row
+        if args.meta is None:
+            write_atomic(meta_path, json.dumps(meta, indent=2) + "\n")
+    missing_meta = sorted(needed_ids - set(meta))
+    if missing_meta:
+        return fail(f"Missing SWE-bench evaluation metadata for: {', '.join(missing_meta)}.")
+
+    grades: dict[str, bool] = json.loads(out_path.read_text(encoding="utf-8")) if args.resume and out_path.exists() else {}
+    todo = [(k, v) for k, v in wanted.items() if k not in grades]
+
+    def eval_one(pair: tuple[str, dict]) -> tuple[str, bool]:
+        key, pred = pair
+        iid, mpatch = pred["instance_id"], pred.get("model_patch") or ""
+        if not mpatch.strip():
+            return key, False
+        spec = meta[iid]
+        tpatch = spec["test_patch"]
+        tfiles = runlib.test_patch_files(tpatch)
+        f2p, p2p = json.loads(spec["FAIL_TO_PASS"]), json.loads(spec["PASS_TO_PASS"])
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            (tdir / "model.patch").write_text(mpatch, encoding="utf-8")
+            (tdir / "test.patch").write_text(tpatch, encoding="utf-8")
+            (tdir / "eval.sh").write_text(runlib.build_eval_script(spec["repo"], spec["base_commit"], tfiles), encoding="utf-8")
+            cmd = [docker_bin(), "run", "--rm", "--network", "none", "-v", f"{tdir}:/mnt/patches:ro",
+                   runlib.image_name(iid), "/bin/bash", "/mnt/patches/eval.sh"]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=DOCKER_TIMEOUT, stdin=subprocess.DEVNULL)
+        log = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if "___EVAL_STARTED___" not in log:
+            raise InfraError(f"container failed to start for {iid} (rc={proc.returncode}): {log.strip()[-200:]}")
+        if proc.returncode != 0:
+            return key, False
+        return key, runlib.grade_eval_log(spec["repo"], log, f2p, p2p, True)
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max(1, args.workers)) as pool:
+            for key, resolved in pool.map(eval_one, todo):
+                grades[key] = resolved
+                write_atomic(out_path, json.dumps(dict(sorted(grades.items())), indent=2) + "\n")
+    except InfraError as error:
+        return fail(f"Grading aborted on container error: {error}")
+    passed = sum(1 for k in wanted if grades.get(k))
+    print(f"Graded {len(wanted)} '{args.phase}' predictions ({passed}/{len(wanted)} resolved) -> {out_path.name}")
+    return 0
+
+
 def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -> int:
-    """Shared body of pilot, check (arms M and P on the pilot tasks) and main."""
+    """Shared body of pilot, check (arms M, L and P on the pilot tasks) and main."""
+    if phase == "main" and (tree_err := check_main_clean_tree(plan, REPO_ROOT)):
+        return fail(tree_err)
     windows_all = load_tasks(plan)
     if windows_all is None:
         return 2
@@ -439,7 +539,7 @@ def cmd_run(phase: str, plan: dict, args: argparse.Namespace, argv: list[str]) -
         surviving = frozen["preferences"]
     windows = {repo: windows_all[repo]["main" if phase == "main" else "pilot"] for repo in windows_all}
     seqs = runlib.plan_sequences(phase, plan, windows, args.limit, output_dir=OUTPUT_DIR, ext_dir=PI_EXT_DIR, omms_ext=OMMS_EXT)
-    omms = any(s["arm"] in ("M", "P") for s in seqs)
+    omms = any(s["arm"] in runlib.OMMS_ARMS for s in seqs)
     if omms and not OMMS_EXT.exists():
         return fail("The OMMS Pi extension is not built (dist/adapters/pi/extension.js). Run bun run build.")
     providers = needed_providers(seqs, plan)
@@ -484,10 +584,19 @@ def main(argv: list[str] | None = None) -> int:
         cmd = sub.add_parser(name)
         cmd.add_argument("--resume", action="store_true")
         cmd.add_argument("--limit", type=int)
+    grade_cmd = sub.add_parser("grade")
+    grade_cmd.add_argument("--phase", choices=("main", "pilot", "check"), default="main")
+    grade_cmd.add_argument("--predictions", type=Path)
+    grade_cmd.add_argument("--out", type=Path)
+    grade_cmd.add_argument("--meta", type=Path)
+    grade_cmd.add_argument("--workers", type=int, default=2)
+    grade_cmd.add_argument("--resume", action="store_true")
     args = parser.parse_args(argv)
     plan = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
     if args.command == "manifest":
         return cmd_manifest(plan)
+    if args.command == "grade":
+        return cmd_grade(plan, args)
     lock = runlib.try_lock(OUTPUT_DIR / ".lock")
     if lock is None:
         return fail("Another runner is already running on this output folder. Wait for it to finish.")

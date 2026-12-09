@@ -51,7 +51,7 @@ export interface LearningChanges {
 const SECTION_TITLES: Record<ItemState, string> = { confirmed: "Confirmed", candidate: "Candidates", retired: "Retired" };
 const STATE_ORDER: ItemState[] = ["confirmed", "candidate", "retired"];
 const HEADER = [
-  "# User persona",
+  "# User preferences",
   "",
   "Preferences learned from what you wrote. Edit or delete any line.",
   'Only the items under "Confirmed" are sent to the agent.',
@@ -227,7 +227,7 @@ export function applyLearning(
   return { file: { items }, newEvidence, changes };
 }
 
-export const PERSONA_TAG = "user-persona";
+export const PERSONA_TAG = "user-preferences";
 const INJECTION_INTRO =
   "The user stated these standing preferences in earlier sessions. Follow them unless the current request says otherwise.";
 
@@ -341,6 +341,16 @@ export function parsePorcelain(stdout: string): string[] {
     const path = line.slice(3);
     const arrow = path.indexOf(" -> ");
     files.add((arrow >= 0 ? path.slice(arrow + 4) : path).replace(/^"|"$/g, ""));
+  }
+  return [...files].sort();
+}
+
+/** Merge `git status --porcelain` paths with optional `git diff --name-only <base>` paths (for agent commits). */
+export function mergeChangedFiles(porcelainStdout: string, diffNamesStdout = ""): string[] {
+  const files = new Set<string>(parsePorcelain(porcelainStdout));
+  for (const raw of diffNamesStdout.split(/\r?\n/)) {
+    const trimmed = raw.trim().replace(/^"|"$/g, "");
+    if (trimmed) files.add(trimmed);
   }
   return [...files].sort();
 }

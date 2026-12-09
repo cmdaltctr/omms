@@ -1,7 +1,7 @@
 {
   "format": "omrs-experiment/1",
   "number": "29",
-  "title": "Does a learned user persona carry preferences into a new repository?",
+  "title": "Do learned user preferences carry across repositories?",
   "date": "2026-12-08",
   "category": "generation",
   "size": "Confirmatory",
