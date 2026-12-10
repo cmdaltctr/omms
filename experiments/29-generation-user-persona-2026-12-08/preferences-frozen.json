@@ -5,8 +5,8 @@
     "tested_with",
     "summary_block",
     "commit_line",
-    "root_cause",
-    "files_changed",
+    "regression_test_prefix",
+    "aaa_test_comments",
     "risks_note",
     "why_comment"
   ],
@@ -14,6 +14,6 @@
     "claude-sonnet-5-5": 12,
     "gemini-4-hydrogen": 12
   },
-  "preferences_sha256": "ede9906c4a10af0726426dc5f1e3c1b52c950e5a807bc3340b146ef71a7ccbf6",
+  "preferences_sha256": "61897587cae7c5a2981d5de73886472ea2f72dd2c92d9925a988838eb8abc6cc",
   "gate": "pass"
 }

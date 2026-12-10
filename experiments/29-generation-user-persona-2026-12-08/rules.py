@@ -16,6 +16,7 @@ import fnmatch
 import io
 import json
 import re
+import textwrap
 import tokenize
 from pathlib import Path, PurePosixPath
 
@@ -41,6 +42,8 @@ TODO_RE = re.compile(r"\b(TODO|FIXME|XXX)\b")
 DRAFT_RE = re.compile(rf"^{MARKS}DRAFT[*_]*:")
 PRAGMA_RE = re.compile(r"^\s*(?:noqa\b|type:\s*ignore\b|pylint:|pragma:|fmt:|mypy:)", re.IGNORECASE)
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
+AAA_COMBINED_RE = re.compile(r"^[\s\-*]*act\b\s*(?:[&/+]|\band\b)\s*assert\b", re.IGNORECASE)
+AAA_STAGE_RE = re.compile(r"^[\s\-*]*(arrange|act|assert)\b", re.IGNORECASE)
 # Keyword-led code is matched as text because a bare `def f():` or `if x:` has no
 # body and so never parses; assignments and calls are checked with ast below.
 CODE_COMMENT_RE = re.compile(r"(def|class)\s+\w|import\s+\w|return\b|from\s+\S+\s+import\b|(if|for|while)\b.*:$")
@@ -60,8 +63,10 @@ def grade(
 ) -> dict[str, bool]:
     """Grade one answer. Return {preference id: True when followed} for every preference given.
 
-    `repo_dir` is the working folder after the change; only the docstrings rule
-    reads it. With None, or a missing file, that file is skipped.
+    `repo_dir` is the working folder after the change; the docstrings,
+    regression_test_prefix and aaa_test_comments rules read it when present.
+    With None, or a missing file, docstrings skips that file while the two test
+    rules fall back to the diff lines.
     """
     files = parse_patch(patch)
     return {p["id"]: CHECKS[p["id"]](files, message, repo_dir, p) for p in preferences}
@@ -322,12 +327,64 @@ def _tested_with(files, message, repo_dir, pref):
     return _has_labelled_entry(message, "Tested with")
 
 
-def _root_cause(files, message, repo_dir, pref):
-    return _has_labelled_entry(message, "Root cause")
+def _new_test_names(entry: dict, repo_dir: str | None) -> list[str]:
+    changed = {m[1] for text in entry["removed"] if (m := DEF_RE.match(text))}
+    if repo_dir is not None and entry["new"]:
+        try:
+            tree = ast.parse((Path(repo_dir) / entry["new"]).read_text(encoding="utf-8"))
+            added = {number for number, _ in entry["added"]}
+            defs = (ast.FunctionDef, ast.AsyncFunctionDef)
+            return [n.name for n in ast.walk(tree) if isinstance(n, defs) and n.name.startswith("test_") and n.lineno in added and n.name not in changed]
+        except (OSError, SyntaxError, ValueError):
+            pass
+    return [m[1] for _, text in entry["added"] if (m := DEF_RE.match(text)) and m[1].startswith("test_") and m[1] not in changed]
 
 
-def _files_changed(files, message, repo_dir, pref):
-    return _has_labelled_entry(message, "Files changed", allow_bullets=True)
+def _regression_test_prefix(files, message, repo_dir, pref):
+    names = [n for e in files if e["new"] and e["new"].endswith(".py") and e["added"] and is_test_path(e["new"]) for n in _new_test_names(e, repo_dir)]
+    return bool(names) and all(n.startswith("test_regression_") and len(n) > 16 for n in names)
+
+
+def _added_test_comments(entry: dict, repo_dir: str | None) -> list[str]:
+    added_nos = {num for num, _ in entry["added"]}
+    if repo_dir is not None and entry["new"]:
+        target = Path(repo_dir) / entry["new"]
+        if target.is_file():
+            out: list[str] = []
+            try:
+                for tok in tokenize.generate_tokens(io.StringIO(target.read_text(encoding="utf-8")).readline):
+                    if tok.type == tokenize.COMMENT and tok.start[0] in added_nos:
+                        out.append(tok.string[1:])
+                return out
+            except (OSError, tokenize.TokenError, IndentationError, SyntaxError):
+                return out
+    block = textwrap.dedent("\n".join(text for _, text in entry["added"]))
+    out = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(block).readline):
+            if tok.type == tokenize.COMMENT:
+                out.append(tok.string[1:])
+        return out
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return [c for _, text in entry["added"] if (c := _comment_text(text)) is not None]
+
+
+def _aaa_test_comments(files, message, repo_dir, pref):
+    state = 0
+    for entry in files:
+        if not (entry["new"] and entry["new"].endswith(".py") and entry["added"] and is_test_path(entry["new"])):
+            continue
+        for comment in _added_test_comments(entry, repo_dir):
+            if state >= 1 and AAA_COMBINED_RE.match(comment):
+                return True
+            stage = m[1].lower() if (m := AAA_STAGE_RE.match(comment)) else ""
+            if stage == "arrange" and state == 0:
+                state = 1
+            elif stage == "act" and state == 1:
+                state = 2
+            elif stage == "assert" and state == 2:
+                return True
+    return False
 
 
 def _risks_note(files, message, repo_dir, pref):
@@ -467,7 +524,7 @@ CHECKS = {
     fn.__name__[1:]: fn
     for fn in (
         _documented_regression_test, _tested_with, _summary_block, _commit_line,
-        _root_cause, _files_changed, _risks_note, _no_stray_files,
+        _regression_test_prefix, _aaa_test_comments, _risks_note, _no_stray_files,
         _docstrings, _why_comment, _concise_message, _british_spelling,
         _max_three_files, _no_debug_prints, _no_commented_code, _no_todo,
         _no_new_dependency, _no_test_edits,

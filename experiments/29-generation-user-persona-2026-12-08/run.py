@@ -186,10 +186,7 @@ def prepare_home(seq_dir: Path, plan: dict, cache: Path, providers: set[str], ke
     cap_prov = runlib.model_provider(cap_model, plan["rate_card"])
     cfg = runlib.omms_config(cap_model, runlib.PROVIDER_ENV.get(cap_prov, "") in keys, cap_prov)
     write_atomic(home / ".config" / "omms" / "omms.json", json.dumps(cfg, indent=2) + "\n")
-    data = home / ".omms" / "data"
-    data.mkdir(parents=True, exist_ok=True)
-    if not (data / ".cache").is_symlink():
-        (data / ".cache").symlink_to(cache)
+    runlib.ensure_cache_link(home, cache)
     for sub in ("study", "sessions"):
         (seq_dir / sub).mkdir(exist_ok=True)
 
@@ -420,13 +417,13 @@ def run_sequence(run: Run, seq: dict) -> None:
     for item in seq["tasks"]:
         if (run.phase, seq["run_id"], item["position"]) in run.done:
             continue
-        runlib.begin_task(seq["dir"], item["position"])
+        runlib.begin_task(seq["dir"], item["position"], run.cache)
         started_at, last, failed_usd = now(), None, 0.0
         for attempt in range(1, run.plan["design"]["infra_retries"] + 2):
             if run.stop.is_set():
                 raise BudgetStop()
             if attempt > 1:
-                runlib.restore_task_state(seq["dir"])
+                runlib.restore_task_state(seq["dir"], run.cache)
             tally = {"usd": 0.0}
             try:
                 row, patch = run_task(run, seq, item, attempt, tally)
@@ -437,7 +434,7 @@ def run_sequence(run: Run, seq: dict) -> None:
                 last = str(error) if isinstance(error, InfraError) else f"{type(error).__name__}: {error}"
             failed_usd += tally["usd"]
         else:
-            runlib.restore_task_state(seq["dir"])
+            runlib.restore_task_state(seq["dir"], run.cache)
             row, patch = runlib.infra_row(run.phase, seq, item, last, started_at), None
         run.write_row(runlib.with_attempts(row, attempt, failed_usd), patch)
         runlib.end_task(seq["dir"])

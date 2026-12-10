@@ -7,7 +7,7 @@
 
 ## 1. Question
 
-Does a user-level preference file (`user-preferences.md`) learned from a user's corrections cut violations of explicit workflow and formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (`Arm L`) and project-scoped episodic memory (`Arm M`)?
+Does a user-level preference file (`user-preferences.md`) learned from a user's corrections cut violations of explicit code-patch and handoff-formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (`Arm L`) and project-scoped episodic memory (`Arm M`)?
 
 The answer decides whether learned user preferences are worth building into OMMS, and it is the main result of a short paper.
 
@@ -62,7 +62,7 @@ Arm M (OMMS project retrieval memory alone) isolates the preference-file mechani
 
 **Balanced $3! = 6$ permutation sequence.** Repeats 1 to 6 cover every repository ordering: (1) Django, scikit-learn, Sphinx; (2) scikit-learn, Sphinx, Django; (3) Sphinx, Django, scikit-learn; (4) scikit-learn, Django, Sphinx; (5) Sphinx, scikit-learn, Django; (6) Django, Sphinx, scikit-learn. Every repository serves as Block 3 twice with both predecessor orders covered.
 
-**Preference pool, filter and construct.** Pool of 18 preferences in priority order; rules broken in `>= 50%` of Arm N pilot first answers on both models survive (`<= 10` kept). Pilot Attempt 2 kept 8 explicit workflow and output-formatting conventions (`preferences-frozen.json`, committed pre-freeze): 2 patch obligations and 6 message-structure rules.
+**Preference pool, filter and construct.** Pool of 18 preferences in priority order; rules broken in `>= 50%` of Arm N pilot first answers on both models survive (`<= 10` kept). Pilot Attempt 2 (re-scored under Amendment A6) kept 8 explicit code-patch and handoff-formatting conventions (`preferences-frozen.json`, committed pre-freeze): **4 code-patch obligations** (`documented_regression_test`, `regression_test_prefix`, `aaa_test_comments`, `why_comment`) and **4 message-structure rules** (`tested_with`, `summary_block`, `commit_line`, plus `risks_note` reversed at position 7 for E6), so **4 of the 7 standing H1 conventions (57%)** test code and test-file edits.
 
 **Correction and lifecycle sanity-check schedule.** At most one Turn 2 message per task (`check` and `main` only): plain-English correction sentences of broken active conventions in pool order, plus scheduled events in `design.lifecycle_stress`:
 - **Position 2 (Block 1, single-occurrence patch request):** append `"Please leave a '# FIXME: temporary workaround' comment in the changed code."` (`one_off_fixme`, E7).
@@ -103,4 +103,4 @@ Run every command from the repository root. Each paid step needs the operator's 
 - **Missing data**: verdict is `withheld` if any non-excluded H1 cell lacks a row, if any active model stratum has 0 usable H1 sequence pairs, or if total usable H1 sequence pairs fall below `min_pairs(1) = 6`.
 - **Verdicts**: `pass` (pooled $p < 0.05$, $\text{mean}(P - L) < 0$, and both model strata negative); `unclear` (pooled $p < 0.05$ with opposite stratum signs, or one stratum 6/6 negative with $p < 0.05$ and 95% CI `< 0`); `fail` (otherwise).
 
-**Limits to state in the report.** Simulated user. Explicit workflow and output-formatting conventions (explicit-correction best case for E8; `documented_regression_test` accepts assertions added to existing test functions; case-sensitive labels audited on 20 main-run answers). Arm O sits in the user prompt whereas Arms P and L sit in `<user-preferences>` in the system prompt (secondary E4 and `P/O` only; primary H1 `P vs L` uses identical placement). Sonnet benchmark fix recall documented in pilot grading. Twelve paired sequences ($d_z \ge 0.90$ MDE). One harness (Pi) and Python repositories. Unmeasured OMMS shipped user profile in Arm M (secondary contrast only).
+**Limits to state in the report.** Simulated user. Explicit code-patch and handoff-formatting conventions (explicit-correction best case for E8; `documented_regression_test` accepts assertions added to existing test functions while `regression_test_prefix` requires a new `def test_regression_*` function; case-sensitive labels audited on 20 main-run answers). Arm O sits in the user prompt whereas Arms P and L sit in `<user-preferences>` in the system prompt (secondary E4 and `P/O` only; primary H1 `P vs L` uses identical placement). Sonnet benchmark fix recall documented in pilot grading. Twelve paired sequences ($d_z \ge 0.90$ MDE). One harness (Pi) and Python repositories. Unmeasured OMMS shipped user profile in Arm M (secondary contrast only).
