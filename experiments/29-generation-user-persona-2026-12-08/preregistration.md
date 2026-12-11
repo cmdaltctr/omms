@@ -2,7 +2,7 @@
 
 ## 1. Status and Governing Rule
 
-- **Date:** 2026-12-09 (pre-freeze calibration and pre-freeze methodological, harness and construct-rebalance review complete, protocol version 1, Amendment A6; not frozen yet). No confirmatory main-run outcome data exist at the time of drafting.
+- **Date:** 2026-12-11 (frozen at git commit `6a02654aa8d3690fa0b1d06f8f9b488e6235e154`, protocol version 1, Amendment A6; registered on OSF at `https://osf.io/jzfpq` on `2026-12-11T14:34:37Z`, embargoed until `2029-12-31`). No confirmatory main-run outcome data exist at registration.
 - **Governing rule:** Once frozen and deposited on the Open Science Framework (OSF), this document governs Experiment 29 (`29-generation-user-persona-2026-12-08`). It records the live study design only. Where this document and another project file (`protocol.md`, `plan.json`, `docs/proposals/paper-b-user-preferences.md` or the OpenSpec change `add-persona-study-experiment`) disagree, this document takes precedence. Internal experiment folder, helper script and log field names retain the earlier `persona` prefix for repository continuity; the mechanism, Markdown file (`user-preferences.md`) and injected tag (`<user-preferences>`) all use **learned user preferences**.
 - **Study type:** Confirmatory software engineering experiment, purpose `publication`. Under the OSF Preregistration template [1], this registration is created prior to the collection of any confirmatory main-run outcome data. Pre-freeze calibration runs (a 24-run pilot and a 24-run mechanics check on 12 separate pilot tasks) will be completed before the final OSF deposit, and every pre-freeze look at pilot data will be disclosed in Section 6 before the main run begins.
 - **Target publication venues:** Primary journal targets are *Information and Software Technology* (Elsevier hybrid) or *Journal of Systems and Software* (Elsevier hybrid), with *Automated Software Engineering* and *Empirical Software Engineering* (Springer Nature hybrid) as stretch backup venues. An optional conference target is the Research Papers track of the 31st International Conference on Evaluation and Assessment in Software Engineering (EASE 2027), subject to travel funding or co-author presentation.
@@ -204,9 +204,9 @@ Before the OSF registration is finalised and any main run starts, both pre-freez
 
 ## 13. Pins and Seeds
 
-All software versions, file hashes and random seeds frozen prior to `run.py main` are listed below; only the final pre-freeze git commit SHA and the OSF registration URL/DOI remain to be filled upon commit and OSF submission.
+All software versions, file hashes, random seeds, the pre-freeze git commit SHA and the OSF registration record frozen prior to `run.py main` are listed below.
 
-| Pin | Current Value (2026-12-09) | Status |
+| Pin | Current Value (2026-12-11) | Status |
 | --- | --- | --- |
 | Pi coding agent version | `1.8.0` | Fixed |
 | Agent models | `anthropic/claude-sonnet-5-5`, `google/gemini-4-hydrogen` (`--thinking medium`) | Fixed |
@@ -216,9 +216,9 @@ All software versions, file hashes and random seeds frozen prior to `run.py main
 | `tasks.json` canonical `tasks_sha256` | `abc4c51f944942ae25333d8a8632b451bc655e4ebf559a5b985c69b61ac557ea` | Fixed and pinned in `plan.json` |
 | `preferences.json` SHA-256 | `61897587cae7c5a2981d5de73886472ea2f72dd2c92d9925a988838eb8abc6cc` | Frozen after Gate G2 and Amendment A6 (4 patch + 4 message survivors) |
 | `preferences-frozen.json` SHA-256 | `ca41ca8e8791a6e49d359db8280723ed6a11fb55aaa781d1908c4f3d13cb9740` | Frozen from Pilot attempt 2 re-scored under Amendment A6 (Gates G1 and G2 passed) |
-| Pre-freeze git commit SHA | `[to be filled upon pre-freeze commit; base commit abdae7dd]` | Pending local commit |
+| Pre-freeze git commit SHA | `6a02654aa8d3690fa0b1d06f8f9b488e6235e154` | Frozen (`plan.json` `freeze_commit`) |
 | Bootstrap and permutation seed | `0` (`plan.json` `seed`, `summarise.py`) | Fixed |
-| OSF registration URL / DOI | `[to be recorded in plan.json before run.py main]` | Pending OSF deposit |
+| OSF registration URL / DOI | `https://osf.io/jzfpq` (registered `2026-12-11T14:34:37Z`; DOI pending embargo lift on `2029-12-31`) | Registered and recorded in `plan.json` |
 
 ## 14. Budget, Ceilings, Fallback Rule and Stop Rule
 
@@ -272,8 +272,8 @@ The final manuscript and `report.md` will report:
 3. Complete the 24-run pilot (`run.py pilot --resume`), run `summarise.py pilot` (`preferences-frozen.json`, 8 survivors), and grade all 24 pilot patches locally (`10/12` Sonnet, `11/12` Gemini). *(Done 2026-12-08 and 2026-12-09)*
 4. Perform the 20-patch manual hand check against `rules.py` (Gate G2 >= 90%). *(Done 2026-12-09; 159/160 = 99.4% strict human agreement, plus Amendment A2 fixing `commit_line` label prefixes)*
 5. Run the mechanics check (`run.py check --resume`) and confirm pilot checks B-1 to B-11, then complete pre-freeze methodological, harness and preference-rebalance reviews (Amendments A5 and A6, verified live via `run.py check --limit 5`). *(Done 2026-12-09)*
-6. Record the final pre-freeze git commit SHA in Section 13 (Amendments A1 to A6 recorded in `plan.json`). *(Pending freeze approval and local commit)*
-7. Export a clean PDF/Markdown bundle with `SHA256SUMS`, submit the OSF Preregistration, and record the OSF registration URL/DOI in `plan.json` before executing `run.py main`. *(Pending OSF deposit)*
+6. Record the final pre-freeze git commit SHA in Section 13 (Amendments A1 to A6 recorded in `plan.json`). *(Done 2026-12-11; `6a02654aa8d3690fa0b1d06f8f9b488e6235e154`)*
+7. Export a clean PDF/Markdown bundle with `SHA256SUMS`, submit the OSF Preregistration, and record the OSF registration URL/DOI in `plan.json` before executing `run.py main`. *(Done 2026-12-11; `https://osf.io/jzfpq`, registered `2026-12-11T14:34:37Z`, embargoed until `2029-12-31`)*
 
 ## 20. References
 

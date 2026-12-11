@@ -1,6 +1,10 @@
 {
   "experiment_id": "29-generation-user-persona-2026-12-08",
   "protocol_version": 1,
+  "freeze_commit": "6a02654aa8d3690fa0b1d06f8f9b488e6235e154",
+  "osf_url": "https://osf.io/jzfpq",
+  "osf_doi": null,
+  "osf_registered_at": "2026-12-11T14:34:37Z",
   "question": "Does a user-level preference file (user-preferences.md) learned from a user's corrections cut violations of explicit code-patch and handoff-formatting conventions after the user moves to a new repository, compared with the same preference file scoped per repository (Arm L) and project-scoped episodic memory (Arm M)?",
   "decision": "Whether learned user preferences are worth building into OMMS, and the main result of a short paper.",
   "hypotheses": [
