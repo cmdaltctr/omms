@@ -255,6 +255,42 @@ def test_run_task_cleans_up_work_dir_in_finally_on_error(tmp_path: Path, monkeyp
     assert not (tmp_path / "seq" / "work").exists()
 
 
+def test_run_sequence_stops_cleanly_on_docker_outage_instead_of_burning_cells(tmp_path: Path, monkeypatch):
+    """Regression test (Amendment A1): a Docker daemon outage must stop the run cleanly without writing infra_error rows."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(run30, "RETRY_BACKOFF_SECONDS", (0.0, 0.0, 0.0))
+    monkeypatch.setattr(run30, "docker_daemon_ready", lambda: False)
+
+    def fake_run_task(*args, **kwargs):
+        raise run30.InfraError("docker create exited 1")
+
+    monkeypatch.setattr(run30, "run_task", fake_run_task)
+    run_obj = run30.Run(PLAN, FROZEN["preferences"], MESSY, {}, {}, set(), tmp_path / "cache", {})
+    seq = {
+        "phase": "study_a",
+        "model": "claude-sonnet-5-5",
+        "arm": "O_sys",
+        "repeat": 5,
+        "run_id": "study_a/claude-sonnet-5-5/O_sys/r5",
+        "correction_style": "textbook",
+        "extensions": [],
+        "dir": tmp_path / "seq",
+        "correction": True,
+        "tasks": [
+            {"position": 1, "block": 1, "repo": "django/django", "task": WINDOWS["django/django"][0]},
+            {"position": 2, "block": 1, "repo": "django/django", "task": WINDOWS["django/django"][1]},
+        ],
+    }
+
+    with pytest.raises(run30.DockerOutageStop):
+        run30.run_sequence(run_obj, seq)
+
+    assert run_obj.stop.is_set()
+    assert not (out_dir / "rows.jsonl").exists()
+
+
 def test_clean_tree_gate_allows_only_experiment_json(tmp_path: Path):
     repo = tmp_path / "repo"
     exp = repo / "experiments" / "30-test"

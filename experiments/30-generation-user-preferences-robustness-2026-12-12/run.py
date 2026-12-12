@@ -56,6 +56,7 @@ EXP29_ARCHIVE = Path(
 )
 TURN_TIMEOUT = 30 * 60
 DOCKER_TIMEOUT = 15 * 60
+RETRY_BACKOFF_SECONDS = (5.0, 15.0, 30.0)
 NAME_PREFIX = "persona30-"
 ROWS_URL = (
     "https://datasets-server.huggingface.co/rows?dataset=princeton-nlp%2FSWE-bench_Verified"
@@ -83,6 +84,10 @@ class InfraError(Exception):
 
 class BudgetStop(Exception):
     """A budget reservation was refused or ceiling reached: stop cleanly before the next turn."""
+
+
+class DockerOutageStop(Exception):
+    """Docker daemon unreachable across retries: stop cleanly instead of burning cells."""
 
 
 def pi_bin() -> str:
@@ -464,6 +469,17 @@ def docker(*args: str) -> str:
     if out.returncode != 0:
         raise InfraError(f"docker {args[0]} exited {out.returncode}")
     return out.stdout.strip()
+
+
+def docker_daemon_ready() -> bool:
+    """True when the local Kiri/Docker daemon answers `docker info` cleanly."""
+    try:
+        out = subprocess.run(
+            [docker_bin(), "info"], capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL
+        )
+        return out.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def sweep_containers() -> None:
@@ -855,22 +871,29 @@ def run_sequence(run: Run, seq: dict) -> None:
             continue
         runlib.begin_task(seq["dir"], item["position"], run.cache)
         started_at, last, failed_usd = now(), None, 0.0
-        for attempt in range(1, run.plan["design"]["infra_retries"] + 2):
+        max_attempts = run.plan["design"]["infra_retries"] + 1
+        for attempt in range(1, max_attempts + 1):
             if run.stop.is_set():
                 raise BudgetStop()
             if attempt > 1:
+                delay = RETRY_BACKOFF_SECONDS[min(attempt - 2, len(RETRY_BACKOFF_SECONDS) - 1)]
+                if delay > 0:
+                    time.sleep(delay)
                 runlib.restore_task_state(seq["dir"], run.cache)
             tally = {"usd": 0.0}
             try:
                 row, patch = run_task(run, seq, item, attempt, tally)
                 break
-            except BudgetStop:
+            except (BudgetStop, DockerOutageStop):
                 raise
             except Exception as error:  # noqa: BLE001
                 last = str(error) if isinstance(error, InfraError) else f"{type(error).__name__}: {error}"
             failed_usd += tally["usd"]
         else:
             runlib.restore_task_state(seq["dir"], run.cache)
+            if last and last.startswith("docker ") and not docker_daemon_ready():
+                run.stop.set()
+                raise DockerOutageStop(last)
             row, patch = runlib.infra_row(seq["phase"], seq, item, last, started_at), None
         run.write_row(runlib.with_attempts(row, attempt, failed_usd), patch)
         runlib.end_task(seq["dir"])
@@ -1278,13 +1301,17 @@ def execute_stage(
     run_record(argv, cache, cred)
     sweep_containers()
 
-    run, stopped = Run(plan, surviving, messy_bank, ledgers, overruns, done, cache, keys), False
+    run, stopped, docker_outage = Run(plan, surviving, messy_bank, ledgers, overruns, done, cache, keys), False, False
     with concurrent.futures.ThreadPoolExecutor(plan["design"]["parallel_sequences"]) as pool:
         for future in [pool.submit(run_sequence, run, s) for s in seqs]:
             try:
                 future.result()
             except BudgetStop:
                 stopped = True
+            except DockerOutageStop:
+                docker_outage = True
+    if docker_outage:
+        return fail("Docker daemon unavailable: stopped cleanly without writing infra_error rows. Restart Kiri and pass --resume.", 4)
     return fail("Budget ceiling reached: stopped cleanly before the next turn. Rows so far are kept.", 3) if stopped else 0
 
 
