@@ -1,7 +1,7 @@
 {
   "experiment_id": "29-generation-user-persona-2026-12-08",
   "protocol_version": 1,
-  "freeze_commit": "6a02654aa8d3690fa0b1d06f8f9b488e6235e154",
+  "freeze_commit": "f08a80f0772eec331aa61cbcbba18d54c502cffe",
   "osf_url": "https://osf.io/jzfpq",
   "osf_doi": null,
   "osf_registered_at": "2026-12-11T14:34:37Z",
@@ -21,34 +21,113 @@
   "baseline": "L",
   "candidate": "P",
   "metrics": [
-    { "name": "violations", "binary": false, "primary": true },
-    { "name": "cost_usd_total", "binary": false, "primary": false },
-    { "name": "resolved", "binary": true, "primary": false }
+    {
+      "name": "violations",
+      "binary": false,
+      "primary": true
+    },
+    {
+      "name": "cost_usd_total",
+      "binary": false,
+      "primary": false
+    },
+    {
+      "name": "resolved",
+      "binary": true,
+      "primary": false
+    }
   ],
   "gates": [
-    { "id": "G1", "metric": "pilot_surviving_preferences", "value": "count", "op": ">=", "threshold": 5 },
-    { "id": "G2", "metric": "rules_hand_agreement", "value": "share", "op": ">=", "threshold": 0.9 },
-    { "id": "G3", "metric": "h1_pooled_sequence_p", "value": "pooled across 12 sequences (both model strata negative)", "op": "<", "threshold": 0.05 }
+    {
+      "id": "G1",
+      "metric": "pilot_surviving_preferences",
+      "value": "count",
+      "op": ">=",
+      "threshold": 5
+    },
+    {
+      "id": "G2",
+      "metric": "rules_hand_agreement",
+      "value": "share",
+      "op": ">=",
+      "threshold": 0.9
+    },
+    {
+      "id": "G3",
+      "metric": "h1_pooled_sequence_p",
+      "value": "pooled across 12 sequences (both model strata negative)",
+      "op": "<",
+      "threshold": 0.05
+    }
   ],
   "design": {
-    "arms": ["N", "M", "L", "P", "O"],
-    "models": ["claude-sonnet-5-5", "gemini-4-hydrogen"],
+    "arms": [
+      "N",
+      "M",
+      "L",
+      "P",
+      "O"
+    ],
+    "models": [
+      "claude-sonnet-5-5",
+      "gemini-4-hydrogen"
+    ],
     "repeats": 6,
-    "repositories": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+    "repositories": [
+      "django/django",
+      "scikit-learn/scikit-learn",
+      "sphinx-doc/sphinx"
+    ],
     "tasks_per_block": 4,
     "block_order": {
-      "1": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
-      "2": ["scikit-learn/scikit-learn", "sphinx-doc/sphinx", "django/django"],
-      "3": ["sphinx-doc/sphinx", "django/django", "scikit-learn/scikit-learn"],
-      "4": ["scikit-learn/scikit-learn", "django/django", "sphinx-doc/sphinx"],
-      "5": ["sphinx-doc/sphinx", "scikit-learn/scikit-learn", "django/django"],
-      "6": ["django/django", "sphinx-doc/sphinx", "scikit-learn/scikit-learn"]
+      "1": [
+        "django/django",
+        "scikit-learn/scikit-learn",
+        "sphinx-doc/sphinx"
+      ],
+      "2": [
+        "scikit-learn/scikit-learn",
+        "sphinx-doc/sphinx",
+        "django/django"
+      ],
+      "3": [
+        "sphinx-doc/sphinx",
+        "django/django",
+        "scikit-learn/scikit-learn"
+      ],
+      "4": [
+        "scikit-learn/scikit-learn",
+        "django/django",
+        "sphinx-doc/sphinx"
+      ],
+      "5": [
+        "sphinx-doc/sphinx",
+        "scikit-learn/scikit-learn",
+        "django/django"
+      ],
+      "6": [
+        "django/django",
+        "sphinx-doc/sphinx",
+        "scikit-learn/scikit-learn"
+      ]
     },
-    "pilot": { "arms": ["N"], "repeats": 1, "correction_turn": false },
+    "pilot": {
+      "arms": [
+        "N"
+      ],
+      "repeats": 1,
+      "correction_turn": false
+    },
     "check": {
       "purpose": "Mechanics check before the freeze, on the pilot tasks. Its rows have phase check and never enter the analysis.",
-      "arms": ["M", "L", "P"],
-      "models": ["claude-haiku-5-5"],
+      "arms": [
+        "M",
+        "L",
+        "P"
+      ],
+      "models": [
+        "claude-haiku-5-5"
+      ],
       "repeats": 1,
       "correction_turn": true
     },
@@ -80,7 +159,15 @@
   "settings": {
     "harness": "pi",
     "thinking": "medium",
-    "tools": ["read", "edit", "write", "bash", "grep", "find", "ls"],
+    "tools": [
+      "read",
+      "edit",
+      "write",
+      "bash",
+      "grep",
+      "find",
+      "ls"
+    ],
     "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
     "omms": {
       "capture_model": "deepseek/deepseek-v4.1-flash-1017",
@@ -99,7 +186,9 @@
       "inject_budget_tokens": 400,
       "token_estimate": "characters divided by 4"
     },
-    "workspace": { "container_network": "none" }
+    "workspace": {
+      "container_network": "none"
+    }
   },
   "preference_filter": {
     "pool": "preferences.json",
@@ -113,7 +202,10 @@
     "h1": {
       "block": 3,
       "contrast": "P minus L (sequence means over positions 9 to 12)",
-      "pairing": ["model", "repeat"],
+      "pairing": [
+        "model",
+        "repeat"
+      ],
       "unit": "12-task sequence (6 balanced 3! repository permutations x 2 model strata = 12 independent sequence pairs)",
       "test": "exact two-sided paired sign-flip permutation test across the 12 sequence-level differences, alpha 0.05",
       "interval": "95% model-stratified paired sequence bootstrap, 10000 draws, seed 0",
@@ -139,7 +231,11 @@
   "budget": {
     "currency": "USD",
     "ceiling": 290.0,
-    "ceilings_by_provider": { "anthropic": 150.0, "google": 155.0, "openrouter": 10.0 },
+    "ceilings_by_provider": {
+      "anthropic": 150.0,
+      "google": 155.0,
+      "openrouter": 10.0
+    },
     "side_call_reserve_usd": 10.0,
     "correction_turn_allowance": 1.25,
     "fallback": [
@@ -158,7 +254,14 @@
     "read_on": "2026-12-08",
     "note": "Anthropic prices verified 2026-12-08; Haiku 5.5 charges 5 times every tier on a request whose prompt (input plus cache reads plus cache writes) passes 100,000 tokens. Google Gemini 4 Hydrogen standard tier verified 2026-12-08 (matching Pi 1.8.0 google.json); thinking tokens bill at the output rate and implicit cache writes cost $0. OpenRouter DeepSeek V4.1 Flash 1017 verified 2026-12-08 (matching Pi 1.8.0 openrouter.json).",
     "unit": "USD per million tokens",
-    "claude-sonnet-5-5": { "provider": "anthropic", "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4.0 },
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4.0
+    },
     "claude-haiku-5-5": {
       "provider": "anthropic",
       "input": 0.1,
@@ -169,8 +272,22 @@
       "long_prompt_threshold_tokens": 100000,
       "long_prompt_multiplier": 5
     },
-    "gemini-4-hydrogen": { "provider": "google", "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write_5m": 0.0, "cache_write_1h": 0.0 },
-    "deepseek/deepseek-v4.1-flash-1017": { "provider": "openrouter", "input": 0.02, "output": 0.2, "cache_read": 0.001, "cache_write_5m": 0.0, "cache_write_1h": 0.0 }
+    "gemini-4-hydrogen": {
+      "provider": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "cache_read": 0.075,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "provider": "openrouter",
+      "input": 0.02,
+      "output": 0.2,
+      "cache_read": 0.001,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0
+    }
   },
   "frozen": [
     {
@@ -182,12 +299,33 @@
     "runtime_under_test": false,
     "models": [],
     "references": [
-      { "role": "agent", "provider": "anthropic", "model": "claude-sonnet-5-5" },
-      { "role": "agent", "provider": "google", "model": "gemini-4-hydrogen" },
-      { "role": "capture and persona", "provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1017" },
-      { "role": "mechanics check", "provider": "anthropic", "model": "claude-haiku-5-5" }
+      {
+        "role": "agent",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5"
+      },
+      {
+        "role": "agent",
+        "provider": "google",
+        "model": "gemini-4-hydrogen"
+      },
+      {
+        "role": "capture and persona",
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4.1-flash-1017"
+      },
+      {
+        "role": "mechanics check",
+        "provider": "anthropic",
+        "model": "claude-haiku-5-5"
+      }
     ],
-    "tolerance": [{ "metric": "violations", "max_abs_change": 0.0 }]
+    "tolerance": [
+      {
+        "metric": "violations",
+        "max_abs_change": 0.0
+      }
+    ]
   },
   "amendments": [
     {
