@@ -1,0 +1,13 @@
+{
+  "format": "omrs-experiment/1",
+  "number": "30",
+  "title": "How robust and scale-general are learned cross-repository user preferences?",
+  "date": "2026-12-12",
+  "category": "generation",
+  "size": "Standard",
+  "status": "PLANNED",
+  "superseded_by": null,
+  "finding": "",
+  "purpose": "optimisation",
+  "refs": { "adrs": [], "changes": ["add-persona-study-experiment"], "tasks": [] }
+}

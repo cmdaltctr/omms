@@ -1,0 +1,373 @@
+"""Unit tests for Experiment 30 (Studies A, B, and C): no network, no live models, no Docker."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+E30 = Path(__file__).resolve().parent
+E29 = E30.parent / "29-generation-user-persona-2026-12-08"
+
+
+def _load_local(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+run30 = _load_local("exp30_run", E30 / "run.py")
+sum30 = _load_local("exp30_summarise", E30 / "summarise.py")
+
+PLAN = json.loads((E30 / "plan.json").read_text(encoding="utf-8"))
+MESSY = json.loads((E30 / "messy-corrections.json").read_text(encoding="utf-8"))
+FROZEN = json.loads((E29 / "preferences-frozen.json").read_text(encoding="utf-8"))
+PREFS = json.loads((E29 / "preferences.json").read_text(encoding="utf-8"))["preferences"]
+TASKS = json.loads((E29 / "tasks.json").read_text(encoding="utf-8"))["repositories"]
+WINDOWS = {repo: TASKS[repo]["main"] for repo in TASKS}
+
+
+def _git_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.update(
+        {
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_SYSTEM": "/dev/null",
+            "GIT_AUTHOR_NAME": "Test User",
+            "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "Test User",
+            "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        }
+    )
+    return env
+
+
+def _git(args: list[str], cwd: Path) -> None:
+    subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", *args],
+        cwd=cwd,
+        env=_git_env(),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_frozen_inputs_and_messy_pin_verify():
+    assert run30.verify_frozen_inputs(PLAN, E30) is None
+    bad_plan = json.loads(json.dumps(PLAN))
+    bad_plan["frozen"] = [e for e in bad_plan["frozen"] if e["file"] != "messy-corrections.json"]
+    assert "messy-corrections.json" in (run30.verify_frozen_inputs(bad_plan, E30) or "")
+
+
+def test_messy_corrections_bank_complete_deterministic_and_clean():
+    expected_ids = set(FROZEN["preferences"]) | {"reverse:risks_note", "one_off_fixme", "one_off_draft"}
+    assert set(MESSY["items"]) == expected_ids
+    internal_ids = [
+        "documented_regression_test",
+        "tested_with",
+        "summary_block",
+        "commit_line",
+        "regression_test_prefix",
+        "aaa_test_comments",
+        "risks_note",
+        "why_comment",
+        "one_off_fixme",
+        "one_off_draft",
+    ]
+    regex_markers = ("\\b", "^(", "[\\s", "(?:")
+    for iid, variants in MESSY["items"].items():
+        assert len(variants) == 4, f"{iid} must have 4 variants"
+        assert len(set(variants)) == 4, f"{iid} variants must be distinct"
+        for text in variants:
+            assert "—" not in text
+            for bad in internal_ids:
+                assert bad not in text, f"Internal ID {bad} leaked into {iid}"
+            for bad_re in regex_markers:
+                assert bad_re not in text, f"Regex syntax {bad_re} leaked into {iid}"
+
+    # Deterministic selection formula: sha256(f"{repeat}:{position}:{item_id}") mod 4
+    expected_idx = int(hashlib.sha256(b"3:5:tested_with").hexdigest(), 16) % 4
+    assert run30.messy_variant_index(3, 5, "tested_with", 4) == expected_idx
+
+    # Bundling 5 items splits into 2 natural paragraphs and stays deterministic
+    msg1 = run30.format_messy_bundle(2, 1, ["documented_regression_test", "tested_with", "summary_block", "commit_line", "why_comment"], MESSY)
+    msg2 = run30.format_messy_bundle(2, 1, ["documented_regression_test", "tested_with", "summary_block", "commit_line", "why_comment"], MESSY)
+    assert msg1 == msg2
+    assert "\n\n" in msg1
+
+
+def test_turn2_directives_lifecycle_for_textbook_and_messy():
+    stress = PLAN["design"]["lifecycle_stress"]
+    # Position 2: one_off_fixme fires alongside broken rules
+    ab, ev, msg_tb = run30.build_turn2_directives(2, 1, ["tested_with", "risks_note"], stress, PREFS, "textbook")
+    assert ab == ["tested_with", "risks_note"]
+    assert ev == ["one_off_fixme"]
+    assert "FIXME: temporary workaround" in msg_tb
+
+    ab_m, ev_m, msg_m = run30.build_turn2_directives(
+        2, 1, ["tested_with", "risks_note"], stress, PREFS, "naturalistic_messy", MESSY
+    )
+    assert ab_m == ["tested_with", "risks_note"]
+    assert ev_m == ["one_off_fixme"]
+    assert "FIXME: temporary workaround" in msg_m
+    assert msg_m != msg_tb
+
+    # Position 7: risks_note is stripped from active_broken and reverse:risks_note fires
+    ab7, ev7, msg7 = run30.build_turn2_directives(
+        7, 2, ["risks_note", "why_comment"], stress, PREFS, "naturalistic_messy", MESSY
+    )
+    assert ab7 == ["why_comment"]
+    assert ev7 == ["reverse:risks_note"]
+    assert "Risks:" in msg7
+
+
+def test_arm_u_omms_config_and_arm_o_sys_seeding():
+    cfg_u = run30.omms_config_for_arm("U", PLAN, True, "openrouter")
+    assert cfg_u["userEmailOverride"] == "study-user@example.invalid"
+    assert cfg_u["userProfileAnalysisInterval"] == 10
+    assert cfg_u["injectProfile"] is True
+    assert cfg_u["userProfileAutoCleanupEnabled"] is False
+    assert cfg_u["memoryModel"] == "deepseek/deepseek-v4.1-flash-1017"
+
+    cfg_m = run30.omms_config_for_arm("M", PLAN, True, "openrouter")
+    assert cfg_m["userProfileAnalysisInterval"] == 0
+    assert cfg_m["injectProfile"] is False
+    assert "userEmailOverride" not in cfg_m
+
+    assert run30.persona_mode_for_arm("U") == "off"
+    assert run30.persona_mode_for_arm("O_sys") == "inject_only"
+    assert run30.persona_mode_for_arm("P") == "on"
+    assert run30.persona_mode_for_arm("L") == "on"
+    assert run30.persona_mode_for_arm("O") == "off"
+
+    seeded = run30.seed_oracle_preferences_md(FROZEN["preferences"], PREFS)
+    assert "## Confirmed" in seeded
+    for idx in range(1, 9):
+        assert f"- [p{idx}] " in seeded
+    assert len(seeded) // 4 < 400
+
+
+def test_plan_study_sequences_counts_and_stage1():
+    s1 = run30.plan_study_sequences("stage1", PLAN, WINDOWS)
+    assert sum(len(s["tasks"]) for s in s1) == 144 + 360 + 360 + 5
+    sa = [s for s in s1 if s["phase"] == "study_a"]
+    sb = [s for s in s1 if s["phase"] == "study_b"]
+    sc_h = [s for s in s1 if s["phase"] == "study_c" and s["model"] == "claude-haiku-5-5"]
+    sc_o = [s for s in s1 if s["phase"] == "study_c" and s["model"] == "claude-opus-5-5"]
+    assert len(sa) == 12 and sum(len(s["tasks"]) for s in sa) == 144
+    assert len(sb) == 30 and sum(len(s["tasks"]) for s in sb) == 360
+    assert all(s["correction_style"] == "naturalistic_messy" for s in sb)
+    assert len(sc_h) == 30 and sum(len(s["tasks"]) for s in sc_h) == 360
+    assert len(sc_o) == 5 and all(len(s["tasks"]) == 1 for s in sc_o)
+    assert all(s["run_id"].startswith("study_c/claude-opus-5-5/") and s["run_id"].endswith("/r1") for s in sc_o)
+    # Arm U loads OMMS; Arm O_sys does not load OMMS
+    for s in sa:
+        if s["arm"] == "U":
+            assert len(s["extensions"]) == 3
+        else:
+            assert len(s["extensions"]) == 2
+
+
+def test_zero_google_ceiling_hard_refusal():
+    assert run30.validate_provider_ceilings({"anthropic", "openrouter"}, PLAN) is None
+    err = run30.validate_provider_ceilings({"google"}, PLAN)
+    assert err is not None and "google" in err
+
+
+def test_automated_results_blind_opus_probe_rule():
+    # Case 1: full 360 fits within $165.00
+    d_full = run30.evaluate_opus_probe(36.0, [0.22, 0.24, 0.25, 0.23, 0.26], anthropic_ceiling=165.0)
+    assert d_full["decision"] == "full"
+    assert d_full["results_blind"] is True
+    assert d_full["approved_repeats"] == [1, 2, 3, 4, 5, 6]
+    assert d_full["projected_full_usd"] == pytest.approx(36.0 + 355 * (0.24 * 1.25))
+
+    # Case 2: full exceeds $165.00, 3-repeat fallback (175 remaining) fits
+    d_fb = run30.evaluate_opus_probe(36.0, [0.40, 0.40, 0.40, 0.40, 0.40], anthropic_ceiling=165.0)
+    assert d_fb["decision"] == "fallback_3_repeats"
+    assert d_fb["approved_repeats"] == [1, 2, 3]
+    assert d_fb["projected_full_usd"] > 165.0
+    assert d_fb["projected_fallback_usd"] <= 165.0
+
+    # Case 3: even fallback exceeds $165.00 -> stop cleanly
+    d_stop = run30.evaluate_opus_probe(36.0, [0.80, 0.80, 0.80, 0.80, 0.80], anthropic_ceiling=165.0)
+    assert d_stop["decision"] == "stop"
+    assert d_stop["approved_repeats"] == []
+
+    # Case 4: fewer than 5 probe rows -> incomplete
+    d_inc = run30.evaluate_opus_probe(36.0, [0.20, 0.20, 0.20, 0.20], anthropic_ceiling=165.0)
+    assert d_inc["decision"] == "incomplete"
+
+
+def test_run_task_cleans_up_work_dir_in_finally_on_error(tmp_path: Path, monkeypatch):
+    work_dir = tmp_path / "seq" / "work" / "django__django"
+    docker_calls: list[tuple[str, ...]] = []
+
+    def fake_start_workspace(instance_id: str, work: Path) -> str:
+        work.mkdir(parents=True, exist_ok=True)
+        (work / "big_file.py").write_text("x = 1\n", encoding="utf-8")
+        return "persona30-fake-ctr"
+
+    def fake_docker(*args: str) -> str:
+        docker_calls.append(args)
+        return ""
+
+    def fake_turn(*args, **kwargs):
+        raise run30.InfraError("simulated failure after workspace created")
+
+    monkeypatch.setattr(run30, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setattr(run30, "start_workspace", fake_start_workspace)
+    monkeypatch.setattr(run30, "docker", fake_docker)
+    monkeypatch.setattr(run30, "git", lambda args, cwd: "deadbeef\n")
+    monkeypatch.setattr(run30, "turn", fake_turn)
+
+    run_obj = run30.Run(PLAN, FROZEN["preferences"], MESSY, {}, {}, set(), tmp_path / "cache", {})
+    seq = {
+        "phase": "study_a",
+        "model": "claude-sonnet-5-5",
+        "arm": "O_sys",
+        "repeat": 1,
+        "run_id": "study_a/claude-sonnet-5-5/O_sys/r1",
+        "correction_style": "textbook",
+        "extensions": [],
+        "dir": tmp_path / "seq",
+        "correction": True,
+    }
+    item = {"position": 1, "block": 1, "repo": "django/django", "task": WINDOWS["django/django"][0]}
+
+    with pytest.raises(run30.InfraError, match="simulated failure"):
+        run30.run_task(run_obj, seq, item, 1, {"usd": 0.0})
+
+    assert ("rm", "-f", "persona30-fake-ctr") in docker_calls
+    assert not work_dir.exists()
+    assert not (tmp_path / "seq" / "work").exists()
+
+
+def test_clean_tree_gate_allows_only_experiment_json(tmp_path: Path):
+    repo = tmp_path / "repo"
+    exp = repo / "experiments" / "30-test"
+    exp.mkdir(parents=True)
+    _git(["init"], repo)
+    (exp / "experiment.json").write_text('{"status":"PLANNED"}\n', encoding="utf-8")
+    (exp / "plan.json").write_text("{}\n", encoding="utf-8")
+    _git(["add", "."], repo)
+    _git(["commit", "-m", "chore: init"], repo)
+
+    assert run30.check_pre_run_clean_tree(repo, exp) is None
+    # Changing experiment.json alone (PLANNED -> ACTIVE) is permitted
+    (exp / "experiment.json").write_text('{"status":"ACTIVE"}\n', encoding="utf-8")
+    assert run30.check_pre_run_clean_tree(repo, exp) is None
+    # Changing plan.json without committing is refused
+    (exp / "plan.json").write_text('{"changed":true}\n', encoding="utf-8")
+    err = run30.check_pre_run_clean_tree(repo, exp)
+    assert err is not None and "plan.json" in err
+
+
+def _synthetic_row(phase: str, model: str, arm: str, rep: int, pos: int, broken_ids: list[str], *, prof_chars: int = 0) -> dict:
+    followed = {p["id"]: (p["id"] not in broken_ids) for p in PREFS}
+    repo = PLAN["design"]["block_order"][str(rep)][(pos - 1) // 4]
+    run_id = f"{model}/{arm}/r{rep}" if phase == "main" else f"{phase}/{model}/{arm}/r{rep}"
+    return {
+        "phase": phase,
+        "run_id": run_id,
+        "model": model,
+        "arm": arm,
+        "repeat": rep,
+        "position": pos,
+        "block": ((pos - 1) // 4) + 1,
+        "repo": repo,
+        "instance_id": f"{repo.replace('/', '__')}-{pos}",
+        "session_id": f"s-{arm}-{rep}-{pos}",
+        "status": "ok",
+        "error": None,
+        "first": {"followed": followed, "broken": broken_ids, "ran_test_cmd": True, "one_offs": {"one_off_fixme": False, "one_off_draft": False}},
+        "correction_sent": bool(broken_ids),
+        "correction_prefs": broken_ids,
+        "scripted_events": [],
+        "final": {"followed": followed, "broken": [], "ran_test_cmd": True},
+        "usage": {
+            "turn1": {"input": 1000, "output": 200, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0, "requests": 1},
+            "turn2": None,
+            "capture": None,
+            "persona": None,
+        },
+        "cost_usd": {"agent": 0.05, "capture": 0.0, "persona": 0.0, "total": 0.05},
+        "injected": {"omms_chars": 100 if arm in ("M", "L", "P", "U") else 0, "user_profile_chars": prof_chars, "persona_item_ids": ["p1"] if arm in ("P", "O_sys") else [], "persona_est_tokens": 50 if arm in ("P", "O_sys") else 0},
+        "side_calls": {"capture_outcomes": {}, "persona_failed": 0},
+        "wall_seconds": {"turn1": 1.0, "turn2": None},
+        "artefacts": {},
+        "started_at": "2026-12-12T00:00:00Z",
+    }
+
+
+def test_summarise_all_study_a_b_c_and_arm_u_db_audit(tmp_path: Path):
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    standing = [p for p in FROZEN["preferences"] if p != "risks_note"]
+
+    # Create a real read-only SQLite user-profiles.db + user-prompts.db for Study A U-r1
+    u_data = out_dir / "study_a" / "claude-sonnet-5-5" / "U-r1" / "home" / ".omms" / "data"
+    u_data.mkdir(parents=True)
+    pconn = sqlite3.connect(u_data / "user-profiles.db")
+    pconn.execute(
+        "CREATE TABLE user_profiles (id TEXT, user_id TEXT, display_name TEXT, user_name TEXT, user_email TEXT, "
+        "profile_data TEXT, version INTEGER, created_at INTEGER, last_analyzed_at INTEGER, total_prompts_analyzed INTEGER, is_active BOOLEAN)"
+    )
+    pdata = json.dumps({"preferences": [{"description": "Use Conventional Commits"}], "patterns": [], "workflows": []})
+    pconn.execute(
+        "INSERT INTO user_profiles VALUES ('1','study-user@example.invalid','u','u','study-user@example.invalid',?,1,0,0,10,1)",
+        (pdata,),
+    )
+    pconn.commit()
+    pconn.close()
+
+    qconn = sqlite3.connect(u_data / "user-prompts.db")
+    qconn.execute("CREATE TABLE user_prompts (id TEXT, analyzed INTEGER)")
+    qconn.executemany("INSERT INTO user_prompts VALUES (?, ?)", [(str(i), 1 if i < 10 else 0) for i in range(14)])
+    qconn.commit()
+    qconn.close()
+
+    exp29_rows, exp30_rows = [], []
+    for rep in range(1, 7):
+        for pos in range(1, 13):
+            for arm, broken in (("N", standing[:6]), ("M", standing[:6]), ("L", standing[:4]), ("P", []), ("O", [])):
+                exp29_rows.append(_synthetic_row("main", "claude-sonnet-5-5", arm, rep, pos, broken))
+            exp30_rows.append(_synthetic_row("study_a", "claude-sonnet-5-5", "U", rep, pos, standing[:5], prof_chars=120 if pos == 10 else 0))
+            exp30_rows.append(_synthetic_row("study_a", "claude-sonnet-5-5", "O_sys", rep, pos, []))
+            for arm, broken in (("N", standing[:6]), ("M", standing[:6]), ("L", standing[:4]), ("P", standing[:1]), ("O", [])):
+                exp30_rows.append(_synthetic_row("study_b", "claude-sonnet-5-5", arm, rep, pos, broken))
+                exp30_rows.append(_synthetic_row("study_c", "claude-haiku-5-5", arm, rep, pos, broken))
+                if rep <= 3:
+                    exp30_rows.append(_synthetic_row("study_c", "claude-opus-5-5", arm, rep, pos, broken))
+
+    e29_rows_path = tmp_path / "exp29-rows.jsonl"
+    e29_rows_path.write_text("\n".join(json.dumps(r) for r in exp29_rows) + "\n", encoding="utf-8")
+    e30_rows_path = out_dir / "rows.jsonl"
+    e30_rows_path.write_text("\n".join(json.dumps(r) for r in exp30_rows) + "\n", encoding="utf-8")
+
+    summary = sum30.summarise_all(
+        e30_rows_path, out_dir, here=E30, exp29_rows_path=e29_rows_path, exp29_grades_path=None
+    )
+    assert summary["study_a"]["contrasts_block3"]["P_minus_U"]["mean"] == pytest.approx(-5.0)
+    assert summary["study_a"]["contrasts_block3"]["P_minus_O_sys"]["mean"] == pytest.approx(0.0)
+    assert summary["study_a"]["arm_u_profile_audit"]["sequences"]["1"]["total_learned_items"] == 1
+    assert summary["study_a"]["arm_u_profile_audit"]["sequences"]["1"]["prompts_recorded"] == 14
+    assert summary["study_a"]["arm_u_profile_audit"]["total_block3_user_profile_injections"] == 6
+    assert summary["study_a"]["arm_u_profile_audit"]["total_block_switch_pos9_profile_injections"] == 0
+    assert summary["study_b"]["contrasts_block3"]["P_minus_L"]["mean"] == pytest.approx(-3.0)
+    assert len(summary["study_c"]["scale_synthesis"]) == 3
+    assert summary["study_c"]["claude-opus-5-5"]["repeats"] == [1, 2, 3]
+    assert (out_dir / "summary.json").is_file()
+    assert (out_dir / "summary.md").is_file()
