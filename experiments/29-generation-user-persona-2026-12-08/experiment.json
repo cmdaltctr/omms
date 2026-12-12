@@ -5,9 +5,9 @@
   "date": "2026-12-08",
   "category": "generation",
   "size": "Confirmatory",
-  "status": "PLANNED",
+  "status": "DONE",
   "superseded_by": null,
-  "finding": "",
+  "finding": "H1 PASSED (12/12 paired sequences, exact two-sided p=0.000488, Cohen's dz=-3.76): user-scoped user-preferences.md (Arm P) cut Block 3 violations by -3.98/task vs repo-scoped Arm L (-3.92 Sonnet, -4.04 Gemini; 96.3%-100% of oracle gain), cut cache-neutral cost by 16-21% vs L and 23-27% vs M, preserved SWE-bench pass rates (81.9% Sonnet, 83.3% Gemini), retired reversed rules (0% stale), and blocked one-off distractors (0% leakage). Decision: build learned user preferences into OMMS.",
   "purpose": "publication",
   "refs": { "adrs": [], "changes": ["add-persona-study-experiment"], "tasks": [] }
 }

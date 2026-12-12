@@ -764,7 +764,7 @@ def build_eval_script(repo: str, base_commit: str, tfiles: list[str]) -> str:
         "    exit 0\n"
         "  fi\n"
         "fi\n"
-        f"git checkout {base_commit} -- {quoted} 2>/dev/null || rm -f {quoted}\n"
+        f"for _f in {quoted}; do git checkout {base_commit} -- \"$_f\" 2>/dev/null || rm -f \"$_f\"; done\n"
         "git apply -v /mnt/patches/test.patch\n"
         "echo ___EVAL_STARTED___\n"
         f"set +e\n{test_cmd}\nexit 0\n"
