@@ -376,6 +376,13 @@
       "stage": "post-freeze (results-blind)",
       "change": "Raised budget.ceilings_by_provider.google from 130.0 to 155.0 (leaving the combined $290.0 ceiling unchanged) and lowered design.parallel_sequences from 4 to 2 for the final 44 tasks of Gemini Repeat 6 (updating spending-google.json limit to 155.0 while keeping every recorded call untouched; original OSF freeze commit remains 6a02654aa8d3690fa0b1d06f8f9b488e6235e154).",
       "reason": "Strictly results-blind operational recovery (summarise.py main not run; zero outcome or violation scores inspected): (1) an Antigravity server restart at 2026-12-11T20:57Z left 4 x $3.00 = $12.00 in stranded worst-case reservations permanently locked in spending-google.json, pushing the ledger to $118.78 despite actual settled Google spend being ~$106.78; (2) four simultaneous Gemini workers hit Google Tier 1's 2,000,000 input-tokens/minute quota on Repeat 6 pos=2 (django__django-11138), causing 3 infra_error rows and ~$4 in retries. Raising the Google ledger ceiling and halving concurrency lets Repeat 6 finish cleanly while actual Google spend stays below $130. To be logged as a post-freeze OSF/Zenodo deviation note per Section 16."
+    },
+    {
+      "id": "A8",
+      "date": "2026-12-12",
+      "stage": "post-freeze (offline E5 grading)",
+      "change": "Updated build_eval_script in runlib.py to reset SWE-bench test_patch files one by one in a per-file loop instead of a single combined git checkout with rm -f fallback, and added a regression test in test_run.py.",
+      "reason": "Two main tasks (django__django-11141 and sphinx-doc__sphinx-8595) have official SWE-bench test_patches that both modify an existing test file and add a brand-new test file. The combined git checkout failed on the non-existent new file and its rm -f fallback deleted the existing test file too, causing run.py grade to abort before grading. Zero of the 12 pilot tasks added a new test file, and zero AI runs, saved patches, primary H1 results, or E1-E4/E6-E8 metrics were affected."
     }
   ]
 }

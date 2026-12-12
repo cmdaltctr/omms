@@ -1153,6 +1153,25 @@ def test_grade_subcommand_parses_django_and_pytest_logs_and_writes_grades_json(e
     assert script.index("git apply -v /mnt/patches/test.patch") < script.index("___EVAL_STARTED___")
     assert "___PATCH_APPLY_FAILED___" in script
 
+    # Mixed existing + new test files in test.patch: resetting each file individually must preserve the existing file.
+    import subprocess as sp
+    mixed_repo = tmp_path / "mixed-test-reset"
+    (mixed_repo / "tests").mkdir(parents=True)
+    (mixed_repo / "tests" / "test_a.py").write_text("original\n", encoding="utf-8")
+    sp.run(["git", "init", "-q"], cwd=mixed_repo, check=True)
+    sp.run(["git", "config", "user.email", "t@e"], cwd=mixed_repo, check=True)
+    sp.run(["git", "config", "user.name", "t"], cwd=mixed_repo, check=True)
+    sp.run(["git", "add", "."], cwd=mixed_repo, check=True)
+    sp.run(["git", "commit", "-q", "-m", "base"], cwd=mixed_repo, check=True)
+    base_sha = sp.check_output(["git", "rev-parse", "HEAD"], cwd=mixed_repo, text=True).strip()
+    (mixed_repo / "tests" / "test_a.py").write_text("edited-by-agent\n", encoding="utf-8")
+    (mixed_repo / "tests" / "new_test.py").write_text("leftover\n", encoding="utf-8")
+    mixed_script = runlib.build_eval_script("sphinx-doc/sphinx", base_sha, ["tests/test_a.py", "tests/new_test.py"])
+    reset_line = [ln for ln in mixed_script.splitlines() if "git checkout " in ln][0]
+    sp.run(["bash", "-eo", "pipefail", "-c", reset_line], cwd=mixed_repo, check=True)
+    assert (mixed_repo / "tests" / "test_a.py").read_text(encoding="utf-8") == "original\n"
+    assert not (mixed_repo / "tests" / "new_test.py").exists()
+
     # End-to-end `run.py grade` using FAKE_DOCKER with mocked container test stdout.
     fake_eval_docker = tmp_path / "fake-eval-docker"
     fake_eval_docker.write_text(
