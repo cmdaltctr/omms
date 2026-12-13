@@ -1964,7 +1964,12 @@ def run_sequence(run: Run, seq: dict) -> None:
 
 def _call_openrouter(prompt: str, api_key: str, model: str = DEEPSEEK) -> tuple[str, dict]:
     body = json.dumps(
-        {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 1024}
+        {
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": 1024,
+            "reasoning": {"effort": "none"},
+        }
     ).encode("utf-8")
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",

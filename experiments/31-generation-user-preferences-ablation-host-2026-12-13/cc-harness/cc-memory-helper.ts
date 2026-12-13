@@ -238,6 +238,7 @@ async function callOpenRouter(model: string, prompt: string): Promise<PersonaCom
         messages: [{ role: "user", content: prompt }],
         max_tokens: REPLY_MAX_TOKENS,
         temperature: 0,
+        reasoning: { effort: "none" },
       }),
       signal: AbortSignal.timeout(PERSONA_TIMEOUT_MS),
     });
