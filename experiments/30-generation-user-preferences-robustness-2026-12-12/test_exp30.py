@@ -189,8 +189,10 @@ def test_zero_google_ceiling_hard_refusal():
 def test_parallel_workers_for_honours_per_model_cap():
     opus_seqs = run30.plan_study_sequences("study_c_opus", PLAN, WINDOWS)
     haiku_seqs = run30.plan_study_sequences("study_c_haiku", PLAN, WINDOWS)
+    sonnet_seqs = run30.plan_study_sequences("study_a", PLAN, WINDOWS)
     assert run30.parallel_workers_for(opus_seqs, PLAN) == 2
-    assert run30.parallel_workers_for(haiku_seqs, PLAN) == 4
+    assert run30.parallel_workers_for(haiku_seqs, PLAN) == 2
+    assert run30.parallel_workers_for(sonnet_seqs, PLAN) == 4
 
 
 def test_automated_results_blind_opus_probe_rule():
