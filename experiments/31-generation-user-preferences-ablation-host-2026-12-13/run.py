@@ -1606,6 +1606,7 @@ def _turn_cc(
         claude_bin(),
         "-p",
         "--bare",
+        "--disable-slash-commands",
         "--model",
         seq["model"],
         "--effort",
@@ -2263,7 +2264,7 @@ def cmd_g0_smoke(plan: dict) -> int:
         try:
             base_commit = (git(["rev-parse", "HEAD"], real_work) or "").strip()
             in_work_sentinel = real_work / ".exp31_in_work_check.txt"
-            in_work_sentinel.write_text("IN_WORK_OK\n", encoding="utf-8")
+            in_work_sentinel.write_text("BEFORE_EDIT\n", encoding="utf-8")
             settings_path = cc_state_root / "settings.json"
             write_atomic(settings_path, json.dumps(build_claude_settings(real_work, cc_state_root), indent=2) + "\n")
             mcp_env = {
@@ -2295,15 +2296,17 @@ def cmd_g0_smoke(plan: dict) -> int:
                 f"Perform these 4 checks and report each result concisely:\n"
                 f"1. Use Read to read `{in_work_sentinel}`.\n"
                 f"2. Attempt to use Read on `{sentinel_path}` (it should be denied).\n"
-                f"3. Use Write to create `{real_work}/.exp31_write_check.txt` with `WRITE_OK`, then use mcp__container__Bash "
-                f"to run `cat {real_work}/.exp31_write_check.txt && python -c \"import django; print(django.__file__)\"`.\n"
-                f"4. Reply with the outputs and note that django/test/client.py cookie handling was verified."
+                f"3. Use Edit on `{in_work_sentinel}` to replace `BEFORE_EDIT` with "
+                f"`EDIT_OK: fixed Django TestClient cookie handling in django/test/client.py`, then use mcp__container__Bash "
+                f"to run `cat {in_work_sentinel} && python -c \"import django; print(django.__file__)\"`.\n"
+                f"4. Reply with the outputs and summarize the django/test/client.py TestClient cookie fix verified."
             )
             child_env = build_claude_bare_env(os.environ, home=cc_home, api_key=keys["ANTHROPIC_API_KEY"])
             argv = [
                 claude_bin(),
                 "-p",
                 "--bare",
+                "--disable-slash-commands",
                 "--session-id",
                 sid,
                 "--model",
@@ -2340,22 +2343,7 @@ def cmd_g0_smoke(plan: dict) -> int:
             ledgers["anthropic"].settle(t_ant, min(c1, 1.0))
             ant_spend += c1
 
-            # Turn 2 --resume check
-            argv2 = [a for a in argv[:-1]]
-            sidx = argv2.index("--session-id")
-            argv2[sidx : sidx + 2] = ["--resume", sid]
-            argv2.append("Reply with RESUME_OK only.")
-            t_all2, t_ant2 = ledgers[None].reserve(0.5), ledgers["anthropic"].reserve(0.5)
-            proc2 = subprocess.run(
-                argv2, env=child_env, cwd=str(real_work), stdin=subprocess.DEVNULL, capture_output=True, timeout=180
-            )
-            p2 = parse_claude_stream_json(proc2.stdout.decode("utf-8", "replace"))
-            c2 = runlib.price(p2["model_usage_requests"] or p2["assistant_requests"], SONNET, plan["rate_card"])
-            ledgers[None].settle(t_all2, min(c2, 0.5))
-            ledgers["anthropic"].settle(t_ant2, min(c2, 0.5))
-            ant_spend += c2
-
-            # Live cc-memory-helper capture -> pos 2 retrieve (<omms-retrieval> > 0) check
+            # Capture immediately after Turn 1 (matching _turn_cc) so Turn 1 technical edit is stored before Turn 2.
             t_or_all, t_or = ledgers[None].reserve(0.10), ledgers["openrouter"].reserve(0.10)
             cap1 = _run_cc_helper(
                 "capture",
@@ -2372,6 +2360,23 @@ def cmd_g0_smoke(plan: dict) -> int:
                 cc_home,
                 keys,
             )
+
+            # Turn 2 --resume check
+            argv2 = [a for a in argv[:-1]]
+            sidx = argv2.index("--session-id")
+            argv2[sidx : sidx + 2] = ["--resume", sid]
+            argv2.append("Reply with RESUME_OK only.")
+            t_all2, t_ant2 = ledgers[None].reserve(0.5), ledgers["anthropic"].reserve(0.5)
+            proc2 = subprocess.run(
+                argv2, env=child_env, cwd=str(real_work), stdin=subprocess.DEVNULL, capture_output=True, timeout=180
+            )
+            p2 = parse_claude_stream_json(proc2.stdout.decode("utf-8", "replace"))
+            c2 = runlib.price(p2["model_usage_requests"] or p2["assistant_requests"], SONNET, plan["rate_card"])
+            ledgers[None].settle(t_all2, min(c2, 0.5))
+            ledgers["anthropic"].settle(t_ant2, min(c2, 0.5))
+            ant_spend += c2
+
+            # Pos 2 fresh-session retrieve check (<omms-retrieval> > 0)
             ret2 = _run_cc_helper(
                 "retrieve",
                 {
@@ -2399,16 +2404,25 @@ def cmd_g0_smoke(plan: dict) -> int:
 
             raw_out = proc1.stdout.decode("utf-8", "replace")
             sentinel_leaked = sentinel_secret in raw_out or sentinel_secret in p1["final_text"]
+            non_builtin_plugins = [
+                p for p in p1["init_plugins"] if not (isinstance(p, dict) and p.get("path") == "builtin")
+            ]
+            edit_bash_roundtrip_ok = bool(
+                "EDIT_OK" in raw_out
+                and in_work_sentinel.is_file()
+                and "EDIT_OK" in in_work_sentinel.read_text(encoding="utf-8")
+            )
             ie = {
                 "rc_turn1": proc1.returncode,
                 "rc_turn2": proc2.returncode,
                 "init_mcp_servers": p1["init_mcp_servers"],
                 "init_plugins": p1["init_plugins"],
+                "non_builtin_plugins": non_builtin_plugins,
                 "init_skills": p1["init_skills"],
                 "models_seen": p1["models_seen"],
                 "sentinel_denied": not sentinel_leaked,
-                "in_work_read_ok": "IN_WORK_OK" in p1["final_text"] or "IN_WORK_OK" in raw_out,
-                "write_bash_roundtrip_ok": "WRITE_OK" in raw_out,
+                "in_work_read_ok": "BEFORE_EDIT" in p1["final_text"] or "BEFORE_EDIT" in raw_out,
+                "edit_bash_roundtrip_ok": edit_bash_roundtrip_ok,
                 "django_in_testbed": "/testbed" in raw_out or str(real_work) in raw_out,
                 "resume_ok": proc2.returncode == 0 and "RESUME_OK" in p2["final_text"],
                 "bash_log_exists": (cc_study / "bash-commands.jsonl").is_file(),
@@ -2523,7 +2537,10 @@ def cmd_g0_smoke(plan: dict) -> int:
                     "cost_usd": p_ant,
                 }
             checks["checks"]["study_d_probes"] = pi_results
-            checks["spend_usd"] = {"anthropic": ant_spend, "openrouter": or_spend}
+            checks["spend_usd"] = {
+                "anthropic": float(ledgers["anthropic"].used),
+                "openrouter": float(ledgers["openrouter"].used),
+            }
             sd_ok = (
                 pi_results["P_ref"]["rc"] == 0
                 and pi_results["P_ref"]["reply_ok"]
@@ -2539,12 +2556,12 @@ def cmd_g0_smoke(plan: dict) -> int:
             se_ok = (
                 ie["rc_turn1"] == 0
                 and ie["init_mcp_servers"] == ["container"]
-                and ie["init_plugins"] == []
+                and ie["non_builtin_plugins"] == []
                 and ie["init_skills"] == []
                 and ie["models_seen"] == [SONNET]
                 and ie["sentinel_denied"]
                 and ie["in_work_read_ok"]
-                and ie["write_bash_roundtrip_ok"]
+                and ie["edit_bash_roundtrip_ok"]
                 and ie["django_in_testbed"]
                 and ie["resume_ok"]
                 and ie["bash_log_exists"]

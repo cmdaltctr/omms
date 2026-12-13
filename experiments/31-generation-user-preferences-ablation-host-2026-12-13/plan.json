@@ -60,7 +60,7 @@
     {
       "id": "G0_smoke",
       "metric": "smoke_isolation_pass",
-      "value": "5 probe runs (< $0.50 Anthropic): Study D P_ref, P_c1, U_always + Study E L_cc, P_cc verifying env -i scrub, init.mcp_servers == ['container'], empty plugins/skills, model == claude-sonnet-5-5, /testbed editable import path, non-zero <omms-retrieval> on pos 2, --resume UUID, and <state_root>/sentinel.txt permission denial recorded in output/smoke-isolation.json.",
+      "value": "5 probe runs (< $0.50 Anthropic): Study D P_ref, P_c1, U_always + Study E L_cc, P_cc verifying env -i scrub, --bare --disable-slash-commands, init.mcp_servers == ['container'], zero non-builtin plugins, empty init_skills, model == claude-sonnet-5-5, Edit <-> mcp__container__Bash dual-mount visibility, /testbed editable import path, non-zero <omms-retrieval> on pos 2, --resume UUID, and <state_root>/sentinel.txt permission denial recorded in output/smoke-isolation.json.",
       "op": "==",
       "threshold": 1
     },
@@ -150,6 +150,8 @@
       "host": "claude-code",
       "claude_version": "2.1.346",
       "effort": "medium",
+      "bare_flags": ["--bare", "--disable-slash-commands"],
+      "bare_simple_tools_note": "Claude Code 2.1.346 --bare sets CLAUDE_CODE_SIMPLE=1, exposing [Read, Edit] from --tools plus mcp__container__Bash while disabling host Bash and all slash-command skills.",
       "tools": ["Read", "Edit", "Write", "Glob", "Grep"],
       "mcp_server": "container",
       "max_budget_usd_per_turn": 4.0,
