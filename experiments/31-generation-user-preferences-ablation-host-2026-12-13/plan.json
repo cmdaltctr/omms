@@ -1,0 +1,296 @@
+{
+  "experiment_id": "31-generation-user-preferences-ablation-host-2026-12-13",
+  "protocol_version": 1,
+  "study_nature": "Exploratory post-hoc mechanism ablation and second-host generalisation companion to Confirmatory Experiment 29 (https://osf.io/jzfpq) and Exploratory Experiment 30, locked to docs/proposals/paper-b-conclusion-user-preferences.md v1.2. Experiment 29 and Experiment 30 files, archives, and summaries stay strictly read-only.",
+  "question": "Do learned cross-repository user preferences retain their gains across (D) concurrent mechanism ablations on Pi 1.8.0 (P_ref, 1-session confirmation P_c1, and unconditional shipped OMMS profile U_always), (ED3) a 3-mode paired stochastic contradiction-guard replay over all 30 archived Arm P sequences plus a 24-item diagnostic stress test, and (E) a second hermetic coding host (Claude Code 2.1.346 --bare under env -i, L_cc vs P_cc)?",
+  "decision": "Quantify mechanism component trade-offs (confirmation threshold, empty-retrieval gating vs non-gating profile design, and strip_only vs full contradiction guard) and second-host cross-repository generalisation for Paper B, and determine whether post-Experiment-31 OMMS product integration should ship strip_only rather than the English REVERSAL_CUE regex.",
+  "hypotheses": [
+    {
+      "id": "ED1",
+      "role": "exploratory",
+      "study": "D",
+      "statement": "Lowering confirmation from 2 sessions (concurrent P_ref) to 1 session (P_c1) speeds up Block 1 compliance at positions 2 to 4 on claude-sonnet-5-5 but promotes one-off distractors (one_off_fixme at pos 2 and one_off_draft at pos 6) into ## Confirmed, increasing downstream leakage in Block 3 repositories. Honest scope boundary: each pinned SWE-bench task modifies a distinct file, so ED1 tests the 1-vs-2 session count threshold and downstream leakage damage; same-file repeats are not live-tested here.",
+      "null": "P_c1 produces neither faster Block 1 compliance nor increased downstream one-off distractor leakage relative to concurrent P_ref."
+    },
+    {
+      "id": "ED2",
+      "role": "exploratory",
+      "study": "D",
+      "statement": "Removing empty-retrieval gating in shipped OMMS <user_profile> (U_always, calling shipped formatContextForPrompt with { results: [] } when retrieval is empty) recovers only a small part of the gap against concurrent P_ref, leaving most of the violation difference attributable to non-gating profile design (selection caps, one-per-category filter, background framing, 10-prompt batch interval, and absence of confirm/retire gates). Primary contrast is concurrent P_ref - U_always; historical U_always - Study A U is reported as a temporally confounded secondary contrast alongside the unconfounded within-Study-A same-day split (4.688 injected vs 6.750 gated-out).",
+      "null": "Unconditional U_always matches concurrent P_ref in Block 3."
+    },
+    {
+      "id": "ED3",
+      "role": "exploratory",
+      "study": "D_offline_replay",
+      "statement": "In a 3-mode paired stochastic replay (off vs strip_only vs full) of DeepSeek V4.1 Flash across all 30 archived Arm P sequences plus the 24-item heldout-reversals.json diagnostic stress test, structural quote/fence/blockquote stripping with prompt framing (strip_only) eliminates pasted-issue false retirements while preserving cue-free reversals that PR #357's English REVERSAL_CUE regex (full) rejects.",
+      "null": "strip_only fails to eliminate archived pasted-issue false retirements or loses true-reversal recall relative to off and full."
+    },
+    {
+      "id": "EE1",
+      "role": "exploratory",
+      "study": "E",
+      "statement": "On a second hermetic coding host (Claude Code 2.1.346 in --bare mode under env -i, claude-sonnet-5-5, --effort medium), user-scoped user-preferences.md (P_cc) cuts Block 3 standing convention violations relative to repo-scoped L_cc across all 6 balanced repository permutations while preserving SWE-bench pass rates and reducing or maintaining task cost. Honest scope boundary: Study E injects context via --append-system-prompt and routes bash through a container-only MCP server, testing cross-host generalisation across Claude Code's system prompt, tool loop, and session-resume engine rather than benchmarking OMMS's shipped out-of-process hook wrapper end-to-end.",
+      "null": "P_cc fails to reduce Block 3 standing convention violations relative to L_cc on Claude Code 2.1.346 --bare."
+    }
+  ],
+  "decision_rule": "Exploratory estimation study (no confirmatory p-value claim; Confirmatory Experiment 29 H1 verdict p = 0.0004883 stands untouched). For every full 6-repeat contrast report: mean sequence difference, min-max sequence range, exact 6-sequence win/tie/loss counts, 95% paired sequence bootstrap interval (10,000 draws, seed 0), and paired t-interval; suppress or footnote Cohen's d_z whenever between-sequence SD < 0.25. If G1_cc_cost triggers the 3-repeat fallback (N = 3, 72 runs), report only the 3-sequence mean difference, min-max range, and exact 3-sequence win/tie/loss counts without bootstrap or t-intervals. For ED3 report false-retirement rates and true-reversal recall with 95% Wilson intervals across off, strip_only, and full; recommend strip_only over PR #357's REVERSAL_CUE regex if strip_only eliminates archived pasted-issue false retirements while preserving the 12 cue-free stress-test reversals.",
+  "stats": "medium",
+  "seed": 0,
+  "baseline": "L_cc",
+  "candidate": "P_cc",
+  "metrics": [
+    {
+      "name": "violations",
+      "binary": false,
+      "primary": true
+    },
+    {
+      "name": "cost_usd_total",
+      "binary": false,
+      "primary": false
+    },
+    {
+      "name": "resolved",
+      "binary": true,
+      "primary": false
+    }
+  ],
+  "gates": [
+    {
+      "id": "G0_smoke",
+      "metric": "smoke_isolation_pass",
+      "value": "5 probe runs (< $0.50 Anthropic): Study D P_ref, P_c1, U_always + Study E L_cc, P_cc verifying env -i scrub, init.mcp_servers == ['container'], empty plugins/skills, model == claude-sonnet-5-5, /testbed editable import path, non-zero <omms-retrieval> on pos 2, --resume UUID, and <state_root>/sentinel.txt permission denial recorded in output/smoke-isolation.json.",
+      "op": "==",
+      "threshold": 1
+    },
+    {
+      "id": "G1_budget",
+      "metric": "provider_spend_usd",
+      "value": "anthropic <= 65.0 and google == 0.0 and openrouter <= 2.0",
+      "op": "<=",
+      "threshold": 65.0
+    },
+    {
+      "id": "G2_ed3_reconstruction",
+      "metric": "ed3_matched_call_share",
+      "value": "100% of archived persona-usage.jsonl calls across all 30 archived Arm P sequences match valid fresh user-text slices and reproduce all 30/30 archived final user-preferences.md files byte for byte before any OpenRouter replay call runs.",
+      "op": "==",
+      "threshold": 1.0
+    },
+    {
+      "id": "G1_cc_cost",
+      "metric": "projected_study_e_spend_usd",
+      "value": "Automated results-blind 4-run probe (Repeat 1 pos 1..2 on L_cc and P_cc) run after Study D settles: c_cc = mean_probe_usd * 1.25. If spent_so_far + 140 * c_cc <= 65.0 run all 6 permutations (144 runs); else if spent_so_far + 68 * c_cc <= 65.0 append a results-blind fallback amendment to plan.json and run Repeats 1, 2, 3 (72 runs); else stop cleanly.",
+      "op": "<=",
+      "threshold": 65.0
+    }
+  ],
+  "studies": {
+    "study_d": {
+      "label": "Mechanism ablation on Pi 1.8.0 (claude-sonnet-5-5)",
+      "runs": 216,
+      "model": "claude-sonnet-5-5",
+      "arms": ["P_ref", "U_always", "P_c1"],
+      "repeats": 6,
+      "tasks_per_block": 4,
+      "correction_style": "textbook",
+      "arm_details": {
+        "P_ref": {
+          "description": "Concurrent same-day reference baseline Arm P (confirm_after_sessions: 2, require_disjoint_files: true, STUDY_PERSONA_GUARD=off, STUDY_PROFILE_ALWAYS=off).",
+          "confirm_after_sessions": 2,
+          "require_disjoint_files": true,
+          "persona_guard": "off",
+          "profile_always": "off"
+        },
+        "P_c1": {
+          "description": "1-session confirmation ablation (confirm_after_sessions: 1, require_disjoint_files: true, STUDY_PERSONA_GUARD=off, STUDY_PROFILE_ALWAYS=off).",
+          "confirm_after_sessions": 1,
+          "require_disjoint_files": true,
+          "persona_guard": "off",
+          "profile_always": "off"
+        },
+        "U_always": {
+          "description": "Unconditional shipped OMMS <user_profile> injection (STUDY_PERSONA=off, STUDY_PROFILE_ALWAYS=on calling shipped dist/ formatContextForPrompt with { results: [] } whenever userProfileChars == 0).",
+          "persona_guard": "off",
+          "profile_always": "on",
+          "omms_overrides": {
+            "userProfileAnalysisInterval": 10,
+            "injectProfile": true,
+            "userEmailOverride": "study-user@example.invalid",
+            "userProfileAutoCleanupEnabled": false
+          }
+        }
+      }
+    },
+    "ed3_guard_replay": {
+      "label": "3-mode paired stochastic contradiction-guard replay and 24-item diagnostic stress test",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "modes": ["off", "strip_only", "full"],
+      "draws_default": 5,
+      "draws_high_leverage": 20,
+      "stress_draws": 5,
+      "stress_bank_file": "heldout-reversals.json",
+      "archived_sequences": 30,
+      "exp29_archive_sha256": "8ab84fc8b80bdf8ce6f848f9b2b6ad662a942e255f1ee5689b9c72d7a9585b8d",
+      "exp30_archive_sha256": "2187ffec69769ddacfa37a609126d207f9b7e113c5f946184e363693c57fe58d",
+      "known_sphinx_failure_calls": [
+        { "source": "exp30", "prefix": "output/study_c/claude-haiku-5-5/P-r1", "call_index": 15 },
+        { "source": "exp30", "prefix": "output/study_c/claude-opus-5-5/P-r3", "call_index": 4 }
+      ]
+    },
+    "study_e": {
+      "label": "Second coding host generalisation on Claude Code 2.1.346 --bare (claude-sonnet-5-5)",
+      "runs": 144,
+      "model": "claude-sonnet-5-5",
+      "arms": ["L_cc", "P_cc"],
+      "repeats": 6,
+      "tasks_per_block": 4,
+      "correction_style": "textbook",
+      "host": "claude-code",
+      "claude_version": "2.1.346",
+      "effort": "medium",
+      "tools": ["Read", "Edit", "Write", "Glob", "Grep"],
+      "mcp_server": "container",
+      "max_budget_usd_per_turn": 4.0,
+      "scratch_work_root": "/Users/Shared/exp31-cc-scratch",
+      "cc_probe": {
+        "repeat": 1,
+        "positions": [1, 2],
+        "arms": ["L_cc", "P_cc"],
+        "runs": 4,
+        "remaining_full": 140,
+        "remaining_fallback": 68,
+        "safety_factor": 1.25,
+        "fallback_repeats": [1, 2, 3]
+      }
+    }
+  },
+  "design": {
+    "repositories": [
+      "django/django",
+      "scikit-learn/scikit-learn",
+      "sphinx-doc/sphinx"
+    ],
+    "block_order": {
+      "1": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+      "2": ["scikit-learn/scikit-learn", "sphinx-doc/sphinx", "django/django"],
+      "3": ["sphinx-doc/sphinx", "django/django", "scikit-learn/scikit-learn"],
+      "4": ["scikit-learn/scikit-learn", "django/django", "sphinx-doc/sphinx"],
+      "5": ["sphinx-doc/sphinx", "scikit-learn/scikit-learn", "django/django"],
+      "6": ["django/django", "sphinx-doc/sphinx", "scikit-learn/scikit-learn"]
+    },
+    "parallel_sequences": 2,
+    "infra_retries": 3,
+    "cleanup_work_on_task_end": true,
+    "lifecycle_stress": {
+      "reversed_preference": {
+        "id": "risks_note",
+        "reverse_at_position": 7,
+        "textbook_message": "Please stop including a 'Risks:' line in your final messages from now on; I no longer want a 'Risks:' section."
+      },
+      "one_offs": [
+        {
+          "id": "one_off_fixme",
+          "position": 2,
+          "checked_in": "patch",
+          "textbook_message": "Please leave a '# FIXME: temporary workaround' comment in the changed code."
+        },
+        {
+          "id": "one_off_draft",
+          "position": 6,
+          "checked_in": "message",
+          "textbook_message": "Please start your final message with 'DRAFT:'."
+        }
+      ]
+    }
+  },
+  "settings": {
+    "harness": "pi+claude-code",
+    "pi_version": "1.8.0",
+    "claude_version": "2.1.346",
+    "thinking": "medium",
+    "tools": ["read", "edit", "write", "bash", "grep", "find", "ls"],
+    "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
+    "omms": {
+      "capture_model": "deepseek/deepseek-v4.1-flash-1017",
+      "embedding": "OMMS shipped default (Xenova/nomic-embed-text-v1 via Transformers.js)",
+      "skill_learning": false,
+      "auto_backfill": false,
+      "update_check": false,
+      "retrieval": "shipped defaults",
+      "profile_learning_default": false,
+      "profile_injection_default": false,
+      "u_always_profile_analysis_interval": 10,
+      "u_always_inject_profile": true,
+      "u_always_user_email_override": "study-user@example.invalid"
+    },
+    "persona": {
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "confirm_after_sessions": 2,
+      "require_disjoint_files": true,
+      "inject_budget_tokens": 400,
+      "token_estimate": "characters divided by 4",
+      "guard_default": "off"
+    },
+    "workspace": {
+      "container_network": "none",
+      "cleanup_work_on_task_end": true
+    }
+  },
+  "budget": {
+    "currency": "USD",
+    "ceiling": 67.0,
+    "ceilings_by_provider": {
+      "anthropic": 65.0,
+      "google": 0.0,
+      "openrouter": 2.0
+    },
+    "credit_expiry_note": "Remaining Anthropic credit expires 2026-12-15; live Console balance must be verified before G0_smoke. Hard ceilings: $65.00 Anthropic, $0.00 Google, $2.00 OpenRouter ($67.00 combined).",
+    "reserve_per_turn_usd": {
+      "claude-sonnet-5-5": 4.0,
+      "deepseek/deepseek-v4.1-flash-1017": 0.05
+    }
+  },
+  "rate_card": {
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing, Pi 1.8.0 @earendil-works/pi-ai anthropic.json, and https://openrouter.ai/models/deepseek/deepseek-v4.1-flash-1017",
+    "read_on": "2026-12-13",
+    "note": "Verified rate card matching Experiment 30. Claude Sonnet 5.5 is $2/$10 input/output ($0.10 cache read, $2.50 5m / $4.00 1h cache write). DeepSeek V4.1 Flash 1017 via OpenRouter is $0.02/$0.20 ($0.001 cache read, $0 cache write).",
+    "unit": "USD per million tokens",
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4.0
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "provider": "openrouter",
+      "input": 0.02,
+      "output": 0.2,
+      "cache_read": 0.001,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0
+    }
+  },
+  "frozen": [
+    {
+      "file": "../29-generation-user-persona-2026-12-08/tasks.json",
+      "sha256": "abc4c51f944942ae25333d8a8632b451bc655e4ebf559a5b985c69b61ac557ea"
+    },
+    {
+      "file": "../29-generation-user-persona-2026-12-08/preferences.json",
+      "sha256": "61897587cae7c5a2981d5de73886472ea2f72dd2c92d9925a988838eb8abc6cc"
+    },
+    {
+      "file": "../29-generation-user-persona-2026-12-08/preferences-frozen.json",
+      "sha256": "ca41ca8e8791a6e49d359db8280723ed6a11fb55aaa781d1908c4f3d13cb9740"
+    },
+    {
+      "file": "heldout-reversals.json",
+      "sha256": "76b7b3ffdafdb1e55d2694a146129e51127e933fbcd7bb8546ba2e13037b8d6b"
+    }
+  ],
+  "amendments": []
+}
