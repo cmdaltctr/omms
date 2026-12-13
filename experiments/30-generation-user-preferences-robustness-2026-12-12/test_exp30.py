@@ -1103,3 +1103,17 @@ def test_pr357_grade_rejects_missing_rows_and_preserves_unchanged_grades_on_fail
     ns_regrade = run30.argparse.Namespace(study="all", predictions=preds, out=grades_path, meta=meta_path, workers=1, resume=False)
     assert run30.cmd_grade(PLAN, ns_regrade) == 2
     assert json.loads(grades_path.read_text(encoding="utf-8"))[key] is True
+
+    # Once a fresh scoped regrade succeeds, omitted predictions within that study are pruned while other studies survive
+    omitted = "study_a/claude-sonnet-5-5/U/r2|django__django-11133"
+    other = "study_b/claude-sonnet-5-5/P/r1|django__django-11133"
+    grades_path.write_text(json.dumps({key: True, omitted: True, other: True}), encoding="utf-8")
+    monkeypatch.setattr(
+        run30.subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, stdout="___EVAL_STARTED___\n", stderr=""),
+    )
+    ns_scoped = run30.argparse.Namespace(study="study_a", predictions=preds, out=grades_path, meta=meta_path, workers=1, resume=False)
+    assert run30.cmd_grade(PLAN, ns_scoped) == 0
+    pruned = json.loads(grades_path.read_text(encoding="utf-8"))
+    assert key in pruned and other in pruned and omitted not in pruned

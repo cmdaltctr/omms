@@ -197,8 +197,27 @@ describe("Experiment 30 study-extension", () => {
       ]);
     }
 
-    // Unrelated negation ("Fix this without mocks.") must NOT authorise contradicting Summary or Risks
+    // Unrelated negation ("Fix this without mocks.") and upper-bound phrasing ("no more than three bullets") must NOT authorise contradictions
     expect(guardContradictions([{ contradicts: "p5" }, { contradicts: "p6" }], ["Fix this without mocks."], knownItems)).toEqual([]);
+    expect(
+      guardContradictions(
+        [{ contradicts: "p6" }],
+        ["Please wrap up with a 'Summary:' section containing no more than three bullets."],
+        knownItems,
+      ),
+    ).toEqual([]);
+
+    // Paraphrased preference with no shared literal keyword still allows an explicit developer reversal
+    const paraphrasedItems = [
+      { id: "p5", text: "Note any caveats or fallout before signing off.", state: "confirmed" as const, support: 3 },
+    ];
+    expect(
+      guardContradictions(
+        [{ contradicts: "p5" }],
+        ["Please stop adding the 'Risks:' section from now on."],
+        paraphrasedItems,
+      ),
+    ).toEqual([{ contradicts: "p5" }]);
 
     // Respect longer backtick fences, unclosed fences, and lazy blockquote continuations
     const nestedFenceAndLazyQuote = [

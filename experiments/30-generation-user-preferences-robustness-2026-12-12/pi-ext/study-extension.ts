@@ -37,7 +37,7 @@ const USER_PROFILE_BLOCK = /<user_profile>[\s\S]*?<\/user_profile>/g;
 const QUOTED_XML_BLOCK = /<(issue|problem_statement|bug|error|traceback|quote)\b[^>]*>[\s\S]*?<\/\1>/gi;
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
 const REVERSAL_CUE =
-  /\b(?:stop|don't|do not|no longer|no more|never|drop|remove|exclude|leave out|forget|scratch|omit|skip|cease|quit|disable|turn off|revert|instead of|changed my mind|change my mind|without|not\s+(?:anymore|want|need|include|add|use|start|end))\b/i;
+  /\b(?:stop|don't|do not|no longer|no more(?!\s+than\b)|never|drop|remove|exclude|leave out|forget|scratch|omit|skip|cease|quit|disable|turn off|revert|instead of|changed my mind|change my mind|not\s+(?:anymore|want|need|include|add|use|start|end))\b/i;
 const STOP_WORDS = new Set([
   "with",
   "from",
@@ -135,7 +135,7 @@ export function buildGuardedLearningPrompt(items: PersonaItem[], userTexts: stri
   ].join("\n");
 }
 
-/** Drop spurious single-turn contradictions unless the developer's unquoted prose explicitly reverses that specific preference. */
+/** Drop spurious single-turn contradictions unless the developer's unquoted prose explicitly reverses a preference. */
 export function guardContradictions(
   modelItems: ModelItem[],
   userTexts: string[],
@@ -151,16 +151,22 @@ export function guardContradictions(
     return modelItems.filter((item) => !("contradicts" in item));
   }
   const byId = new Map(knownItems.map((item) => [item.id, item]));
+  const matchesTarget = (target: PersonaItem): boolean => {
+    const keywords = itemKeywords(target.text);
+    return (
+      keywords.length > 0 &&
+      reversalUnits.some((unit) => {
+        const low = unit.toLowerCase();
+        return keywords.some((kw) => low.includes(kw));
+      })
+    );
+  };
+  const anyKnownNamed = knownItems.some(matchesTarget);
   return modelItems.filter((item) => {
     if (!("contradicts" in item)) return true;
     const target = byId.get(item.contradicts);
-    if (!target) return true;
-    const keywords = itemKeywords(target.text);
-    if (keywords.length === 0) return true;
-    return reversalUnits.some((unit) => {
-      const low = unit.toLowerCase();
-      return keywords.some((kw) => low.includes(kw));
-    });
+    if (!target || !anyKnownNamed) return true;
+    return matchesTarget(target);
   });
 }
 

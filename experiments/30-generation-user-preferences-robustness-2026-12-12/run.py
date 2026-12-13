@@ -1231,7 +1231,17 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
     except InfraError as error:
         return fail(f"Grading aborted on container error: {error}")
     with _grade_file_lock(out_path):
-        final_grades, _ = _read_grade_state()
+        final_grades, final_fps = _read_grade_state()
+        if not resume:
+            in_scope = (
+                (lambda k: True) if study_filter == "all" else (lambda k: k.startswith(f"{study_filter}/"))
+            )
+            pruned_grades = {k: v for k, v in final_grades.items() if not in_scope(k) or k in wanted}
+            pruned_fps = {k: v for k, v in final_fps.items() if not in_scope(k) or k in wanted}
+            if pruned_grades != final_grades or pruned_fps != final_fps:
+                write_atomic(out_path, json.dumps(dict(sorted(pruned_grades.items())), indent=2) + "\n")
+                write_atomic(fp_path, json.dumps(dict(sorted(pruned_fps.items())), indent=2) + "\n")
+                final_grades = pruned_grades
     passed = sum(1 for k in wanted if final_grades.get(k))
     print(f"Graded {len(wanted)} predictions ({passed}/{len(wanted)} resolved) -> {out_path.name}")
     return 0
