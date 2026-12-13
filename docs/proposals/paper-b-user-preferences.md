@@ -1,5 +1,7 @@
 # Do learned user preferences carry across repositories in AI coding agents?
 
+> **Historical pre-registration proposal record (frozen 2026-12-11).** This v3.1 document is preserved as the pre-freeze design proposal (`6a02654aa8d3690fa0b1d06f8f9b488e6235e154`), registered on OSF at `https://osf.io/jzfpq` on `2026-12-11T14:34:37Z` (with post-freeze operational Amendments A7 and A8 approved on OSF on `2026-12-12T18:33:36Z`; confirmatory results in [`experiments/29-generation-user-persona-2026-12-08/report.md`](../../experiments/29-generation-user-persona-2026-12-08/report.md)). Only H1 and E1–E8 in [`preregistration.md`](../../experiments/29-generation-user-persona-2026-12-08/preregistration.md) are registered confirmatory estimands. Subsequent unregistered exploratory studies are specified separately in [`paper-b-followup-user-preferences.md`](./paper-b-followup-user-preferences.md) (Experiment 30: Studies A, B and C) and [`paper-b-conclusion-user-preferences.md`](./paper-b-conclusion-user-preferences.md) (Experiment 31: Studies D and E).
+
 Status: research proposal, version 3.1 (updated 2026-12-09 after pre-freeze methodological review and 4-patch / 4-message construct rebalance, Amendments A5 and A6). It replaces the November draft and version 2 of Paper B. It stands alone without Paper A's harness, cost ledger or task windows. The governing pre-freeze files ([preregistration.md](../../experiments/29-generation-user-persona-2026-12-08/preregistration.md), [protocol.md](../../experiments/29-generation-user-persona-2026-12-08/protocol.md), [plan.json](../../experiments/29-generation-user-persona-2026-12-08/plan.json) and the Experiment 29 scripts) are synced to Amendment A6 and remain unfrozen until final collaborator sign-off and OSF deposit before any main run starts. The build is the archived OpenSpec change `add-persona-study-experiment` (folder and internal helper scripts keep the earlier `persona` prefix for repository continuity; the mechanism, Markdown file `user-preferences.md`, and prompt tag `<user-preferences>` all use **learned user preferences**).
 
 ## 1. The paper in one page
@@ -281,7 +283,7 @@ Everything lives under `experiments/29-generation-user-persona-2026-12-08/` with
 - **Implicit preference mining from silent user code edits.**
 - **Human-participant field study** (requires ethics approval and longitudinal telemetry).
 - **Subtle stylistic or architectural preferences** that modern frontier models already obey by default or rarely trigger without deep codebase review.
-- **Other agent hosts** (Claude Code, OpenCode and Antigravity) and **shipped OMMS integration** (deferred until Experiment 29 answers whether cross-repository preference files pay off).
+- **Other agent hosts** (Claude Code, OpenCode and Antigravity) and **shipped OMMS integration** (deferred in the confirmatory Experiment 29 registration; evaluated separately as an unregistered exploratory study on Claude Code `--bare` in [`paper-b-conclusion-user-preferences.md`](./paper-b-conclusion-user-preferences.md)).
 
 ## 12. Venue and open access
 
