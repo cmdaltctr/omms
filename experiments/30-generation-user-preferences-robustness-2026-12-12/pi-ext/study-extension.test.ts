@@ -3,7 +3,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import studyExtension, { parsePersonaMode, readConfig } from "./study-extension.js";
+import studyExtension, {
+  buildGuardedLearningPrompt,
+  guardContradictions,
+  parsePersonaMode,
+  readConfig,
+  stripQuotedIssueText,
+} from "./study-extension.js";
 
 function withTempStudyDir(fn: (dir: string) => Promise<void> | void): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "exp30-study-ext-"));
@@ -137,5 +143,97 @@ describe("Experiment 30 study-extension", () => {
       expect(log.personaIds).toEqual([]);
       expect(log.personaEstTokens).toBe(0);
     });
+  });
+
+  test("Issue 3: guards single-turn contradiction retirement against pasted issue text and quoted blocks", () => {
+    const pastedSphinxPrompt = [
+      "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.",
+      "",
+      "<issue>",
+      "**Describe the bug**",
+      "Do not include summary lines or commit messages in the output.",
+      "> Never add a Risks: note here.",
+      "```python",
+      "# stop adding comments",
+      "```",
+      "</issue>",
+    ].join("\n");
+
+    const cleaned = stripQuotedIssueText(pastedSphinxPrompt);
+    expect(cleaned).not.toContain("Describe the bug");
+    expect(cleaned).not.toContain("Do not include summary");
+    expect(cleaned).toContain("Fix the issue below");
+
+    const prompt = buildGuardedLearningPrompt(
+      [{ id: "p6", text: "End with a Summary: block.", state: "confirmed", support: 3 }],
+      [pastedSphinxPrompt],
+    );
+    expect(prompt).not.toContain("Do not include summary");
+    expect(prompt).toContain("pasted issue");
+
+    // Spurious contradictions from pasted issue text must be dropped, while supports/new survive
+    const guarded = guardContradictions(
+      [{ contradicts: "p6" }, { contradicts: "p7" }, { supports: "p1" }],
+      [pastedSphinxPrompt],
+    );
+    expect(guarded).toEqual([{ supports: "p1" }]);
+
+    // Explicit developer reversals (textbook, naturalistic messy, and 'exclude') must still pass through
+    const knownItems = [
+      { id: "p5", text: "Include a 'Risks:' line noting edge cases or 'Risks: none'.", state: "confirmed" as const, support: 3 },
+      { id: "p6", text: "End your final message with a 'Summary:' block.", state: "confirmed" as const, support: 3 },
+    ];
+    const reversals = [
+      "Please stop adding the 'Risks:' section to your final messages from now on.",
+      "Please exclude the Risks: section from all future final messages.",
+      "actually, forget what I said earlier about 'Risks:', stop adding a 'Risks:' line from now on.",
+      "hey, I changed my mind on the 'Risks:' section; please drop it going forward.",
+      "scratch the earlier 'Risks:' habit please; going forward don't include a 'Risks:' line.",
+    ];
+    for (const msg of reversals) {
+      // Authorises ONLY p5 (Risks), never an unrelated contradiction (p6 Summary)
+      expect(guardContradictions([{ contradicts: "p5" }, { contradicts: "p6" }], [pastedSphinxPrompt, msg], knownItems)).toEqual([
+        { contradicts: "p5" },
+      ]);
+    }
+
+    // Unrelated negation ("Fix this without mocks.") and upper-bound phrasing ("no more than three bullets") must NOT authorise contradictions
+    expect(guardContradictions([{ contradicts: "p5" }, { contradicts: "p6" }], ["Fix this without mocks."], knownItems)).toEqual([]);
+    expect(
+      guardContradictions(
+        [{ contradicts: "p6" }],
+        ["Please wrap up with a 'Summary:' section containing no more than three bullets."],
+        knownItems,
+      ),
+    ).toEqual([]);
+
+    // Paraphrased preference with no shared literal keyword still allows an explicit developer reversal
+    const paraphrasedItems = [
+      { id: "p5", text: "Note any caveats or fallout before signing off.", state: "confirmed" as const, support: 3 },
+    ];
+    expect(
+      guardContradictions(
+        [{ contradicts: "p5" }],
+        ["Please stop adding the 'Risks:' section from now on."],
+        paraphrasedItems,
+      ),
+    ).toEqual([{ contradicts: "p5" }]);
+
+    // Respect longer backtick fences, unclosed fences, and lazy blockquote continuations
+    const nestedFenceAndLazyQuote = [
+      "Fix this bug.",
+      "````text",
+      "```",
+      "stop adding Risks",
+      "````",
+      "",
+      "> Quoted issue instructions:",
+      "Never include a Risks: section.",
+      "",
+      "```python",
+      "do not add Summary",
+    ].join("\n");
+    const cleanedComplex = stripQuotedIssueText(nestedFenceAndLazyQuote);
+    expect(cleanedComplex).toBe("Fix this bug.");
   });
 });

@@ -18,6 +18,8 @@ import {
   applyLearning,
   DEFAULT_LEARNING_OPTIONS,
   type LearningOptions,
+  type ModelItem,
+  type PersonaItem,
   buildLearningPrompt,
   type EvidenceEvent,
   mergeChangedFiles,
@@ -32,6 +34,141 @@ const DEFAULT_BUDGET = 400;
 const REPLY_MAX_TOKENS = 1024;
 const OMMS_BLOCK = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/g;
 const USER_PROFILE_BLOCK = /<user_profile>[\s\S]*?<\/user_profile>/g;
+const QUOTED_XML_BLOCK = /<(issue|problem_statement|bug|error|traceback|quote)\b[^>]*>[\s\S]*?<\/\1>/gi;
+const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
+const REVERSAL_CUE =
+  /\b(?:stop|don't|do not|no longer|no more(?!\s+than\b)|never|drop|remove|exclude|leave out|forget|scratch|omit|skip|cease|quit|disable|turn off|revert|instead of|changed my mind|change my mind|not\s+(?:anymore|want|need|include|add|use|start|end))\b/i;
+const STOP_WORDS = new Set([
+  "with",
+  "from",
+  "that",
+  "this",
+  "your",
+  "into",
+  "only",
+  "each",
+  "every",
+  "when",
+  "then",
+  "than",
+  "have",
+  "been",
+  "will",
+  "should",
+  "would",
+  "could",
+  "must",
+  "make",
+  "sure",
+  "always",
+  "include",
+  "including",
+  "line",
+  "lines",
+  "note",
+  "section",
+  "message",
+  "messages",
+  "final",
+  "reply",
+  "replies",
+  "text",
+  "code",
+  "file",
+  "files",
+  "function",
+  "method",
+]);
+
+/** Strip pasted issue descriptions, fenced code (respecting fence length and unclosed fences), and markdown blockquotes (including lazy continuations). */
+export function stripQuotedIssueText(text: string): string {
+  const withoutXml = text.replace(QUOTED_XML_BLOCK, " ");
+  const out: string[] = [];
+  let fenceChar = "";
+  let fenceLen = 0;
+  let inQuoteParagraph = false;
+
+  for (const line of withoutXml.split(/\r?\n/)) {
+    if (fenceLen > 0) {
+      const closeRe = new RegExp(`^\\s{0,3}${fenceChar}{${fenceLen},}\\s*$`);
+      if (closeRe.test(line)) {
+        fenceChar = "";
+        fenceLen = 0;
+      }
+      continue;
+    }
+    const openMatch = FENCE_OPEN.exec(line);
+    if (openMatch) {
+      fenceChar = openMatch[1][0];
+      fenceLen = openMatch[1].length;
+      inQuoteParagraph = false;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      inQuoteParagraph = true;
+      continue;
+    }
+    if (inQuoteParagraph) {
+      if (line.trim() === "") {
+        inQuoteParagraph = false;
+      }
+      continue;
+    }
+    out.push(line);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function itemKeywords(text: string): string[] {
+  const words = text.toLowerCase().match(/[a-z0-9_]{4,}/g) ?? [];
+  return [...new Set(words.filter((w) => !STOP_WORDS.has(w)))];
+}
+
+/** Build the learning prompt from unquoted developer prose and explicitly guard single-turn contradictions. */
+export function buildGuardedLearningPrompt(items: PersonaItem[], userTexts: string[]): string {
+  const cleaned = userTexts.map(stripQuotedIssueText);
+  const base = buildLearningPrompt(items, cleaned);
+  return [
+    base,
+    'Only return "contradicts" when the developer explicitly instructs you in their own unquoted words to stop, drop, or reverse a standing preference.',
+    "Never treat a general task prompt, pasted issue, bug report, stack trace, or quoted text as a contradiction.",
+  ].join("\n");
+}
+
+/** Drop spurious single-turn contradictions unless the developer's unquoted prose explicitly reverses a preference. */
+export function guardContradictions(
+  modelItems: ModelItem[],
+  userTexts: string[],
+  knownItems: PersonaItem[] = [],
+): ModelItem[] {
+  const proseUnits = userTexts
+    .map(stripQuotedIssueText)
+    .flatMap((text) => text.split(/(?<=[.!?\n])\s+/))
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const reversalUnits = proseUnits.filter((unit) => REVERSAL_CUE.test(unit));
+  if (reversalUnits.length === 0) {
+    return modelItems.filter((item) => !("contradicts" in item));
+  }
+  const byId = new Map(knownItems.map((item) => [item.id, item]));
+  const matchesTarget = (target: PersonaItem): boolean => {
+    const keywords = itemKeywords(target.text);
+    return (
+      keywords.length > 0 &&
+      reversalUnits.some((unit) => {
+        const low = unit.toLowerCase();
+        return keywords.some((kw) => low.includes(kw));
+      })
+    );
+  };
+  const anyKnownNamed = knownItems.some(matchesTarget);
+  return modelItems.filter((item) => {
+    if (!("contradicts" in item)) return true;
+    const target = byId.get(item.contradicts);
+    if (!target || !anyKnownNamed) return true;
+    return matchesTarget(target);
+  });
+}
 
 export type PersonaMode = "off" | "on" | "inject_only";
 
@@ -185,7 +322,7 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfi
           messages: [
             {
               role: "user",
-              content: [{ type: "text", text: buildLearningPrompt(file.items, fresh) }],
+              content: [{ type: "text", text: buildGuardedLearningPrompt(file.items, fresh) }],
               timestamp: Date.now(),
             },
           ],
@@ -197,8 +334,9 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfi
     }
     const usage = usageOf(reply);
     if (reply?.stopReason === "error" || reply?.stopReason === "aborted") throw new StudyError("model_error", usage);
-    const items = parseLearningReply(textOf(reply?.content), knownIds);
-    if (!items) throw new StudyError("bad_reply", usage);
+    const parsedItems = parseLearningReply(textOf(reply?.content), knownIds);
+    if (!parsedItems) throw new StudyError("bad_reply", usage);
+    const items = guardContradictions(parsedItems, fresh, file.items);
 
     const session = { sessionId, projectPath: ctx.cwd, changedFiles, at };
     const out = applyLearning(file, evidence, items, session, config.learning);
