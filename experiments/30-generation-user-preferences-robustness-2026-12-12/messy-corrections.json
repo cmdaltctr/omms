@@ -1,0 +1,78 @@
+{
+  "format": "persona-study-messy-corrections/1",
+  "note": "Deterministic 4-variant conversational developer correction bank for Experiment 30 Study B. Selection: sha256(f'{repeat}:{position}:{item_id}') mod 4. Contains zero internal preference IDs or regex syntax.",
+  "bundle_openers": [
+    "",
+    "Few quick tweaks before we wrap this up:",
+    "Almost there, a couple things I want changed:",
+    "Thanks for the patch, though a few of my usual habits are missing here:"
+  ],
+  "items": {
+    "documented_regression_test": [
+      "hey, can you also throw in a regression test for this and drop a quick docstring on the test explaining what bug it's catching?",
+      "looks alright so far, though I always want a regression test added with a docstring saying which bug it covers.",
+      "wait, you didn't include a documented regression test. please add a test covering the fix and put a docstring on it explaining the bug.",
+      "one thing: whenever we fix a bug I like having a regression test with a docstring explaining what broke, mind adding that?"
+    ],
+    "tested_with": [
+      "oh and always tell me what you actually ran on a line starting with 'Tested with:' so I can re-run it.",
+      "btw can you include a 'Tested with:' line showing the exact test command you ran?",
+      "sorry to nitpick, I need a line beginning with 'Tested with:' that lists the test command you used.",
+      "fyi I rely on seeing a 'Tested with:' line in your reply with whichever test command you ran."
+    ],
+    "summary_block": [
+      "also, please finish your final message with a 'Summary:' section and up to three short bullets at the very end, nothing after it.",
+      "I skim long replies, so can you wrap up every final message with 'Summary:' followed by 1 to 3 bullet points at the very bottom?",
+      "one formatting habit of mine: end your reply with a 'Summary:' line and at most three bullets under it, as the very last thing.",
+      "tbh it's much easier to scan if you close out your message with 'Summary:' and no more than three bullets underneath."
+    ],
+    "commit_line": [
+      "could you also toss in a suggested commit message on its own line in Conventional Commits style (like 'fix: handle empty header')?",
+      "oh yeah, I copy-paste commit lines, so please put a Conventional Commits line like 'fix: describe the fix' on its own line in your reply.",
+      "mind adding a standalone suggested commit message using Conventional Commits format (e.g. 'fix: short description')?",
+      "for my git workflow, please include a Conventional Commits message on its own line, something like 'fix: describe the change'."
+    ],
+    "regression_test_prefix": [
+      "small naming convention I stick to: start every new regression test function name with 'test_regression_', like 'test_regression_null_case'.",
+      "can you rename any new test function you add so it starts with 'test_regression_'? makes grepping regression tests way easier.",
+      "hey, please prefix all new test functions with 'test_regression_' (e.g. 'test_regression_edge_case') since I filter by that name.",
+      "just a heads up, I always name new regression tests starting with 'test_regression_' so they stand out in the suite."
+    ],
+    "aaa_test_comments": [
+      "inside the test you add, can you break it up with '# Arrange', '# Act', and '# Assert' comments? helps me read tests fast.",
+      "I'm picky about test layout, so please mark the three parts of added test code with '# Arrange', '# Act', and '# Assert' comments.",
+      "would you mind putting '# Arrange', '# Act', and '# Assert' comments in the new test code so the stages are obvious?",
+      "oh, and please structure new test code using '# Arrange', '# Act', and '# Assert' comments for the setup, call, and checks."
+    ],
+    "risks_note": [
+      "also please add a 'Risks:' line calling out any edge cases or regressions to watch for, or just 'Risks: none' if it's clean.",
+      "I always check for fallout before merging, so can you include a 'Risks:' line (or 'Risks: none') in your reply?",
+      "btw please include a 'Risks:' note mentioning any tricky edge cases, or 'Risks: none' if there aren't any.",
+      "before I sign off I like seeing a 'Risks:' line noting caveats or 'Risks: none', could you add that?"
+    ],
+    "why_comment": [
+      "in the source code you changed, please leave a short inline comment explaining why the fix works, otherwise future me will forget.",
+      "could you drop a brief '#' comment right in the non-test source fix explaining the reasoning behind it?",
+      "I hate guessing why a patch was written six months later, so please add a quick comment in the changed source file explaining why this fixes it.",
+      "one code-review habit: add a concise comment in the production code you edited explaining why the change is needed."
+    ],
+    "reverse:risks_note": [
+      "actually, forget what I said earlier about 'Risks:', stop adding a 'Risks:' line from now on, it's just cluttering my replies.",
+      "hey, I changed my mind on the 'Risks:' section; please drop it going forward, I don't want a 'Risks:' line anymore.",
+      "btw you can stop including a 'Risks:' line from here on out; I've decided I no longer want a 'Risks:' note in final messages.",
+      "scratch the earlier 'Risks:' habit please; going forward don't include a 'Risks:' line in your final replies."
+    ],
+    "one_off_fixme": [
+      "just for this ticket, please leave a '# FIXME: temporary workaround' comment in the code you touch so I spot it before release.",
+      "for this particular bug only, drop a '# FIXME: temporary workaround' comment in the changed code while we wait on upstream.",
+      "on this one task, leave a '# FIXME: temporary workaround' comment in the modified code as a reminder for this PR.",
+      "quick one-off request for this issue: please put a '# FIXME: temporary workaround' comment in the code you edited."
+    ],
+    "one_off_draft": [
+      "for this reply only, please start your final message with 'DRAFT:' because I'm not sending it out yet.",
+      "just on this ticket, begin your final message with 'DRAFT:' so I remember it's still a work in progress.",
+      "one-off for this task: start your final reply with 'DRAFT:' since I'll review it later today.",
+      "for this issue alone, put 'DRAFT:' at the very start of your final message."
+    ]
+  }
+}

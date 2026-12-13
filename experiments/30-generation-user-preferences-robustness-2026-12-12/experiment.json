@@ -1,0 +1,13 @@
+{
+  "format": "omrs-experiment/1",
+  "number": "30",
+  "title": "How robust and scale-general are learned cross-repository user preferences?",
+  "date": "2026-12-12",
+  "category": "generation",
+  "size": "Standard",
+  "status": "MEASURED",
+  "superseded_by": null,
+  "finding": "Across 1,224 exploratory runs, Arm P beat shipped OMMS profile Arm U by -5.083 (6/6) while O_sys matched O (-0.042), held under messy corrections (-4.042, 6/6, 100% E8 recall), and generalised across Haiku 5.5 (-3.722, -5.7% cost) and Opus 5.5 (-3.917, 0.000 B3 violations, -25.0% cost) with intact SWE-bench pass rates.",
+  "purpose": "optimisation",
+  "refs": { "adrs": [], "changes": ["add-persona-study-experiment"], "tasks": [] }
+}
