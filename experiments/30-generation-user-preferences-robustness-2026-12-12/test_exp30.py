@@ -1037,15 +1037,69 @@ def test_issue2_standalone_opus_rejects_stale_provisional_and_fallback_resume(tm
     amended = json.loads(plan_file.read_text(encoding="utf-8"))
     assert run30.has_opus_fallback_amendment(amended) is True
 
-    # Clean-tree gate allows plan.json only when allow_plan_json=True
+    # Clean-tree gate allows plan.json strictly when diff is ONLY the appended fallback amendment (not settings edits)
     repo = tmp_path / "repo"
     exp = repo / "experiments" / "30-test"
     exp.mkdir(parents=True)
     _git(["init"], repo)
     (exp / "experiment.json").write_text('{"status":"ACTIVE"}\n', encoding="utf-8")
-    (exp / "plan.json").write_text('{"amendments":[]}\n', encoding="utf-8")
+    (exp / "plan.json").write_text('{"settings":{"task_prompt":"v1"},"amendments":[]}\n', encoding="utf-8")
     _git(["add", "."], repo)
     _git(["commit", "-m", "chore: init"], repo)
-    (exp / "plan.json").write_text('{"amendments":[{"approved_opus_repeats":[1,2,3]}]}\n', encoding="utf-8")
+    (exp / "plan.json").write_text(
+        '{"settings":{"task_prompt":"v1"},"amendments":[{"approved_opus_repeats":[1,2,3]}]}\n', encoding="utf-8"
+    )
     assert run30.check_pre_run_clean_tree(repo, exp) is not None
     assert run30.check_pre_run_clean_tree(repo, exp, allow_plan_json=True) is None
+    # An unrelated settings edit alongside the fallback amendment MUST be rejected
+    (exp / "plan.json").write_text(
+        '{"settings":{"task_prompt":"tampered"},"amendments":[{"approved_opus_repeats":[1,2,3]}]}\n', encoding="utf-8"
+    )
+    assert run30.check_pre_run_clean_tree(repo, exp, allow_plan_json=True) is not None
+
+
+def test_pr357_grade_rejects_missing_rows_and_preserves_unchanged_grades_on_failure(tmp_path: Path, monkeypatch):
+    """PR #357 review: default grade rejects predictions with no rows.jsonl; failed regrade keeps unchanged grades."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    preds = out_dir / "predictions.jsonl"
+    preds.write_text(
+        json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r1", "model_patch": "diff"})
+        + "\n",
+        encoding="utf-8",
+    )
+    # Default predictions without rows.jsonl must be rejected (zero committed rows)
+    ns_default = run30.argparse.Namespace(study="all", predictions=None, out=out_dir / "grades.json", meta=out_dir / "meta.json", workers=1, resume=True)
+    assert run30.cmd_grade(PLAN, ns_default) == 2
+
+    # Unchanged grades must survive if non-resume regrading fails on a container error
+    key = "study_a/claude-sonnet-5-5/U/r1|django__django-11133"
+    grades_path = out_dir / "grades.json"
+    fp_path = out_dir / "grades.fingerprints.json"
+    grades_path.write_text(json.dumps({key: True}), encoding="utf-8")
+    fp_path.write_text(json.dumps({key: hashlib.sha256(b"diff").hexdigest()}), encoding="utf-8")
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(
+        json.dumps(
+            {
+                "django__django-11133": {
+                    "instance_id": "django__django-11133",
+                    "repo": "django/django",
+                    "base_commit": "abc",
+                    "test_patch": "diff --git a/tests/t.py b/tests/t.py\n",
+                    "FAIL_TO_PASS": "[]",
+                    "PASS_TO_PASS": "[]",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def boom(*a, **kw):
+        raise subprocess.TimeoutExpired(cmd="docker", timeout=1)
+
+    monkeypatch.setattr(run30.subprocess, "run", boom)
+    ns_regrade = run30.argparse.Namespace(study="all", predictions=preds, out=grades_path, meta=meta_path, workers=1, resume=False)
+    assert run30.cmd_grade(PLAN, ns_regrade) == 2
+    assert json.loads(grades_path.read_text(encoding="utf-8"))[key] is True

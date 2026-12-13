@@ -442,8 +442,42 @@ def verify_frozen_inputs(plan: dict, here: Path = HERE) -> str | None:
     return None
 
 
+def _plan_diff_is_only_fallback_amendment(repo_root: Path, plan_rel: str, plan_path: Path) -> bool:
+    """True when working-tree plan.json differs from HEAD strictly by appended automated G2_opus_probe fallback amendment(s)."""
+    committed_raw = git(["show", f"HEAD:{plan_rel}"], repo_root)
+    if committed_raw is None or not plan_path.is_file():
+        return False
+    try:
+        committed = json.loads(committed_raw)
+        current = json.loads(plan_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    cur_amendments = current.get("amendments")
+    base_amendments = committed.get("amendments") or []
+    if not isinstance(cur_amendments, list) or len(cur_amendments) <= len(base_amendments):
+        return False
+    if cur_amendments[: len(base_amendments)] != base_amendments:
+        return False
+    added = cur_amendments[len(base_amendments) :]
+    if not all(
+        isinstance(e, dict)
+        and (
+            "approved_opus_repeats" in e
+            or "Automated G2_opus_probe budget fallback" in str(e.get("summary", ""))
+        )
+        for e in added
+    ):
+        return False
+    stripped = dict(current)
+    if "amendments" in committed:
+        stripped["amendments"] = base_amendments
+    else:
+        stripped.pop("amendments", None)
+    return stripped == committed
+
+
 def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE, *, allow_plan_json: bool = False) -> str | None:
-    """Require a committed clean git tree (allowing only experiment.json, plus plan.json after automated fallback amendment)."""
+    """Require a committed clean git tree (allowing experiment.json, plus plan.json strictly for an appended fallback amendment)."""
     status = git(["status", "--porcelain"], repo_root)
     if status is None:
         return "Could not read git status. Run from a committed git worktree."
@@ -452,8 +486,9 @@ def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE, *, allow_plan_j
     except ValueError:
         exp_rel = "."
     allowed = {f"{exp_rel}/experiment.json"}
-    if allow_plan_json:
-        allowed.add(f"{exp_rel}/plan.json")
+    plan_rel = f"{exp_rel}/plan.json"
+    if allow_plan_json and _plan_diff_is_only_fallback_amendment(repo_root, plan_rel, here / "plan.json"):
+        allowed.add(plan_rel)
     dirty: list[str] = []
     for line in status.splitlines():
         if not line.strip():
@@ -1054,10 +1089,10 @@ def _grade_file_lock(out_path: Path):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _committed_gradable_keys(rows_path: Path) -> set[tuple[str, str]] | None:
-    """Return committed (run_id, instance_id) pairs for ok/agent_error rows, or None if rows.jsonl does not exist."""
+def _committed_gradable_keys(rows_path: Path) -> set[tuple[str, str]]:
+    """Return committed (run_id, instance_id) pairs for ok/agent_error rows (empty set if rows.jsonl is absent)."""
     if not rows_path.is_file():
-        return None
+        return set()
     committed: set[tuple[str, str]] = set()
     for line in rows_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
@@ -1109,31 +1144,29 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
 
     with _grade_file_lock(out_path):
         existing_grades, existing_fps = _read_grade_state()
-        if resume:
-            grades = dict(existing_grades)
-            fps = dict(existing_fps)
-        elif study_filter == "all":
-            grades, fps = {}, {}
-        else:
-            grades = {k: v for k, v in existing_grades.items() if not k.startswith(f"{study_filter}/")}
-            fps = {k: v for k, v in existing_fps.items() if not k.startswith(f"{study_filter}/")}
+        grades = dict(existing_grades)
+        fps = dict(existing_fps)
 
-        todo = [
-            (k, v)
-            for k, v in wanted.items()
-            if k not in grades or (k in fps and fps[k] != _patch_fp(v))
-        ]
-        # Evict any stale grades/fingerprints for keys being re-evaluated before Docker runs,
-        # so a timeout or container error never leaves an old passing grade published.
+        if resume:
+            todo = [
+                (k, v)
+                for k, v in wanted.items()
+                if k not in grades or (k in fps and fps[k] != _patch_fp(v))
+            ]
+        else:
+            todo = list(wanted.items())
+
+        # Evict only stale grades whose patch fingerprint actually changed (so unchanged grades survive
+        # if Docker fails on the first container, while modified patches never retain an old passing grade).
         evicted = False
-        for k, _ in todo:
-            if k in grades:
-                grades.pop(k, None)
-                evicted = True
-            if k in fps:
+        for k, v in todo:
+            if k in fps and fps[k] != _patch_fp(v):
+                if k in grades:
+                    grades.pop(k, None)
+                    evicted = True
                 fps.pop(k, None)
                 evicted = True
-        if evicted or (not resume and existing_grades):
+        if evicted:
             write_atomic(out_path, json.dumps(dict(sorted(grades.items())), indent=2) + "\n")
             write_atomic(fp_path, json.dumps(dict(sorted(fps.items())), indent=2) + "\n")
 
@@ -1187,10 +1220,11 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
             for key, resolved, fp in pool.map(eval_one, todo):
                 with _grade_file_lock(out_path):
                     cur_grades, cur_fps = _read_grade_state()
+                    if key in cur_grades:
+                        cur_grades.pop(key, None)
+                        write_atomic(out_path, json.dumps(dict(sorted(cur_grades.items())), indent=2) + "\n")
                     cur_fps[key] = fp
                     cur_grades[key] = resolved
-                    # Write fingerprint before grade; stale grade was evicted before eval_one,
-                    # so an interrupted write can never pair a stale grade with a new fingerprint.
                     write_atomic(fp_path, json.dumps(dict(sorted(cur_fps.items())), indent=2) + "\n")
                     write_atomic(out_path, json.dumps(dict(sorted(cur_grades.items())), indent=2) + "\n")
                     grades = cur_grades
@@ -1651,6 +1685,8 @@ def main(argv: list[str] | None = None) -> int:
     if lock is None:
         return fail("Another runner is already running on this output folder.")
     with lock:
+        runlib.recover_trailing_jsonl(OUTPUT_DIR / "rows.jsonl")
+        runlib.recover_trailing_jsonl(OUTPUT_DIR / "predictions.jsonl")
         if args.command == "run":
             opus_reps: list[int] | None = None
             if args.opus_repeats is not None:

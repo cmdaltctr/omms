@@ -178,15 +178,43 @@ describe("Experiment 30 study-extension", () => {
     );
     expect(guarded).toEqual([{ supports: "p1" }]);
 
-    // Explicit developer reversals (textbook and naturalistic messy) must still pass through
+    // Explicit developer reversals (textbook, naturalistic messy, and 'exclude') must still pass through
+    const knownItems = [
+      { id: "p5", text: "Include a 'Risks:' line noting edge cases or 'Risks: none'.", state: "confirmed" as const, support: 3 },
+      { id: "p6", text: "End your final message with a 'Summary:' block.", state: "confirmed" as const, support: 3 },
+    ];
     const reversals = [
       "Please stop adding the 'Risks:' section to your final messages from now on.",
+      "Please exclude the Risks: section from all future final messages.",
       "actually, forget what I said earlier about 'Risks:', stop adding a 'Risks:' line from now on.",
       "hey, I changed my mind on the 'Risks:' section; please drop it going forward.",
       "scratch the earlier 'Risks:' habit please; going forward don't include a 'Risks:' line.",
     ];
     for (const msg of reversals) {
-      expect(guardContradictions([{ contradicts: "p5" }], [pastedSphinxPrompt, msg])).toEqual([{ contradicts: "p5" }]);
+      // Authorises ONLY p5 (Risks), never an unrelated contradiction (p6 Summary)
+      expect(guardContradictions([{ contradicts: "p5" }, { contradicts: "p6" }], [pastedSphinxPrompt, msg], knownItems)).toEqual([
+        { contradicts: "p5" },
+      ]);
     }
+
+    // Unrelated negation ("Fix this without mocks.") must NOT authorise contradicting Summary or Risks
+    expect(guardContradictions([{ contradicts: "p5" }, { contradicts: "p6" }], ["Fix this without mocks."], knownItems)).toEqual([]);
+
+    // Respect longer backtick fences, unclosed fences, and lazy blockquote continuations
+    const nestedFenceAndLazyQuote = [
+      "Fix this bug.",
+      "````text",
+      "```",
+      "stop adding Risks",
+      "````",
+      "",
+      "> Quoted issue instructions:",
+      "Never include a Risks: section.",
+      "",
+      "```python",
+      "do not add Summary",
+    ].join("\n");
+    const cleanedComplex = stripQuotedIssueText(nestedFenceAndLazyQuote);
+    expect(cleanedComplex).toBe("Fix this bug.");
   });
 });
