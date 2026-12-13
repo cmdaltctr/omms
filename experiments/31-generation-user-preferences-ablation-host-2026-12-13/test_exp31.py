@@ -789,3 +789,29 @@ def test_audit_cc_bash_commands(sum31, tmp_path: Path):
     assert audit["ran_test_cmd"] is True
     assert audit["test_command_count"] == 3
     assert len(audit["test_commands"]) == 3
+
+
+def test_lifecycle_stress_messages_and_summarise_cli():
+    rules = _load_local("exp29_rules_test", E29 / "rules.py")
+    runlib = _load_local("exp29_runlib_test", E29 / "runlib.py")
+
+    plan = json.loads((E31 / "plan.json").read_text(encoding="utf-8"))
+    prefs = rules.load_preferences(E29 / "preferences.json")
+    stress = plan["design"]["lifecycle_stress"]
+    for pos in range(1, 13):
+        _, events, msg = runlib.turn2_directives(
+            pos, ["tested_with", "risks_note"], stress, prefs, rules.correction_message
+        )
+        if pos == 2:
+            assert "one_off_fixme" in events and "FIXME" in msg
+        elif pos == 6:
+            assert "one_off_draft" in events and "DRAFT:" in msg
+        elif pos == 7:
+            assert "reverse:risks_note" in events and "Risks:" in msg
+    proc = subprocess.run(
+        [sys.executable, str(E31 / "summarise.py"), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import sqlite3
@@ -28,7 +29,17 @@ for p in (str(EXP29_DIR), str(HERE)):
         sys.path.insert(0, p)
 
 import runlib  # noqa: E402
-import summarise as s29  # noqa: E402
+
+
+def _load_exp29_summarise():
+    spec = importlib.util.spec_from_file_location("exp29_summarise", EXP29_DIR / "summarise.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+s29 = _load_exp29_summarise()
 
 EXP29_ARCHIVE = (
     Path.home()

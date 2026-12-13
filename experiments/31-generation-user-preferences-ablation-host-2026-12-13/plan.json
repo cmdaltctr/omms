@@ -189,20 +189,20 @@
       "reversed_preference": {
         "id": "risks_note",
         "reverse_at_position": 7,
-        "textbook_message": "Please stop including a 'Risks:' line in your final messages from now on; I no longer want a 'Risks:' section."
+        "message": "Please stop including a 'Risks:' line in your final messages from now on; I no longer want a 'Risks:' section."
       },
       "one_offs": [
         {
           "id": "one_off_fixme",
           "position": 2,
           "checked_in": "patch",
-          "textbook_message": "Please leave a '# FIXME: temporary workaround' comment in the changed code."
+          "message": "Please leave a '# FIXME: temporary workaround' comment in the changed code."
         },
         {
           "id": "one_off_draft",
           "position": 6,
           "checked_in": "message",
-          "textbook_message": "Please start your final message with 'DRAFT:'."
+          "message": "Please start your final message with 'DRAFT:'."
         }
       ]
     }
@@ -294,5 +294,13 @@
       "sha256": "76b7b3ffdafdb1e55d2694a146129e51127e933fbcd7bb8546ba2e13037b8d6b"
     }
   ],
-  "amendments": []
+  "amendments": [
+    {
+      "id": "A1",
+      "date": "2026-12-13",
+      "timing": "early-study-d-infra-fix-results-blind",
+      "outcomes_inspected": false,
+      "summary": "Renamed design.lifecycle_stress message keys from textbook_message to message to match runlib.turn2_directives after KeyError at positions 2 and 6 in Repeat 1; reset partial Study D Repeat 1 output while preserving spend ledgers and completed ED3 outputs."
+    }
+  ]
 }
