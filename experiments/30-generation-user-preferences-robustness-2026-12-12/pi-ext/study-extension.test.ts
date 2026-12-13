@@ -3,7 +3,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import studyExtension, { parsePersonaMode, readConfig } from "./study-extension.js";
+import studyExtension, {
+  buildGuardedLearningPrompt,
+  guardContradictions,
+  parsePersonaMode,
+  readConfig,
+  stripQuotedIssueText,
+} from "./study-extension.js";
 
 function withTempStudyDir(fn: (dir: string) => Promise<void> | void): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "exp30-study-ext-"));
@@ -137,5 +143,50 @@ describe("Experiment 30 study-extension", () => {
       expect(log.personaIds).toEqual([]);
       expect(log.personaEstTokens).toBe(0);
     });
+  });
+
+  test("Issue 3: guards single-turn contradiction retirement against pasted issue text and quoted blocks", () => {
+    const pastedSphinxPrompt = [
+      "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.",
+      "",
+      "<issue>",
+      "**Describe the bug**",
+      "Do not include summary lines or commit messages in the output.",
+      "> Never add a Risks: note here.",
+      "```python",
+      "# stop adding comments",
+      "```",
+      "</issue>",
+    ].join("\n");
+
+    const cleaned = stripQuotedIssueText(pastedSphinxPrompt);
+    expect(cleaned).not.toContain("Describe the bug");
+    expect(cleaned).not.toContain("Do not include summary");
+    expect(cleaned).toContain("Fix the issue below");
+
+    const prompt = buildGuardedLearningPrompt(
+      [{ id: "p6", text: "End with a Summary: block.", state: "confirmed", support: 3 }],
+      [pastedSphinxPrompt],
+    );
+    expect(prompt).not.toContain("Do not include summary");
+    expect(prompt).toContain("pasted issue");
+
+    // Spurious contradictions from pasted issue text must be dropped, while supports/new survive
+    const guarded = guardContradictions(
+      [{ contradicts: "p6" }, { contradicts: "p7" }, { supports: "p1" }],
+      [pastedSphinxPrompt],
+    );
+    expect(guarded).toEqual([{ supports: "p1" }]);
+
+    // Explicit developer reversals (textbook and naturalistic messy) must still pass through
+    const reversals = [
+      "Please stop adding the 'Risks:' section to your final messages from now on.",
+      "actually, forget what I said earlier about 'Risks:', stop adding a 'Risks:' line from now on.",
+      "hey, I changed my mind on the 'Risks:' section; please drop it going forward.",
+      "scratch the earlier 'Risks:' habit please; going forward don't include a 'Risks:' line.",
+    ];
+    for (const msg of reversals) {
+      expect(guardContradictions([{ contradicts: "p5" }], [pastedSphinxPrompt, msg])).toEqual([{ contradicts: "p5" }]);
+    }
   });
 });

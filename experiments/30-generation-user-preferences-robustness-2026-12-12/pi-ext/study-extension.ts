@@ -18,6 +18,8 @@ import {
   applyLearning,
   DEFAULT_LEARNING_OPTIONS,
   type LearningOptions,
+  type ModelItem,
+  type PersonaItem,
   buildLearningPrompt,
   type EvidenceEvent,
   mergeChangedFiles,
@@ -32,6 +34,39 @@ const DEFAULT_BUDGET = 400;
 const REPLY_MAX_TOKENS = 1024;
 const OMMS_BLOCK = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/g;
 const USER_PROFILE_BLOCK = /<user_profile>[\s\S]*?<\/user_profile>/g;
+const QUOTED_XML_BLOCK = /<(issue|problem_statement|bug|error|traceback|quote)\b[^>]*>[\s\S]*?<\/\1>/gi;
+const FENCED_CODE_BLOCK = /(```|~~~)[\s\S]*?\1/g;
+const BLOCKQUOTE_LINE = /^\s*>.*$/gm;
+const REVERSAL_CUE =
+  /\b(?:stop|don't|do not|no longer|never|drop|remove|forget|scratch|omit|skip|revert|instead of|changed my mind|change my mind|without|not\s+(?:anymore|want|need|include|add|use|start|end))\b/i;
+
+/** Strip pasted issue descriptions, fenced code, and markdown quotes so only the developer's own prose remains. */
+export function stripQuotedIssueText(text: string): string {
+  return text
+    .replace(QUOTED_XML_BLOCK, " ")
+    .replace(FENCED_CODE_BLOCK, " ")
+    .replace(BLOCKQUOTE_LINE, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Build the learning prompt from unquoted developer prose and explicitly guard single-turn contradictions. */
+export function buildGuardedLearningPrompt(items: PersonaItem[], userTexts: string[]): string {
+  const cleaned = userTexts.map(stripQuotedIssueText);
+  const base = buildLearningPrompt(items, cleaned);
+  return [
+    base,
+    'Only return "contradicts" when the developer explicitly instructs you in their own unquoted words to stop, drop, or reverse a standing preference.',
+    "Never treat a general task prompt, pasted issue, bug report, stack trace, or quoted text as a contradiction.",
+  ].join("\n");
+}
+
+/** Drop spurious single-turn contradictions when the developer's own unquoted prose contains no reversal cue. */
+export function guardContradictions(modelItems: ModelItem[], userTexts: string[]): ModelItem[] {
+  const hasReversal = userTexts.map(stripQuotedIssueText).some((text) => REVERSAL_CUE.test(text));
+  if (hasReversal) return modelItems;
+  return modelItems.filter((item) => !("contradicts" in item));
+}
 
 export type PersonaMode = "off" | "on" | "inject_only";
 
@@ -185,7 +220,7 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfi
           messages: [
             {
               role: "user",
-              content: [{ type: "text", text: buildLearningPrompt(file.items, fresh) }],
+              content: [{ type: "text", text: buildGuardedLearningPrompt(file.items, fresh) }],
               timestamp: Date.now(),
             },
           ],
@@ -197,8 +232,9 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfi
     }
     const usage = usageOf(reply);
     if (reply?.stopReason === "error" || reply?.stopReason === "aborted") throw new StudyError("model_error", usage);
-    const items = parseLearningReply(textOf(reply?.content), knownIds);
-    if (!items) throw new StudyError("bad_reply", usage);
+    const parsedItems = parseLearningReply(textOf(reply?.content), knownIds);
+    if (!parsedItems) throw new StudyError("bad_reply", usage);
+    const items = guardContradictions(parsedItems, fresh);
 
     const session = { sessionId, projectPath: ctx.cwd, changedFiles, at };
     const out = applyLearning(file, evidence, items, session, config.learning);

@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import math
@@ -440,8 +442,8 @@ def verify_frozen_inputs(plan: dict, here: Path = HERE) -> str | None:
     return None
 
 
-def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE) -> str | None:
-    """Require a committed clean git tree (allowing only experiment.json status update during a run)."""
+def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE, *, allow_plan_json: bool = False) -> str | None:
+    """Require a committed clean git tree (allowing only experiment.json, plus plan.json after automated fallback amendment)."""
     status = git(["status", "--porcelain"], repo_root)
     if status is None:
         return "Could not read git status. Run from a committed git worktree."
@@ -450,6 +452,8 @@ def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE) -> str | None:
     except ValueError:
         exp_rel = "."
     allowed = {f"{exp_rel}/experiment.json"}
+    if allow_plan_json:
+        allowed.add(f"{exp_rel}/plan.json")
     dirty: list[str] = []
     for line in status.splitlines():
         if not line.strip():
@@ -687,12 +691,12 @@ class Run:
 
     def write_row(self, row: dict, patch: str | None) -> None:
         with self.rows_lock:
+            append_line(OUTPUT_DIR / "rows.jsonl", row)
             if patch is not None:
                 append_line(
                     OUTPUT_DIR / "predictions.jsonl",
                     {"instance_id": row["instance_id"], "model_name_or_path": row["run_id"], "model_patch": patch},
                 )
-            append_line(OUTPUT_DIR / "rows.jsonl", row)
 
 
 def turn(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: str) -> dict:
@@ -1029,19 +1033,58 @@ def load_swebench_eval_meta(plan: dict, needed_ids: set[str], meta_path: Path) -
     return meta
 
 
+_GRADE_THREAD_LOCKS_GUARD = threading.Lock()
+_GRADE_THREAD_LOCKS: dict[str, threading.Lock] = {}
+
+
+@contextlib.contextmanager
+def _grade_file_lock(out_path: Path):
+    """Serialize grade+fingerprint updates across both threads and separate processes."""
+    lock_path = out_path.resolve().with_name(f"{out_path.name}.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_key = str(lock_path)
+    with _GRADE_THREAD_LOCKS_GUARD:
+        tlock = _GRADE_THREAD_LOCKS.setdefault(lock_key, threading.Lock())
+    with tlock:
+        with lock_path.open("a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _committed_gradable_keys(rows_path: Path) -> set[tuple[str, str]] | None:
+    """Return committed (run_id, instance_id) pairs for ok/agent_error rows, or None if rows.jsonl does not exist."""
+    if not rows_path.is_file():
+        return None
+    committed: set[tuple[str, str]] = set()
+    for line in rows_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("status") in ("ok", "agent_error") and row.get("run_id") and row.get("instance_id"):
+            committed.add((row["run_id"], row["instance_id"]))
+    return committed
+
+
 def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
     """Grade all saved Experiment 30 predictions locally in --network none Kiri Docker ($0)."""
-    if getattr(args, "predictions", None) is None:
+    using_default_preds = getattr(args, "predictions", None) is None
+    if using_default_preds:
         reconcile_predictions(OUTPUT_DIR)
     preds_path = getattr(args, "predictions", None) or (OUTPUT_DIR / "predictions.jsonl")
     if not preds_path.exists():
         return fail(f"{preds_path.name} is missing. Run the runner first.")
     out_path = getattr(args, "out", None) or (OUTPUT_DIR / "grades.json")
     study_filter = getattr(args, "study", "all")
+    committed = _committed_gradable_keys(OUTPUT_DIR / "rows.jsonl") if using_default_preds else None
     raw = [json.loads(line) for line in preds_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     wanted: dict[str, dict] = {}
     for entry in raw:
         rid, iid = entry["model_name_or_path"], entry["instance_id"]
+        if committed is not None and (rid, iid) not in committed:
+            continue
         if study_filter == "all" or rid.startswith(f"{study_filter}/"):
             wanted[f"{rid}|{iid}"] = entry
     if not wanted:
@@ -1055,26 +1098,44 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
 
     resume = getattr(args, "resume", True)
     fp_path = out_path.with_name(f"{out_path.stem}.fingerprints.json")
-    existing_grades: dict[str, bool] = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
-    existing_fps: dict[str, str] = json.loads(fp_path.read_text(encoding="utf-8")) if fp_path.exists() else {}
-    if resume:
-        grades = dict(existing_grades)
-        fps = dict(existing_fps)
-    elif study_filter == "all":
-        grades, fps = {}, {}
-    else:
-        grades = {k: v for k, v in existing_grades.items() if not k.startswith(f"{study_filter}/")}
-        fps = {k: v for k, v in existing_fps.items() if not k.startswith(f"{study_filter}/")}
 
     def _patch_fp(pred: dict) -> str:
         return hashlib.sha256((pred.get("model_patch") or "").encode("utf-8")).hexdigest()
 
-    todo = [
-        (k, v)
-        for k, v in wanted.items()
-        if k not in grades or (k in fps and fps[k] != _patch_fp(v))
-    ]
-    write_lock = threading.Lock()
+    def _read_grade_state() -> tuple[dict[str, bool], dict[str, str]]:
+        g = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
+        f = json.loads(fp_path.read_text(encoding="utf-8")) if fp_path.exists() else {}
+        return g, f
+
+    with _grade_file_lock(out_path):
+        existing_grades, existing_fps = _read_grade_state()
+        if resume:
+            grades = dict(existing_grades)
+            fps = dict(existing_fps)
+        elif study_filter == "all":
+            grades, fps = {}, {}
+        else:
+            grades = {k: v for k, v in existing_grades.items() if not k.startswith(f"{study_filter}/")}
+            fps = {k: v for k, v in existing_fps.items() if not k.startswith(f"{study_filter}/")}
+
+        todo = [
+            (k, v)
+            for k, v in wanted.items()
+            if k not in grades or (k in fps and fps[k] != _patch_fp(v))
+        ]
+        # Evict any stale grades/fingerprints for keys being re-evaluated before Docker runs,
+        # so a timeout or container error never leaves an old passing grade published.
+        evicted = False
+        for k, _ in todo:
+            if k in grades:
+                grades.pop(k, None)
+                evicted = True
+            if k in fps:
+                fps.pop(k, None)
+                evicted = True
+        if evicted or (not resume and existing_grades):
+            write_atomic(out_path, json.dumps(dict(sorted(grades.items())), indent=2) + "\n")
+            write_atomic(fp_path, json.dumps(dict(sorted(fps.items())), indent=2) + "\n")
 
     def eval_one(pair: tuple[str, dict]) -> tuple[str, bool, str]:
         key, pred = pair
@@ -1124,14 +1185,20 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
     try:
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
             for key, resolved, fp in pool.map(eval_one, todo):
-                with write_lock:
-                    grades[key] = resolved
-                    fps[key] = fp
-                    write_atomic(out_path, json.dumps(dict(sorted(grades.items())), indent=2) + "\n")
-                    write_atomic(fp_path, json.dumps(dict(sorted(fps.items())), indent=2) + "\n")
+                with _grade_file_lock(out_path):
+                    cur_grades, cur_fps = _read_grade_state()
+                    cur_fps[key] = fp
+                    cur_grades[key] = resolved
+                    # Write fingerprint before grade; stale grade was evicted before eval_one,
+                    # so an interrupted write can never pair a stale grade with a new fingerprint.
+                    write_atomic(fp_path, json.dumps(dict(sorted(cur_fps.items())), indent=2) + "\n")
+                    write_atomic(out_path, json.dumps(dict(sorted(cur_grades.items())), indent=2) + "\n")
+                    grades = cur_grades
     except InfraError as error:
         return fail(f"Grading aborted on container error: {error}")
-    passed = sum(1 for k in wanted if grades.get(k))
+    with _grade_file_lock(out_path):
+        final_grades, _ = _read_grade_state()
+    passed = sum(1 for k in wanted if final_grades.get(k))
     print(f"Graded {len(wanted)} predictions ({passed}/{len(wanted)} resolved) -> {out_path.name}")
     return 0
 
@@ -1225,7 +1292,22 @@ def cmd_probe_creds() -> int:
     return 0
 
 
-def resolve_approved_opus_repeats(requested: list[int] | None, out_dir: Path = OUTPUT_DIR) -> tuple[list[int] | None, str | None]:
+def has_opus_fallback_amendment(plan: dict) -> bool:
+    """True when plan.json already records the automated G2_opus_probe 3-repeat fallback amendment."""
+    for entry in plan.get("amendments") or []:
+        if isinstance(entry, dict) and (
+            "approved_opus_repeats" in entry
+            or "Automated G2_opus_probe budget fallback" in str(entry.get("summary", ""))
+        ):
+            return True
+    return False
+
+
+def resolve_approved_opus_repeats(
+    requested: list[int] | None,
+    out_dir: Path = OUTPUT_DIR,
+    plan: dict | None = None,
+) -> tuple[list[int] | None, str | None]:
     """Enforce a recorded approved opus-probe-decision.json before standalone Stage 2 Opus runs."""
     dec_path = out_dir / "opus-probe-decision.json"
     if not dec_path.is_file():
@@ -1233,6 +1315,19 @@ def resolve_approved_opus_repeats(requested: list[int] | None, out_dir: Path = O
     dec = json.loads(dec_path.read_text(encoding="utf-8"))
     if dec.get("decision") not in ("full", "fallback_3_repeats"):
         return None, f"G2_opus_probe decision is '{dec.get('decision')}'; Stage 2 Opus is not approved."
+    if plan is not None:
+        non_opus_rows, _, stage2_started = _stage1_progress(plan, out_dir)
+        if (
+            not stage2_started
+            and dec.get("stage1_complete") is not True
+            and "stage1_non_opus_rows" in dec
+            and non_opus_rows > int(dec["stage1_non_opus_rows"])
+        ):
+            return (
+                None,
+                f"{dec_path.name} is a stale provisional approval (Stage 1 advanced from "
+                f"{dec['stage1_non_opus_rows']} to {non_opus_rows} rows). Re-run `run.py opus-decision` first.",
+            )
     approved = [int(r) for r in (dec.get("approved_repeats") or [])]
     if requested is None:
         return approved, None
@@ -1394,9 +1489,10 @@ def execute_stage(
     opus_repeats: list[int] | None,
     argv: list[str],
     skip_clean_tree: bool = False,
+    allow_plan_json: bool = False,
 ) -> int:
     if not skip_clean_tree:
-        if tree_err := check_pre_run_clean_tree(REPO_ROOT, HERE):
+        if tree_err := check_pre_run_clean_tree(REPO_ROOT, HERE, allow_plan_json=allow_plan_json):
             return fail(tree_err)
     if pin_err := verify_frozen_inputs(plan, HERE):
         return fail(pin_err)
@@ -1559,20 +1655,34 @@ def main(argv: list[str] | None = None) -> int:
             opus_reps: list[int] | None = None
             if args.opus_repeats is not None:
                 try:
-                    max_reps = int(plan["design"]["studies"]["study_c"]["repeats"])
+                    max_reps = int(plan["studies"]["study_c"]["repeats"])
                     opus_reps = parse_opus_repeats(args.opus_repeats, max_repeats=max_reps)
                 except ValueError as error:
                     return fail(str(error), 2)
             if args.stage == "study_c_opus":
-                opus_reps, dec_err = resolve_approved_opus_repeats(opus_reps, OUTPUT_DIR)
+                opus_reps, dec_err = resolve_approved_opus_repeats(opus_reps, OUTPUT_DIR, plan=plan)
                 if dec_err:
                     return fail(dec_err, 3 if "not approved" in dec_err else 2)
             return execute_stage(
-                args.stage, plan, resume=args.resume, limit=args.limit, opus_repeats=opus_reps, argv=argv
+                args.stage,
+                plan,
+                resume=args.resume,
+                limit=args.limit,
+                opus_repeats=opus_reps,
+                argv=argv,
+                allow_plan_json=(args.stage == "study_c_opus" and args.resume and has_opus_fallback_amendment(plan)),
             )
 
         if args.command == "full":
-            rc1 = execute_stage("stage1", plan, resume=args.resume, limit=None, opus_repeats=None, argv=argv)
+            rc1 = execute_stage(
+                "stage1",
+                plan,
+                resume=args.resume,
+                limit=None,
+                opus_repeats=None,
+                argv=argv,
+                allow_plan_json=(args.resume and has_opus_fallback_amendment(plan)),
+            )
             if rc1 != 0:
                 return rc1
             decision, reused = load_or_compute_opus_decision(plan, OUTPUT_DIR)
@@ -1585,11 +1695,9 @@ def main(argv: list[str] | None = None) -> int:
                 failed = decision.get("failed_probe_arms")
                 extra = f" Failed probe arms: {failed}; archive/amend before retrying." if failed else ""
                 return fail(f"G2_opus_probe incomplete: {decision['probe_runs_found']}/5 priced Opus probe rows.{extra}", 2)
-            skip_tree = False
-            if decision["decision"] == "fallback_3_repeats" and not reused:
+            if decision["decision"] == "fallback_3_repeats" and not has_opus_fallback_amendment(plan):
                 record_opus_fallback_amendment(PLAN_PATH, decision)
                 plan = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
-                skip_tree = True
             rc2 = execute_stage(
                 "study_c_opus",
                 plan,
@@ -1597,7 +1705,7 @@ def main(argv: list[str] | None = None) -> int:
                 limit=None,
                 opus_repeats=decision["approved_repeats"],
                 argv=argv,
-                skip_clean_tree=skip_tree,
+                allow_plan_json=has_opus_fallback_amendment(plan),
             )
             if rc2 != 0:
                 return rc2

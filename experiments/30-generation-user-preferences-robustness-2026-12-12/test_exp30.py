@@ -803,7 +803,8 @@ def test_cmd_grade_fingerprint_invalidation_and_timeout_handling(tmp_path: Path,
 
     monkeypatch.setattr(run30.subprocess, "run", fake_timeout)
     assert run30.cmd_grade(PLAN, ns) == 2
-    assert json.loads(grades_path.read_text(encoding="utf-8"))[key] is True
+    # Issue 1: stale passing grade for the old patch must be evicted when the modified patch times out
+    assert key not in json.loads(grades_path.read_text(encoding="utf-8"))
 
 
 def test_cli_validation_rejects_non_positive_limit_and_duplicate_opus_repeats():
@@ -873,3 +874,178 @@ def test_e7_does_not_count_negative_draft_rule_as_one_off_promotion(tmp_path: Pa
         out_dir,
     )
     assert res3["P"]["one_off_draft"]["confirmed_promotions"] == 1
+
+
+def test_issue1_write_row_commits_rows_first_and_grade_skips_orphan_predictions(tmp_path: Path, monkeypatch):
+    """Issue 1: write_row commits rows.jsonl before predictions.jsonl, and default grade skips uncommitted predictions."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    order: list[str] = []
+    real_append = run30.append_line
+
+    def spy_append(path: Path, value: dict) -> None:
+        order.append(path.name)
+        real_append(path, value)
+
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(run30, "append_line", spy_append)
+    run_obj = run30.Run(PLAN, FROZEN["preferences"], MESSY, {}, {}, set(), tmp_path / "cache", {})
+    row = {
+        "phase": "study_a",
+        "run_id": "study_a/claude-sonnet-5-5/U/r1",
+        "instance_id": "django__django-11133",
+        "status": "ok",
+    }
+    run_obj.write_row(row, "diff --git a/a.py b/a.py\n")
+    assert order == ["rows.jsonl", "predictions.jsonl"]
+
+    # Add an orphan prediction whose row ended in infra_error (or was never committed)
+    real_append(
+        out_dir / "predictions.jsonl",
+        {"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r2", "model_patch": "orphan"},
+    )
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(
+        json.dumps(
+            {
+                "django__django-11133": {
+                    "instance_id": "django__django-11133",
+                    "repo": "django/django",
+                    "base_commit": "abc",
+                    "test_patch": "diff --git a/tests/t.py b/tests/t.py\n",
+                    "FAIL_TO_PASS": "[]",
+                    "PASS_TO_PASS": "[]",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        run30.subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess(a[0], 0, stdout="___EVAL_STARTED___\n", stderr=""),
+    )
+    grades_path = out_dir / "grades.json"
+    ns = run30.argparse.Namespace(study="all", predictions=None, out=grades_path, meta=meta_path, workers=1, resume=True)
+    assert run30.cmd_grade(PLAN, ns) == 0
+    saved = json.loads(grades_path.read_text(encoding="utf-8"))
+    assert "study_a/claude-sonnet-5-5/U/r1|django__django-11133" in saved
+    assert "study_a/claude-sonnet-5-5/U/r2|django__django-11133" not in saved
+
+
+def test_issue1_concurrent_scoped_grading_merges_under_lock(tmp_path: Path, monkeypatch):
+    """Issue 1: overlapping scoped cmd_grade calls must merge results under file lock instead of clobbering."""
+    import threading
+
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    preds = out_dir / "predictions.jsonl"
+    preds.write_text(
+        "\n".join(
+            [
+                json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r1", "model_patch": "diff a"}),
+                json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_b/claude-sonnet-5-5/P/r1", "model_patch": "diff b"}),
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(
+        json.dumps(
+            {
+                "django__django-11133": {
+                    "instance_id": "django__django-11133",
+                    "repo": "django/django",
+                    "base_commit": "abc",
+                    "test_patch": "diff --git a/tests/t.py b/tests/t.py\n",
+                    "FAIL_TO_PASS": "[]",
+                    "PASS_TO_PASS": "[]",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    barrier = threading.Barrier(2)
+
+    def sync_run(*args, **kwargs):
+        barrier.wait(timeout=5)
+        return subprocess.CompletedProcess(args[0], 0, stdout="___EVAL_STARTED___\n", stderr="")
+
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(run30.subprocess, "run", sync_run)
+    grades_path = out_dir / "grades.json"
+    rcs: list[int] = []
+
+    def worker(study: str) -> None:
+        ns = run30.argparse.Namespace(study=study, predictions=preds, out=grades_path, meta=meta_path, workers=1, resume=False)
+        rcs.append(run30.cmd_grade(PLAN, ns))
+
+    t1 = threading.Thread(target=worker, args=("study_a",))
+    t2 = threading.Thread(target=worker, args=("study_b",))
+    t1.start()
+    t2.start()
+    t1.join(timeout=10)
+    t2.join(timeout=10)
+    assert rcs == [0, 0]
+    saved = json.loads(grades_path.read_text(encoding="utf-8"))
+    assert saved["study_a/claude-sonnet-5-5/U/r1|django__django-11133"] is True
+    assert saved["study_b/claude-sonnet-5-5/P/r1|django__django-11133"] is True
+
+
+def test_issue2_standalone_opus_rejects_stale_provisional_and_fallback_resume(tmp_path: Path):
+    """Issue 2: standalone study_c_opus rejects stale provisional approvals; clean-tree allows plan.json fallback amendment."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    # Provisional approval saved when 0 non-Opus Stage 1 rows existed
+    (out_dir / "opus-probe-decision.json").write_text(
+        json.dumps(
+            {
+                "decision": "full",
+                "approved_repeats": [1, 2, 3, 4, 5, 6],
+                "stage1_non_opus_rows": 0,
+                "stage1_complete": False,
+            }
+        ),
+        encoding="utf-8",
+    )
+    (out_dir / "rows.jsonl").write_text(
+        json.dumps({"phase": "study_a", "run_id": "study_a/claude-sonnet-5-5/U/r1", "model": "claude-sonnet-5-5", "position": 1})
+        + "\n",
+        encoding="utf-8",
+    )
+    reps, err = run30.resolve_approved_opus_repeats(None, out_dir, plan=PLAN)
+    assert reps is None and err and "provisional" in err.lower()
+
+    # Fallback amendment helper + clean-tree allow_plan_json
+    assert run30.has_opus_fallback_amendment(PLAN) is False
+    plan_copy = json.loads(json.dumps(PLAN))
+    plan_file = tmp_path / "plan.json"
+    plan_file.write_text(json.dumps(plan_copy, indent=2) + "\n", encoding="utf-8")
+    run30.record_opus_fallback_amendment(
+        plan_file,
+        {
+            "decision": "fallback_3_repeats",
+            "approved_repeats": [1, 2, 3],
+            "projected_full_usd": 170.0,
+            "projected_fallback_usd": 120.0,
+            "anthropic_ceiling": 165.0,
+            "spent_anthropic_usd": 40.0,
+            "mean_opus_probe_usd": 0.30,
+        },
+    )
+    amended = json.loads(plan_file.read_text(encoding="utf-8"))
+    assert run30.has_opus_fallback_amendment(amended) is True
+
+    # Clean-tree gate allows plan.json only when allow_plan_json=True
+    repo = tmp_path / "repo"
+    exp = repo / "experiments" / "30-test"
+    exp.mkdir(parents=True)
+    _git(["init"], repo)
+    (exp / "experiment.json").write_text('{"status":"ACTIVE"}\n', encoding="utf-8")
+    (exp / "plan.json").write_text('{"amendments":[]}\n', encoding="utf-8")
+    _git(["add", "."], repo)
+    _git(["commit", "-m", "chore: init"], repo)
+    (exp / "plan.json").write_text('{"amendments":[{"approved_opus_repeats":[1,2,3]}]}\n', encoding="utf-8")
+    assert run30.check_pre_run_clean_tree(repo, exp) is not None
+    assert run30.check_pre_run_clean_tree(repo, exp, allow_plan_json=True) is None
