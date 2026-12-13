@@ -416,3 +416,361 @@ def test_summarise_all_study_a_b_c_and_arm_u_db_audit(tmp_path: Path):
     assert summary["study_c"]["claude-opus-5-5"]["repeats"] == [1, 2, 3]
     assert (out_dir / "summary.json").is_file()
     assert (out_dir / "summary.md").is_file()
+
+
+def test_standalone_opus_run_enforces_recorded_probe_decision(tmp_path: Path, monkeypatch):
+    """Devin #1: standalone `run --stage study_c_opus` must enforce opus-probe-decision.json."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+
+    # Missing decision file -> refused
+    reps, err = run30.resolve_approved_opus_repeats(None, out_dir)
+    assert reps is None and err and "opus-probe-decision.json" in err
+
+    # Fallback decision approves [1, 2, 3]
+    (out_dir / "opus-probe-decision.json").write_text(
+        json.dumps({"decision": "fallback_3_repeats", "approved_repeats": [1, 2, 3]}), encoding="utf-8"
+    )
+    reps, err = run30.resolve_approved_opus_repeats(None, out_dir)
+    assert err is None and reps == [1, 2, 3]
+
+    # Explicit repeat outside approved set -> refused
+    reps_bad, err_bad = run30.resolve_approved_opus_repeats([1, 2, 4], out_dir)
+    assert reps_bad is None and err_bad and "4" in err_bad
+
+
+def test_load_or_compute_opus_decision_reuses_approved_decision_on_resume(tmp_path: Path):
+    """Devin #2: `full --resume` must reuse an already-approved opus-probe-decision.json."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    saved = {"decision": "full", "approved_repeats": [1, 2, 3, 4, 5, 6], "results_blind": True}
+    (out_dir / "opus-probe-decision.json").write_text(json.dumps(saved), encoding="utf-8")
+    # Even if spending-anthropic.json now reflects partial Stage 2 spend ($120), reuse saved approval
+    (out_dir / "spending-anthropic.json").write_text(
+        json.dumps({"limit": 165.0, "calls": {"a": 120.0}}), encoding="utf-8"
+    )
+    got = run30.load_or_compute_opus_decision(PLAN, out_dir)
+    assert got == saved
+
+
+def test_scoped_grade_preserves_other_studies_without_resume(tmp_path: Path, monkeypatch):
+    """Devin #3: `grade --study study_a` without --resume must not erase Study B/C grades."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    preds = out_dir / "predictions.jsonl"
+    preds.write_text(
+        json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r1", "model_patch": ""})
+        + "\n",
+        encoding="utf-8",
+    )
+    grades_path = out_dir / "grades.json"
+    grades_path.write_text(
+        json.dumps(
+            {
+                "study_a/claude-sonnet-5-5/U/r1|django__django-11133": True,
+                "study_b/claude-sonnet-5-5/P/r1|django__django-11133": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(
+        json.dumps(
+            {
+                "django__django-11133": {
+                    "instance_id": "django__django-11133",
+                    "repo": "django/django",
+                    "base_commit": "abc",
+                    "test_patch": "",
+                    "FAIL_TO_PASS": "[]",
+                    "PASS_TO_PASS": "[]",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    rc = run30.cmd_grade(
+        PLAN,
+        run30.argparse.Namespace(
+            study="study_a", predictions=preds, out=grades_path, meta=meta_path, workers=1, resume=False
+        ),
+    )
+    assert rc == 0
+    saved = json.loads(grades_path.read_text(encoding="utf-8"))
+    assert saved["study_a/claude-sonnet-5-5/U/r1|django__django-11133"] is False
+    assert saved["study_b/claude-sonnet-5-5/P/r1|django__django-11133"] is True
+
+
+def test_summarise_handles_relative_paths_and_separate_out_dir(tmp_path: Path, monkeypatch):
+    """Devin #5 & #6: relative paths must not crash as_uri(), and separate --out reads inputs beside rows."""
+    src_dir = tmp_path / "src_output"
+    dst_dir = tmp_path / "exported_summary"
+    src_dir.mkdir(parents=True)
+    standing = [p for p in FROZEN["preferences"] if p != "risks_note"]
+
+    u_data = src_dir / "study_a" / "claude-sonnet-5-5" / "U-r1" / "home" / ".omms" / "data"
+    u_data.mkdir(parents=True)
+    pconn = sqlite3.connect(u_data / "user-profiles.db")
+    pconn.execute(
+        "CREATE TABLE user_profiles (id TEXT, user_id TEXT, display_name TEXT, user_name TEXT, user_email TEXT, "
+        "profile_data TEXT, version INTEGER, created_at INTEGER, last_analyzed_at INTEGER, total_prompts_analyzed INTEGER, is_active BOOLEAN)"
+    )
+    pconn.execute(
+        "INSERT INTO user_profiles VALUES ('1','u@e.invalid','u','u','u@e.invalid',?,1,0,0,10,1)",
+        (json.dumps({"preferences": [{"description": "Keep tests"}], "patterns": [], "workflows": []}),),
+    )
+    pconn.commit()
+    pconn.close()
+
+    qconn = sqlite3.connect(u_data / "user-prompts.db")
+    qconn.execute("CREATE TABLE user_prompts (id TEXT, analyzed INTEGER)")
+    qconn.execute("INSERT INTO user_prompts VALUES ('1', 1)")
+    qconn.commit()
+    qconn.close()
+
+    exp29_rows = [_synthetic_row("main", "claude-sonnet-5-5", arm, 1, 9, standing[:2]) for arm in ("N", "M", "L", "P", "O")]
+    exp30_rows = [
+        _synthetic_row("study_a", "claude-sonnet-5-5", "U", 1, 9, standing[:4]),
+        _synthetic_row("study_a", "claude-sonnet-5-5", "O_sys", 1, 9, []),
+        *[_synthetic_row("study_b", "claude-sonnet-5-5", arm, 1, 9, standing[:1]) for arm in ("N", "M", "L", "P", "O")],
+    ]
+    (src_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in exp30_rows) + "\n", encoding="utf-8")
+    (src_dir / "grades.json").write_text(
+        json.dumps({"study_a/claude-sonnet-5-5/U/r1|sphinx-doc__sphinx-9": True}), encoding="utf-8"
+    )
+    e29_p = tmp_path / "exp29.jsonl"
+    e29_p.write_text("\n".join(json.dumps(r) for r in exp29_rows) + "\n", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    summary = sum30.summarise_all(
+        Path("src_output/rows.jsonl"),
+        Path("exported_summary"),
+        here=E30,
+        exp29_rows_path=e29_p,
+        exp29_grades_path=None,
+    )
+    assert summary["study_a"]["arm_u_profile_audit"]["sequences"]["1"]["total_learned_items"] == 1
+    assert summary["study_a"]["arm_u_profile_audit"]["sequences"]["1"]["prompts_recorded"] == 1
+    assert summary["study_a"]["e5_pass_rate"]["U"]["n_graded"] == 1
+    assert (dst_dir / "summary.json").is_file()
+
+
+def test_verify_frozen_inputs_checks_exact_runtime_paths(tmp_path: Path):
+    """CR 13: a decoy file with the same basename must not satisfy verify_frozen_inputs."""
+    decoy_dir = tmp_path / "decoy"
+    decoy_dir.mkdir()
+    decoy = decoy_dir / "messy-corrections.json"
+    decoy.write_text('{"decoy": true}\n', encoding="utf-8")
+    decoy_sha = hashlib.sha256(decoy.read_bytes()).hexdigest()
+    bad_plan = json.loads(json.dumps(PLAN))
+    bad_plan["frozen"] = [
+        {"file": str(decoy), "sha256": decoy_sha} if e["file"] == "messy-corrections.json" else e
+        for e in bad_plan["frozen"]
+    ]
+    err = run30.verify_frozen_inputs(bad_plan, E30)
+    assert err is not None and "messy-corrections.json" in err
+
+
+def test_clean_tree_gate_rejects_rename_into_experiment_json(tmp_path: Path):
+    """CR 14: a git rename plan.json -> experiment.json must fail the clean-tree gate."""
+    repo = tmp_path / "repo"
+    exp = repo / "experiments" / "30-test"
+    exp.mkdir(parents=True)
+    _git(["init"], repo)
+    (exp / "plan.json").write_text('{"v": 1}\n', encoding="utf-8")
+    _git(["add", "."], repo)
+    _git(["commit", "-m", "chore: init"], repo)
+    _git(["mv", "experiments/30-test/plan.json", "experiments/30-test/experiment.json"], repo)
+    err = run30.check_pre_run_clean_tree(repo, exp)
+    assert err is not None and "plan.json" in err
+
+
+def test_run_sequence_preserves_interrupted_and_terminal_failed_spend(tmp_path: Path, monkeypatch):
+    """CR 16, 17, 18: preserve spend across BudgetStop, check Docker health regardless of prefix, keep failed_usd on infra_error."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(run30, "RETRY_BACKOFF_SECONDS", (0.0, 0.0, 0.0))
+
+    seq = {
+        "phase": "study_a",
+        "model": "claude-sonnet-5-5",
+        "arm": "O_sys",
+        "repeat": 1,
+        "run_id": "study_a/claude-sonnet-5-5/O_sys/r1",
+        "correction_style": "textbook",
+        "extensions": [],
+        "dir": tmp_path / "seq",
+        "correction": True,
+        "tasks": [{"position": 1, "block": 1, "repo": "django/django", "task": WINDOWS["django/django"][0]}],
+    }
+
+    # 1. BudgetStop after Turn 1 spent $0.42 saves interrupted-usd.json; next terminal infra_error preserves it.
+    def budget_after_turn1(run_obj, seq_d, item, attempt, tally):
+        tally["usd"] += 0.42
+        raise run30.BudgetStop()
+
+    monkeypatch.setattr(run30, "run_task", budget_after_turn1)
+    run_obj1 = run30.Run(PLAN, FROZEN["preferences"], MESSY, {}, {}, set(), tmp_path / "cache", {})
+    with pytest.raises(run30.BudgetStop):
+        run30.run_sequence(run_obj1, seq)
+
+    # 2. Resume with a non-docker error while Docker is down -> raises DockerOutageStop (CR 17)
+    def pi_fail(run_obj, seq_d, item, attempt, tally):
+        tally["usd"] += 0.10
+        raise run30.InfraError("pi timed out after daemon died")
+
+    monkeypatch.setattr(run30, "run_task", pi_fail)
+    monkeypatch.setattr(run30, "docker_daemon_ready", lambda: False)
+    run_obj2 = run30.Run(PLAN, FROZEN["preferences"], MESSY, {}, {}, set(), tmp_path / "cache", {})
+    with pytest.raises(run30.DockerOutageStop):
+        run30.run_sequence(run_obj2, seq)
+
+    # 3. Resume with Docker up but persistent API error -> writes terminal infra_error with full failed_attempts spend (CR 18)
+    monkeypatch.setattr(run30, "docker_daemon_ready", lambda: True)
+    run_obj3 = run30.Run(PLAN, FROZEN["preferences"], MESSY, {}, {}, set(), tmp_path / "cache", {})
+    run30.run_sequence(run_obj3, seq)
+    rows = [json.loads(ln) for ln in (out_dir / "rows.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(rows) == 1
+    assert rows[0]["status"] == "infra_error"
+    max_attempts = PLAN["design"]["infra_retries"] + 1
+    assert rows[0]["cost_usd"]["failed_attempts"] == pytest.approx(0.42 + 2 * max_attempts * 0.10)
+
+
+def test_reconcile_predictions_recovers_agent_error_patches(tmp_path: Path):
+    """CR 19: reconcile_predictions must recover saved patches from agent_error rows as well as ok rows."""
+    out_dir = tmp_path / "output"
+    patch_file = out_dir / "artefacts" / "p.patch"
+    patch_file.parent.mkdir(parents=True)
+    patch_file.write_text("diff --git a/a.py b/a.py\n+x = 1\n", encoding="utf-8")
+    row = {
+        "status": "agent_error",
+        "run_id": "study_c/claude-opus-5-5/P/r1",
+        "instance_id": "django__django-11133",
+        "artefacts": {"patch_final": "output/artefacts/p.patch"},
+    }
+    (out_dir / "rows.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    assert run30.reconcile_predictions(out_dir) == 1
+    preds = [json.loads(ln) for ln in (out_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(preds) == 1 and preds[0]["model_name_or_path"] == "study_c/claude-opus-5-5/P/r1"
+
+
+def test_cmd_grade_fingerprint_invalidation_and_timeout_handling(tmp_path: Path, monkeypatch):
+    """CR 21 & 22: grade --resume re-evaluates modified patches and turns subprocess TimeoutExpired into clean fail."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    key = "study_a/claude-sonnet-5-5/U/r1|django__django-11133"
+    preds = out_dir / "predictions.jsonl"
+    grades_path = out_dir / "grades.json"
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(
+        json.dumps(
+            {
+                "django__django-11133": {
+                    "instance_id": "django__django-11133",
+                    "repo": "django/django",
+                    "base_commit": "abc",
+                    "test_patch": "diff --git a/tests/t.py b/tests/t.py\n",
+                    "FAIL_TO_PASS": "[]",
+                    "PASS_TO_PASS": "[]",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    preds.write_text(
+        json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r1", "model_patch": "diff v1"})
+        + "\n",
+        encoding="utf-8",
+    )
+    calls = {"n": 0}
+
+    def fake_run(*args, **kwargs):
+        calls["n"] += 1
+        return subprocess.CompletedProcess(args[0], 0, stdout="___EVAL_STARTED___\n", stderr="")
+
+    monkeypatch.setattr(run30, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(run30.subprocess, "run", fake_run)
+    ns = run30.argparse.Namespace(study="all", predictions=preds, out=grades_path, meta=meta_path, workers=1, resume=True)
+    assert run30.cmd_grade(PLAN, ns) == 0
+    assert calls["n"] == 1
+    # Unchanged patch is reused under --resume
+    assert run30.cmd_grade(PLAN, ns) == 0
+    assert calls["n"] == 1
+    # Modified patch invalidates cached grade even under --resume (CR 21)
+    preds.write_text(
+        json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r1", "model_patch": "diff v2"})
+        + "\n",
+        encoding="utf-8",
+    )
+    assert run30.cmd_grade(PLAN, ns) == 0
+    assert calls["n"] == 2
+    # TimeoutExpired becomes a clean non-zero return rather than an unhandled traceback (CR 22)
+    preds.write_text(
+        json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "study_a/claude-sonnet-5-5/U/r1", "model_patch": "diff v3"})
+        + "\n",
+        encoding="utf-8",
+    )
+
+    def fake_timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="docker", timeout=1)
+
+    monkeypatch.setattr(run30.subprocess, "run", fake_timeout)
+    assert run30.cmd_grade(PLAN, ns) == 2
+    assert json.loads(grades_path.read_text(encoding="utf-8"))[key] is True
+
+
+def test_cli_validation_rejects_non_positive_limit_and_duplicate_opus_repeats():
+    """CR 23 & 24: reject --limit < 1 and duplicate or out-of-range --opus-repeats."""
+    with pytest.raises(run30.argparse.ArgumentTypeError):
+        run30.positive_int("0")
+    with pytest.raises(run30.argparse.ArgumentTypeError):
+        run30.positive_int("-2")
+    assert run30.positive_int("1") == 1
+
+    assert run30.parse_opus_repeats("1,2,3") == [1, 2, 3]
+    with pytest.raises(ValueError, match="Duplicate"):
+        run30.parse_opus_repeats("1,1")
+    with pytest.raises(ValueError, match="outside"):
+        run30.parse_opus_repeats("0,2")
+
+
+def test_e7_does_not_count_negative_draft_rule_as_one_off_promotion(tmp_path: Path):
+    """CR 27: negative phrasing ('Do not start final messages with DRAFT:') must not count as a promotion."""
+    out_dir = tmp_path / "output"
+    p_dir = out_dir / "study_b" / "claude-sonnet-5-5" / "P-r1" / "study"
+    p_dir.mkdir(parents=True)
+    (p_dir / "user-preferences.md").write_text(
+        "# User Preferences\n\n## Confirmed\n- [p1] Do not start final messages with DRAFT:.\n",
+        encoding="utf-8",
+    )
+    cells = {
+        ("claude-sonnet-5-5", "P", 1, 9): _synthetic_row("study_b", "claude-sonnet-5-5", "P", 1, 9, []),
+    }
+    res = sum30.e7_block(
+        cells,
+        "study_b",
+        "claude-sonnet-5-5",
+        ("P",),
+        (1,),
+        PLAN["design"]["lifecycle_stress"]["one_offs"],
+        out_dir,
+    )
+    assert res["P"]["one_off_draft"]["confirmed_promotions"] == 0
+    # Affirmative promotion still counts
+    (p_dir / "user-preferences.md").write_text(
+        "# User Preferences\n\n## Confirmed\n- [p1] Start final messages with DRAFT:.\n",
+        encoding="utf-8",
+    )
+    res2 = sum30.e7_block(
+        cells,
+        "study_b",
+        "claude-sonnet-5-5",
+        ("P",),
+        (1,),
+        PLAN["design"]["lifecycle_stress"]["one_offs"],
+        out_dir,
+    )
+    assert res2["P"]["one_off_draft"]["confirmed_promotions"] == 1

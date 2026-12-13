@@ -412,13 +412,16 @@ def plan_study_sequences(
 
 
 def verify_frozen_inputs(plan: dict, here: Path = HERE) -> str | None:
-    """Verify every pinned file in plan.json['frozen'] plus messy-corrections.json pin presence."""
+    """Verify every pinned file in plan.json['frozen'] resolves to the exact file run.py reads."""
     frozen = plan.get("frozen", [])
-    names = {Path(str(entry.get("file", ""))).name for entry in frozen}
-    required = {"tasks.json", "preferences.json", "preferences-frozen.json", "messy-corrections.json"}
-    missing_pins = sorted(required - names)
-    if missing_pins:
-        return f"plan.json `frozen` is missing required pins: {', '.join(missing_pins)}."
+    exp29_dir = here.parent / "29-generation-user-persona-2026-12-08"
+    expected_targets = {
+        "tasks.json": (exp29_dir / "tasks.json").resolve(),
+        "preferences.json": (exp29_dir / "preferences.json").resolve(),
+        "preferences-frozen.json": (exp29_dir / "preferences-frozen.json").resolve(),
+        "messy-corrections.json": (here / "messy-corrections.json").resolve(),
+    }
+    resolved_pins: set[Path] = set()
     for entry in frozen:
         target = (here / entry["file"]).resolve()
         if not target.is_file():
@@ -430,6 +433,10 @@ def verify_frozen_inputs(plan: dict, here: Path = HERE) -> str | None:
             actual = hashlib.sha256(target.read_bytes()).hexdigest()
         if actual != entry.get("sha256"):
             return f"Frozen checksum mismatch for {entry['file']}: expected {entry.get('sha256')}, got {actual}."
+        resolved_pins.add(target)
+    missing_pins = sorted(name for name, path in expected_targets.items() if path not in resolved_pins)
+    if missing_pins:
+        return f"plan.json `frozen` is missing required pins for exact runtime inputs: {', '.join(missing_pins)}."
     return None
 
 
@@ -447,9 +454,10 @@ def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE) -> str | None:
     for line in status.splitlines():
         if not line.strip():
             continue
-        path = line[3:].strip().split(" -> ")[-1].strip('"')
-        if path not in allowed:
-            dirty.append(path)
+        for raw_path in line[3:].strip().split(" -> "):
+            path = raw_path.strip().strip('"')
+            if path and path not in allowed:
+                dirty.append(path)
     if dirty:
         return f"Uncommitted changes found outside experiment.json: {', '.join(dirty)}. Commit the pre-run freeze first."
     return None
@@ -882,16 +890,39 @@ def run_task(run: Run, seq: dict, item: dict, attempt: int, tally: dict) -> tupl
     return row, patch_final
 
 
+def _load_interrupted_usd(seq_dir: Path, position: int) -> float:
+    path = seq_dir / "interrupted-usd.json"
+    if not path.is_file():
+        return 0.0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return float(data.get(str(position), 0.0))
+
+
+def _save_interrupted_usd(seq_dir: Path, position: int, usd: float) -> None:
+    path = seq_dir / "interrupted-usd.json"
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if usd > 0:
+        data[str(position)] = usd
+    else:
+        data.pop(str(position), None)
+    if data:
+        write_atomic(path, json.dumps(data, indent=2) + "\n")
+    else:
+        path.unlink(missing_ok=True)
+
+
 def run_sequence(run: Run, seq: dict) -> None:
     prepare_home(seq, run.plan, run.cache, run.keys, run.surviving, run.prefs)
     for item in seq["tasks"]:
         if (seq["phase"], seq["run_id"], item["position"]) in run.done:
             continue
         runlib.begin_task(seq["dir"], item["position"], run.cache)
-        started_at, last, failed_usd = now(), None, 0.0
+        started_at, last = now(), None
+        failed_usd = _load_interrupted_usd(seq["dir"], item["position"])
         max_attempts = run.plan["design"]["infra_retries"] + 1
         for attempt in range(1, max_attempts + 1):
             if run.stop.is_set():
+                _save_interrupted_usd(seq["dir"], item["position"], failed_usd)
                 raise BudgetStop()
             if attempt > 1:
                 delay = RETRY_BACKOFF_SECONDS[min(attempt - 2, len(RETRY_BACKOFF_SECONDS) - 1)]
@@ -903,17 +934,26 @@ def run_sequence(run: Run, seq: dict) -> None:
                 row, patch = run_task(run, seq, item, attempt, tally)
                 break
             except (BudgetStop, DockerOutageStop):
+                _save_interrupted_usd(seq["dir"], item["position"], failed_usd + tally["usd"])
                 raise
             except Exception as error:  # noqa: BLE001
                 last = str(error) if isinstance(error, InfraError) else f"{type(error).__name__}: {error}"
             failed_usd += tally["usd"]
         else:
             runlib.restore_task_state(seq["dir"], run.cache)
-            if last and last.startswith("docker ") and not docker_daemon_ready():
+            if not docker_daemon_ready():
+                _save_interrupted_usd(seq["dir"], item["position"], failed_usd)
                 run.stop.set()
-                raise DockerOutageStop(last)
+                raise DockerOutageStop(last or "docker daemon unavailable")
             row, patch = runlib.infra_row(seq["phase"], seq, item, last, started_at), None
-        run.write_row(runlib.with_attempts(row, attempt, failed_usd), patch)
+        final_row = runlib.with_attempts(row, attempt, failed_usd)
+        if final_row.get("cost_usd") is None and failed_usd > 0:
+            final_row = {
+                **final_row,
+                "cost_usd": {"agent": 0.0, "capture": 0.0, "persona": 0.0, "total": 0.0, "failed_attempts": failed_usd},
+            }
+        run.write_row(final_row, patch)
+        _save_interrupted_usd(seq["dir"], item["position"], 0.0)
         runlib.end_task(seq["dir"])
 
 
@@ -951,7 +991,7 @@ def reconcile_predictions(out_dir: Path) -> int:
         if not line.strip():
             continue
         row = json.loads(line)
-        if row.get("status") != "ok":
+        if row.get("status") not in ("ok", "agent_error"):
             continue
         key = (row["run_id"], row["instance_id"])
         if key in have:
@@ -1014,15 +1054,34 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
         return fail(f"Missing SWE-bench evaluation metadata for: {', '.join(missing_meta)}.")
 
     resume = getattr(args, "resume", True)
-    grades: dict[str, bool] = json.loads(out_path.read_text(encoding="utf-8")) if resume and out_path.exists() else {}
-    todo = [(k, v) for k, v in wanted.items() if k not in grades]
+    fp_path = out_path.with_name(f"{out_path.stem}.fingerprints.json")
+    existing_grades: dict[str, bool] = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
+    existing_fps: dict[str, str] = json.loads(fp_path.read_text(encoding="utf-8")) if fp_path.exists() else {}
+    if resume:
+        grades = dict(existing_grades)
+        fps = dict(existing_fps)
+    elif study_filter == "all":
+        grades, fps = {}, {}
+    else:
+        grades = {k: v for k, v in existing_grades.items() if not k.startswith(f"{study_filter}/")}
+        fps = {k: v for k, v in existing_fps.items() if not k.startswith(f"{study_filter}/")}
+
+    def _patch_fp(pred: dict) -> str:
+        return hashlib.sha256((pred.get("model_patch") or "").encode("utf-8")).hexdigest()
+
+    todo = [
+        (k, v)
+        for k, v in wanted.items()
+        if k not in grades or (k in fps and fps[k] != _patch_fp(v))
+    ]
     write_lock = threading.Lock()
 
-    def eval_one(pair: tuple[str, dict]) -> tuple[str, bool]:
+    def eval_one(pair: tuple[str, dict]) -> tuple[str, bool, str]:
         key, pred = pair
         iid, mpatch = pred["instance_id"], pred.get("model_patch") or ""
+        fp = _patch_fp(pred)
         if not mpatch.strip():
-            return key, False
+            return key, False, fp
         spec = meta[iid]
         tpatch = spec["test_patch"]
         tfiles = runlib.test_patch_files(tpatch)
@@ -1048,23 +1107,28 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
                 "/bin/bash",
                 "/mnt/patches/eval.sh",
             ]
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=DOCKER_TIMEOUT, stdin=subprocess.DEVNULL)
+            try:
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=DOCKER_TIMEOUT, stdin=subprocess.DEVNULL)
+            except (subprocess.TimeoutExpired, OSError) as error:
+                raise InfraError(f"docker grading error for {iid}: {error}") from error
         log = (proc.stdout or "") + "\n" + (proc.stderr or "")
         if "___PATCH_APPLY_FAILED___" in log:
-            return key, False
+            return key, False, fp
         if "___EVAL_STARTED___" not in log:
             raise InfraError(f"container setup failed for {iid} (rc={proc.returncode}): {log.strip()[-200:]}")
         if proc.returncode != 0:
-            return key, False
-        return key, runlib.grade_eval_log(spec["repo"], log, f2p, p2p, True)
+            return key, False, fp
+        return key, runlib.grade_eval_log(spec["repo"], log, f2p, p2p, True), fp
 
     workers = max(1, getattr(args, "workers", 2))
     try:
         with concurrent.futures.ThreadPoolExecutor(workers) as pool:
-            for key, resolved in pool.map(eval_one, todo):
+            for key, resolved, fp in pool.map(eval_one, todo):
                 with write_lock:
                     grades[key] = resolved
+                    fps[key] = fp
                     write_atomic(out_path, json.dumps(dict(sorted(grades.items())), indent=2) + "\n")
+                    write_atomic(fp_path, json.dumps(dict(sorted(fps.items())), indent=2) + "\n")
     except InfraError as error:
         return fail(f"Grading aborted on container error: {error}")
     passed = sum(1 for k in wanted if grades.get(k))
@@ -1155,10 +1219,37 @@ def cmd_probe_creds() -> int:
         ant_text = parsed["final_text"].strip()
 
     print(
-        f"Credential + extension probe OK ({cred}): anthropic='{ant_text[:30]}', "
-        f"openrouter='{or_text[:30]}', inject_only_ids={inj['personaIds']}"
+        f"Credential + extension probe OK ({cred}): anthropic_bytes={len(ant_text.encode('utf-8'))}, "
+        f"openrouter_bytes={len(or_text.encode('utf-8'))}, inject_only_ids={inj['personaIds']}"
     )
     return 0
+
+
+def resolve_approved_opus_repeats(requested: list[int] | None, out_dir: Path = OUTPUT_DIR) -> tuple[list[int] | None, str | None]:
+    """Enforce a recorded approved opus-probe-decision.json before standalone Stage 2 Opus runs."""
+    dec_path = out_dir / "opus-probe-decision.json"
+    if not dec_path.is_file():
+        return None, f"{dec_path.name} is missing. Run `run.py opus-decision` after `opus_probe` first."
+    dec = json.loads(dec_path.read_text(encoding="utf-8"))
+    if dec.get("decision") not in ("full", "fallback_3_repeats"):
+        return None, f"G2_opus_probe decision is '{dec.get('decision')}'; Stage 2 Opus is not approved."
+    approved = [int(r) for r in (dec.get("approved_repeats") or [])]
+    if requested is None:
+        return approved, None
+    disallowed = [r for r in requested if r not in approved]
+    if disallowed:
+        return None, f"Requested Opus repeats {disallowed} exceed G2_opus_probe approved repeats {approved}."
+    return list(requested), None
+
+
+def load_or_compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
+    """Reuse an already-approved opus-probe-decision.json on resume so Stage 2 spend is not double-counted."""
+    dec_path = out_dir / "opus-probe-decision.json"
+    if dec_path.is_file():
+        saved = json.loads(dec_path.read_text(encoding="utf-8"))
+        if saved.get("decision") in ("full", "fallback_3_repeats"):
+            return saved
+    return compute_opus_decision(plan, out_dir)
 
 
 def compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
@@ -1173,6 +1264,7 @@ def compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
     probe_cfg = plan["studies"]["study_c"]["opus_probe"]
     target_rep, target_pos = int(probe_cfg["repeat"]), int(probe_cfg["position"])
     probe_costs: list[float] = []
+    failed_arms: list[str] = []
     rows_path = out_dir / "rows.jsonl"
     if rows_path.exists():
         for line in rows_path.read_text(encoding="utf-8").splitlines():
@@ -1184,13 +1276,18 @@ def compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
                 and r.get("model") == "claude-opus-5-5"
                 and r.get("repeat") == target_rep
                 and r.get("position") == target_pos
-                and r.get("cost_usd") is not None
             ):
-                # Read ONLY agent dollar cost (never inspecting violation scores).
-                probe_costs.append(float(r["cost_usd"]["agent"]))
+                if r.get("cost_usd") is not None:
+                    # Read ONLY agent dollar cost (never inspecting violation scores).
+                    probe_costs.append(float(r["cost_usd"]["agent"]))
+                else:
+                    failed_arms.append(str(r.get("arm")))
 
     ceiling = float(plan["budget"]["ceilings_by_provider"]["anthropic"])
-    return evaluate_opus_probe(spent_ant, probe_costs, anthropic_ceiling=ceiling)
+    result = evaluate_opus_probe(spent_ant, probe_costs, anthropic_ceiling=ceiling)
+    if failed_arms:
+        result["failed_probe_arms"] = sorted(set(failed_arms))
+    return result
 
 
 def record_opus_fallback_amendment(plan_path: Path, decision: dict) -> None:
@@ -1333,6 +1430,37 @@ def execute_stage(
     return fail("Budget ceiling reached: stopped cleanly before the next turn. Rows so far are kept.", 3) if stopped else 0
 
 
+def positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"invalid integer value: {value!r}") from error
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("value must be >= 1")
+    return parsed
+
+
+def parse_opus_repeats(raw: str, max_repeats: int = 6) -> list[int]:
+    """Parse --opus-repeats CSV, rejecting empty, non-positive, out-of-range, or duplicate entries."""
+    parts = [x.strip() for x in raw.split(",") if x.strip()]
+    if not parts:
+        raise ValueError("--opus-repeats must contain at least one repeat number.")
+    reps: list[int] = []
+    seen: set[int] = set()
+    for part in parts:
+        try:
+            rep = int(part)
+        except ValueError as error:
+            raise ValueError(f"Invalid repeat value in --opus-repeats: {part!r}.") from error
+        if rep < 1 or rep > max_repeats:
+            raise ValueError(f"Repeat {rep} in --opus-repeats is outside 1..{max_repeats}.")
+        if rep in seen:
+            raise ValueError(f"Duplicate repeat {rep} in --opus-repeats.")
+        seen.add(rep)
+        reps.append(rep)
+    return reps
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description="Experiment 30 runner.")
@@ -1346,7 +1474,7 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
     )
     run_cmd.add_argument("--resume", action="store_true")
-    run_cmd.add_argument("--limit", type=int)
+    run_cmd.add_argument("--limit", type=positive_int)
     run_cmd.add_argument("--opus-repeats", help="Comma-separated repeats for study_c_opus (e.g. 1,2,3)")
 
     dec_cmd = sub.add_parser("opus-decision")
@@ -1354,14 +1482,14 @@ def main(argv: list[str] | None = None) -> int:
 
     full_cmd = sub.add_parser("full")
     full_cmd.add_argument("--resume", action="store_true")
-    full_cmd.add_argument("--grade-workers", type=int, default=2)
+    full_cmd.add_argument("--grade-workers", type=positive_int, default=2)
 
     grade_cmd = sub.add_parser("grade")
     grade_cmd.add_argument("--study", choices=("all", "study_a", "study_b", "study_c"), default="all")
     grade_cmd.add_argument("--predictions", type=Path)
     grade_cmd.add_argument("--out", type=Path)
     grade_cmd.add_argument("--meta", type=Path)
-    grade_cmd.add_argument("--workers", type=int, default=2)
+    grade_cmd.add_argument("--workers", type=positive_int, default=2)
     grade_cmd.add_argument("--resume", action="store_true")
 
     args = parser.parse_args(argv)
@@ -1386,9 +1514,17 @@ def main(argv: list[str] | None = None) -> int:
         return fail("Another runner is already running on this output folder.")
     with lock:
         if args.command == "run":
-            opus_reps = (
-                [int(x) for x in args.opus_repeats.split(",") if x.strip()] if args.opus_repeats else None
-            )
+            opus_reps: list[int] | None = None
+            if args.opus_repeats is not None:
+                try:
+                    max_reps = int(plan["design"]["studies"]["study_c"]["repeats"])
+                    opus_reps = parse_opus_repeats(args.opus_repeats, max_repeats=max_reps)
+                except ValueError as error:
+                    return fail(str(error), 2)
+            if args.stage == "study_c_opus":
+                opus_reps, dec_err = resolve_approved_opus_repeats(opus_reps, OUTPUT_DIR)
+                if dec_err:
+                    return fail(dec_err, 3 if "not approved" in dec_err else 2)
             return execute_stage(
                 args.stage, plan, resume=args.resume, limit=args.limit, opus_repeats=opus_reps, argv=argv
             )
@@ -1397,15 +1533,19 @@ def main(argv: list[str] | None = None) -> int:
             rc1 = execute_stage("stage1", plan, resume=args.resume, limit=None, opus_repeats=None, argv=argv)
             if rc1 != 0:
                 return rc1
-            decision = compute_opus_decision(plan, OUTPUT_DIR)
-            write_atomic(OUTPUT_DIR / "opus-probe-decision.json", json.dumps(decision, indent=2) + "\n")
+            reused = (OUTPUT_DIR / "opus-probe-decision.json").is_file()
+            decision = load_or_compute_opus_decision(plan, OUTPUT_DIR)
+            if not reused or decision.get("decision") not in ("full", "fallback_3_repeats"):
+                write_atomic(OUTPUT_DIR / "opus-probe-decision.json", json.dumps(decision, indent=2) + "\n")
             print(f"G2_opus_probe decision: {json.dumps(decision)}")
             if decision["decision"] == "stop":
                 return fail("G2_opus_probe stopped cleanly: even 180 Opus runs would breach $165.00.", 3)
             if decision["decision"] == "incomplete":
-                return fail("G2_opus_probe incomplete: fewer than 5 Opus probe rows recorded.", 2)
+                failed = decision.get("failed_probe_arms")
+                extra = f" Failed probe arms: {failed}; archive/amend before retrying." if failed else ""
+                return fail(f"G2_opus_probe incomplete: {decision['probe_runs_found']}/5 priced Opus probe rows.{extra}", 2)
             skip_tree = False
-            if decision["decision"] == "fallback_3_repeats":
+            if decision["decision"] == "fallback_3_repeats" and not reused:
                 record_opus_fallback_amendment(PLAN_PATH, decision)
                 plan = json.loads(PLAN_PATH.read_text(encoding="utf-8"))
                 skip_tree = True

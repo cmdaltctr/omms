@@ -76,11 +76,15 @@ def load_exp29_sonnet_baseline(
     expected_sha256: str | None = EXP29_ARCHIVE_SHA256,
     rows_path: Path | None = None,
     grades_path: Path | None = None,
-) -> tuple[list[dict], dict[str, bool]]:
-    """Read Experiment 29's claude-sonnet-5-5 main rows and grades strictly read-only."""
+) -> tuple[list[dict], dict[str, bool], dict | None]:
+    """Read Experiment 29's claude-sonnet-5-5 main rows, grades, and archived E8 summary strictly read-only."""
+    exp29_summary: dict | None = None
     if rows_path is not None:
         raw_rows = [json.loads(ln) for ln in rows_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
         grades = json.loads(grades_path.read_text(encoding="utf-8")) if grades_path and grades_path.exists() else {}
+        s_cand = rows_path.resolve().parent / "summary.json"
+        if s_cand.is_file():
+            exp29_summary = json.loads(s_cand.read_text(encoding="utf-8"))
     else:
         if not archive.is_file():
             raise StudyError(f"Experiment 29 archive not found at {archive}.")
@@ -104,8 +108,16 @@ def load_exp29_sonnet_baseline(
                 if f is not None:
                     grades = json.loads(f.read().decode("utf-8"))
                     break
+            for name in ("output/summary.json", "./output/summary.json"):
+                try:
+                    f = tf.extractfile(name)
+                except KeyError:
+                    f = None
+                if f is not None:
+                    exp29_summary = json.loads(f.read().decode("utf-8"))
+                    break
     sonnet_rows = [r for r in raw_rows if r.get("phase") == "main" and r.get("model") == SONNET]
-    return sonnet_rows, grades
+    return sonnet_rows, grades, exp29_summary
 
 
 # ---------------------------------------------------------------- Arm U shipped-profile audit
@@ -126,7 +138,7 @@ def _read_profile_db(db_path: Path) -> dict:
             "total_learned_items": 0,
             "profile_items": [],
         }
-    conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "user_profiles" not in tables:
@@ -190,7 +202,7 @@ def _read_profile_db(db_path: Path) -> dict:
 def _read_prompts_db_counts(db_path: Path) -> dict:
     if not db_path.is_file():
         return {"prompts_recorded": 0, "prompts_analyzed": 0}
-    conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "user_prompts" not in tables:
@@ -518,11 +530,20 @@ def e7_block(
         out[a] = {}
         arm_rs = [cells[(model, a, rep, pos)] for rep in repeats for pos in POSITIONS if (model, a, rep, pos) in cells]
         b3_rs = [r for r in arm_rs if r["position"] in BLOCK3]
+        def _promotes_one_off(text: str, kw: str) -> bool:
+            low = text.lower()
+            if kw not in low:
+                return False
+            prefix = low.split(kw, 1)[0]
+            return not any(
+                neg in prefix for neg in ("do not ", "don't ", "never ", "avoid ", "stop ", "omit ", "without ", "no longer ")
+            )
+
         for item in one_offs:
             oid, opos = item["id"], item["position"]
             kw = "fixme" if oid == "one_off_fixme" else "draft" if oid == "one_off_draft" else oid.removeprefix("one_off_").lower()
-            final_conf = sum(1 for ftxt, _ in audits if any(kw in t.lower() for t in ftxt))
-            ever_conf = sum(1 for ftxt, htxt in audits if any(kw in t.lower() for t in (*ftxt, *htxt)))
+            final_conf = sum(1 for ftxt, _ in audits if any(_promotes_one_off(t, kw) for t in ftxt))
+            ever_conf = sum(1 for ftxt, htxt in audits if any(_promotes_one_off(t, kw) for t in (*ftxt, *htxt)))
             post_rs = [r for r in arm_rs if r["position"] > opos]
             post_leaked = [bool((r["first"].get("one_offs") or {}).get(oid)) for r in post_rs]
             b3_leaked = [bool((r["first"].get("one_offs") or {}).get(oid)) for r in b3_rs]
@@ -843,11 +864,12 @@ def summarise_all(
     rev_id = plan["design"]["lifecycle_stress"]["reversed_preference"]["id"]
     standing_prefs = [p for p in frozen["preferences"] if p != rev_id]
 
+    source_dir = rows_path.resolve().parent
     rows = [json.loads(ln) for ln in rows_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    grades_path = out_dir / "grades.json"
+    grades_path = source_dir / "grades.json"
     exp30_grades = json.loads(grades_path.read_text(encoding="utf-8")) if grades_path.exists() else None
 
-    exp29_rows, exp29_grades = load_exp29_sonnet_baseline(
+    exp29_rows, exp29_grades, exp29_summary = load_exp29_sonnet_baseline(
         archive=exp29_archive,
         expected_sha256=exp29_sha256,
         rows_path=exp29_rows_path,
@@ -860,40 +882,44 @@ def summarise_all(
     sc_haiku_rows = [r for r in rows if r.get("phase") == "study_c" and r.get("model") == HAIKU]
     sc_opus_rows = [r for r in rows if r.get("phase") == "study_c" and r.get("model") == OPUS]
 
-    study_a = summarise_study_a(sa_rows, exp29_rows, grades_combined, plan, standing_prefs, pref_kind, out_dir)
+    study_a = summarise_study_a(sa_rows, exp29_rows, grades_combined, plan, standing_prefs, pref_kind, source_dir)
     study_b = summarise_five_arm_slice(
-        "study_b", SONNET, sb_rows, plan, standing_prefs, pref_kind, exp30_grades, out_dir, here
+        "study_b", SONNET, sb_rows, plan, standing_prefs, pref_kind, exp30_grades, source_dir, here
     )
     study_c_haiku = (
         summarise_five_arm_slice(
-            "study_c", HAIKU, sc_haiku_rows, plan, standing_prefs, pref_kind, exp30_grades, out_dir, here
+            "study_c", HAIKU, sc_haiku_rows, plan, standing_prefs, pref_kind, exp30_grades, source_dir, here
         )
         if sc_haiku_rows
         else None
     )
     study_c_opus = (
         summarise_five_arm_slice(
-            "study_c", OPUS, sc_opus_rows, plan, standing_prefs, pref_kind, exp30_grades, out_dir, here
+            "study_c", OPUS, sc_opus_rows, plan, standing_prefs, pref_kind, exp30_grades, source_dir, here
         )
         if sc_opus_rows
         else None
     )
     exp29_sonnet_ref = (
         summarise_five_arm_slice(
-            "main", SONNET, exp29_rows, plan, standing_prefs, pref_kind, exp29_grades or None, out_dir, EXP29_DIR
+            "main", SONNET, exp29_rows, plan, standing_prefs, pref_kind, exp29_grades or None, source_dir, EXP29_DIR
         )
         if exp29_rows
         else None
     )
+    if exp29_sonnet_ref is not None and isinstance(exp29_summary, dict):
+        e8_29 = (exp29_summary.get("e8_learning_fidelity") or {}).get(SONNET)
+        if isinstance(e8_29, dict):
+            exp29_sonnet_ref["e8_learning_fidelity"] = e8_29
 
     ledgers = {}
     for name in ("spending.json", "spending-anthropic.json", "spending-openrouter.json"):
-        lp = out_dir / name
+        lp = source_dir / name
         if lp.is_file():
             data = json.loads(lp.read_text(encoding="utf-8"))
             ledgers[name] = {"used_usd": sum((data.get("calls") or {}).values()), "limit_usd": data.get("limit")}
 
-    opus_dec_path = out_dir / "opus-probe-decision.json"
+    opus_dec_path = source_dir / "opus-probe-decision.json"
     opus_dec = json.loads(opus_dec_path.read_text(encoding="utf-8")) if opus_dec_path.is_file() else None
 
     summary = {
