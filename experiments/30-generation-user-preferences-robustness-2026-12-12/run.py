@@ -446,6 +446,15 @@ def check_pre_run_clean_tree(repo_root: Path, here: Path = HERE) -> str | None:
     return None
 
 
+def parallel_workers_for(seqs: list[dict], plan: dict) -> int:
+    """Resolve worker concurrency for a stage, honouring optional design.parallel_sequences_by_model."""
+    default_n = int(plan["design"]["parallel_sequences"])
+    by_model = plan["design"].get("parallel_sequences_by_model") or {}
+    models = {s["model"] for s in seqs}
+    limits = [int(by_model[m]) for m in models if m in by_model]
+    return max(1, min(default_n, *limits)) if limits else max(1, default_n)
+
+
 def needed_providers(seqs: list[dict], plan: dict) -> set[str]:
     rate = plan["rate_card"]
     provs = {runlib.model_provider(s["model"], rate) for s in seqs}
@@ -1302,7 +1311,7 @@ def execute_stage(
     sweep_containers()
 
     run, stopped, docker_outage = Run(plan, surviving, messy_bank, ledgers, overruns, done, cache, keys), False, False
-    with concurrent.futures.ThreadPoolExecutor(plan["design"]["parallel_sequences"]) as pool:
+    with concurrent.futures.ThreadPoolExecutor(parallel_workers_for(seqs, plan)) as pool:
         for future in [pool.submit(run_sequence, run, s) for s in seqs]:
             try:
                 future.result()

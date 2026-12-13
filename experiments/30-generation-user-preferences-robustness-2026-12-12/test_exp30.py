@@ -186,6 +186,13 @@ def test_zero_google_ceiling_hard_refusal():
     assert err is not None and "google" in err
 
 
+def test_parallel_workers_for_honours_per_model_cap():
+    opus_seqs = run30.plan_study_sequences("study_c_opus", PLAN, WINDOWS)
+    haiku_seqs = run30.plan_study_sequences("study_c_haiku", PLAN, WINDOWS)
+    assert run30.parallel_workers_for(opus_seqs, PLAN) == 2
+    assert run30.parallel_workers_for(haiku_seqs, PLAN) == 4
+
+
 def test_automated_results_blind_opus_probe_rule():
     # Case 1: full 360 fits within $165.00
     d_full = run30.evaluate_opus_probe(36.0, [0.22, 0.24, 0.25, 0.23, 0.26], anthropic_ceiling=165.0)
