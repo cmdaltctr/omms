@@ -1242,14 +1242,53 @@ def resolve_approved_opus_repeats(requested: list[int] | None, out_dir: Path = O
     return list(requested), None
 
 
-def load_or_compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
-    """Reuse an already-approved opus-probe-decision.json on resume so Stage 2 spend is not double-counted."""
+def _stage1_progress(plan: dict, out_dir: Path) -> tuple[int, int, bool]:
+    """Return (completed_non_opus_stage1_rows, expected_non_opus_stage1_rows, stage2_opus_started)."""
+    n_repos = len(plan["design"]["repositories"])
+    studies = plan["studies"]
+    expected = (
+        len(studies["study_a"]["arms"]) * int(studies["study_a"]["repeats"]) * int(studies["study_a"]["tasks_per_block"]) * n_repos
+        + len(studies["study_b"]["arms"]) * int(studies["study_b"]["repeats"]) * int(studies["study_b"]["tasks_per_block"]) * n_repos
+        + len(studies["study_c"]["arms"]) * int(studies["study_c"]["repeats"]) * int(studies["study_c"]["tasks_per_block"]) * n_repos
+    )
+    probe_cfg = studies["study_c"]["opus_probe"]
+    target_rep, target_pos = int(probe_cfg["repeat"]), int(probe_cfg["position"])
+    non_opus_keys: set[tuple] = set()
+    stage2_started = False
+    rows_path = out_dir / "rows.jsonl"
+    if rows_path.exists():
+        for line in rows_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            phase, model = r.get("phase"), r.get("model")
+            if phase in ("study_a", "study_b") or (phase == "study_c" and model != "claude-opus-5-5"):
+                non_opus_keys.add((phase, r.get("run_id"), r.get("position")))
+            elif phase == "study_c" and model == "claude-opus-5-5":
+                if not (r.get("repeat") == target_rep and r.get("position") == target_pos):
+                    stage2_started = True
+    return len(non_opus_keys), expected, stage2_started
+
+
+def load_or_compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> tuple[dict, bool]:
+    """Reuse an already-approved opus-probe-decision.json when Stage 1 spend has not advanced or Stage 2 began.
+
+    Returns (decision, reused) so callers know whether to persist a fresh decision and fallback amendment.
+    """
     dec_path = out_dir / "opus-probe-decision.json"
+    non_opus_rows, _, stage2_started = _stage1_progress(plan, out_dir)
     if dec_path.is_file():
         saved = json.loads(dec_path.read_text(encoding="utf-8"))
         if saved.get("decision") in ("full", "fallback_3_repeats"):
-            return saved
-    return compute_opus_decision(plan, out_dir)
+            same_checkpoint = (
+                saved.get("stage1_complete") is True
+                or stage2_started
+                or ("stage1_non_opus_rows" in saved and int(saved["stage1_non_opus_rows"]) == non_opus_rows)
+                or ("stage1_non_opus_rows" not in saved and non_opus_rows == 0)
+            )
+            if same_checkpoint:
+                return saved, True
+    return compute_opus_decision(plan, out_dir), False
 
 
 def compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
@@ -1277,14 +1316,17 @@ def compute_opus_decision(plan: dict, out_dir: Path = OUTPUT_DIR) -> dict:
                 and r.get("repeat") == target_rep
                 and r.get("position") == target_pos
             ):
-                if r.get("cost_usd") is not None:
+                if r.get("status") != "infra_error" and r.get("cost_usd") is not None:
                     # Read ONLY agent dollar cost (never inspecting violation scores).
                     probe_costs.append(float(r["cost_usd"]["agent"]))
                 else:
                     failed_arms.append(str(r.get("arm")))
 
+    non_opus_rows, expected_non_opus, _ = _stage1_progress(plan, out_dir)
     ceiling = float(plan["budget"]["ceilings_by_provider"]["anthropic"])
     result = evaluate_opus_probe(spent_ant, probe_costs, anthropic_ceiling=ceiling)
+    result["stage1_non_opus_rows"] = non_opus_rows
+    result["stage1_complete"] = non_opus_rows >= expected_non_opus
     if failed_arms:
         result["failed_probe_arms"] = sorted(set(failed_arms))
     return result
@@ -1533,9 +1575,8 @@ def main(argv: list[str] | None = None) -> int:
             rc1 = execute_stage("stage1", plan, resume=args.resume, limit=None, opus_repeats=None, argv=argv)
             if rc1 != 0:
                 return rc1
-            reused = (OUTPUT_DIR / "opus-probe-decision.json").is_file()
-            decision = load_or_compute_opus_decision(plan, OUTPUT_DIR)
-            if not reused or decision.get("decision") not in ("full", "fallback_3_repeats"):
+            decision, reused = load_or_compute_opus_decision(plan, OUTPUT_DIR)
+            if not reused:
                 write_atomic(OUTPUT_DIR / "opus-probe-decision.json", json.dumps(decision, indent=2) + "\n")
             print(f"G2_opus_probe decision: {json.dumps(decision)}")
             if decision["decision"] == "stop":

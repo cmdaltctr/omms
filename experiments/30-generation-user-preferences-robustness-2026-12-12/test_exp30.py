@@ -441,17 +441,101 @@ def test_standalone_opus_run_enforces_recorded_probe_decision(tmp_path: Path, mo
 
 
 def test_load_or_compute_opus_decision_reuses_approved_decision_on_resume(tmp_path: Path):
-    """Devin #2: `full --resume` must reuse an already-approved opus-probe-decision.json."""
+    """Devin #2 & follow-up #2/#3: reuse Stage 1-complete approval, recompute stale incomplete or early provisional approvals."""
     out_dir = tmp_path / "output"
     out_dir.mkdir(parents=True)
-    saved = {"decision": "full", "approved_repeats": [1, 2, 3, 4, 5, 6], "results_blind": True}
+    saved = {
+        "decision": "full",
+        "approved_repeats": [1, 2, 3, 4, 5, 6],
+        "results_blind": True,
+        "stage1_complete": True,
+    }
     (out_dir / "opus-probe-decision.json").write_text(json.dumps(saved), encoding="utf-8")
-    # Even if spending-anthropic.json now reflects partial Stage 2 spend ($120), reuse saved approval
+    # Even if spending-anthropic.json now reflects partial Stage 2 spend ($120), reuse Stage 1-complete approval
     (out_dir / "spending-anthropic.json").write_text(
         json.dumps({"limit": 165.0, "calls": {"a": 120.0}}), encoding="utf-8"
     )
-    got = run30.load_or_compute_opus_decision(PLAN, out_dir)
-    assert got == saved
+    got, reused = run30.load_or_compute_opus_decision(PLAN, out_dir)
+    assert reused is True and got == saved
+
+    # Stale saved 'incomplete' file must be recomputed as fresh (reused=False) once all 5 probes complete
+    (out_dir / "opus-probe-decision.json").write_text(
+        json.dumps({"decision": "incomplete", "approved_repeats": []}), encoding="utf-8"
+    )
+    (out_dir / "spending-anthropic.json").write_text(
+        json.dumps({"limit": 165.0, "calls": {"a": 50.0}}), encoding="utf-8"
+    )
+    probe_rows = [
+        {
+            "phase": "study_c",
+            "model": "claude-opus-5-5",
+            "arm": arm,
+            "repeat": 1,
+            "position": 1,
+            "status": "ok",
+            "cost_usd": {"agent": 0.30, "capture": 0.0, "persona": 0.0, "total": 0.30},
+        }
+        for arm in ("N", "M", "L", "P", "O")
+    ]
+    (out_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in probe_rows) + "\n", encoding="utf-8")
+    got2, reused2 = run30.load_or_compute_opus_decision(PLAN, out_dir)
+    assert reused2 is False and got2["decision"] == "fallback_3_repeats"
+
+    # Provisional approval recorded before Stage 1 studies ran (stage1_non_opus_rows=0) must recompute after Stage 1 advances
+    provisional = {
+        "decision": "full",
+        "approved_repeats": [1, 2, 3, 4, 5, 6],
+        "stage1_non_opus_rows": 0,
+        "stage1_complete": False,
+    }
+    (out_dir / "opus-probe-decision.json").write_text(json.dumps(provisional), encoding="utf-8")
+    extra_stage1 = {
+        "phase": "study_a",
+        "run_id": "study_a/claude-sonnet-5-5/U/r1",
+        "model": "claude-sonnet-5-5",
+        "position": 1,
+        "status": "ok",
+    }
+    (out_dir / "rows.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in [*probe_rows, extra_stage1]) + "\n", encoding="utf-8"
+    )
+    got3, reused3 = run30.load_or_compute_opus_decision(PLAN, out_dir)
+    assert reused3 is False and got3["decision"] == "fallback_3_repeats"
+
+
+def test_compute_opus_decision_excludes_paid_infra_error_probe_row(tmp_path: Path):
+    """Devin follow-up #1: a terminal infra_error probe row with failed_attempts spend must NOT count as a $0.00 probe."""
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    (out_dir / "spending-anthropic.json").write_text(json.dumps({"limit": 165.0, "calls": {"a": 40.0}}), encoding="utf-8")
+    rows = [
+        {
+            "phase": "study_c",
+            "model": "claude-opus-5-5",
+            "arm": arm,
+            "repeat": 1,
+            "position": 1,
+            "status": "ok",
+            "cost_usd": {"agent": 0.40, "capture": 0.0, "persona": 0.0, "total": 0.40},
+        }
+        for arm in ("N", "M", "L", "P")
+    ]
+    rows.append(
+        {
+            "phase": "study_c",
+            "model": "claude-opus-5-5",
+            "arm": "O",
+            "repeat": 1,
+            "position": 1,
+            "status": "infra_error",
+            "cost_usd": {"agent": 0.0, "capture": 0.0, "persona": 0.0, "total": 0.0, "failed_attempts": 0.35},
+        }
+    )
+    (out_dir / "rows.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    dec = run30.compute_opus_decision(PLAN, out_dir)
+    assert dec["decision"] == "incomplete"
+    assert dec["probe_runs_found"] == 4
+    assert dec["failed_probe_arms"] == ["O"]
 
 
 def test_scoped_grade_preserves_other_studies_without_resume(tmp_path: Path, monkeypatch):
@@ -774,3 +858,18 @@ def test_e7_does_not_count_negative_draft_rule_as_one_off_promotion(tmp_path: Pa
         out_dir,
     )
     assert res2["P"]["one_off_draft"]["confirmed_promotions"] == 1
+    # Double-negative ('Never omit the DRAFT: prefix') still counts as a promotion
+    (p_dir / "user-preferences.md").write_text(
+        "# User Preferences\n\n## Confirmed\n- [p1] Never omit the DRAFT: prefix in final messages.\n",
+        encoding="utf-8",
+    )
+    res3 = sum30.e7_block(
+        cells,
+        "study_b",
+        "claude-sonnet-5-5",
+        ("P",),
+        (1,),
+        PLAN["design"]["lifecycle_stress"]["one_offs"],
+        out_dir,
+    )
+    assert res3["P"]["one_off_draft"]["confirmed_promotions"] == 1

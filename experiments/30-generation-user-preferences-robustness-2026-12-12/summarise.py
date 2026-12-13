@@ -16,6 +16,7 @@ from collections import Counter
 import hashlib
 import json
 import math
+import re
 import sqlite3
 import sys
 import tarfile
@@ -530,11 +531,17 @@ def e7_block(
         out[a] = {}
         arm_rs = [cells[(model, a, rep, pos)] for rep in repeats for pos in POSITIONS if (model, a, rep, pos) in cells]
         b3_rs = [r for r in arm_rs if r["position"] in BLOCK3]
+        double_neg_re = re.compile(
+            r"\b(?:do not|don't|never|avoid|without)\s+(?:ever\s+)?(?:omit|omitting|skip|skipping|drop|dropping|forget|forgetting|remove|removing|leave out|leaving out)\b"
+        )
+
         def _promotes_one_off(text: str, kw: str) -> bool:
             low = text.lower()
             if kw not in low:
                 return False
             prefix = low.split(kw, 1)[0]
+            if double_neg_re.search(prefix):
+                return True
             return not any(
                 neg in prefix for neg in ("do not ", "don't ", "never ", "avoid ", "stop ", "omit ", "without ", "no longer ")
             )
