@@ -51,7 +51,15 @@ REAL_EMBED_CACHE = Path.home() / ".omms" / "data" / ".cache"
 EXP29_ARCHIVE = Path(
     os.environ.get(
         "EXP29_ARCHIVE",
-        "/Users/aizat/Development/DATA/omms/worktree-archives/2026-12-12-chore-exp29-main-run/exp29-output-main-complete.tgz",
+        str(
+            Path.home()
+            / "Development"
+            / "DATA"
+            / "omms"
+            / "worktree-archives"
+            / "2026-12-12-chore-exp29-main-run"
+            / "exp29-output-main-complete.tgz"
+        ),
     )
 )
 TURN_TIMEOUT = 30 * 60
@@ -91,7 +99,8 @@ class DockerOutageStop(Exception):
 
 
 def pi_bin() -> str:
-    return os.environ.get("PI_BIN", "/Users/aizat/.pi/agent/bin/pi" if Path("/Users/aizat/.pi/agent/bin/pi").is_file() else "pi")
+    local_pi = Path.home() / ".pi" / "agent" / "bin" / "pi"
+    return os.environ.get("PI_BIN", str(local_pi) if local_pi.is_file() else "pi")
 
 
 def docker_bin() -> str:

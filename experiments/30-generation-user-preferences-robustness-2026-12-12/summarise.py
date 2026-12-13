@@ -31,8 +31,14 @@ for p in (str(EXP29_DIR), str(HERE)):
 import runlib  # noqa: E402
 import summarise as s29  # noqa: E402
 
-EXP29_ARCHIVE = Path(
-    "/Users/aizat/Development/DATA/omms/worktree-archives/2026-12-12-chore-exp29-main-run/exp29-output-main-complete.tgz"
+EXP29_ARCHIVE = (
+    Path.home()
+    / "Development"
+    / "DATA"
+    / "omms"
+    / "worktree-archives"
+    / "2026-12-12-chore-exp29-main-run"
+    / "exp29-output-main-complete.tgz"
 )
 EXP29_ARCHIVE_SHA256 = "8ab84fc8b80bdf8ce6f848f9b2b6ad662a942e255f1ee5689b9c72d7a9585b8d"
 SONNET = "claude-sonnet-5-5"

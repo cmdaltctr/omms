@@ -43,7 +43,7 @@ Experiment 29's confirmatory verdict (`H1 PASS`, `12/12`, `p = 0.0004883`) is fi
 - Pi coding agent `1.8.0`, headless, one fresh session per task, `--thinking medium`, tools `read,edit,write,bash,grep,find,ls`.
 - Side-call model `openrouter/deepseek/deepseek-v4.1-flash-1017` (`openai-chat` at `https://openrouter.ai/api/v1`).
 - Embedding cache warmed once (`Xenova/nomic-embed-text-v1`) and linked read-only into each scratch `HOME`.
-- Cached official SWE-bench `linux/amd64` images in Kiri (`DOCKER_HOST=unix:///Users/aizat/.kiri/run/docker.sock`) with `--network none` and `--init`.
+- Cached official SWE-bench `linux/amd64` images in Kiri (`DOCKER_HOST=unix://$HOME/.kiri/run/docker.sock`) with `--network none` and `--init`.
 - **Workspace cleanup in `finally:`:** Unlike Experiment 29, Experiment 30's runner deletes `<seq_dir>/work/<repo>` in `run_task`'s `finally:` block right after snapshotting Turn 1 and final patches, preventing 26 GB of leftover `/testbed` checkouts from accumulating on disk.
 
 ## 4. Data and naturalistic correction bank
@@ -54,7 +54,7 @@ Experiment 29's confirmatory verdict (`H1 PASS`, `12/12`, `p = 0.0004883`) is fi
 
 ## 5. Steps
 
-Run every command from the `omms-chore-exp30-anthropic-robustness` worktree root. Export `DOCKER_HOST="unix:///Users/aizat/.kiri/run/docker.sock"` and confirm Kiri's VM responds (`docker run --rm --platform linux/amd64 --network none swebench/sweb.eval.x86_64.django_1776_django-11133:latest true || kiri start`) before any run. Launch long runs detached (`nohup caffeinate -i python3 -u ... >> output/run.log 2>&1 < /dev/null &` and verify `PPID 1`).
+Run every command from the `omms-chore-exp30-anthropic-robustness` worktree root. Export `DOCKER_HOST="unix://$HOME/.kiri/run/docker.sock"` and confirm Kiri's VM responds (`docker run --rm --platform linux/amd64 --network none swebench/sweb.eval.x86_64.django_1776_django-11133:latest true || kiri start`) before any run. Launch long runs detached (`nohup caffeinate -i python3 -u ... >> output/run.log 2>&1 < /dev/null &` and verify `PPID 1`).
 
 ### Budget and scientific execution rules
 
