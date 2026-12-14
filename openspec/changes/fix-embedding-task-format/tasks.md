@@ -1,0 +1,69 @@
+# Tasks
+
+Release A ships with both new table entries opt-in (design decision 3). Task group 8 runs only after the owner answers Open Question 1 in `design.md`.
+
+## 1. Format table and override
+
+- [ ] 1.1 Fix the exact `qwen3-instruct` query prefix (instruction sentence, line break, `Query:` and the spacing after it) from the Qwen3-Embedding model card, and the full list of Nomic v1 and Qwen3-Embedding model names. Record both in the ADR draft. Verify: the ADR draft quotes the model card text and its source link.
+- [ ] 1.2 Write failing tests for a new pure format module: `none`, `nomic` and `qwen3-instruct` prefixes; resolution order (override, automatic entry, `none`); case-insensitive names; an unknown model gets `none`; no double prefix; Nomic prefixes never reach a Qwen3 name. Verify: `bash scripts/run-tests-isolated.sh tests/embedding-text-format.test.ts` fails for the missing module.
+- [ ] 1.3 Add the module beside `src/utils/threshold-default.ts`, with no `CONFIG` import, both entries `automatic: false`. Verify: the 1.2 tests pass.
+- [ ] 1.4 Add the `embeddingTextFormats` reader to `src/services/storage/active-space-access.ts`, add its export name to the pinned list in `tests/store-settings-reader.test.ts` with a live-reload test for the map reader (following `getProfileSettings`), and wire the format module into `src/services/embedding.ts`: `applyEmbeddingTaskPrefix` keeps its name and takes the resolved format as a new optional argument; `embed()` applies it before the cache key; `embeddingSettingsSignature` uses the resolved format names instead of the switch. Verify: `tests/store-settings-reader.test.ts` passes, `tests/embedding-task-prefixes.test.ts` gains cases for Qwen3 and for an override, and the 22 test files that stub `applyEmbeddingTaskPrefix` still pass.
+- [ ] 1.5 Add `embeddingTextFormats` to `src/config.ts` through a parser in `src/utils/` (validation: built-in name or `{query, document}` strings), keep `src/config.ts` at or below its ceiling, add the key to `EMBEDDING_KEYS` in `src/services/settings-editable-keys.ts`, and keep it out of `PROJECT_CONFIG_ALLOWLIST`. Verify: tests for a valid map, an unknown name, a wrong shape, and a project file that sets it (ignored with the global-only log line); `tests/file-size-ceiling.test.ts` passes.
+- [ ] 1.6 Deprecate `embeddingUseTaskPrefixes`: remove it from `PROJECT_CONFIG_ALLOWLIST`, read a global `true` as override `nomic` and `false` as `none`, let an `embeddingTextFormats` entry win, and record a config notice that names the new key. Update the comment in `src/config-template.ts`. Verify: regression tests for a global `true` on `qwen3-embedding:0.6b` (still Nomic prefixes, notice shown) and a project `true` (ignored).
+
+## 2. Threshold keyed by model and format
+
+- [ ] 2.1 Write failing tests for `defaultSimilarityThreshold(model, formatName)`: Qwen3 `none` gives 0.5; Nomic `none` gives 0.6; Qwen3 `qwen3-instruct` with no row falls back to 0.5; Nomic `nomic` with no row gives 0.6; a custom override gives the model's `none` value or 0.6. Verify: `bash scripts/run-tests-isolated.sh tests/threshold-default.test.ts` fails first.
+- [ ] 2.2 Change `src/utils/threshold-default.ts` and its callers (`src/config.ts`, the settings writer, the settings snapshot) to pass the resolved format, still with no `CONFIG` import. Verify: the 2.1 tests and `tests/threshold-config.test.ts` pass.
+- [ ] 2.3 Add a test that fails when an entry is `automatic: true` without a measured threshold row for that model and format in `src/utils/threshold-default.ts`. Verify: flipping one entry in the test fixture makes it fail.
+
+## 3. Relevance measurement
+
+- [ ] 3.1 Reserve the next experiment number and write its protocol with the `s-experiment` skill, reusing the Experiment 24 to 26 method: the Experiment 24 read-only snapshot; 60 fresh prompts with a new seed, not in the Experiment 24 or 26 samples or their sessions, at most 2 per session; eligible memories created before the prompt and outside its session; the Experiment 24 scorer; a blind AI judge on pooled pairs with an operator check of 20 pairs; thresholds 0.40 to 0.70 in steps of 0.05; recall@10 and irrelevant memories per prompt; the Experiment 25 pick rule. Arms: Nomic `none`, Nomic `nomic`, Qwen3 `none`, Qwen3 `qwen3-instruct`, with the prefixes from task 1.1. Embeddings are local: the built-in model for Nomic and llama.cpp for Qwen3. Verify: the operator approves the protocol before any run.
+- [ ] 3.2 Add to the protocol a secondary count: on the same snapshot, how many deduplication pairs (0.9) and profile merge decisions (0.8, 0.5, 0.9, 0.8) change when the Nomic document prefix is on. Verify: the protocol names the counts and a materiality bar set before the run.
+- [ ] 3.3 Run the experiment and write `report.md` with the answer, the picked threshold per arm, the confidence, and the limits (one project, AI labels). Cite the earlier replay as "offline embedding replay, 2026-12-14, held with the experiment archives". Verify: `report.md` and `experiment.json` exist and the summary script reproduces the tables.
+- [ ] 3.4 For each pair whose pick rule passes, add one row to the `(model, format)` threshold table (from group 2) with the experiment named beside it. Add no row for a pair that fails. If a row is added, update this change's specs with `openspec-update-change`: fold the threshold rule into the memory limits requirement and the Memory limits row in `web-settings`. Verify: `tests/threshold-default.test.ts` covers each new row, and `openspec validate fix-embedding-task-format --strict` passes.
+
+## 4. Format marker and staleness check
+
+- [ ] 4.1 Write failing tests: a new shard records `embedding_text_format`; a shard with the same model and size and another document format is flagged; a query-only format change is not flagged; a shard with no format row is read by the legacy rule, not flagged, and then records the inferred format; a missing row with the legacy switch `true` is read as `nomic`. Verify: the new cases fail in `tests/turso-reembed-migration.test.ts` or a new test file.
+- [ ] 4.2 Write `embedding_text_format` when a shard is created, without growing `src/services/turso/shard-manager.ts` past its ceiling (move the metadata write to a helper if needed). Verify: 4.1 shard-creation case passes; the ceiling test passes.
+- [ ] 4.3 Compare the format in `detectDimensionMismatch` and record the inferred format on a match through the storage port as a best-effort write: skip the write when `isRunning` is true or when the store is locked, so passive detection never fails on a lock, and never run it on read-only linked spaces (`SpaceReadStore`). Verify: 4.1 cases pass, lock-tolerance test passes, and `tests/shard-migrations-characterisation.test.ts` still passes.
+- [ ] 4.4 Add a metadata row to `user-profiles.db` (model, size, format) through `src/services/storage/profiles/`, written when the first profile vector is written, and report a stale profile store in a dedicated `profileMismatch` field on `DimensionMismatch` (`needsMigration: shardMismatches.length > 0 || Boolean(profileMismatch)`). Verify: tests for a new profile store, an old store with no row, a store made by another model, and a profile-only mismatch when every memory shard is current.
+
+## 5. Re-embed of profile vectors
+
+- [ ] 5.1 Write failing tests: after a format or model change, the re-embed rewrites every profile item's `centroid` and `anchor` from its description with the document prefix, writes the metadata row last, leaves changelog snapshots unchanged, and on an embedder failure keeps the old row so a retry finds the store again; include a profile-only mismatch case and a `fresh-start` case that clears `profileMismatch`. Verify: new test file fails first.
+- [ ] 5.2 Extend `reEmbedMigration` (counting profile items in progress totals and running the profile step even when `shardMismatches` is empty) and `freshStartMigration` (clearing stale profile vectors or resetting the profile metadata row when `profileMismatch` is set) in `migration-service.ts` (or a new module it calls, to stay under 500 lines). Verify: 5.1 passes; `tests/turso-reembed-migration.test.ts` passes.
+- [ ] 5.3 Confirm in a test that Auto archive by similarity embeds skill texts with the resolved document format and that `skills.db` gains no vector table. Verify: one case in the skill grouping tests.
+
+## 6. Linked spaces and copies
+
+- [ ] 6.1 Update `shardEmbeddingRows` in `src/services/storage/memory/rows.ts` to select `embedding_text_format` alongside `embedding_dimensions` and `embedding_model`, and add the format to the gate in `src/services/linked-search.ts` with the legacy rule for a space with no row (without writing to `SpaceReadStore`). Verify: tests for another format (skipped with the re-embed warning) and no recorded format (read, linked shard file unchanged).
+- [ ] 6.2 Update `readShardEmbeddingMetadata` in `src/services/storage/memory/transfer-rows.ts`, add `format` to `EmbeddingInfo` in `src/services/spaces/transfer-types.ts`, compare `format` in `canReuseVectors` in `src/services/spaces/transfer.ts`, pass the resolved format and legacy fallback (`"nomic"` or `"none"`) through `SpaceTransferContext` from `src/services/space-transfer-routes.ts`, `src/core/space-tool.ts`, and `src/services/spaces/operations.ts` (keeping `transfer-service.ts` free of `CONFIG`), and update `readEmbeddingInfo` in `src/services/spaces/transfer-service.ts` while keeping the file at or under 500 lines. Verify: a copy test between spaces with different formats embeds again, a legacy-space test respects the fallback format, and `tests/file-size-ceiling.test.ts` passes.
+
+## 7. Embedding card and Memory limits row
+
+- [ ] 7.1 Return the format in use, its source and the recommended format from `currentEmbedding` in `src/services/embedding-change.ts`; include the candidate text format in `candidateBody` and `candidateKey` (`web/src/lib/embedding-settings.ts`) and `candidateHash` (`src/services/embedding-change.ts`); merge `[candidate.model]: format` into the existing global `embeddingTextFormats` map on Apply so overrides for other models stay intact; and call `startReembed()` in `applyEmbeddingCandidate` only when `migrationService.detectDimensionMismatch()` reports `needsMigration: true`. Verify: route and service tests for query-only format change (starts no re-embed, run stays idle), preserving other models' `embeddingTextFormats` entries, and invalidating Apply when only the format changes after a passing test.
+- [ ] 7.2 Add the **Text format** row, **Use the recommended format**, and the confirm dialog text (re-embed with count, or no re-embed) to the Embedding card, with English, Chinese and Arabic text. Extract the text-format controls and dialog body into a child component so `web/src/lib/components/settings/EmbeddingSection.tsx` stays at or under 500 lines. Keep llama.cpp the first preset. Verify: component tests in `web/tests/` for the Nomic and Qwen3 cases, `tests/web-embedding-settings.test.ts`, and `tests/file-size-ceiling.test.ts`.
+- [ ] 7.3 Show on the `similarityThreshold` row when the default is not measured for the current format, and which value it uses. Verify: a web test for Qwen3 with `qwen3-instruct` and no row.
+
+## 8. Owner decision (after group 3)
+
+- [ ] 8.1 Ask the owner to answer Open Question 1 with the group 3 report. Record the answer in the ADR. Verify: the ADR states the chosen option.
+- [ ] 8.2 If the answer turns an entry automatic: set `automatic: true` only for pairs with a threshold row, add the upgrade notice the option needs, and add a test that an upgraded store of that model is flagged and re-embedded. If the answer is option A, change nothing in code. Verify: the 2.3 test passes and the new test passes.
+
+## 9. Docs and records
+
+- [ ] 9.1 Grep `docs/` and `README.md` for `embeddingUseTaskPrefixes`, `search_document`, `search_query`, `nomic-embed-text`, `similarityThreshold` and `0.5 with`, and update every hit that this change makes wrong: at least `docs/start/configuration.md` (template block, Embeddings section, threshold section), `docs/web-ui/web-ui-memory.md` (threshold row), `docs/web-ui/web-ui-settings.md` (Embedding card) and the tuning note in `docs/features/skill-learning.md`. Verify: the grep shows no stale statement; Prettier passes on the changed files.
+- [ ] 9.2 Add the ADR with the next free number (check `docs/adr/` first; ADR-069 if `add-user-preferences` lands with ADR-068): format table, automatic rule, marker, legacy rule, profile re-embed, and the owner's choice. Add its index row. Verify: the index lists it.
+- [ ] 9.3 Add the TDR with the next free number (check `docs/tdr/` first; TDR-104 if `add-user-preferences` lands with TDR-103): Nomic prefixes on every model, no format in the staleness check, profile vectors never re-embedded, and the note that a store whose switch was flipped earlier without a re-embed needs one manual re-embed. Add its index row. Verify: the index lists it.
+
+## 10. Checks
+
+- [ ] 10.1 Run `openspec validate fix-embedding-task-format --strict`, `bun run check`, `bun run ci:local` in the change worktree, and `graphify update .`. Verify: each exits 0; report the final lines.
+- [ ] 10.2 Live check in a scratch HOME with its own port and store: with no override, a stored memory and a search embed bare text (no change from today); after **Use the recommended format** on the built-in model, the re-embed runs, every shard and the profile store record `nomic`, and a Pi and a Claude Code capture store prefixed vectors. Verify: the shard metadata rows and the log, with no prompt text in the log.
+
+## Workflow follow-up
+
+- Before the pull request, run `openspec-verify-change`, then archive the change with `openspec-archive-change` in the same pull request.
