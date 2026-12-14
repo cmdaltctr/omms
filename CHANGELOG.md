@@ -2,6 +2,14 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.16.1](https://github.com/cmdaltctr/omms/compare/v7.16.0...v7.16.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **claude-code:** run the Stop hook synchronously so claude -p captures ([392d302](https://github.com/cmdaltctr/omms/commit/392d302ad40d82cb6753d7875b1747018c160406))
+* **claude-code:** run the Stop hook synchronously so claude -p captures ([c933a00](https://github.com/cmdaltctr/omms/commit/c933a00b658ba820a6b1e3bbadaba562f78d728f))
+
 ## [7.16.0](https://github.com/cmdaltctr/omms/compare/v7.15.0...v7.16.0) (2026-12-14)
 
 
