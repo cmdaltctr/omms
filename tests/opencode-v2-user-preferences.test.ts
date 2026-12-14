@@ -499,6 +499,122 @@ try {
 `
 );
 
+const idleSessionModelIsolationScenario = runV2Scenario(
+  {
+    userPreferences: true,
+    autoCaptureEnabled: true,
+    opencodeModel: "inherit",
+  },
+  `
+const generateModels = [];
+const fake = createFakeV2Context({
+  directory,
+  models: [
+    { providerID: "priv-local", id: "local-v1", name: "Private Local" },
+    { providerID: "pub-cloud", id: "cloud-v2", name: "Public Cloud" },
+    { providerID: "session-stored", id: "stored-v3", name: "Session Stored" },
+  ],
+  sessions: {
+    "ses-get-only": {
+      id: "ses-get-only",
+      title: "Resumed with stored model",
+      location: { directory },
+      model: { providerID: "session-stored", id: "stored-v3" },
+    },
+    "ses-unknown": {
+      id: "ses-unknown",
+      title: "No own model",
+      location: { directory },
+    },
+  },
+  messages: {
+    "ses-priv": [
+      { id: "u-priv", type: "user", text: "Always write regression tests first." },
+      { id: "a-priv", type: "assistant", content: [{ type: "text", text: "Done." }] },
+    ],
+    "ses-get-only": [
+      { id: "u-get", type: "user", text: "Always keep commits focused." },
+      { id: "a-get", type: "assistant", content: [{ type: "text", text: "Done." }] },
+    ],
+    "ses-unknown": [
+      { id: "u-unk", type: "user", text: "Never send this to another session model." },
+      { id: "a-unk", type: "assistant", content: [{ type: "text", text: "Done." }] },
+    ],
+  },
+  generateText: (req) => {
+    generateModels.push({ model: req.model, prompt: req.prompt });
+    return JSON.stringify({ items: [] });
+  },
+});
+
+const stop = await plugin.setup(fake.ctx);
+try {
+  // 1. ses-priv runs a request with priv-local/local-v1 and goes idle.
+  await fake.hooks.get("prompt")({
+    sessionID: "ses-priv",
+    messageID: "u-priv",
+    prompt: { text: "Always write regression tests first." },
+  });
+  await fake.hooks.get("context")({
+    sessionID: "ses-priv",
+    model: { providerID: "priv-local", id: "local-v1" },
+    system: [],
+    messages: [{ id: "u-priv", role: "user" }],
+  });
+  fake.emit({
+    type: "session.execution.succeeded",
+    location: { directory },
+    data: { sessionID: "ses-priv" },
+  });
+
+  // 2. Before ses-priv's 10 s idle timer fires, ses-pub runs a request with pub-cloud/cloud-v2,
+  // updating the process-wide latestOpencodeSessionModel().
+  await fake.hooks.get("prompt")({
+    sessionID: "ses-pub",
+    messageID: "u-pub",
+    prompt: { text: "Unrelated question" },
+  });
+  await fake.hooks.get("context")({
+    sessionID: "ses-pub",
+    model: { providerID: "pub-cloud", id: "cloud-v2" },
+    system: [],
+    messages: [{ id: "u-pub", role: "user" }],
+  });
+
+  // 3. ses-get-only (own model on session.get) and ses-unknown (no own model) also go idle.
+  fake.emit({
+    type: "session.execution.succeeded",
+    location: { directory },
+    data: { sessionID: "ses-get-only" },
+  });
+  fake.emit({
+    type: "session.execution.succeeded",
+    location: { directory },
+    data: { sessionID: "ses-unknown" },
+  });
+
+  await waitFor(
+    () =>
+      recorded.capturedSessions.includes("ses-priv") &&
+      recorded.capturedSessions.includes("ses-get-only") &&
+      recorded.capturedSessions.includes("ses-unknown") &&
+      readUserPreferencesSnapshot(paths).state.processed.includes("opencode:ses-priv:u-priv") &&
+      readUserPreferencesSnapshot(paths).state.processed.includes("opencode:ses-get-only:u-get"),
+    25_000
+  );
+  await sleep(300);
+
+  const snap = readUserPreferencesSnapshot(paths);
+  result = {
+    generateModels,
+    processed: snap.state.processed,
+  };
+} finally {
+  await stop();
+}
+`
+);
+
 describe("OpenCode V2 user preferences: baseline, idle learning and prompt stripping (5.3)", () => {
   it("records baselines on session.created and lazily in prompt, skips internal/synthetic/system messages and internal sessions, and learns after idle capture", async () => {
     const out = await idleLearningScenario;
@@ -555,6 +671,27 @@ describe("OpenCode V2 user preferences: baseline, idle learning and prompt strip
       "opencode:ses-ext-step2:u-ext-1",
       "opencode:ses-ext-fallback:u-ext-2",
     ]);
+  });
+
+  it("uses each settled session's own model in inherit mode rather than another session's process-wide model", async () => {
+    const out = await idleSessionModelIsolationScenario;
+    expect(out.generateModels).toHaveLength(2);
+    const privCall = out.generateModels.find((c: any) =>
+      c.prompt.includes("Always write regression tests first.")
+    );
+    const getCall = out.generateModels.find((c: any) =>
+      c.prompt.includes("Always keep commits focused.")
+    );
+    expect(privCall?.model).toEqual({ providerID: "priv-local", id: "local-v1" });
+    expect(getCall?.model).toEqual({ providerID: "session-stored", id: "stored-v3" });
+    expect(
+      out.generateModels.some((c: any) =>
+        c.prompt.includes("Never send this to another session model.")
+      )
+    ).toBe(false);
+    expect(out.processed).toContain("opencode:ses-priv:u-priv");
+    expect(out.processed).toContain("opencode:ses-get-only:u-get");
+    expect(out.processed).not.toContain("opencode:ses-unknown:u-unk");
   });
 
   it("creates no state file on session.created or prompt when userPreferences is false or autoCaptureEnabled is false", async () => {

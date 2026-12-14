@@ -687,6 +687,173 @@ it("announces refresh progress, localises error codes, explains disabled card ac
     setLanguage("en");
   }
 });
+
+it("gives disabled dialog buttons focusable tooltips and aria-describedby reasons while saving (4911480641)", async () => {
+  setLanguage("en");
+  resetRender();
+
+  let releasePost: (() => void) | null = null;
+  let releaseDelete: (() => void) | null = null;
+
+  installFetch((req) => {
+    if (req.method === "GET" && req.path === "/api/user-preferences") {
+      return {
+        body: {
+          success: true,
+          data: {
+            path: "/tmp/space/user-preferences.md",
+            spaceId: "default",
+            exists: true,
+            settings: {
+              userPreferences: true,
+              userPreferencesConfirmSessions: 2,
+              userPreferencesTokenBudget: 400,
+              userPreferencesGuard: "full",
+            },
+            items: [{ id: "p1", text: "Rule one", state: "confirmed", support: 2, evidence: [] }],
+          },
+        },
+      };
+    }
+    if (req.method === "POST" && req.path === "/api/user-preferences/items") {
+      return new Promise((resolve) => {
+        releasePost = () =>
+          resolve({
+            body: {
+              success: true,
+              data: { item: { id: "p2", text: "New rule", state: "confirmed", support: 0, evidence: [] } },
+            },
+          });
+      });
+    }
+    if (req.method === "DELETE" && req.path === "/api/user-preferences/items/p1") {
+      return new Promise((resolve) => {
+        releaseDelete = () => resolve({ body: { success: true, data: { deleted: "p1" } } });
+      });
+    }
+    return { status: 404, body: { success: false, error: "Not found" } };
+  });
+
+  const findBtn = (nodes: any[], label: string) =>
+    byType(nodes, Button).find(
+      (n) => text(n.props.children).includes(label) || n.props.title === label || n.props["aria-label"] === label
+    )!;
+
+  let tree = await settle(h(PreferencesView), own);
+
+  // 1. Add dialog in flight: both Cancel and Save inside DialogFooter have Tooltip + focusable span + aria-describedby
+  findBtn(tree, "Add preference").props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  byType(tree, Textarea)[0]!.props.onChange({ target: { value: "New rule" } });
+  tree = await settle(h(PreferencesView), own);
+  const postPromise = findBtn(tree, "Save").props.onClick({ preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 0));
+
+  const busyAddTree = render(h(PreferencesView), own);
+  const addFooter = byType(busyAddTree, D.DialogFooter)[0]!;
+  const addFooterTree = render(addFooter.props.children, own);
+  for (const label of ["Cancel", "Save"]) {
+    const btn = findBtn(addFooterTree, label);
+    expect(btn.props.disabled, \`Add \${label} disabled\`).toBe(true);
+    const reasonId = btn.props["aria-describedby"];
+    expect(Boolean(reasonId), \`Add \${label} aria-describedby\`).toBe(true);
+    const reasonNode = addFooterTree.find((n) => n.props?.id === reasonId);
+    expect(text(reasonNode?.props.children)).toContain("Wait for the current change to finish.");
+  }
+  const addTooltips = byType(addFooterTree, Tooltip).filter((tp) =>
+    String(tp.props.content).includes("Wait for the current change to finish.")
+  );
+  expect(addTooltips).toHaveLength(2);
+  expect(addTooltips.every((tp) => tp.props.children?.props?.tabIndex === 0)).toBe(true);
+
+  releasePost!();
+  await postPromise;
+  tree = await settle(h(PreferencesView), own);
+
+  // 2. Delete dialog in flight: both Cancel and Delete inside DialogFooter have Tooltip + focusable span + aria-describedby
+  byType(tree, Button).find((n) => n.props["data-action"] === "delete-p1")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  const deletePromise = byType(tree, Button)
+    .find((n) => n.props["data-action"] === "confirm-delete")!
+    .props.onClick();
+  await new Promise((r) => setTimeout(r, 0));
+
+  const busyDelTree = render(h(PreferencesView), own);
+  const delFooter = byType(busyDelTree, D.DialogFooter)[0]!;
+  const delFooterTree = render(delFooter.props.children, own);
+  for (const label of ["Cancel", "Delete"]) {
+    const btn = findBtn(delFooterTree, label);
+    expect(btn.props.disabled, \`Delete \${label} disabled\`).toBe(true);
+    const reasonId = btn.props["aria-describedby"];
+    expect(Boolean(reasonId), \`Delete \${label} aria-describedby\`).toBe(true);
+    const reasonNode = delFooterTree.find((n) => n.props?.id === reasonId);
+    expect(text(reasonNode?.props.children)).toContain("Wait for the current change to finish.");
+  }
+  const delTooltips = byType(delFooterTree, Tooltip).filter((tp) =>
+    String(tp.props.content).includes("Wait for the current change to finish.")
+  );
+  expect(delTooltips).toHaveLength(2);
+  expect(delTooltips.every((tp) => tp.props.children?.props?.tabIndex === 0)).toBe(true);
+
+  releaseDelete!();
+  await deletePromise;
+  await settle(h(PreferencesView), own);
+});
+
+it("preserves the reload error and clears stale items when reload after space-mismatch fails (4911481051)", async () => {
+  setLanguage("en");
+  resetRender();
+
+  let failReload = false;
+  installFetch((req) => {
+    if (req.method === "GET" && req.path === "/api/user-preferences") {
+      if (failReload) {
+        return { status: 500, body: { success: false, error: "Reload of personal space failed" } };
+      }
+      return {
+        body: {
+          success: true,
+          data: {
+            path: "/tmp/work/user-preferences.md",
+            spaceId: "work",
+            exists: true,
+            settings: {
+              userPreferences: true,
+              userPreferencesConfirmSessions: 2,
+              userPreferencesTokenBudget: 400,
+              userPreferencesGuard: "full",
+            },
+            items: [{ id: "p1", text: "Work rule p1", state: "candidate", support: 1, evidence: [] }],
+          },
+        },
+      };
+    }
+    if (req.method === "PATCH" && req.path === "/api/user-preferences/items/p1") {
+      failReload = true;
+      return {
+        status: 409,
+        body: {
+          success: false,
+          code: "space-mismatch",
+          error: "Active memory space changed. Reload user preferences and try again.",
+        },
+      };
+    }
+    return { status: 404, body: { success: false, error: "Not found" } };
+  });
+
+  let tree = await settle(h(PreferencesView), own);
+  expect(allText(tree)).toContain("Work rule p1");
+
+  byType(tree, Button).find((n) => n.props["data-action"] === "confirm-p1")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+
+  const pageText = allText(tree);
+  expect(pageText).toContain("Reload of personal space failed");
+  expect(pageText).not.toContain("Reloaded the current space");
+  expect(pageText).not.toContain("Work rule p1");
+  expect(pageText).not.toContain("/tmp/work/user-preferences.md");
+});
 `,
         "utf8"
       );
@@ -888,14 +1055,18 @@ describe("User preferences settings catalogue, writer and card (7.4)", () => {
       const sectionTooltipUrl = pathToFileURL(
         join(rootDir, "web/src/lib/components/ui/tooltip.tsx")
       ).href;
+      const sectionDialogUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/ui/dialog.tsx")
+      ).href;
       const settingsApiUrl = pathToFileURL(join(rootDir, "web/src/lib/settings-api.ts")).href;
+      const sectionI18nUrl = pathToFileURL(join(rootDir, "web/src/lib/i18n/index.ts")).href;
 
       const harness = join(scratch, "render-user-preferences-section.spec.ts");
       writeFileSync(
         harness,
         `import { expect, it } from "bun:test";
 import { createElement as h } from ${JSON.stringify(reactUrl)};
-import { installFetch, installReact, settle, allText, byType, text } from ${JSON.stringify(spaceKitUrl)};
+import { installFetch, installReact, resetRender, settle, allText, byType, text } from ${JSON.stringify(spaceKitUrl)};
 
 installReact();
 
@@ -908,6 +1079,8 @@ const { Button } = await import(${JSON.stringify(buttonUrl)});
 const { Input } = await import(${JSON.stringify(inputUrl)});
 const { Switch } = await import(${JSON.stringify(switchUrl)});
 const { Tooltip } = await import(${JSON.stringify(sectionTooltipUrl)});
+const D = await import(${JSON.stringify(sectionDialogUrl)});
+const { setLanguage } = await import(${JSON.stringify(sectionI18nUrl)});
 
 const own = [UserPreferencesSection, SettingRow, SettingsConfirmDialog, SettingsChangeList, Callout];
 
@@ -1035,6 +1208,98 @@ it("validates range, shows guard limits and saves through confirm-before-save", 
         tp.props.children?.props?.tabIndex === 0
     )
   ).toBe(true);
+});
+
+it("localises settings save and load errors in Chinese and Arabic in both the dialog and the card (4911480863)", async () => {
+  try {
+    setLanguage("zh");
+    resetRender();
+
+    let patchError = "Config changed. Reload settings and save again.";
+    let patchStatus = 409;
+    const saved = {
+      userPreferences: true,
+      userPreferencesConfirmSessions: 2,
+      userPreferencesTokenBudget: 400,
+      userPreferencesGuard: "full",
+    };
+    installFetch((req) => {
+      if (req.method === "GET" && req.path === "/api/settings") {
+        return {
+          body: {
+            revision: "rev-1",
+            readOnly: false,
+            settings: Object.fromEntries(
+              Object.entries(saved).map(([k, v]) => [k, { value: v, source: "global", globalValue: v }])
+            ),
+          },
+        };
+      }
+      if (req.method === "PATCH" && req.path === "/api/settings") {
+        return { status: patchStatus, body: { error: patchError } };
+      }
+      return { status: 404, body: { error: "Not found" } };
+    });
+
+    const { reloadSettingsSnapshot } = await import(${JSON.stringify(settingsApiUrl)});
+    await reloadSettingsSnapshot();
+
+    // 1. Revision conflict in Chinese translates in BOTH SettingsConfirmDialog and the card alert
+    let tree = await settle(h(UserPreferencesSection), own);
+    byType(tree, Input)
+      .find((n) => n.props.id === "up-setting-userPreferencesTokenBudget")!
+      .props.onChange({ target: { value: "600" } });
+    tree = await settle(h(UserPreferencesSection), own);
+
+    byType(tree, Button).find((n) => text(n.props.children) === "保存")!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+    const zhSaveBtns = byType(tree, Button).filter((n) => text(n.props.children) === "保存");
+    await zhSaveBtns[zhSaveBtns.length - 1]!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+
+    const zhDialogText = text(byType(tree, D.DialogContent)[0]!.props.children);
+    expect(zhDialogText).toContain("设置文件已更改。请重新加载设置后再次保存。");
+    expect(zhDialogText).not.toContain("Config changed");
+    const zhCardAlerts = tree
+      .filter((n) => n.props?.role === "alert")
+      .map((n) => text(n.props.children));
+    expect(zhCardAlerts).toContain("设置文件已更改。请重新加载设置后再次保存。");
+    expect(allText(tree)).not.toContain("Config changed");
+
+    // Close dialog, switch to Arabic, and verify revision conflict + unmapped server error in Arabic
+    byType(tree, Button).find((n) => text(n.props.children) === "取消")!.props.onClick();
+    setLanguage("ar");
+    tree = await settle(h(UserPreferencesSection), own);
+    // Card alert retranslates automatically after language switch
+    expect(allText(tree)).toContain("تغيّر ملف الإعدادات. أعد تحميل الإعدادات ثم احفظ مجدداً.");
+    expect(allText(tree)).not.toContain("Config changed");
+
+    byType(tree, Button).find((n) => text(n.props.children) === "حفظ")!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+    const arSaveBtns = byType(tree, Button).filter((n) => text(n.props.children) === "حفظ");
+    await arSaveBtns[arSaveBtns.length - 1]!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+    const arDialogText = text(byType(tree, D.DialogContent)[0]!.props.children);
+    expect(arDialogText).toContain("تغيّر ملف الإعدادات. أعد تحميل الإعدادات ثم احفظ مجدداً.");
+    expect(arDialogText).not.toContain("Config changed");
+
+    // Unmapped server error in Arabic falls back to translated Arabic error instead of raw English
+    byType(tree, Button).find((n) => text(n.props.children) === "إلغاء")!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+    patchStatus = 500;
+    patchError = "Unexpected disk write failure";
+    byType(tree, Button).find((n) => text(n.props.children) === "حفظ")!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+    const arSaveBtns2 = byType(tree, Button).filter((n) => text(n.props.children) === "حفظ");
+    await arSaveBtns2[arSaveBtns2.length - 1]!.props.onClick();
+    tree = await settle(h(UserPreferencesSection), own);
+    expect(allText(tree)).not.toContain("Unexpected disk write failure");
+    expect(text(byType(tree, D.DialogContent)[0]!.props.children)).toContain(
+      "تعذّر حفظ إعدادات تفضيلات المستخدم"
+    );
+  } finally {
+    setLanguage("en");
+  }
 });
 `,
         "utf8"

@@ -284,4 +284,32 @@ export const settingsCardsText: Readonly<Record<string, readonly [string, string
   ],
   "{count} sessions": ["{count} 个会话", "{count} جلسات"],
   "{count} word pieces": ["{count} 个词块", "{count} قطعة كلمة"],
+  "Config changed. Reload settings and save again.": [
+    "设置文件已更改。请重新加载设置后再次保存。",
+    "تغيّر ملف الإعدادات. أعد تحميل الإعدادات ثم احفظ مجدداً.",
+  ],
+  "Invalid userPreferences setting: accepted true, false": [
+    "userPreferences 设置无效：仅接受 true 或 false。",
+    "إعداد userPreferences غير صالح: القيم المقبولة هي true أو false.",
+  ],
+  "Invalid userPreferencesConfirmSessions setting: accepted whole numbers from 2 to 10": [
+    "userPreferencesConfirmSessions 设置无效：仅接受 2 到 10 之间的整数。",
+    "إعداد userPreferencesConfirmSessions غير صالح: تُقبل الأعداد الصحيحة من 2 إلى 10.",
+  ],
+  "Invalid userPreferencesTokenBudget setting: accepted whole numbers from 100 to 2000": [
+    "userPreferencesTokenBudget 设置无效：仅接受 100 到 2000 之间的整数。",
+    "إعداد userPreferencesTokenBudget غير صالح: تُقبل الأعداد الصحيحة من 100 إلى 2000.",
+  ],
+  "Invalid userPreferencesGuard setting: accepted full, strip": [
+    "userPreferencesGuard 设置无效：仅接受 full 或 strip。",
+    "إعداد userPreferencesGuard غير صالح: القيم المقبولة هي full أو strip.",
+  ],
+  "The user preferences settings could not be saved. Reload the page to try again.": [
+    "无法保存用户偏好设置。请重新加载页面后重试。",
+    "تعذّر حفظ إعدادات تفضيلات المستخدم. أعد تحميل الصفحة للمحاولة مجدداً.",
+  ],
+  "The user preferences settings could not be loaded. Reload the page to try again.": [
+    "无法加载用户偏好设置。请重新加载页面后重试。",
+    "تعذّر تحميل إعدادات تفضيلات المستخدم. أعد تحميل الصفحة للمحاولة مجدداً.",
+  ],
 };

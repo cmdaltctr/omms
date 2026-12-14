@@ -10,7 +10,9 @@ import { Select } from "$lib/components/ui/select";
 import { Switch } from "$lib/components/ui/switch";
 import { Tooltip } from "$lib/components/ui/tooltip";
 import { SettingsChangeList } from "$lib/components/settings/SettingsChangeList";
-import { useCardText } from "$lib/i18n/settings-cards";
+import { getLanguage, useI18n } from "$lib/i18n";
+import { cardText, useCardText } from "$lib/i18n/settings-cards";
+import type { Lang } from "$lib/i18n/translations";
 import { navigate, ROUTES } from "$lib/router";
 import { saveSettingEdits } from "$lib/settings-save";
 import { SettingRow } from "./SettingRow";
@@ -35,6 +37,23 @@ const BUDGET_MIN = 100;
 const BUDGET_MAX = 2000;
 const DEFAULT_BUDGET = 400;
 
+const SAVE_FAILED_FALLBACK =
+  "The user preferences settings could not be saved. Reload the page to try again.";
+const LOAD_FAILED_FALLBACK =
+  "The user preferences settings could not be loaded. Reload the page to try again.";
+
+function formatSettingsError(raw: string | undefined, fallback: string, lang: Lang): string {
+  if (raw?.includes("Config changed")) {
+    return cardText("Config changed. Reload settings and save again.", lang);
+  }
+  if (raw) {
+    if (lang === "en") return raw;
+    const mapped = cardText(raw, lang);
+    if (mapped !== raw) return mapped;
+  }
+  return cardText(fallback, lang);
+}
+
 function parseBoundedInt(raw: string, min: number, max: number): number | null {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
@@ -47,6 +66,7 @@ function parseBoundedInt(raw: string, min: number, max: number): number | null {
  * Always visible regardless of profile count, and saves through the confirm-before-save flow.
  */
 export function UserPreferencesSection() {
+  const { language } = useI18n();
   const t = useCardText();
   const { snapshot, error: loadError } = useSettingsSnapshot<Snapshot>();
   const { ask, dialog } = useSettingsConfirm();
@@ -56,8 +76,7 @@ export function UserPreferencesSection() {
   const [confirmDraft, setConfirmDraft] = useState<string>();
   const [budgetDraft, setBudgetDraft] = useState<string>();
   const [guardDraft, setGuardDraft] = useState<"full" | "strip">();
-  const [message, setMessage] = useState("");
-  const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "saved" } | { kind: "failed"; error?: string }>();
   const [busy, setBusy] = useState(false);
 
   const savedEnabled = (snapshot?.settings[KEY_ENABLED]?.globalValue ?? true) === true;
@@ -119,7 +138,7 @@ export function UserPreferencesSection() {
 
   function save() {
     if (!snapshot || !changed || confirmInvalid || budgetInvalid) return;
-    setMessage("");
+    setNotice(undefined);
     ask({
       title: t("Save user preferences?"),
       body: <SettingsChangeList changes={changes(inForce, edits, fields)} />,
@@ -129,17 +148,19 @@ export function UserPreferencesSection() {
         setBusy(true);
         const result = await saveSettingEdits(snapshot.revision, edits);
         setBusy(false);
-        setFailed(!result.success);
         if (result.success) {
           setEnabledDraft(undefined);
           setConfirmDraft(undefined);
           setBudgetDraft(undefined);
           setGuardDraft(undefined);
-          setMessage(t("Saved."));
-        } else {
-          setMessage(result.error ?? "");
+          setNotice({ kind: "saved" });
+          return result;
         }
-        return result;
+        setNotice({ kind: "failed", error: result.error });
+        return {
+          ...result,
+          error: formatSettingsError(result.error, SAVE_FAILED_FALLBACK, getLanguage()),
+        };
       },
     });
   }
@@ -173,7 +194,9 @@ export function UserPreferencesSection() {
           )}
         </p>
       </Callout>
-      {loadError ? <p role="alert">{loadError}</p> : null}
+      {loadError ? (
+        <p role="alert">{formatSettingsError(loadError, LOAD_FAILED_FALLBACK, language)}</p>
+      ) : null}
 
       <div className="space-y-4">
         <SettingRow
@@ -187,7 +210,7 @@ export function UserPreferencesSection() {
             disabled={busy || !snapshot}
             onCheckedChange={(checked) => {
               setEnabledDraft(checked);
-              setMessage("");
+              setNotice(undefined);
             }}
           />
         </SettingRow>
@@ -205,7 +228,7 @@ export function UserPreferencesSection() {
             aria-describedby={confirmInvalid ? `up-setting-${KEY_CONFIRM}-problem` : undefined}
             onChange={(event) => {
               setConfirmDraft(event.target.value);
-              setMessage("");
+              setNotice(undefined);
             }}
           />
           {confirmInvalid ? (
@@ -232,7 +255,7 @@ export function UserPreferencesSection() {
             aria-describedby={budgetInvalid ? `up-setting-${KEY_BUDGET}-problem` : undefined}
             onChange={(event) => {
               setBudgetDraft(event.target.value);
-              setMessage("");
+              setNotice(undefined);
             }}
           />
           {budgetInvalid ? (
@@ -254,7 +277,7 @@ export function UserPreferencesSection() {
             disabled={busy || !snapshot}
             onChange={(event) => {
               setGuardDraft(event.target.value === "strip" ? "strip" : "full");
-              setMessage("");
+              setNotice(undefined);
             }}
           >
             <option value="full">{t("Full guard (recommended)")}</option>
@@ -308,9 +331,11 @@ export function UserPreferencesSection() {
             {t("Saving…")}
           </p>
         ) : null}
-        {message ? (
-          <p role={failed ? "alert" : "status"} className="text-sm">
-            {message}
+        {notice ? (
+          <p role={notice.kind === "failed" ? "alert" : "status"} className="text-sm">
+            {notice.kind === "saved"
+              ? t("Saved.")
+              : formatSettingsError(notice.error, SAVE_FAILED_FALLBACK, language)}
           </p>
         ) : null}
       </div>

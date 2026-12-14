@@ -101,7 +101,8 @@ export function stripQuotedIssueText(text: string): string {
 }
 
 function itemKeywords(text: string): string[] {
-  const words = text.toLowerCase().match(/[a-z0-9_]{4,}/g) ?? [];
+  const withoutRedacted = text.split("[REDACTED]").join(" ");
+  const words = withoutRedacted.toLowerCase().match(/[a-z0-9_]{4,}/g) ?? [];
   return [...new Set(words.filter((w) => !STOP_WORDS.has(w)))];
 }
 
@@ -115,7 +116,7 @@ export function guardContradictions(
   knownItems: PreferenceItem[] = []
 ): ModelItem[] {
   const proseUnits = userTexts
-    .map(stripQuotedIssueText)
+    .map((text) => stripQuotedIssueText(text).split("[REDACTED]").join(" "))
     .flatMap((text) => text.split(/(?<=[.!?\n])\s+/))
     .map((s) => s.trim())
     .filter(Boolean);

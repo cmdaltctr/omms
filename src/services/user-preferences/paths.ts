@@ -27,6 +27,8 @@ export interface UserPreferencesPaths {
 }
 
 export interface ResolveUserPreferencesPathsOptions {
+  /** Home folder used for `~` expansion and default storage resolution. Defaults to `homedir()`. */
+  home?: string;
   /** OMMS root folder (normally `~/.omms`). Defaults to `ommsHomeDir()`. */
   ommsDir?: string;
   /** The global config file object (never the merged project config). */
@@ -67,8 +69,8 @@ export function userPreferencesPathsForFolder(
 export function resolveUserPreferencesPaths(
   options: ResolveUserPreferencesPathsOptions = {}
 ): UserPreferencesPaths {
-  const ommsDir = options.ommsDir ?? ommsHomeDir();
-  const globalStoragePath = storagePathFrom(options.globalConfig ?? {});
+  const ommsDir = options.ommsDir ?? (options.home ? join(options.home, ".omms") : ommsHomeDir());
+  const globalStoragePath = storagePathFrom(options.globalConfig ?? {}, options.home);
   const key = `${ommsDir}\0${globalStoragePath}`;
   if (cache.entry && cache.entry.key === key) {
     return cache.entry.paths;

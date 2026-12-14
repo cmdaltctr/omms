@@ -222,10 +222,8 @@ export function resolveContextPreferenceInjection(
     };
   }
 
-  const shouldSend =
-    Boolean(options.compacted) ||
-    Boolean(options.force) ||
-    !sessionFingerprints.hasSame(key, current.fingerprint);
+  const fingerprintChanged = !sessionFingerprints.hasSame(key, current.fingerprint);
+  const shouldSend = Boolean(options.compacted) || Boolean(options.force) || fingerprintChanged;
 
   if (!shouldSend) {
     return null;
@@ -235,7 +233,7 @@ export function resolveContextPreferenceInjection(
     sessionFingerprints.record(key, current.fingerprint);
   }
 
-  if (hadPrevious && !options.compacted && !options.force) {
+  if (hadPrevious && fingerprintChanged && !options.compacted) {
     return {
       ...current,
       text: current.text.replace(USER_PREFERENCES_INTRO, USER_PREFERENCES_UPDATED_INTRO),

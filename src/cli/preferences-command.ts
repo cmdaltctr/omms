@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { CONFIG_FILES, DATA_DIR } from "../config-paths.js";
 import type { PreferenceItem } from "../core/user-preferences/format.js";
 import { stripJsoncComments } from "../services/jsonc.js";
-import { resolveDefaultStoragePath } from "../services/legacy-migration.js";
+import { expandPath } from "../services/spaces/storage-resolution.js";
 import { resolveUserPreferencesPaths } from "../services/user-preferences/paths.js";
 import { readUserPreferencesSnapshot } from "../services/user-preferences/store.js";
 
@@ -57,32 +57,25 @@ function globalConfigFilesForHome(home: string): string[] {
   return GLOBAL_CONFIG_REL_PATHS.map((relPath) => join(home, relPath));
 }
 
-export function expandHomePath(
-  path: string,
-  home: string,
-  joinPath: (...paths: string[]) => string = join
-): string {
-  if (path.startsWith("~/") || path.startsWith("~\\")) return joinPath(home, path.slice(2));
-  if (path === "~") return home;
-  return path;
-}
+export { expandPath as expandHomePath };
 
 /** Read only `storagePath` from the first existing global config file, without writing anything. */
-function readGlobalStoragePath(home: string, stderr: (text: string) => void): string {
-  const fallback = resolveDefaultStoragePath(home);
+function readGlobalStorageConfig(
+  home: string,
+  stderr: (text: string) => void
+): { storagePath?: string } {
   const configPath = globalConfigFilesForHome(home).find((candidate) => existsSync(candidate));
-  if (!configPath) return fallback;
+  if (!configPath) return {};
   try {
     const raw = readFileSync(configPath, "utf8");
     const parsed = JSON.parse(stripJsoncComments(raw)) as { storagePath?: unknown };
     if (parsed && typeof parsed === "object" && typeof parsed.storagePath === "string") {
-      const trimmed = parsed.storagePath.trim();
-      if (trimmed) return expandHomePath(trimmed, home);
+      return { storagePath: parsed.storagePath };
     }
   } catch {
     stderr("Warning: could not parse global config; using default storage path.");
   }
-  return fallback;
+  return {};
 }
 
 function toOutputItem(item: PreferenceItem): PreferencesCommandItem {
@@ -147,13 +140,14 @@ export async function runPreferencesCommand(
   try {
     const home = io.home ?? homedir();
     const ommsDir = io.ommsDir ?? join(home, ".omms");
-    const storagePath = io.globalConfig?.storagePath
-      ? expandHomePath(io.globalConfig.storagePath, home)
-      : readGlobalStoragePath(home, stderr);
+    const globalConfig = io.globalConfig?.storagePath?.trim()
+      ? io.globalConfig
+      : readGlobalStorageConfig(home, stderr);
 
     const paths = resolveUserPreferencesPaths({
+      home,
       ommsDir,
-      globalConfig: { storagePath },
+      globalConfig,
     });
     const snapshot = readUserPreferencesSnapshot(paths);
 

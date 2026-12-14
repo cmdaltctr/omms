@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildRecallSummary, formatRecallMarkdown } from "../src/core/recall-summary.js";
 import { stripRetrievalSections, wrapRetrievalSection } from "../src/core/retrieval.js";
+import { stripInjectedContextBlocks } from "../src/core/user-preferences/prompt.js";
+import { cleanWorkUnit } from "../src/services/hooks/hook-turn-units.js";
+import { isFullyPrivate, stripPrivateContent } from "../src/services/privacy.js";
 import { utf8ByteLength } from "../src/utils/context-limit.js";
 
 const tempDirs: string[] = [];
@@ -428,5 +431,66 @@ describe("stripRetrievalSections for user-preferences blocks", () => {
     const mixed =
       "<user-preferences>\n- Rule 1\n</user-preferences>\n<user-preferences> why did that appear?";
     expect(stripRetrievalSections(mixed)).toBe("<user-preferences> why did that appear?");
+  });
+
+  it("preserves <private> redaction when an injected block overlaps a private region", () => {
+    const prefsOnlyPrivate =
+      "<user-preferences>rule <private>inside</user-preferences> SECRET_OVERLAP_A</private>";
+    const strippedOnly = stripRetrievalSections(prefsOnlyPrivate);
+    expect(isFullyPrivate(strippedOnly)).toBe(true);
+    expect(stripPrivateContent(strippedOnly)).not.toContain("SECRET_OVERLAP_A");
+
+    const prefsMixed =
+      "<user-preferences>rule <private>inside</user-preferences> SECRET_OVERLAP_B</private> Fix the build";
+    expect(stripPrivateContent(stripRetrievalSections(prefsMixed))).toBe(
+      "[REDACTED] Fix the build"
+    );
+    expect(stripPrivateContent(stripInjectedContextBlocks(prefsMixed))).toBe(
+      "[REDACTED] Fix the build"
+    );
+
+    const retrievalMixed =
+      "<omms-retrieval>mem <private>inside</omms-retrieval> SECRET_OVERLAP_C</private> Fix the build";
+    expect(stripPrivateContent(stripRetrievalSections(retrievalMixed))).toBe(
+      "[REDACTED] Fix the build"
+    );
+
+    const unclosedPrivate =
+      "<user-preferences>rule <private>inside</user-preferences> SECRET_OVERLAP_D";
+    expect(isFullyPrivate(stripRetrievalSections(unclosedPrivate))).toBe(true);
+    expect(stripPrivateContent(stripRetrievalSections(unclosedPrivate))).toBe("[REDACTED]");
+
+    const nestedPrivate =
+      "<private>OUTER <user-preferences>rule <private>inner</user-preferences> SECRET_INNER</private> SECRET_OUTER</private> public";
+    expect(stripPrivateContent(stripRetrievalSections(nestedPrivate))).toBe("[REDACTED] public");
+
+    // End-to-end check through hook capture work unit builder (`cleanWorkUnit`):
+    expect(
+      cleanWorkUnit(
+        "claude-code",
+        "ses-overlap",
+        {
+          userEntryId: "u-1",
+          userPrompt: prefsOnlyPrivate,
+          textResponses: ["Done"],
+          toolCalls: [],
+          sourceEntryIds: ["u-1"],
+        },
+        "/repo"
+      )
+    ).toBeNull();
+    const mixedUnit = cleanWorkUnit(
+      "claude-code",
+      "ses-overlap",
+      {
+        userEntryId: "u-2",
+        userPrompt: prefsMixed,
+        textResponses: ["Done"],
+        toolCalls: [],
+        sourceEntryIds: ["u-2"],
+      },
+      "/repo"
+    );
+    expect(mixedUnit?.userPrompt).toBe("[REDACTED] Fix the build");
   });
 });

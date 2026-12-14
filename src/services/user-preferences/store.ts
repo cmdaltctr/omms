@@ -24,6 +24,7 @@ import {
 import type { EvidenceEvent } from "../../core/user-preferences/lifecycle.js";
 import { isPidLockStale, reclaimStaleLock } from "../../utils/stale-lock.js";
 import { log } from "../logger.js";
+import { stripPrivateContent } from "../privacy.js";
 import type { UserPreferencesPaths } from "./paths.js";
 
 export const LOCK_TIMEOUT_MS = 5000;
@@ -125,6 +126,21 @@ export function getSessionBaseline(
   return state.baselines.find((entry) => entry.key === key)?.baseline;
 }
 
+function sanitisePreferencesFile(file: PreferencesFile): PreferencesFile {
+  return {
+    items: file.items.map((item) => ({
+      ...item,
+      text: stripPrivateContent(item.text).trim(),
+    })),
+  };
+}
+
+function sanitiseEvidenceEvent(event: EvidenceEvent): EvidenceEvent {
+  return typeof event.text === "string"
+    ? { ...event, text: stripPrivateContent(event.text).trim() }
+    : event;
+}
+
 export function readEvidenceEvents(evidencePath: string): EvidenceEvent[] {
   if (!existsSync(evidencePath)) return [];
   const raw = readFileSync(evidencePath, "utf8");
@@ -135,7 +151,7 @@ export function readEvidenceEvents(evidencePath: string): EvidenceEvent[] {
     try {
       const parsed = JSON.parse(trimmed) as EvidenceEvent;
       if (parsed && typeof parsed === "object" && typeof parsed.itemId === "string") {
-        events.push(parsed);
+        events.push(sanitiseEvidenceEvent(parsed));
       }
     } catch {
       // Ignore a malformed or partial line rather than blocking reads.
@@ -191,9 +207,11 @@ export function readUserPreferencesSnapshot(paths: UserPreferencesPaths): UserPr
   const evidence = readEvidenceEvents(paths.evidencePath);
   const hasPreferencesFile = existsSync(paths.preferencesPath);
   const file = hasPreferencesFile
-    ? parsePreferences(
-        readFileSync(paths.preferencesPath, "utf8"),
-        evidence.map((e) => e.itemId)
+    ? sanitisePreferencesFile(
+        parsePreferences(
+          readFileSync(paths.preferencesPath, "utf8"),
+          evidence.map((e) => e.itemId)
+        )
       )
     : { items: [] };
   const stateRead = readPreferencesState(paths.statePath);
@@ -283,19 +301,19 @@ export async function updateUserPreferencesStore<T>(
     const mutation = await mutator(snapshot);
 
     if (mutation.file !== undefined) {
-      writeAtomic(paths.preferencesPath, renderPreferences(mutation.file));
+      writeAtomic(paths.preferencesPath, renderPreferences(sanitisePreferencesFile(mutation.file)));
     }
     if (mutation.replaceEvidence !== undefined) {
       const body =
         mutation.replaceEvidence.length > 0
-          ? `${mutation.replaceEvidence.map((e) => JSON.stringify(e)).join("\n")}\n`
+          ? `${mutation.replaceEvidence.map((e) => JSON.stringify(sanitiseEvidenceEvent(e))).join("\n")}\n`
           : "";
       writeAtomic(paths.evidencePath, body);
     } else if (mutation.appendEvidence && mutation.appendEvidence.length > 0) {
       mkdirSync(dirname(paths.evidencePath), { recursive: true });
       appendFileSync(
         paths.evidencePath,
-        `${mutation.appendEvidence.map((e) => JSON.stringify(e)).join("\n")}\n`,
+        `${mutation.appendEvidence.map((e) => JSON.stringify(sanitiseEvidenceEvent(e))).join("\n")}\n`,
         "utf8"
       );
     }

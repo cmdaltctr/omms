@@ -104,9 +104,10 @@ export function PreferencesView() {
       const failure: up.PreferenceFailure = { code: res.code, error: res.error };
       if (res.code === "space-mismatch") {
         closeModal();
-        await load();
+        const reloaded = await load();
         setBusy(false);
-        setNotice({ err: failure });
+        if (reloaded) setNotice({ err: failure });
+        else setPayload(null);
         return false;
       }
       setBusy(false);
@@ -305,18 +306,29 @@ export function PreferencesView() {
               ) : null}
               {busy ? <SavingLine>{t("up-saving")}</SavingLine> : null}
               <D.DialogFooter>
-                <Button type="button" variant="outline" disabled={busy} onClick={closeModal}>
-                  {t("btn-cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  variant={modal.kind === "delete" ? "destructive" : "default"}
-                  data-action={modal.kind === "delete" ? "confirm-delete" : undefined}
-                  disabled={busy}
-                  onClick={() => (modal.kind === "delete" ? confirmDelete() : void submitForm())}
-                >
-                  {t(modal.kind === "delete" ? "btn-delete" : "btn-save")}
-                </Button>
+                <DisabledButton reason={busyReason} reasonId="up-dialog-cancel-reason">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    aria-describedby={busyReason ? "up-dialog-cancel-reason" : undefined}
+                    onClick={closeModal}
+                  >
+                    {t("btn-cancel")}
+                  </Button>
+                </DisabledButton>
+                <DisabledButton reason={busyReason} reasonId="up-dialog-submit-reason">
+                  <Button
+                    type="button"
+                    variant={modal.kind === "delete" ? "destructive" : "default"}
+                    data-action={modal.kind === "delete" ? "confirm-delete" : undefined}
+                    disabled={busy}
+                    aria-describedby={busyReason ? "up-dialog-submit-reason" : undefined}
+                    onClick={() => (modal.kind === "delete" ? confirmDelete() : void submitForm())}
+                  >
+                    {t(modal.kind === "delete" ? "btn-delete" : "btn-save")}
+                  </Button>
+                </DisabledButton>
               </D.DialogFooter>
             </form>
           )}

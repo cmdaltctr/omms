@@ -21,18 +21,50 @@ export function getOpencodeHost(): OpencodeHost | undefined {
   return current;
 }
 
+const MAX_SESSION_MODELS = 256;
 let sessionModel: { providerID: string; modelID: string } | undefined;
+const sessionModels = new Map<string, { providerID: string; modelID: string }>();
 
 /**
- * Remember the model of the latest model request this plugin saw. `inherit` falls back to it
- * when a call has no prompt model, because headless OpenCode writes no `model.json`.
- * Pass `undefined` to forget it.
+ * Remember the model of a model request this plugin saw, both per session and as the
+ * process-wide fallback (`latestOpencodeSessionModel`) for calls without a session id.
+ * Pass `undefined` to forget all remembered models (or for one `sessionID` if supplied).
  */
 export function rememberOpencodeSessionModel(
-  model: { readonly providerID: string; readonly id: string } | undefined
+  model: { readonly providerID: string; readonly id: string } | undefined,
+  sessionID?: string
 ): void {
-  sessionModel =
-    model?.providerID && model.id ? { providerID: model.providerID, modelID: model.id } : undefined;
+  if (!model) {
+    sessionModel = undefined;
+    if (sessionID) {
+      sessionModels.delete(sessionID);
+    } else {
+      sessionModels.clear();
+    }
+    return;
+  }
+  const entry =
+    model.providerID && model.id ? { providerID: model.providerID, modelID: model.id } : undefined;
+  sessionModel = entry;
+  if (sessionID && entry) {
+    sessionModels.delete(sessionID);
+    sessionModels.set(sessionID, entry);
+    while (sessionModels.size > MAX_SESSION_MODELS) {
+      const oldest = sessionModels.keys().next().value;
+      if (oldest === undefined) break;
+      sessionModels.delete(oldest);
+    }
+  }
+}
+
+export function forgetOpencodeSessionModel(sessionID: string): void {
+  sessionModels.delete(sessionID);
+}
+
+export function opencodeSessionModelFor(
+  sessionID: string
+): { providerID: string; modelID: string } | undefined {
+  return sessionModels.get(sessionID);
 }
 
 export function latestOpencodeSessionModel(): { providerID: string; modelID: string } | undefined {

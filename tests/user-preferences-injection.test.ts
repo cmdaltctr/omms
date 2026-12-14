@@ -362,6 +362,56 @@ describe("user-preferences injection service", () => {
     expect(resolveContextPreferenceInjection(baseOpts)).toBeNull();
   });
 
+  test("uses replacement wording when a tracked session resumes after a rule edit, and ordinary intro when unchanged", async () => {
+    const baseOpts = {
+      paths,
+      host: "claude-code" as const,
+      sessionId: "cc-resume-edit",
+      config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+    };
+
+    await seedItems([
+      { id: "p1", text: "Always show verbose test output.", state: "confirmed", support: 2 },
+    ]);
+    const startup = resolveContextPreferenceInjection({
+      ...baseOpts,
+      force: true,
+      cleared: true,
+    });
+    expect(startup?.text).toContain(
+      "The user stated these standing preferences in earlier sessions."
+    );
+
+    // Resume with unchanged preferences: forced resend uses ordinary intro.
+    const unchangedResume = resolveContextPreferenceInjection({
+      ...baseOpts,
+      force: true,
+      cleared: false,
+    });
+    expect(unchangedResume?.text).toContain(
+      "The user stated these standing preferences in earlier sessions."
+    );
+
+    // Edit rule while session is paused, then resume (`force: true, cleared: false`):
+    // previous block is still in transcript, so replacement wording must be used.
+    await seedItems([
+      { id: "p1", text: "Show only failed tests.", state: "confirmed", support: 2 },
+    ]);
+    const editedResume = resolveContextPreferenceInjection({
+      ...baseOpts,
+      force: true,
+      cleared: false,
+    });
+    expect(editedResume?.ids).toEqual(["p1"]);
+    expect(editedResume?.text).toContain(
+      "These updated standing preferences replace any earlier <user-preferences> block."
+    );
+    expect(editedResume?.text).toContain("- Show only failed tests.");
+
+    // Next normal prompt does not resend because the new fingerprint was recorded.
+    expect(resolveContextPreferenceInjection(baseOpts)).toBeNull();
+  });
+
   test("clears remembered fingerprints on space switch so an identical rule block in the new space is not suppressed", async () => {
     const spaceBDir = join(root, "space-b");
     mkdirSync(spaceBDir, { recursive: true });

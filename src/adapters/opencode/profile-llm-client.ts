@@ -4,8 +4,11 @@ import type { OpencodeHost } from "./opencode-host.js";
 import { loadOpencodeProvider } from "./opencode-provider-loader.js";
 
 /** The OpenCode plugin context for profile calls, once the host model's provider is signed in. */
-export async function getOpencodeProfileHost(): Promise<OpencodeHost> {
-  const hostModel = resolveOpencodeHostModel(CONFIG);
+export async function getOpencodeProfileHost(targetModel?: {
+  providerID: string;
+  modelID: string;
+}): Promise<OpencodeHost> {
+  const hostModel = targetModel ?? resolveOpencodeHostModel(CONFIG);
   if (!hostModel) {
     throw new Error("omms: live calls use the external API; no OpenCode model is configured");
   }

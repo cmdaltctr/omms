@@ -248,4 +248,108 @@ describe("user-preferences store", () => {
     expect(onDisk.processed).toHaveLength(MAX_PROCESSED_MESSAGE_KEYS);
     expect(onDisk.baselines).toHaveLength(MAX_SESSION_BASELINES);
   });
+
+  test("redacts <private> text in hand-edited rules before snapshots, model prompts or persisted evidence", async () => {
+    const { runPreferenceLearningStep } =
+      await import("../src/services/user-preferences/learning-step.js");
+    const { routeUserPreferences } = await import("../src/services/user-preferences-routes.js");
+
+    writeFileSync(
+      paths.preferencesPath,
+      [
+        "# User preferences",
+        "",
+        "## Confirmed",
+        "",
+        "- [p2] <private>Entirely secret rule Apollo</private> (support: 2 sessions)",
+        "",
+        "## Candidates",
+        "",
+        "- [p1] Use British spelling <private>for secret client Pegasus</private> in docs (support: 1 session)",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+
+    const initialSnap = readUserPreferencesSnapshot(paths);
+    expect(JSON.stringify(initialSnap)).not.toContain("Pegasus");
+    expect(JSON.stringify(initialSnap)).not.toContain("Apollo");
+    expect(initialSnap.file.items).toEqual([
+      { id: "p2", text: "[REDACTED]", state: "confirmed", support: 2 },
+      {
+        id: "p1",
+        text: "Use British spelling [REDACTED] in docs",
+        state: "candidate",
+        support: 1,
+      },
+    ]);
+
+    const seenModelPrompts: string[] = [];
+    const step = await runPreferenceLearningStep({
+      host: "pi",
+      sessionId: "sess-redact",
+      projectPath: "/repo-redact",
+      messages: [{ id: "m-1", text: "Please always use British spelling in documentation." }],
+      model: {
+        provider: "fake",
+        modelId: "fake-1",
+        async complete(_sys, prompt) {
+          seenModelPrompts.push(prompt);
+          return JSON.stringify({ items: [{ supports: "p1" }] });
+        },
+      },
+      config: {
+        userPreferences: true,
+        autoCaptureEnabled: true,
+        userPreferencesConfirmSessions: 2,
+      },
+      paths,
+      resolveChangedFiles: async () => ({ projectPath: "/repo-redact", changedFiles: ["a.md"] }),
+    });
+    expect(step.outcome).toBe("updated");
+    expect(seenModelPrompts).toHaveLength(1);
+    expect(seenModelPrompts[0]).not.toContain("Pegasus");
+    expect(seenModelPrompts[0]).not.toContain("Apollo");
+    expect(seenModelPrompts[0]).not.toContain("p2:");
+    expect(seenModelPrompts[0]).toContain("- p1: Use British spelling [REDACTED] in docs");
+
+    expect(readFileSync(paths.evidencePath, "utf8")).not.toContain("Pegasus");
+    expect(readFileSync(paths.evidencePath, "utf8")).not.toContain("Apollo");
+    expect(readFileSync(paths.preferencesPath, "utf8")).not.toContain("Pegasus");
+
+    // Re-introduce a hand-edited private span and run a web PATCH state change (`confirm`).
+    writeFileSync(
+      paths.preferencesPath,
+      [
+        "# User preferences",
+        "",
+        "## Candidates",
+        "",
+        "- [p3] Run focused tests <private>on secret cluster Vega</private> first (support: 1 session)",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    const patchRes = await routeUserPreferences(
+      "/api/user-preferences/items/p3",
+      "PATCH",
+      async () => ({ action: "confirm" }),
+      "/repo-redact",
+      {
+        CONFIG: {
+          userPreferences: true,
+          userPreferencesConfirmSessions: 2,
+          userPreferencesTokenBudget: 400,
+          userPreferencesGuard: "full",
+        } as never,
+        refreshConfigIfChanged: () => {},
+        getLastGoodGlobalFileConfig: () => ({}),
+      },
+      { paths }
+    );
+    expect(patchRes?.status).toBe(200);
+    expect(JSON.stringify(patchRes?.body)).not.toContain("Vega");
+    expect(readFileSync(paths.evidencePath, "utf8")).not.toContain("Vega");
+    expect(readFileSync(paths.preferencesPath, "utf8")).not.toContain("Vega");
+  });
 });

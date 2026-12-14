@@ -5,6 +5,7 @@ import {
   runOpencodeImportCommand,
 } from "../adapters/opencode/import-command.js";
 import { addPackageSkill } from "../adapters/opencode/package-skills.js";
+import { forgetOpencodeSessionModel } from "../adapters/opencode/opencode-host.js";
 import { log } from "../services/logger.js";
 import { utf8ByteLength } from "../utils/context-limit.js";
 import { eventBelongsToLocation, toSessionEvent, type SessionEvent } from "./session-events.js";
@@ -83,7 +84,8 @@ export type V2AdapterDeps = {
   /** Store a model request's model on the recorded prompt row. */
   readonly recordPromptModel?: (
     messageID: string,
-    model: { readonly providerID: string; readonly id: string }
+    model: { readonly providerID: string; readonly id: string },
+    sessionID?: string
   ) => Promise<void>;
   /** Session events of this plugin's directory, compaction excluded. */
   readonly onEvent?: (event: SessionEvent) => Promise<void>;
@@ -117,6 +119,7 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     messageIDs.delete(sessionID);
     internalPrompts.delete(sessionID);
     pendingPrompts.delete(sessionID);
+    forgetOpencodeSessionModel(sessionID);
   };
 
   const recordAdmittedPrompts = async (
@@ -342,10 +345,14 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
       }
     }
 
-    await deps.recordPromptModel?.(messageIDs.get(sessionID) ?? sessionID, {
-      providerID: event.model.providerID,
-      id: event.model.id,
-    });
+    await deps.recordPromptModel?.(
+      messageIDs.get(sessionID) ?? sessionID,
+      {
+        providerID: event.model.providerID,
+        id: event.model.id,
+      },
+      sessionID
+    );
   });
 
   await ctx.session.hook("compaction", async (event) => {

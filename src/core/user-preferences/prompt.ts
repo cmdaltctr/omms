@@ -11,16 +11,57 @@ import type { ModelItem } from "./lifecycle.js";
 const MESSAGE_TAG = "user_message";
 const USER_PREFERENCES_BLOCK_RE = /<user-preferences>[\s\S]*?<\/user-preferences>/g;
 const OMMS_RETRIEVAL_BLOCK_RE = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/g;
+const PRIVATE_TAG_RE = /<(\/?)private\s*>/gi;
 
 export const MAX_REPLY_ITEMS = 20;
 export const MAX_NEW_TEXT = 200;
 
+function advancePrivateDepth(segment: string, startDepth: number): number {
+  if (!segment.includes("<")) return startDepth;
+  let depth = startDepth;
+  PRIVATE_TAG_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PRIVATE_TAG_RE.exec(segment)) !== null) {
+    if (match[1] === "/") {
+      if (depth > 0) depth--;
+    } else {
+      depth++;
+    }
+  }
+  return depth;
+}
+
+function stripSectionPreservingPrivate(text: string, pattern: RegExp): string {
+  if (!text.includes("<")) return text;
+  let result = "";
+  let cursor = 0;
+  let depth = 0;
+  pattern.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    const before = text.slice(cursor, match.index);
+    result += before;
+    depth = advancePrivateDepth(before, depth);
+    const nextDepth = advancePrivateDepth(match[0], depth);
+    if (nextDepth > depth) {
+      result += "<private>".repeat(nextDepth - depth);
+    } else if (nextDepth < depth) {
+      result += "</private>".repeat(depth - nextDepth);
+    }
+    depth = nextDepth;
+    cursor = match.index + match[0].length;
+  }
+  return result + text.slice(cursor);
+}
+
 /**
- * Remove closed `<user-preferences>` and `<omms-retrieval>` blocks so injected
- * context never reaches the preference-learning model. Unclosed tags stay intact.
+ * Remove closed `<omms-retrieval>` and `<user-preferences>` blocks while
+ * preserving `<private>` tag depth across stripped sections, so overlapping
+ * blocks can never swallow a `<private>` opener and expose private text.
  */
 export function stripInjectedContextBlocks(text: string): string {
-  return text.replace(USER_PREFERENCES_BLOCK_RE, "").replace(OMMS_RETRIEVAL_BLOCK_RE, "").trim();
+  const withoutRetrieval = stripSectionPreservingPrivate(text, OMMS_RETRIEVAL_BLOCK_RE);
+  return stripSectionPreservingPrivate(withoutRetrieval, USER_PREFERENCES_BLOCK_RE).trim();
 }
 
 /** True when a prompt is OMMS's own preference-learning prompt echoed by a host. */
@@ -38,7 +79,10 @@ export function isPreferenceLearningPrompt(text: string): boolean {
  * inner closing tags escaped, and are marked strictly as data.
  */
 export function buildLearningPrompt(items: PreferenceItem[], userTexts: string[]): string {
-  const live = items.filter((item) => item.state !== "retired");
+  const live = items
+    .filter((item) => item.state !== "retired" && !isFullyPrivate(item.text))
+    .map((item) => ({ ...item, text: stripPrivateContent(item.text).trim() }))
+    .filter((item) => item.text.length > 0 && !isFullyPrivate(item.text));
   const list =
     live.length > 0 ? live.map((item) => `- ${item.id}: ${item.text}`).join("\n") : "(none yet)";
   const messages = userTexts

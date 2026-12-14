@@ -8,11 +8,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATA_DIR, LEGACY_CONFIG_FILES } from "../src/config-paths.js";
 import { resetStoreHandles } from "../src/services/spaces/store-handles.js";
+import { resolveUserPreferencesPaths } from "../src/services/user-preferences/paths.js";
 import {
   expandHomePath,
   preferencesUsage,
@@ -469,5 +470,27 @@ describe("om-memory-system preferences", () => {
     expect(expandHomePath("D:\\custom\\store", "C:\\Users\\runneradmin", win32.join)).toBe(
       "D:\\custom\\store"
     );
+
+    // Runtime resolver and CLI must select the same Default-space file for `~\...` settings.
+    await resetStoreHandles();
+    const runtimeWithHome = resolveUserPreferencesPaths({
+      home,
+      globalConfig: { storagePath: "~\\win-store" },
+    });
+    expect(runtimeWithHome.preferencesPath).toBe(join(store, "user-preferences.md"));
+    expect(JSON.parse(res.out).path).toBe(runtimeWithHome.preferencesPath);
+
+    await resetStoreHandles();
+    const runtimeDefaultHome = resolveUserPreferencesPaths({
+      globalConfig: { storagePath: "~\\win-store" },
+    });
+    const cliDefaultHome = await runCmd(["--json"], {
+      globalConfig: { storagePath: "~\\win-store" },
+    });
+    expect(cliDefaultHome.code).toBe(0);
+    expect(runtimeDefaultHome.preferencesPath).toBe(
+      join(homedir(), "win-store", "user-preferences.md")
+    );
+    expect(JSON.parse(cliDefaultHome.out).path).toBe(runtimeDefaultHome.preferencesPath);
   });
 });

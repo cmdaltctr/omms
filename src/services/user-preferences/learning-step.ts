@@ -217,7 +217,9 @@ export async function runPreferenceLearningStep(
       return { outcome: "skipped", code: "no_model", processedCount: 0 };
     }
 
-    const initialLiveItems = initialSnapshot.file.items.filter((item) => item.state !== "retired");
+    const initialLiveItems = initialSnapshot.file.items.filter(
+      (item) => item.state !== "retired" && !isFullyPrivate(item.text)
+    );
     const promptText = buildLearningPrompt(initialLiveItems, eligibleTexts);
     const timeoutMs =
       input.timeoutMs ?? input.config.autoCaptureIterationTimeout ?? DEFAULT_MODEL_TIMEOUT_MS;
@@ -262,7 +264,9 @@ export async function runPreferenceLearningStep(
         ...current.state,
         processed: appendProcessedKeys(current.state.processed, unprocessedKeys),
       };
-      const liveItems = current.file.items.filter((item) => item.state !== "retired");
+      const liveItems = current.file.items.filter(
+        (item) => item.state !== "retired" && !isFullyPrivate(item.text)
+      );
       const knownIds = new Set([
         ...initialLiveItems.map((item) => item.id),
         ...liveItems.map((item) => item.id),

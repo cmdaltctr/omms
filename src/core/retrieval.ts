@@ -5,6 +5,7 @@ import { getTags } from "../services/tags.js";
 import { isFullyPrivate, stripPrivateContent } from "../services/privacy.js";
 import { utf8ByteLength } from "../utils/context-limit.js";
 import { packContextSection, type ContextBudgetOptions } from "./context-budget.js";
+import { stripInjectedContextBlocks } from "./user-preferences/prompt.js";
 
 export const RETRIEVAL_SECTION_TAG = "omms-retrieval";
 export const USER_PREFERENCES_TAG = "user-preferences";
@@ -108,23 +109,15 @@ export function retrievalWrapperBytes(): number {
   return utf8ByteLength(wrapRetrievalSection(""));
 }
 
-// Only a closed section is injected context: `wrapRetrievalSection` always closes it, and the
-// Claude Code hook keeps the closing tag when it truncates. An unclosed tag is user text.
-const RETRIEVAL_SECTION_RE = new RegExp(
-  `<${RETRIEVAL_SECTION_TAG}>[\\s\\S]*?</${RETRIEVAL_SECTION_TAG}>`,
-  "g"
-);
-const USER_PREFERENCES_SECTION_RE = new RegExp(
-  `<${USER_PREFERENCES_TAG}>[\\s\\S]*?</${USER_PREFERENCES_TAG}>`,
-  "g"
-);
-
 /**
- * Remove injected retrieval and user-preferences sections, so injected memories and standing
- * preferences are never captured as user text.
+ * Remove injected retrieval and user-preferences sections while preserving
+ * `<private>` tag balance across stripped blocks, so injected memories and
+ * standing preferences are never captured as user text and overlapping blocks
+ * never expose private text. Only closed sections are stripped; unclosed tags
+ * remain user text.
  */
 export function stripRetrievalSections(text: string): string {
-  return text.replace(RETRIEVAL_SECTION_RE, "").replace(USER_PREFERENCES_SECTION_RE, "").trim();
+  return stripInjectedContextBlocks(text);
 }
 
 const EMBEDDED_TAGS_FOOTER_RE = /\n*Tags: ([^\n]*)\s*$/;

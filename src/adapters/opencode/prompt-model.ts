@@ -11,9 +11,10 @@ import { rememberOpencodeSessionModel } from "./opencode-host.js";
  */
 export async function recordOpencodePromptModel(
   messageID: string,
-  model: { readonly providerID: string; readonly id: string }
+  model: { readonly providerID: string; readonly id: string },
+  sessionID?: string
 ): Promise<void> {
-  rememberOpencodeSessionModel(model);
+  rememberOpencodeSessionModel(model, sessionID);
   if (!isConfigured() || resolveOpencodeHostModel(CONFIG)?.modelID !== "inherit") return;
   try {
     await userPromptManager.setPromptModel(messageID, model.providerID, model.id);

@@ -333,7 +333,40 @@ const afterClearEmpty = (await api.handleClaudeRetrieve({
   source: "clear",
 })).additionalContext;
 
-scenario = { start, afterFinalRetire, nextAfterRevoke, afterClearEmpty };
+// Resumed session whose rule was edited while paused receives replacement wording on SessionStart(resume).
+await seedPreferences([
+  { id: "p3", text: "Always show verbose test output.", state: "confirmed", support: 2 },
+]);
+await api.handleClaudeRetrieve({
+  event: "session-start",
+  session_id: "ses-resume-edited",
+  cwd: projectDir,
+  source: "startup",
+});
+await seedPreferences([
+  { id: "p3", text: "Show only failed tests.", state: "confirmed", support: 2 },
+]);
+const afterEditedResume = (await api.handleClaudeRetrieve({
+  event: "session-start",
+  session_id: "ses-resume-edited",
+  cwd: projectDir,
+  source: "resume",
+})).additionalContext;
+const afterEditedResumePrompt = (await api.handleClaudeRetrieve({
+  event: "user-prompt-submit",
+  session_id: "ses-resume-edited",
+  cwd: projectDir,
+  prompt: "Run tests now",
+})).additionalContext;
+
+scenario = {
+  start,
+  afterFinalRetire,
+  nextAfterRevoke,
+  afterClearEmpty,
+  afterEditedResume,
+  afterEditedResumePrompt,
+};
 `);
 
     expect(scenario.start).toContain("- Always show verbose test logs.");
@@ -342,6 +375,11 @@ scenario = { start, afterFinalRetire, nextAfterRevoke, afterClearEmpty };
     expect(scenario.afterFinalRetire).toMatch(/retired/i);
     expect(scenario.nextAfterRevoke).toBe("");
     expect(scenario.afterClearEmpty).toBe("");
+    expect(scenario.afterEditedResume).toContain(
+      "These updated standing preferences replace any earlier <user-preferences> block."
+    );
+    expect(scenario.afterEditedResume).toContain("- Show only failed tests.");
+    expect(scenario.afterEditedResumePrompt).toBe("");
   });
 
   it("bypasses chatMessage.enabled: false and fully private prompts on UserPromptSubmit", async () => {

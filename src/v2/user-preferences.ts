@@ -1,4 +1,5 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
+import { opencodeSessionModelFor } from "../adapters/opencode/opencode-host.js";
 import { loadOpencodeProvider } from "../adapters/opencode/opencode-provider-loader.js";
 import { createOpencodePreferenceModel } from "../adapters/opencode/profile-model.js";
 import type { OpencodeNotice } from "../adapters/opencode/toast.js";
@@ -128,7 +129,40 @@ export async function ensureOpencodePreferenceBaseline(
   }
 }
 
+type OpencodeSessionReader = Pick<Context["session"], "context"> &
+  Partial<Pick<Context["session"], "get">>;
+
+async function readSettledOpencodeSessionModel(
+  session: OpencodeSessionReader,
+  sessionID: string
+): Promise<{ providerID: string; modelID: string } | null> {
+  const recorded = opencodeSessionModelFor(sessionID);
+  if (recorded) return recorded;
+  if (typeof session.get !== "function") return null;
+  try {
+    const info = (await session.get({ sessionID } as never)) as
+      | {
+          model?: { providerID?: unknown; id?: unknown; modelID?: unknown };
+          data?: { model?: { providerID?: unknown; id?: unknown; modelID?: unknown } };
+        }
+      | undefined;
+    const rawModel = info?.model ?? info?.data?.model;
+    const providerID = typeof rawModel?.providerID === "string" ? rawModel.providerID.trim() : "";
+    const modelID =
+      typeof rawModel?.id === "string"
+        ? rawModel.id.trim()
+        : typeof rawModel?.modelID === "string"
+          ? rawModel.modelID.trim()
+          : "";
+    return providerID && modelID ? { providerID, modelID } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function resolveOpencodePreferenceModel(
+  session: OpencodeSessionReader,
+  sessionID: string,
   notify?: (notice: OpencodeNotice) => void
 ): Promise<ModelPort | null> {
   const hostModel = resolveOpencodeHostModel(configModule.CONFIG);
@@ -136,24 +170,27 @@ async function resolveOpencodePreferenceModel(
   if (!hostModel && !externalReady) {
     return null;
   }
-  if (hostModel && !externalReady) {
+  if (!hostModel) {
+    return createOpencodePreferenceModel(notify);
+  }
+  const targetModel =
+    hostModel.modelID === "inherit"
+      ? await readSettledOpencodeSessionModel(session, sessionID)
+      : hostModel;
+  if (!targetModel) {
+    return externalReady ? createOpencodePreferenceModel(notify, null) : null;
+  }
+  if (!externalReady) {
     const provider = await loadOpencodeProvider();
     if (!provider.getOpencodeHost()) {
       return null;
     }
-    if (hostModel.modelID === "inherit") {
-      try {
-        provider.resolveOpencodeModelRef(hostModel);
-      } catch {
-        return null;
-      }
-    }
   }
-  return createOpencodePreferenceModel(notify);
+  return createOpencodePreferenceModel(notify, targetModel);
 }
 
 export interface LearnOpencodePreferencesInput {
-  session: Pick<Context["session"], "context">;
+  session: OpencodeSessionReader;
   sessionID: string;
   directory: string;
   notify?: (notice: OpencodeNotice) => void;
@@ -190,7 +227,7 @@ export async function learnOpencodePreferences(
     sessionId: input.sessionID,
     projectPath: input.directory,
     messages: extractOpencodeUserMessages(rawMessages),
-    model: () => resolveOpencodePreferenceModel(input.notify),
+    model: () => resolveOpencodePreferenceModel(input.session, input.sessionID, input.notify),
     config: configSnapshot,
     pathsOptions: opencodePreferencesPathsOptions(),
   });

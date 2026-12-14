@@ -119,4 +119,21 @@ describe("user-preferences paths", () => {
     expect(afterSwitch.spaceId).toBe("experiments");
     expect(afterSwitch.folder).toBe(experimentsFolder);
   });
+
+  test("expands both ~/ and ~\\ in globalConfig.storagePath against home", () => {
+    const posixHome = join(root, "home");
+    mkdirSync(posixHome, { recursive: true });
+    const slashPaths = resolveUserPreferencesPaths({
+      home: posixHome,
+      ommsDir,
+      globalConfig: { storagePath: "~/rules" },
+    });
+    const backslashPaths = resolveUserPreferencesPaths({
+      home: posixHome,
+      ommsDir,
+      globalConfig: { storagePath: "~\\rules" },
+    });
+    expect(slashPaths.preferencesPath).toBe(join(posixHome, "rules", "user-preferences.md"));
+    expect(backslashPaths.preferencesPath).toBe(slashPaths.preferencesPath);
+  });
 });

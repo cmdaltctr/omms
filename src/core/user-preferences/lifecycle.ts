@@ -4,6 +4,7 @@
  * No file access and no `CONFIG` import; callers supply `confirmAfter`.
  */
 
+import { stripPrivateContent } from "../../services/privacy.js";
 import { nextFreeNumber, type PreferenceItem, type PreferencesFile } from "./format.js";
 
 export type ManualPreferenceAction = "add" | "edit" | "confirm" | "retire" | "restore";
@@ -162,7 +163,7 @@ export function applyLearning(
       sessionId,
       projectPath,
       changedFiles: [...session.changedFiles],
-      text: item.text,
+      text: stripPrivateContent(item.text).trim(),
       ...(previousState ? { previousState } : {}),
     });
 

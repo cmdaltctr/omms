@@ -97,7 +97,12 @@ function opencodeLearningPort(hostModel: OpencodeModelRef): ModelPort {
     modelId: hostModel.modelID,
     // The pass calls `completeStructured`; plain text is only a fallback for other callers.
     complete: async (systemPrompt, userPrompt) =>
-      completeViaGeneration(await getOpencodeProfileHost(), hostModel, systemPrompt, userPrompt),
+      completeViaGeneration(
+        await getOpencodeProfileHost(hostModel),
+        hostModel,
+        systemPrompt,
+        userPrompt
+      ),
     completeStructured: (systemPrompt, userPrompt, schema) =>
       raceWithTimeout(
         structuredOutput(hostModel, systemPrompt, userPrompt, schema),
@@ -142,19 +147,27 @@ export function createOpencodeLearningModel(
  * selects the external API. Null when neither exists.
  */
 export function createOpencodePreferenceModel(
-  notify?: (notice: ProfileLearningNotice) => void | Promise<void>
+  notify?: (notice: ProfileLearningNotice) => void | Promise<void>,
+  resolvedHostModel?: OpencodeModelRef | null
 ): ModelPort | null {
-  const hostModel = resolveOpencodeHostModel(CONFIG);
+  const configuredHostModel = resolveOpencodeHostModel(CONFIG);
   const external = isExternalModelReady(CONFIG) ? createExternalPreferenceModel(CONFIG) : null;
-  return withExternalFallback(
-    "opencode",
-    hostModel ? opencodeLearningPort(hostModel) : null,
-    external,
-    notify,
-    {
-      attemptTimeoutMs: CONFIG.autoCaptureIterationTimeout ?? DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS,
-    }
-  );
+  let primaryPort: ModelPort | null = null;
+  if (configuredHostModel) {
+    const target = resolvedHostModel === undefined ? configuredHostModel : resolvedHostModel;
+    primaryPort = target
+      ? opencodeLearningPort(target)
+      : {
+          provider: "opencode",
+          modelId: "inherit",
+          complete: async () => {
+            throw new Error("omms: this OpenCode session has no model");
+          },
+        };
+  }
+  return withExternalFallback("opencode", primaryPort, external, notify, {
+    attemptTimeoutMs: CONFIG.autoCaptureIterationTimeout ?? DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS,
+  });
 }
 
 /** Route shared profile calls in this process to OpenCode's host model while one is configured. */
