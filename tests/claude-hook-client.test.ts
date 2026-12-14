@@ -380,6 +380,33 @@ describe("claude-hook command", () => {
     expect(h.clock.t).toBeGreaterThan(29_000);
   });
 
+  it("Stop exits 0, prints nothing, and logs start-timeout within its bound when the web app is unreachable", async () => {
+    const h = harness(JSON.stringify(payload("stop")), { up: false });
+    expect(await runClaudeHookCommand(["stop"], h.options)).toBe(0);
+    expect(h.spawns).toHaveLength(1);
+    expect(h.clock.t).toBeLessThanOrEqual(30_000);
+    expect(posts(h)).toHaveLength(0);
+    expect(h.out).toEqual([]);
+    expect(logged(h)).toMatchObject({ event: "stop", code: "start-timeout", outputBytes: 0 });
+  });
+
+  it("Stop exits 0, prints nothing, and aborts within its request budget when capture hangs", async () => {
+    const h = harness(JSON.stringify(payload("stop")));
+    const fetchImpl = h.options.fetch!;
+    h.options.fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/health")) return fetchImpl(url, init);
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    }) as typeof fetch;
+    h.options.requestTimeoutMs = 30;
+    const started = Date.now();
+    expect(await runClaudeHookCommand(["stop"], h.options)).toBe(0);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(h.out).toEqual([]);
+    expect(logged(h)).toMatchObject({ event: "stop", code: "timeout", outputBytes: 0 });
+  });
+
   it("reports an unreachable server when no runtime can start it", async () => {
     const h = harness(JSON.stringify(payload("session-start")), { up: false, runtime: null });
     expect(await runClaudeHookCommand(["session-start"], h.options)).toBe(0);

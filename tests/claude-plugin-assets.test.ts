@@ -57,15 +57,26 @@ describe("Claude Code plugin assets", () => {
       "UserPromptSubmit",
     ]);
     const launch = 'node "${CLAUDE_PLUGIN_ROOT}/bin/omms-launch.mjs" --at-least-own-version';
-    const expected: Record<string, { command: string; timeout: number; async?: true }> = {
+    const expected: Record<string, { command: string; timeout: number }> = {
       SessionStart: { command: `${launch} claude-hook session-start`, timeout: 20 },
       UserPromptSubmit: { command: `${launch} claude-hook user-prompt-submit`, timeout: 10 },
       SubagentStart: { command: `${launch} claude-hook subagent-start`, timeout: 10 },
-      Stop: { command: `${launch} claude-hook stop`, timeout: 60, async: true },
+      Stop: { command: `${launch} claude-hook stop`, timeout: 60 },
     };
     for (const [event, handler] of Object.entries(expected)) {
       expect(hooks[event]).toHaveLength(1);
       expect(hooks[event][0].hooks).toEqual([{ type: "command", ...handler }]);
+    }
+  });
+
+  it("keeps Stop synchronous so single-shot claude -p does not cancel capture on exit", () => {
+    const { hooks } = readJson("hooks/hooks.json");
+    for (const [event, groups] of Object.entries(hooks) as [string, any[]][]) {
+      for (const group of groups) {
+        for (const handler of group.hooks) {
+          expect(handler.async, `${event} hook must not be async`).toBeUndefined();
+        }
+      }
     }
   });
 
