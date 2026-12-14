@@ -9,7 +9,10 @@ import {
 import { memoryClient } from "../client.js";
 import { log } from "../logger.js";
 import { getTags } from "../tags.js";
-import { parseClaudeTranscript } from "../../core/claude-conversation.js";
+import {
+  extractClaudeConversationWindows,
+  parseClaudeTranscript,
+} from "../../core/claude-conversation.js";
 import { claudeProjectsRoot } from "../claude-folder.js";
 import {
   markSessionSeen,
@@ -43,6 +46,12 @@ import {
   snapshotHookConfig,
   type HookConfig as ConfigType,
 } from "./hook-runtime.js";
+import {
+  ensureHookSessionBaseline,
+  joinContextBlocks,
+  recordHookSessionBaseline,
+  resolveHookPreferenceBlock,
+} from "./hook-user-preferences.js";
 
 // The web app's side of the Claude Code hooks (design decisions 4, 6, 7):
 // retrieval for SessionStart, UserPromptSubmit and SubagentStart, a one-worker capture queue
@@ -169,8 +178,8 @@ function requestTranscript(request: RetrieveRequest, config: ConfigType): string
   }
 }
 
-/** The text to add for one request, already wrapped in the retrieval tag. Empty means nothing. */
-async function retrievalText(
+/** The memory section(s) to add for one request, already wrapped in the retrieval tag. */
+async function memoryRetrievalText(
   request: RetrieveRequest,
   budgetBytes: number,
   config: ConfigType
@@ -201,7 +210,7 @@ async function retrievalText(
     );
   }
 
-  // A fresh or cleared session adds nothing; the opening section waits for the first prompt.
+  // A fresh or cleared session adds no memories; the opening section waits for the first prompt.
   if (request.source !== "compact" && request.source !== "resume") return "";
   // A compacted or resumed session already has history, so it never gets an opening section.
   markSessionSeen(request.sessionId);
@@ -218,6 +227,38 @@ async function retrievalText(
   return own.length > 0
     ? wrapSection(formatMemoriesForCompaction(own, sectionBudget(limits)), limits)
     : "";
+}
+
+/** The text to add for one request, with `<user-preferences>` first when due. Empty means nothing. */
+async function retrievalText(
+  request: RetrieveRequest,
+  budgetBytes: number,
+  config: ConfigType
+): Promise<string> {
+  let memoryText = "";
+  try {
+    memoryText = await memoryRetrievalText(request, budgetBytes, config);
+  } catch (error) {
+    log(
+      "Claude Code retrieval failed",
+      { event: request.event, sessionID: request.sessionId, code: errorCode(error) },
+      "error"
+    );
+  }
+  if (request.event === "subagent-start") {
+    return memoryText;
+  }
+  const preferences = resolveHookPreferenceBlock({
+    host: HOST,
+    sessionId: request.sessionId,
+    config,
+    compacted: request.event === "session-start" && request.source === "compact",
+    force: request.event === "session-start",
+    cleared:
+      request.event === "session-start" &&
+      (request.source === "clear" || request.source === "startup"),
+  });
+  return joinContextBlocks(preferences?.text, memoryText);
 }
 
 /**
@@ -241,7 +282,16 @@ export async function handleClaudeRetrieve(
   const budgetBytes = tokensToByteCeiling(
     config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
   );
-  if (request.event === "session-start") maybeStartBackfill(deps, config);
+  if (request.event === "session-start") {
+    maybeStartBackfill(deps, config);
+    if (request.source === "compact" || request.source === "resume") {
+      await ensureHookSessionBaseline(HOST, request.sessionId, request.cwd, config);
+    } else {
+      await recordHookSessionBaseline(HOST, request.sessionId, request.cwd, config);
+    }
+  } else if (request.event === "user-prompt-submit") {
+    await ensureHookSessionBaseline(HOST, request.sessionId, request.cwd, config);
+  }
   // Only a hook that can show user lines gets them. Its confirmation records them as shown.
   const extra = request.notices ? hookNotices(request.event, config) : {};
   try {
@@ -274,6 +324,22 @@ const captureQueue = createHookCaptureQueue({
     writeClaudeCaptureCursor(sessionId, cursor, getHookRuntime().getConfig()),
   windowsAfter: (entries, cursor, request) =>
     claudeWindowsToCapture(entries, cursor, request.lastAssistantMessage),
+  preferenceMessages: (entries, request) => {
+    const tail = request.lastAssistantMessage?.trim();
+    const fullEntries = tail
+      ? [
+          ...entries,
+          {
+            type: "assistant",
+            message: { role: "assistant", content: [{ type: "text", text: tail }] },
+          },
+        ]
+      : entries;
+    return extractClaudeConversationWindows(fullEntries).map((window) => ({
+      id: window.userEntryId,
+      text: window.userPrompt,
+    }));
+  },
   cursorOf: (window) => window.userEntryId,
   sessionDirectory,
   workUnitOf,

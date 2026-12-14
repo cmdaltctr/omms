@@ -36,6 +36,7 @@ Commands:
   profile-catch-up          Analyse every prompt waiting for profile learning (run with --help)
   profile-normalise-categories  Preview or confirm profile category renames (run with --help)
   profile-cleanup-categories    Group category names by meaning; preview, apply or undo (run with --help)
+  preferences [--json]      Print the active space's learned user preferences (read-only)
   claude-hook <event>       Run a Claude Code hook (used by the Claude Code plugin)
   antigravity-hook <event>  Run an Antigravity hook (used by the Antigravity plugin)
   antigravity-mcp           Run the Antigravity MCP stdio server (used by the Antigravity plugin)
@@ -204,6 +205,19 @@ export async function runCli(argv: string[]): Promise<number> {
     const { runProfileCleanupCategoriesCommand } =
       await import("./profile-cleanup-categories-command.js");
     return await runProfileCleanupCategoriesCommand(argv.slice(1));
+  }
+  if (argv[0] === "preferences") {
+    const origConsoleLog = console.log;
+    console.log = console.error;
+    try {
+      const { runPreferencesCommand } = await import("./preferences-command.js");
+      return await runPreferencesCommand(argv.slice(1), {
+        stdout: (text) => origConsoleLog(text),
+        stderr: (text) => console.error(text),
+      });
+    } finally {
+      console.log = origConsoleLog;
+    }
   }
   if (argv[0] === "web") {
     try {

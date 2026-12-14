@@ -121,6 +121,7 @@ TDRs capture **implementation-level technical decisions** such as platform-speci
 | [100](100-workflow-loop-skill-live-harness-verification.md)                  | Workflow loop-skill live harness verification in a scratch HOME         | Accepted              | 2026-12-03 |
 | [101](101-antigravity-mcp-and-hook-parity-live-findings.md)                  | Antigravity MCP and hook parity live findings                           | Accepted              | 2026-12-04 |
 | [102](102-recorded-skill-paths-follow-moved-skills.md)                       | Recorded skill paths follow a skill that moved inside a watched folder  | Accepted              | 2026-12-04 |
+| [103](103-profile-block-without-memory-match.md)                             | Profile block no longer gated on memory search                          | Accepted              | 2026-12-14 |
 
 ## Status values
 

@@ -15,6 +15,7 @@ const external = "settings-section-external-api";
 const models = "settings-section-models";
 const embedding = "settings-section-embedding";
 const diagnostics = "settings-section-diagnostics";
+const userPreferences = "settings-section-user-preferences";
 
 const SETTINGS_PAGE_CATALOGUE: readonly CatalogueEntry[] = [
   row(
@@ -313,6 +314,42 @@ const SETTINGS_PAGE_CATALOGUE: readonly CatalogueEntry[] = [
     "The folders OMMS reads your skills from.",
     "The usual skill folders",
     AFFECTS.skills
+  ),
+  row(
+    "userPreferences",
+    "settings",
+    userPreferences,
+    "Learn and inject user preferences",
+    "Learns standing rules you state across sessions and adds confirmed preferences to prompts.",
+    DEFAULT.on,
+    AFFECTS.prompt
+  ),
+  row(
+    "userPreferencesConfirmSessions",
+    "settings",
+    userPreferences,
+    "Sessions to confirm a preference",
+    "How many separate sessions must support a candidate preference before OMMS confirms and injects it.",
+    "2 sessions",
+    AFFECTS.prompt
+  ),
+  row(
+    "userPreferencesTokenBudget",
+    "settings",
+    userPreferences,
+    "User preferences size per prompt",
+    "The most confirmed preference text one prompt can carry, in small word pieces.",
+    "400 word pieces",
+    AFFECTS.prompt
+  ),
+  row(
+    "userPreferencesGuard",
+    "settings",
+    userPreferences,
+    "Preference retirement guard",
+    "Checks that a reversal in your prompt names a reversal cue and a live rule before retiring a preference.",
+    "Full guard",
+    AFFECTS.prompt
   ),
 ];
 

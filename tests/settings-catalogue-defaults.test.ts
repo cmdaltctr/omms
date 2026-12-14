@@ -59,6 +59,7 @@ const KEY_WORDS: Record<string, Record<string, string>> = {
   userProfileWithoutEmail: { learn: "Learn anyway" },
   userProfilePromptDetail: { full: "Prompts with profile and guidance" },
   userProfileDuringCatchUp: { learn: "Keep learning" },
+  userPreferencesGuard: { full: "Full guard" },
 };
 
 /** Keys whose unset value means a rule, not "Not set". */

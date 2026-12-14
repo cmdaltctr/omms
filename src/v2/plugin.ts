@@ -13,6 +13,7 @@ import { createV2MemoryBridge } from "./memory-bridge.js";
 import { createOpencodeSessionEvents } from "./session-events.js";
 import { startOpencodeRuntime } from "./startup.js";
 import { createOpencodeTools } from "./tools.js";
+import { learnOpencodePreferences, recordOpencodePreferenceBaseline } from "./user-preferences.js";
 
 /**
  * Remove old OMMS copies from the OpenCode cache. It runs in the background and
@@ -104,6 +105,17 @@ const OmmsPluginV2: Plugin = {
       autoCaptureHost: runtime.autoCaptureHost,
       learnProfile: async () => {
         await performUserProfileLearning(directory, runtime.notify);
+      },
+      recordPreferenceBaseline: async (sessionID) => {
+        await recordOpencodePreferenceBaseline(sessionID, directory);
+      },
+      learnPreferences: async (sessionID) => {
+        await learnOpencodePreferences({
+          session: ctx.session,
+          sessionID,
+          directory,
+          notify: runtime.notify,
+        });
       },
     });
     holder.events = events;

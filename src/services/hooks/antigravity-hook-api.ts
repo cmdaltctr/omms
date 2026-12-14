@@ -14,6 +14,7 @@ import {
 import { recordAntigravityWorkspace } from "../storage/antigravity-workspaces.js";
 import {
   ANTIGRAVITY_SHORT_TRANSCRIPT,
+  extractAntigravityWindows,
   extractAntigravityWindowsAfter,
   parseAntigravityTranscript,
   type AntigravityConversationWindow,
@@ -105,6 +106,11 @@ const captureQueue = createHookCaptureQueue<
       request.sessionId,
       cursor === null ? null : Number(cursor)
     ),
+  preferenceMessages: (steps, request) =>
+    extractAntigravityWindows(steps, request.sessionId).map((window) => ({
+      id: window.userEntryId,
+      text: window.userPrompt,
+    })),
   cursorOf: (window) => String(window.stepIndex),
   // The workspace the hook reported is the project; the transcript names no folder.
   sessionDirectory: (_steps, fallback) => fallback,

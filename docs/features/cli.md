@@ -28,6 +28,7 @@ The npm package ships one terminal command, `om-memory-system`. Use it to import
 | `om-memory-system profile-catch-up [flags]`             | Analyse every prompt that waits for profile learning. See [Profile catch-up](#profile-catch-up).                              |
 | `om-memory-system profile-normalise-categories [flags]` | Preview or confirm category renames. See [Normalise profile categories](#normalise-profile-categories).                       |
 | `om-memory-system skills <mode> [flags]`                | List skills, review proposals, archive or lock skills, record or delete turns. See [Skill turns](#skill-turns).               |
+| `om-memory-system preferences [--json]`                 | Print the active memory space's learned user preferences (read-only). See [User preferences](#user-preferences).              |
 
 Slash commands inside a session:
 
@@ -538,6 +539,26 @@ The preview embeds each distinct category name once with your embedder, then sen
 A reasoning model is slow here. On one profile with 291 groups, each call took about 110 seconds, about 27 minutes in all for the first preview. If your provider can switch reasoning off, `memoryExtraParams` can pass that option; for z.ai GLM models, `"memoryExtraParams": { "thinking": { "type": "disabled" } }` cut a call to about 36 seconds. This setting applies to every external API call, including memory capture, so add it only if you accept that.
 
 Applying only renames categories. Descriptions, evidence, counts and confidence stay unchanged, and no item is removed or merged. The apply works on the profile as stored when you run it, even when profile learning saved newer versions during the preview. It is refused only when another save lands while it writes. Then run the command again. Undo restores the old name on every renamed item that still exists, and reports items that later learning merged away. To choose groups one by one, use **Clean up categories** on the user profile page.
+
+## User preferences
+
+`om-memory-system preferences` prints the file path of the active memory space's `user-preferences.md` and its items grouped under Confirmed, Candidates and Retired with their support counts. It is read-only: it changes no file and creates no config or store directory when the file does not exist yet.
+
+```bash
+om-memory-system preferences
+om-memory-system preferences --json
+```
+
+| Flag           | Effect                                                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--json`       | Print one JSON object (`path`, `exists`, `spaceId`, `confirmed`, `candidates`, `retired`) to standard output. Warnings go to standard error. |
+| `--help`, `-h` | Print help without reading the store.                                                                                                        |
+
+- Each item in `--json` holds `{ id, text, support }` in file order.
+- The command resolves the active memory space from `~/.omms/spaces.json` and the global `storagePath`; a project `storagePath` does not move the file.
+- An empty or missing file exits with code `0` and empty groups (`exists: false` in `--json` when the file has not been created yet).
+- Unknown flags or extra arguments print the usage text to standard error and exit with code `1`.
+- To add, edit, confirm, retire, restore or delete rules, edit `user-preferences.md` directly or use the Preferences view in the web app. See [User preferences](user-preferences.md).
 
 ## The memory command
 

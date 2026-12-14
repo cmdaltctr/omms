@@ -63,6 +63,30 @@ export const SpaceExportProfileSchema = z.object({
   totalPromptsAnalyzed: z.number().int().nonnegative(),
 });
 
+/** One scrubbed evidence event of a learned user preference. */
+export const SpaceExportUserPreferenceEvidenceSchema = z.object({
+  at: z.string().min(1),
+  kind: z.enum(["support", "contradict", "confirm", "manual"]),
+  action: z.enum(["add", "edit", "confirm", "retire", "restore"]).optional(),
+  projectTag: z.string().min(1).nullable().optional(),
+  text: z.string(),
+  previousState: z.enum(["confirmed", "candidate"]).optional(),
+});
+
+/** One learned user preference item in an export file. */
+export const SpaceExportUserPreferenceItemSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1),
+  state: z.enum(["confirmed", "candidate", "retired"]),
+  support: z.number().int().nonnegative(),
+  evidence: z.array(SpaceExportUserPreferenceEvidenceSchema),
+});
+
+/** Learned user preferences of the exported space, present only on the profile opt-in. */
+export const SpaceExportUserPreferencesSchema = z.object({
+  items: z.array(SpaceExportUserPreferenceItemSchema),
+});
+
 /** The whole export file: one space, no space name, no vectors, no identity fields. */
 export const SpaceExportDocumentSchema = z.object({
   format: z.literal(SPACE_EXPORT_FORMAT),
@@ -75,10 +99,16 @@ export const SpaceExportDocumentSchema = z.object({
   }),
   memories: z.array(SpaceExportMemorySchema),
   profile: SpaceExportProfileSchema.optional(),
+  userPreferences: SpaceExportUserPreferencesSchema.optional(),
 });
 
 export type SpaceExportMemory = z.infer<typeof SpaceExportMemorySchema>;
 export type SpaceExportProfileItem = z.infer<typeof SpaceExportProfileItemSchema>;
 export type SpaceExportLearningPath = z.infer<typeof SpaceExportLearningPathSchema>;
 export type SpaceExportProfile = z.infer<typeof SpaceExportProfileSchema>;
+export type SpaceExportUserPreferenceEvidence = z.infer<
+  typeof SpaceExportUserPreferenceEvidenceSchema
+>;
+export type SpaceExportUserPreferenceItem = z.infer<typeof SpaceExportUserPreferenceItemSchema>;
+export type SpaceExportUserPreferences = z.infer<typeof SpaceExportUserPreferencesSchema>;
 export type SpaceExportDocument = z.infer<typeof SpaceExportDocumentSchema>;

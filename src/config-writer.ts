@@ -9,8 +9,12 @@ import {
 } from "./config.js";
 import { CONFIG_TEMPLATE } from "./config-template.js";
 import { isValidClaudeConfigDir } from "./services/claude-folder.js";
-import { describeJsoncError } from "./services/config-problems.js";
+import { ConfigValueError, describeJsoncError } from "./services/config-problems.js";
 import { PAGE_KEYS as keys } from "./services/settings-editable-keys.js";
+import {
+  USER_PREFERENCES_DEFAULTS,
+  userPreferencesFromFile,
+} from "./services/user-preferences/settings.js";
 import { missingSkillFolder } from "./services/skill-learning/skill-config.js";
 import { KEYWORD_MODES } from "./utils/keyword-boost.js";
 import { getMemoryLimitRule } from "./utils/memory-limits.js";
@@ -75,7 +79,19 @@ const RESETTABLE_KEYS = [
 ];
 const QUERY_RULE = `openingContextQuery must be text of ${OPENING_CONTEXT_QUERY_MAX_LENGTH} characters or fewer`;
 
+function userPreferencesAccepted(key: string, value: unknown): string | null {
+  try {
+    userPreferencesFromFile({ [key]: value === undefined ? null : value });
+    return null;
+  } catch (error) {
+    return error instanceof ConfigValueError ? error.accepted : "a valid value";
+  }
+}
+
 function isValidEdit(key: string, value: unknown): boolean {
+  if (Object.hasOwn(USER_PREFERENCES_DEFAULTS, key)) {
+    return userPreferencesAccepted(key, value) === null;
+  }
   // Written only by the OpenRouter routing and Reasoning level routes; `undefined` removes the key.
   if (key === "memoryExtraParams" || key === "memoryExtraParams.provider") {
     return (
@@ -260,6 +276,9 @@ function checkEdits(edits: Record<string, unknown>, options: WriteOptions): void
         rerankerMinScore: "a finite number",
         keywordMode: KEYWORD_MODES.join(" or "),
         ...(isProfileLearningKey(key) ? { [key]: PROFILE_LEARNING_ACCEPTED[key] } : {}),
+        ...(Object.hasOwn(USER_PREFERENCES_DEFAULTS, key)
+          ? { [key]: userPreferencesAccepted(key, value) ?? "" }
+          : {}),
       };
       throw new Error(
         ["memoryApiKey", "embeddingApiKey", "webServerAuthPassword", "rerankerApiKey"].includes(key)

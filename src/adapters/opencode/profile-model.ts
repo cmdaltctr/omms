@@ -8,6 +8,7 @@ import {
 } from "../../services/ai/live-model-choice.js";
 import { log } from "../../services/logger.js";
 import { OPENCODE_PROFILE_CLEANUP_TIMEOUT_MS } from "../../services/request-timeouts.js";
+import { createExternalPreferenceModel } from "../../services/user-preferences/external-model.js";
 import { registerHostProfileModel } from "../../services/user-profile/profile-model.js";
 import type { OpencodeModelRef } from "./opencode-import-models.js";
 import { loadOpencodeProvider } from "./opencode-provider-loader.js";
@@ -87,6 +88,7 @@ async function structuredOutput<T>(
 
 /** The limit on one learning call, as the OpenCode loop had before the shared pass. */
 export const OPENCODE_PROFILE_LEARNING_TIMEOUT_MS = 120_000;
+const DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS = 30_000;
 
 /** OpenCode's host model for a learning pass: structured output with the 120 s limit. */
 function opencodeLearningPort(hostModel: OpencodeModelRef): ModelPort {
@@ -95,7 +97,12 @@ function opencodeLearningPort(hostModel: OpencodeModelRef): ModelPort {
     modelId: hostModel.modelID,
     // The pass calls `completeStructured`; plain text is only a fallback for other callers.
     complete: async (systemPrompt, userPrompt) =>
-      completeViaGeneration(await getOpencodeProfileHost(), hostModel, systemPrompt, userPrompt),
+      completeViaGeneration(
+        await getOpencodeProfileHost(hostModel),
+        hostModel,
+        systemPrompt,
+        userPrompt
+      ),
     completeStructured: (systemPrompt, userPrompt, schema) =>
       raceWithTimeout(
         structuredOutput(hostModel, systemPrompt, userPrompt, schema),
@@ -131,6 +138,36 @@ export function createOpencodeLearningModel(
     external,
     notify
   );
+}
+
+/**
+ * The model of an OpenCode preference-learning step: OpenCode's host model with
+ * the external preference model (`record_user_preferences`) behind it when
+ * configured, or the external preference model directly when live-model choice
+ * selects the external API. Null when neither exists.
+ */
+export function createOpencodePreferenceModel(
+  notify?: (notice: ProfileLearningNotice) => void | Promise<void>,
+  resolvedHostModel?: OpencodeModelRef | null
+): ModelPort | null {
+  const configuredHostModel = resolveOpencodeHostModel(CONFIG);
+  const external = isExternalModelReady(CONFIG) ? createExternalPreferenceModel(CONFIG) : null;
+  let primaryPort: ModelPort | null = null;
+  if (configuredHostModel) {
+    const target = resolvedHostModel === undefined ? configuredHostModel : resolvedHostModel;
+    primaryPort = target
+      ? opencodeLearningPort(target)
+      : {
+          provider: "opencode",
+          modelId: "inherit",
+          complete: async () => {
+            throw new Error("omms: this OpenCode session has no model");
+          },
+        };
+  }
+  return withExternalFallback("opencode", primaryPort, external, notify, {
+    attemptTimeoutMs: CONFIG.autoCaptureIterationTimeout ?? DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS,
+  });
 }
 
 /** Route shared profile calls in this process to OpenCode's host model while one is configured. */

@@ -2,6 +2,7 @@ import { memorisationText } from "./memorisation";
 import { spaceText } from "./spaces";
 import { spaceTransferText } from "./spaces-transfer";
 import { tagMigrationText } from "./tag-migration";
+import { userPreferencesText } from "./user-preferences";
 import { welcomeText } from "./welcome";
 
 export const translations = {
@@ -420,6 +421,7 @@ export const translations = {
     ...spaceTransferText.en,
     ...memorisationText.en,
     ...tagMigrationText.en,
+    ...userPreferencesText.en,
     ...welcomeText.en,
   },
   zh: {
@@ -820,6 +822,7 @@ export const translations = {
     ...spaceTransferText.zh,
     ...memorisationText.zh,
     ...tagMigrationText.zh,
+    ...userPreferencesText.zh,
     ...welcomeText.zh,
   },
   ar: {
@@ -1276,6 +1279,7 @@ export const translations = {
     ...spaceTransferText.ar,
     ...memorisationText.ar,
     ...tagMigrationText.ar,
+    ...userPreferencesText.ar,
     ...welcomeText.ar,
   },
 } as const;

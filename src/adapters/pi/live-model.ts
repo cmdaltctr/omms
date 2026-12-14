@@ -4,6 +4,7 @@ import type { AutoCaptureNotification, CaptureSummaryProvider } from "../../core
 import type { ModelPort } from "../../core/profile-analysis.js";
 import { withExternalFallback } from "../../core/profile-learning/fallback.js";
 import { log } from "../../services/logger.js";
+import { createExternalPreferenceModel } from "../../services/user-preferences/external-model.js";
 import { adaptPiProfileModel } from "./profile.js";
 import {
   createPiCaptureProvider,
@@ -14,18 +15,21 @@ import {
 } from "./provider.js";
 
 /**
- * Pi live capture and profile learning, by the same rule as OpenCode:
- * `piProvider`/`piModel` ("inherit" = this session's model), else the
- * external API (`memoryModel`/`memoryApiUrl`/`memoryApiKey`), else this
+ * Pi live capture, profile learning and preference learning, by the same rule
+ * as OpenCode: `piProvider`/`piModel` ("inherit" = this session's model), else
+ * the external API (`memoryModel`/`memoryApiUrl`/`memoryApiKey`), else this
  * session's model. A failing Pi model falls back to the external API when it
  * is configured, as a failing OpenCode model does.
  */
 export interface PiLiveModels {
   capture: CaptureSummaryProvider;
   profile: () => ModelPort | null;
+  preferences: () => ModelPort | null;
 }
 
 type Notify = (notification: AutoCaptureNotification) => Promise<void> | void;
+
+const DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS = 30_000;
 
 async function externalModels() {
   const { selectImportModel } = await import("../../importer/model-selection.js");
@@ -96,37 +100,57 @@ export function createPiLiveModels(ctx: PiModelContext, notify?: Notify): PiLive
     },
   };
 
-  // The profile port takes the shared fallback (change unify-profile-learning, design D3), so
-  // OpenCode and Pi show the same notice. A missing Pi model fails like a failing one.
-  const profile = (): ModelPort | null => {
-    let primary: PiModelHandle | null | "external";
-    try {
-      primary = primaryPiModel(ctx);
-    } catch (error) {
-      log("Pi profile learning: no live model", { error: String(error) });
-      return null;
-    }
-    const external: ModelPort = {
-      provider: "external",
-      modelId: CONFIG.memoryModel || "",
-      complete: async (system, prompt) => (await externalModels()).profile.complete(system, prompt),
+  const buildModelResolver = (
+    noModelLogLabel: string,
+    buildExternalPort: () => ModelPort,
+    attemptTimeoutMs?: () => number
+  ): (() => ModelPort | null) => {
+    return () => {
+      let primary: PiModelHandle | null | "external";
+      try {
+        primary = primaryPiModel(ctx);
+      } catch (error) {
+        log(noModelLogLabel, { error: String(error) });
+        return null;
+      }
+      const external = buildExternalPort();
+      if (primary === "external") return external;
+      const externalReady = isExternalModelReady(CONFIG);
+      if (!primary && !externalReady) return null;
+      const host: ModelPort = primary
+        ? adaptPiProfileModel(primary)
+        : {
+            provider: "external",
+            modelId: CONFIG.memoryModel || "",
+            complete: async () => {
+              throw new Error(`omms: ${describeMissing()}`);
+            },
+          };
+      return withExternalFallback(
+        "pi",
+        host,
+        externalReady ? external : null,
+        (notice) => notify?.({ ...notice, duration: 5000 }),
+        attemptTimeoutMs ? { attemptTimeoutMs: attemptTimeoutMs() } : {}
+      );
     };
-    if (primary === "external") return external;
-    const externalReady = isExternalModelReady(CONFIG);
-    if (!primary && !externalReady) return null;
-    const host: ModelPort = primary
-      ? adaptPiProfileModel(primary)
-      : {
-          provider: "external",
-          modelId: CONFIG.memoryModel || "",
-          complete: async () => {
-            throw new Error(`omms: ${describeMissing()}`);
-          },
-        };
-    return withExternalFallback("pi", host, externalReady ? external : null, (notice) =>
-      notify?.({ ...notice, duration: 5000 })
-    );
   };
 
-  return { capture, profile };
+  // The profile port takes the shared fallback (change unify-profile-learning, design D3), so
+  // OpenCode and Pi show the same notice. A missing Pi model fails like a failing one.
+  const profile = buildModelResolver("Pi profile learning: no live model", () => ({
+    provider: "external",
+    modelId: CONFIG.memoryModel || "",
+    complete: async (system, prompt) => (await externalModels()).profile.complete(system, prompt),
+  }));
+
+  // Preference learning follows the same live-model order and fallback notice, using
+  // `record_user_preferences` whenever the external API is chosen or fallen back to.
+  const preferences = buildModelResolver(
+    "Pi preference learning: no live model",
+    () => createExternalPreferenceModel(CONFIG),
+    () => CONFIG.autoCaptureIterationTimeout ?? DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS
+  );
+
+  return { capture, profile, preferences };
 }

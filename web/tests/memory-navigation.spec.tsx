@@ -75,6 +75,7 @@ it("registers the five Memory views once and retains unrelated Settings order wi
     "settings-section-capture-language",
     "settings-section-appearance",
     "settings-section-profiles",
+    "settings-section-user-preferences",
     "settings-section-web-app",
     "settings-section-skill-learning",
     "settings-section-log",

@@ -89,6 +89,10 @@ export type SessionEventDeps = {
   readonly autoCaptureHost: AutoCaptureHost;
   /** Profile learning for this plugin's directory; runs after capture. */
   readonly learnProfile: () => Promise<void>;
+  /** Record a changed-file baseline when a user session is created. */
+  readonly recordPreferenceBaseline?: (sessionID: string) => Promise<void>;
+  /** Preference learning for the idle session; runs after capture. */
+  readonly learnPreferences?: (sessionID: string) => Promise<void>;
 };
 
 /** Start capture, skill-turn recording, profile learning and the retry drain from session events. */
@@ -104,10 +108,14 @@ export function createOpencodeSessionEvents(deps: SessionEventDeps) {
   };
 
   const onCreated = async (event: SessionEvent) => {
+    configModule.refreshConfigIfChanged(deps.directory);
     if (!isConfigured() || !CONFIG.autoCaptureEnabled) return;
     const sessionID = event.properties?.info?.id ?? event.properties?.sessionID;
     // OMMS's own structured-output sessions must not start a retry pass.
     if (sessionID && (await isInternalOpencodeSession(deps.session, sessionID))) return;
+    if (sessionID) {
+      await deps.recordPreferenceBaseline?.(sessionID);
+    }
     const { startCaptureRetryDrain } = await import("../services/capture-retry-drain.js");
     startCaptureRetryDrain("opencode");
   };
@@ -137,6 +145,7 @@ export function createOpencodeSessionEvents(deps: SessionEventDeps) {
         await cleanupService.runDailyMaintenance(CONFIG.autoDeleteOldMemories === true, CONFIG);
         if (!CONFIG.autoCaptureEnabled) return; // Skill turns only; the memory work stays off.
         await deps.learnProfile();
+        await deps.learnPreferences?.(sessionID);
       } catch (error) {
         log("Idle processing error", { error: String(error) }, "error");
       } finally {

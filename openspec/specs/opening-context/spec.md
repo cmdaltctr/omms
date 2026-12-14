@@ -38,7 +38,7 @@ OMMS SHALL offer a global setting `openingContext`, default `false`, and a globa
 
 ### Requirement: The opening section travels with the first prompt of a main session
 
-When `openingContext` is on and the query is not empty, OMMS SHALL search memory with the query on the first prompt of a main session and add the matches as a second retrieval section after the prompt's section, in that prompt's model request. It SHALL add nothing before the first prompt. A first prompt SHALL be one whose session history holds no earlier user prompt. A resumed or compacted session and a subagent session SHALL get none.
+When `openingContext` is on and the query is not empty, OMMS SHALL search memory with the query on the first prompt of a main session and add the matches as a second retrieval section after the prompt's section, in that prompt's model request. It SHALL add no opening section and no memory before the first prompt. A first prompt SHALL be one whose session history holds no earlier user prompt. A resumed or compacted session and a subagent session SHALL get none.
 
 #### Scenario: First prompt on OpenCode V2
 
@@ -54,7 +54,8 @@ When `openingContext` is on and the query is not empty, OMMS SHALL search memory
 
 - **WHEN** the option is on and the first `UserPromptSubmit` of a new Claude Code session arrives
 - **THEN** its added context SHALL hold the prompt's section and then the opening section
-- **AND** `SessionStart` SHALL have added nothing
+- **AND** `SessionStart` SHALL have added no memory and no opening section
+- **AND** `SessionStart` MAY have added the `<user-preferences>` block
 
 #### Scenario: A second prompt
 

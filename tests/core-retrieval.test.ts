@@ -54,6 +54,7 @@ mock.module(${JSON.stringify(tagsUrl)}, () => ({
 mock.module(${JSON.stringify(contextServiceUrl)}, () => ({
   formatContextForPrompt: async (userId, memories) => {
     formatted.push([userId, memories.results.map((r) => r.id)]);
+    if (memories.results.length === 0) return "";
     return "<memory_context>" + memories.results.map((r) => r.memory).join("|") + "</memory_context>";
   },
 }));
@@ -90,7 +91,14 @@ describe("shared retrieval", () => {
     );
     expect(output.captured).toBeNull();
     expect(output.searchQueries).toEqual([["queue?", "omms_project_test"]]);
-    expect(output.formatted).toEqual([]);
+    // D3 calls formatContextForPrompt to check the user profile when injectProfile is enabled.
+    expect(output.formatted).toEqual([["user@example.com", []]]);
+
+    const off = runScenario(
+      `captured = await buildRetrievalSection("queue?", "/repo", "ses-1", EXCLUDE, undefined, { ...CONFIG, injectProfile: false });`
+    );
+    expect(off.captured).toBeNull();
+    expect(off.formatted).toEqual([]);
   });
 
   it("excludes memories from the current session when configured", () => {

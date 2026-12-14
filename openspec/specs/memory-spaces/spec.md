@@ -8,7 +8,7 @@ Lets one user keep separate memory stores, called spaces, and choose one active 
 
 ### Requirement: Each space is one storage folder
 
-Each space SHALL be one storage folder with the layout of the current store: memory shards, `metadata.db`, `user-profiles.db`, `user-prompts.db`, `chats.db` and `import-ledger.db`. The Default space SHALL use the global `storagePath`. Other spaces SHALL use `~/.omms/spaces/<id>/`. `skills.db` and the embedding model cache (`.cache`) SHALL stay in the global storage path and SHALL be shared by all spaces.
+Each space SHALL be one storage folder holding shards, `metadata.db`, `user-profiles.db`, `user-prompts.db`, `chats.db`, `import-ledger.db` and any `user-preferences*` files. Transient `.write-locks/user-preferences.lock` and `.tmp` files SHALL NOT be included in backups. Default SHALL use global `storagePath`; other spaces SHALL use `~/.omms/spaces/<id>/`. `skills.db` and `.cache` SHALL stay shared on the global path.
 
 #### Scenario: The user upgrades with an existing store
 
@@ -19,13 +19,24 @@ Each space SHALL be one storage folder with the layout of the current store: mem
 #### Scenario: A new space starts empty
 
 - **WHEN** the user creates the space `Experiments` and makes it active
-- **THEN** memory search SHALL return no memories and the user profile SHALL be empty
-- **AND** the Default space's memories and profile SHALL be unchanged
+- **THEN** memory search SHALL return no memories, the user profile SHALL be empty, and no user preference SHALL be injected
+- **AND** the Default space's memories, profile and user preferences SHALL be unchanged
 
 #### Scenario: Skill learning in a space
 
 - **WHEN** skill learning records a turn while `Experiments` is active
 - **THEN** the turn SHALL be stored in the global `skills.db`
+
+#### Scenario: The user preferences files
+
+- **WHEN** a space has learned a preference
+- **THEN** its folder SHALL hold `user-preferences.md`, `user-preferences-evidence.jsonl` and `user-preferences-state.json`
+
+#### Scenario: Back up and delete a space with preferences
+
+- **WHEN** the user deletes `Experiments`, whose folder holds `user-preferences.md`, its evidence log, its state file, a `.write-locks/user-preferences.lock` file and a transient `.tmp` file
+- **THEN** the verified backup SHALL hold the three `user-preferences*` files and SHALL NOT hold the `.lock` or `.tmp` file
+- **AND** the preferences files SHALL be removed with the space folder
 
 ### Requirement: A registry records the spaces and the active space
 

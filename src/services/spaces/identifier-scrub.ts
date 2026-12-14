@@ -63,3 +63,34 @@ export function scrubIdentifiers(text: string): ScrubResult {
     counts: { pathsReplaced, emailsReplaced },
   };
 }
+
+/** Home-folder shapes of the scrubber, re-checked on the finished file. */
+const SCAN_POSIX_HOME = /(?<![\w~])\/(?:Users|home)\//;
+const SCAN_WINDOWS_HOME = /(?<![\w~])[a-z]:[\\/]users[\\/]/i;
+/** Wider than the scrubber's email rule: catches quoted local parts and the like. */
+const SCAN_EMAIL = /\S*@\S+\.\S+/;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * The final safety scan (design D7): fail the export when a home-folder path
+ * or an email address survived the per-string scrubbing. System paths and
+ * URLs are deliberate non-matches, because memories often quote them.
+ */
+export function scanExportContent(serialised: string, homePath: string): void {
+  const findings: string[] = [];
+  const home = homePath.replace(/[\\/]+$/, "");
+  if (home && new RegExp(`${escapeRegExp(home)}(?![\\w])`).test(serialised)) {
+    findings.push("the home folder path of the exporting user");
+  }
+  if (SCAN_POSIX_HOME.test(serialised)) findings.push("a POSIX home-folder path");
+  if (SCAN_WINDOWS_HOME.test(serialised)) findings.push("a Windows home-folder path");
+  if (SCAN_EMAIL.test(serialised)) findings.push("an email address");
+  if (findings.length > 0) {
+    throw new Error(
+      `Space export identifier scan failed: ${findings.join("; ")} survived the scrubber, so no file was written.`
+    );
+  }
+}

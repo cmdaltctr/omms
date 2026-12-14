@@ -7,20 +7,29 @@ export function ommsHomeDir(): string {
   return join(homedir(), ".omms");
 }
 
-/** Expands a leading `~` to the home folder. */
-export function expandPath(path: string): string {
-  if (path.startsWith("~/")) {
-    return join(homedir(), path.slice(2));
+/** Expands a leading `~`, `~/` or `~\` to the home folder. */
+export function expandPath(
+  path: string,
+  home: string = homedir(),
+  joinPath: (...paths: string[]) => string = join
+): string {
+  if (path.startsWith("~/") || path.startsWith("~\\")) {
+    return joinPath(home, path.slice(2));
   }
   if (path === "~") {
-    return homedir();
+    return home;
   }
   return path;
 }
 
 /** The global store folder: the config's `storagePath`, or the default `~/.omms/data`. */
-export function storagePathFrom(fileConfig: { storagePath?: string }): string {
-  return fileConfig.storagePath ? expandPath(fileConfig.storagePath) : resolveDefaultStoragePath();
+export function storagePathFrom(
+  fileConfig: { storagePath?: string },
+  home: string = homedir(),
+  joinPath: (...paths: string[]) => string = join
+): string {
+  const trimmed = fileConfig.storagePath?.trim();
+  return trimmed ? expandPath(trimmed, home, joinPath) : resolveDefaultStoragePath(home);
 }
 
 /**

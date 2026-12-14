@@ -12,7 +12,7 @@ const exemptPrefixes = ["web/src/lib/i18n/"];
 // A file here may shrink but not grow. Delete its entry when it reaches the
 // ceiling or is removed; the stale-entry check below fails until you do.
 const overCeilingBaseline: Record<string, number> = {
-  "src/config.ts": 890,
+  "src/config.ts": 889,
   "src/services/turso/legacy-migrator.ts": 657,
   "src/services/turso/shard-manager.ts": 621,
   "web/src/lib/components/explorer/AppSidebar.tsx": 560,

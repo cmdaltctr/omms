@@ -22,6 +22,8 @@ await import("../src/services/storage/capture-attempts.js");
 await import("../src/services/storage/capture-retry-queue.js");
 await import("../src/services/storage/claude-capture-cursors.js");
 await import("../src/services/storage/antigravity-capture-cursors.js");
+await import("../src/services/user-preferences/paths.js");
+await import("../src/services/user-preferences/injection.js");
 
 const srcRoot = join(import.meta.dir, "../src");
 
@@ -132,6 +134,8 @@ describe("memory space store reset coverage", () => {
         "space-read-stores",
         "tag-migration",
         "turso-ready",
+        "user-preferences-fingerprints",
+        "user-preferences-paths",
         "user-profiles",
         "user-prompts",
       ].sort()

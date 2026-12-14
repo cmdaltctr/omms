@@ -247,4 +247,69 @@ export const settingsCardsText: Readonly<Record<string, readonly [string, string
     "在所有文件夹中使用此画像？",
     "استخدام هذا الملف الشخصي في كل المجلدات؟",
   ],
+  // User preferences.
+  "User preferences": ["用户偏好", "تفضيلات المستخدم"],
+  "Standing rules OMMS learns across sessions and injects once confirmed. OpenCode, Pi, Claude Code and Antigravity all follow these settings.":
+    [
+      "OMMS 跨会话学习并在确认后注入的长期规则。OpenCode、Pi、Claude Code 和 Antigravity 均遵循这些设置。",
+      "القواعد الدائمة التي يتعلّمها OMMS عبر الجلسات ويحقنها بعد تأكيدها. يتبع OpenCode وPi وClaude Code وAntigravity هذه الإعدادات.",
+    ],
+  "Open Preferences view": ["打开偏好视图", "فتح عرض التفضيلات"],
+  "A project config can turn user preferences off for that project, but can never turn them on or change the other settings here.":
+    [
+      "项目配置文件只能在该项目中关闭用户偏好，不能开启它，也不能更改这里的其他设置。",
+      "يمكن لملف إعدادات المشروع إيقاف تفضيلات المستخدم لذلك المشروع فقط، لكنه لا يستطيع تشغيلها أو تغيير بقية الإعدادات هنا.",
+    ],
+  "Use a whole number from 2 to 10.": [
+    "请填写 2 到 10 之间的整数。",
+    "استخدم عدداً صحيحاً من 2 إلى 10.",
+  ],
+  "Use a whole number from 100 to 2,000.": [
+    "请填写 100 到 2,000 之间的整数。",
+    "استخدم عدداً صحيحاً من 100 إلى 2,000.",
+  ],
+  "Full guard (recommended)": ["完整保护（推荐）", "حماية كاملة (موصى بها)"],
+  "Strip quotes only": ["仅剥离引用文本", "إزالة الاقتباسات فقط"],
+  "Known guard limits: reversal cues are English only, a cue sentence that names no known rule lets contradictions through, and the guard was measured offline with one model.":
+    [
+      "保护机制的已知限制：反悔提示词仅支持英语；若提示句未提及任何已知规则，反驳仍会通过；该机制仅使用单一模型离线评测。",
+      "حدود الحارس المعروفة: عبارات التراجع بالإنجليزية فقط، والجملة التي لا تذكر قاعدة معروفة تمرّر التعارضات، وقد قيس الحارس دون اتصال بنموذج واحد.",
+    ],
+  "Save user preferences?": ["保存用户偏好设置？", "حفظ إعدادات تفضيلات المستخدم؟"],
+  "Wait until the current save finishes.": ["请等当前保存完成。", "انتظر حتى ينتهي الحفظ الحالي."],
+  "The settings have not loaded yet.": ["设置尚未加载。", "لم يتم تحميل الإعدادات بعد."],
+  "Change a setting to turn on Save.": [
+    "更改某项设置后才能保存。",
+    "غيّر أحد الإعدادات لتفعيل الحفظ.",
+  ],
+  "{count} sessions": ["{count} 个会话", "{count} جلسات"],
+  "{count} word pieces": ["{count} 个词块", "{count} قطعة كلمة"],
+  "Config changed. Reload settings and save again.": [
+    "设置文件已更改。请重新加载设置后再次保存。",
+    "تغيّر ملف الإعدادات. أعد تحميل الإعدادات ثم احفظ مجدداً.",
+  ],
+  "Invalid userPreferences setting: accepted true, false": [
+    "userPreferences 设置无效：仅接受 true 或 false。",
+    "إعداد userPreferences غير صالح: القيم المقبولة هي true أو false.",
+  ],
+  "Invalid userPreferencesConfirmSessions setting: accepted whole numbers from 2 to 10": [
+    "userPreferencesConfirmSessions 设置无效：仅接受 2 到 10 之间的整数。",
+    "إعداد userPreferencesConfirmSessions غير صالح: تُقبل الأعداد الصحيحة من 2 إلى 10.",
+  ],
+  "Invalid userPreferencesTokenBudget setting: accepted whole numbers from 100 to 2000": [
+    "userPreferencesTokenBudget 设置无效：仅接受 100 到 2000 之间的整数。",
+    "إعداد userPreferencesTokenBudget غير صالح: تُقبل الأعداد الصحيحة من 100 إلى 2000.",
+  ],
+  "Invalid userPreferencesGuard setting: accepted full, strip": [
+    "userPreferencesGuard 设置无效：仅接受 full 或 strip。",
+    "إعداد userPreferencesGuard غير صالح: القيم المقبولة هي full أو strip.",
+  ],
+  "The user preferences settings could not be saved. Reload the page to try again.": [
+    "无法保存用户偏好设置。请重新加载页面后重试。",
+    "تعذّر حفظ إعدادات تفضيلات المستخدم. أعد تحميل الصفحة للمحاولة مجدداً.",
+  ],
+  "The user preferences settings could not be loaded. Reload the page to try again.": [
+    "无法加载用户偏好设置。请重新加载页面后重试。",
+    "تعذّر تحميل إعدادات تفضيلات المستخدم. أعد تحميل الصفحة للمحاولة مجدداً.",
+  ],
 };

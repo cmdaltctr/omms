@@ -1769,6 +1769,7 @@ const text = {
   "Cache read": ["缓存读取", "قراءة الذاكرة المخبأة"],
   "Cache write": ["缓存写入", "كتابة الذاكرة المخبأة"],
   Reported: ["已报告", "المُبلَّغ عنه"],
+  "User preferences": ["用户偏好", "تفضيلات المستخدم"],
 } as const;
 
 export function translateSettings(message: string, language: "en" | "zh" | "ar"): string {

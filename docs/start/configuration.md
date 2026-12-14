@@ -7,7 +7,7 @@ OMMS works with no configuration. This page covers the settings you may want to 
 - **Global file:** `~/.config/omms/omms.jsonc`. On Windows this is `%USERPROFILE%\.config\omms\omms.jsonc`, not AppData.
 - **Legacy global file:** while the global file does not exist, OMMS still reads `~/.config/opencode/opencode-mem.jsonc`. It never writes to it.
 - **Project file:** `<project>/.opencode/omms.jsonc` overrides the global file for that project. OMMS still reads a legacy `.opencode/opencode-mem.jsonc` when no `omms.jsonc` exists. Some settings are [global only](#global-only-settings).
-- **Default store:** `~/.omms/data` (`%USERPROFILE%\.omms\data` on Windows). This is the store of the Default [memory space](../features/memory-spaces.md). Another active space uses `~/.omms/spaces/<id>/` instead. The active space is in `~/.omms/spaces.json`, not in this config file. A project config that sets `storagePath` wins over the active space. A legacy `~/.opencode-mem/data` store moves to the new path at first start. Saved chats are in the same folder, in `chats.db` (see [Chat page: Where chats are stored](../web-ui/web-ui-chat.md#where-chats-are-stored)).
+- **Default store:** `~/.omms/data` (`%USERPROFILE%\.omms\data` on Windows). This is the store of the Default [memory space](../features/memory-spaces.md). Another active space uses `~/.omms/spaces/<id>/` instead. The active space is in `~/.omms/spaces.json`, not in this config file. A project config that sets `storagePath` wins over the active space for memories and profiles; learned [user preferences](../features/user-preferences.md) always stay in the active space's folder and are never written inside a project folder. A legacy `~/.opencode-mem/data` store moves to the new path at first start. Saved chats are in the same folder, in `chats.db` (see [Chat page: Where chats are stored](../web-ui/web-ui-chat.md#where-chats-are-stored)).
 
 On first start, if no config exists at all, the plugin creates a full commented template. This shorter example shows the most common settings:
 
@@ -45,6 +45,11 @@ On first start, if no config exists at all, the plugin creates a full commented 
   "skillLearningRedact": true,
   // "skillFolders": ["~/.agents/skills"],
   "visibleRecall": true,
+  // Learned user preferences: see "User preferences" below.
+  "userPreferences": true,
+  "userPreferencesConfirmSessions": 2,
+  "userPreferencesTokenBudget": 400,
+  "userPreferencesGuard": "full",
   // Memory injection: see "Memory injection" below.
   // "openingContext": false,
   // "openingContextQuery": "project architecture, setup, conventions and key decisions",
@@ -154,7 +159,7 @@ OMMS adds memories to the model's context in four ways. Each way has its own set
 
 ### Opening context
 
-"Injection with the first message" means the first message of a new session, on every host. OpenCode V2 and Pi send no model request before the first prompt, so there is nothing earlier to add to. Claude Code could add text when the session starts. It uses its first `UserPromptSubmit` instead, so all four hosts behave the same. Antigravity also adds them with its first prompt. Claude Code adds nothing at `SessionStart` for `startup` and `clear`.
+"Injection with the first message" means the first message of a new session, on every host. OpenCode V2 and Pi send no model request before the first prompt, so there is nothing earlier to add to. Claude Code could add text when the session starts. It uses its first `UserPromptSubmit` instead, so all four hosts behave the same. Antigravity also adds them with its first prompt. Claude Code adds no memories or opening section at `SessionStart` for `startup` and `clear` (`SessionStart` may still add confirmed `<user-preferences>` rules).
 
 - The opening search uses the same relevance filter, result limit and size budget (`retrievalMaxTokens`) as the prompt recall. The prompt's own section is packed first. The opening section gets what is left.
 - A project with no matching memory adds nothing.
@@ -491,6 +496,31 @@ On OpenCode and Pi the setting does not change what OMMS recalls or injects. On 
 - A project value of `true` is ignored and logged, so the global value decides. A project cannot turn the rows on when the global value is `false`.
 - When the setting is `false`, OMMS may still record and serve recall summaries.
 
+## User preferences
+
+Learned user preferences keep your standing rules in `user-preferences.md` inside the active memory space's folder and inject confirmed rules as instructions in `<user-preferences>` on all four hosts. See [User preferences](../features/user-preferences.md) and [ADR-068](../adr/068-learned-user-preferences.md).
+
+| Setting                          | Default  | Accepted values                    | Meaning                                                                                                                                                                                  |
+| -------------------------------- | -------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `userPreferences`                | `true`   | `true` or `false`                  | Turns preference learning and `<user-preferences>` injection on or off. When `false`, existing files stay untouched.                                                                     |
+| `userPreferencesConfirmSessions` | `2`      | Whole numbers from `2` to `10`     | Distinct pairwise-independent sessions required before a candidate rule becomes Confirmed. Global only.                                                                                  |
+| `userPreferencesTokenBudget`     | `400`    | Whole numbers from `100` to `2000` | Approximate token cap (`ceil(characters / 4)`) for the injected `<user-preferences>` block (stops in file order before exceeding it). Global only.                                       |
+| `userPreferencesGuard`           | `"full"` | `"full"` or `"strip"`              | Contradiction guard for automatic retirement. `full` requires an English reversal cue and live-item keyword match; `strip` strips quoted text only. There is no `off` mode. Global only. |
+
+```jsonc
+{
+  "userPreferences": true, // default true; a project config can set false only
+  "userPreferencesConfirmSessions": 2, // default 2, whole numbers 2 to 10 (global only)
+  "userPreferencesTokenBudget": 400, // default 400, whole numbers 100 to 2000 (global only)
+  "userPreferencesGuard": "full", // default "full", "full" or "strip" (global only)
+}
+```
+
+- **Project config rule:** a project config (`.opencode/omms.jsonc`) can set `"userPreferences": false` to turn preference learning and injection off for that project. It cannot turn `userPreferences` on (a project value of `true` or any non-`false` value is ignored and logged by key name), and it cannot set `userPreferencesConfirmSessions`, `userPreferencesTokenBudget` or `userPreferencesGuard` (ignored and logged).
+- **Invalid values:** a wrong type, out-of-range integer or unknown guard mode in the global file is reported as a config problem and falls back to that key's default.
+- **Learning gate:** preference learning runs only while both `userPreferences` and `autoCaptureEnabled` are on, using the live-model order in [Choosing the model](#choosing-the-model). Confirmed rules are still injected when `autoCaptureEnabled` or `chatMessage.enabled` is `false`.
+- **Settings UI:** edit all four keys on the Settings page's **User preferences** card (always visible regardless of profile count).
+
 ## Web app access
 
 - `webServerHost` defaults to `127.0.0.1`. A non-loopback host needs an unexpired API token or a browser password, or the web app refuses to start.
@@ -506,6 +536,7 @@ Some settings are read only from the global file.
 - A project config cannot turn `captureTrace` on. See [Capture traces](#capture-traces-opt-in).
 - A project config cannot turn `skillLearning` on, and it cannot set `skillLearningRedact` or `skillFolders`. See [Skill learning](#skill-learning).
 - A project config cannot turn `visibleRecall` on. It can turn it off. See [Visible recall](#visible-recall).
+- A project config cannot turn `userPreferences` on (it can turn it off with `false`), and it cannot set `userPreferencesConfirmSessions`, `userPreferencesTokenBudget` or `userPreferencesGuard`. See [User preferences](#user-preferences).
 - A project config cannot turn `openingContext` or `subagentMemory` on, and it cannot set `openingContextQuery`. See [Memory injection](#memory-injection).
 - A project config that sets `embeddingApiUrl`, `embeddingApiKey`, `memoryProvider`, `memoryApiUrl`, or `memoryApiKey` is an error. Move those to the global file.
 
@@ -513,7 +544,7 @@ See [Web UI settings](../web-ui/web-ui-settings.md) for backfill status and [CLI
 
 ## Choosing the model
 
-Auto-capture and profile learning send a background AI request. It summarises technical work and learns your preferences. OpenCode and Pi choose the model by the same rule:
+Auto-capture, profile learning and preference learning send a background AI request. They summarise technical work, update your user profile and extract standing preferences. OpenCode and Pi choose the model by the same rule:
 
 1. **Host model:** `opencodeProvider` and `opencodeModel` in OpenCode, `piProvider` and `piModel` in Pi.
    - Set the model to `"inherit"` to follow the session's model.
@@ -525,9 +556,9 @@ Claude Code and Antigravity use step 2 only. Their hooks cannot call the session
 model, so there is no Claude Code or Antigravity host model setting and no
 session model path.
 
-- Set `memoryModel`, `memoryApiUrl`, and `memoryApiKey` to turn on Claude Code and Antigravity capture and profile learning.
-- When the external API is not fully configured, Claude Code and Antigravity capture and profile learning are off. The web app logs the missing settings once, and the Settings page shows them.
-- Retrieval and the `om-memory-system memory` command work without the external API.
+- Set `memoryModel`, `memoryApiUrl`, and `memoryApiKey` to turn on Claude Code and Antigravity capture, profile learning and preference learning.
+- When the external API is not fully configured, Claude Code and Antigravity capture, profile learning and preference learning make no model calls. The web app logs the missing settings once, and the Settings page shows them.
+- Confirmed `<user-preferences>` injection, memory retrieval and the `om-memory-system memory` command work without the external API.
 
 See [Claude Code adapter](../hosts/claude-code-adapter.md#the-external-api-is-required) and [Antigravity adapter](../hosts/antigravity-adapter.md#configuration).
 

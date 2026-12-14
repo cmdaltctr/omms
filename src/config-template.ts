@@ -268,6 +268,18 @@ export const CONFIG_TEMPLATE = `{
   // off but never on.
   // "visibleRecall": true,
 
+  // Learned user preferences: OMMS keeps standing rules in user-preferences.md
+  // inside the active memory space folder and injects confirmed rules as
+  // instructions on every host. On by default; a project config can turn
+  // userPreferences off, never on. The other three keys are global config only:
+  //   userPreferencesConfirmSessions: independent sessions to confirm (2 to 10, default 2)
+  //   userPreferencesTokenBudget: token cap for <user-preferences> (100 to 2000, default 400)
+  //   userPreferencesGuard: contradiction guard, "full" (default) or "strip"
+  // "userPreferences": true,
+  // "userPreferencesConfirmSessions": 2,
+  // "userPreferencesTokenBudget": 400,
+  // "userPreferencesGuard": "full",
+
   // Memory injection, on OpenCode V2, Pi and Claude Code. Each prompt gets the
   // memories that match it. openingContext also searches memory with
   // openingContextQuery and adds the matches to the

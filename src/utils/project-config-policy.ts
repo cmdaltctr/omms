@@ -37,6 +37,7 @@ export const PROJECT_CONFIG_ALLOWLIST: ReadonlySet<string> = new Set([
   "captureTrace",
   "captureAttemptRetentionDays",
   "skillLearning",
+  "userPreferences",
   "visibleRecall",
   "openingContext",
   "subagentMemory",
@@ -77,4 +78,17 @@ export function filterProjectConfigOverrides<T extends Record<string, unknown>>(
     }
   }
   return overrides;
+}
+
+/** Keep only `false` on off-only project switches; report an ignored `true`. */
+export function applyOffOnlyProjectSwitches(
+  project: Record<string, unknown>,
+  overrides: Record<string, unknown>,
+  keys: readonly string[],
+  onIgnoredTurnOn: (key: string) => void
+): void {
+  for (const key of keys) {
+    if (project[key] === true) onIgnoredTurnOn(key);
+    if (project[key] !== false) delete overrides[key];
+  }
 }

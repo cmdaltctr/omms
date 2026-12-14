@@ -199,8 +199,9 @@ hosts. See [Configuration](../start/configuration.md).
 - The hook command reads the global config only (`~/.config/omms/omms.jsonc`). It uses `webServerEnabled`, `webServerHost`, `webServerPort`, and the Basic Auth settings to find the web app.
 - The hook uses only the configured `webServerPort`. In rare cases the web app cannot take that port and moves to a nearby one, up to the port plus 10. The hook does not look there. It gets no memories and exits with code 0, until the web app is back on the configured port.
 - The web app reads the project config for the session's working directory before each request.
-- Retrieval for a prompt uses `chatMessage.enabled` and `chatMessage.excludeCurrentSession`. `chatMessage.enabled` also turns the opening search and subagent memory on or off.
-- The opening search on the first prompt uses `openingContext` and `openingContextQuery`. Subagent memory uses `subagentMemory`. See [Configuration: Memory injection](../start/configuration.md#memory-injection).
+- Retrieval for a prompt uses `chatMessage.enabled` and `chatMessage.excludeCurrentSession`. `chatMessage.enabled` also turns the opening search and subagent memory search on or off.
+- Standing user rules use `userPreferences` (on by default; a project config can set it to `false` and never `true`), `userPreferencesConfirmSessions`, `userPreferencesTokenBudget`, and `userPreferencesGuard`. Confirmed rules are injected even when `chatMessage.enabled` is `false`. See [User preferences](../features/user-preferences.md).
+- The opening search on the first prompt uses `openingContext` and `openingContextQuery`. Subagent memory and subagent user preferences use `subagentMemory`. See [Configuration: Memory injection](../start/configuration.md#memory-injection).
 - Restore after compaction or resume uses `compaction.enabled` and `compaction.memoryLimit`.
 - Recall rows use `visibleRecall`. See [Recall rows](#memory-tool-and-recall-rows).
 - Capture uses `autoCaptureEnabled` and `autoCaptureMaxRetries`.
@@ -210,15 +211,15 @@ When `webServerEnabled` is `false`, the hooks do nothing.
 
 ### The external API is required
 
-Claude Code capture and profile learning use the external API only:
+Claude Code capture, profile learning and preference learning use the external API only:
 `memoryModel`, `memoryApiUrl`, and `memoryApiKey`. Set them on the Settings
 page's **External API** card, or in the global config. See
 [Configuration: Choosing the model](../start/configuration.md#choosing-the-model).
 
 - There is no Claude Code host model setting. There is no `claudeProvider` or `claudeModel` key.
 - There is no session model path. A hook cannot call the model of the Claude Code session.
-- When the external API is not fully configured, Claude Code capture and profile learning are off. The web app writes `Claude Code capture is off` to the log once per process, with the missing settings.
-- Retrieval and the `memory` command work without the external API.
+- When the external API is not fully configured, Claude Code capture, profile learning and preference learning make no model call. The web app writes `Claude Code capture is off` to the log once per process, with the missing settings.
+- Confirmed `<user-preferences>` injection, memory retrieval and the `memory` command work without the external API.
 
 Use a `file://` key reference. The web app can run from the login item or
 from OpenCode, and those processes may not have your shell's environment
@@ -338,17 +339,25 @@ web server loads them with a dynamic `import()`. The capture queue is in
 
 ### Retrieval
 
-| Hook                                         | Added context                                                                                                                                                                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SessionStart`, source `startup` or `clear`  | Nothing. The hook still starts the web app, the backfill and the plugin self-update check.                                                                                                                    |
-| `SessionStart`, source `compact` or `resume` | The memories captured from this session on Claude Code, in the compaction format that the other hosts use. Off when `compaction.enabled` is `false`.                                                          |
-| `UserPromptSubmit`                           | The shared retrieval section for the prompt. Nothing when no memory matches, or when the prompt is fully private. On the first prompt of a session, with `openingContext` on, the opening section follows it. |
-| `SubagentStart`                              | The retrieval section for the subagent's task, when `subagentMemory` is on. See [Subagent memory](#subagent-memory).                                                                                          |
+| Hook                                         | Added context                                                                                                                                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SessionStart`, source `startup` or `clear`  | Confirmed `<user-preferences>` when `userPreferences` is on; otherwise nothing. The hook still starts the web app, the backfill and the plugin self-update check.                                                                      |
+| `SessionStart`, source `compact` or `resume` | Confirmed `<user-preferences>` first when on, followed by the memories captured from this session on Claude Code in the compaction format that the other hosts use (memories off when `compaction.enabled` is `false`).                |
+| `UserPromptSubmit`                           | Confirmed `<user-preferences>` first when its fingerprint changed or is unknown, followed by the shared retrieval section for the prompt (and the opening section on the first prompt when `openingContext` is on).                    |
+| `SubagentStart`                              | Confirmed `<user-preferences>` first and the retrieval section for the subagent's task, when `subagentMemory` is on and a parent task call matches. See [Subagent memory](#subagent-memory) and [User preferences](#user-preferences). |
 
-- Every added text is inside `<omms-retrieval>` tags.
-- The hook cuts the text to 9,500 characters and keeps the closing tag. Claude Code accepts at most 10,000 characters.
-- Capture removes the `<omms-retrieval>` section from each prompt, so injected memories are never captured again.
-- `chatMessage.enabled` set to `false` turns off the prompt recall, the opening section and subagent memory. The restore after compaction or resume has its own switch, `compaction.enabled`.
+- Memory sections sit inside `<omms-retrieval>` tags; confirmed rules sit in a separate `<user-preferences>` block ahead of `<omms-retrieval>`.
+- The hook cuts `additionalContext` to 9,500 characters (Claude Code accepts at most 10,000 characters). Because `<user-preferences>` comes first and `cutToContextLimit` trims from the end while preserving `</omms-retrieval>`, size cuts drop memories before confirmed rules.
+- Capture removes closed `<user-preferences>` and `<omms-retrieval>` blocks from each prompt, so injected rules and memories are never captured again.
+- `chatMessage.enabled` set to `false` turns off prompt memory recall, the opening section and subagent memory search, while `<user-preferences>` continues to inject when `userPreferences` is on. The restore after compaction or resume has its own switch, `compaction.enabled`.
+
+### User preferences
+
+Claude Code hooks cannot change the system prompt and must never edit `CLAUDE.md`, so OMMS delivers confirmed rules from the active space's `user-preferences.md` through `additionalContext` (see [User preferences](../features/user-preferences.md)):
+
+- **Channel and re-send rule.** `SessionStart` returns `<user-preferences>` first for every source (`startup`, `clear`, `compact`, `resume`) and records a SHA-256 fingerprint of the block in memory (bounded to 500 sessions and cleared on memory space switches). `UserPromptSubmit` prepends the block only when the session's fingerprint changed (using explicit replacement wording on updates, or sending a one-time revocation block when the last confirmed rule in the session is retired) or is unknown (for example after a web app restart), bypassing `chatMessage.enabled: false` and private prompts. `SubagentStart` always prepends the current block once a parent `Agent` or `Task` call matches while `subagentMemory` and `userPreferences` are on, without reading or updating the parent session's fingerprint entry. The block draws no recall row.
+- **Baseline and learning.** When `userPreferences` and `autoCaptureEnabled` are both on, OMMS records the session's git changed-file baseline on `SessionStart` (and lazily before Turn 1 on `UserPromptSubmit`). On `Stop`, `hook-capture-queue.ts` runs preference learning over the session's full ordered list of settled user messages from the parsed transcript, ignoring the persistent capture cursor so a timed-out learning turn retries on the next `Stop`. Learning uses the external API only and runs independently of embedding readiness and memory capture counts; any failure is logged by code and leaves the hook answer unchanged.
+- **Evidence and scoping limits.** On Claude Code, `<user-preferences>` enters the session as `additionalContext`, not through the system prompt. Experiments 29 to 31 did not test this context channel (Experiment 31 Study E used `--append-system-prompt`, which the hook plugin cannot use; Experiment 32 is planned to measure the shipped Claude Code route). Every confirmed rule in the active memory space is injected regardless of project language or tool stack.
 
 ### Opening context
 
@@ -364,7 +373,7 @@ With `subagentMemory` on (the default), a starting subagent gets the memories th
 
 1. Claude Code sends `SubagentStart` with the subagent type and the path of the parent transcript. The event carries no task text.
 2. OMMS reads the end of the parent transcript. It looks for the oldest `Agent` or `Task` call of the same `subagent_type` that has no result yet and has not fed a subagent already. The "Async agent launched" receipt of a background agent does not count as a result.
-3. OMMS searches with that call's `prompt` and adds the matches to the subagent's context.
+3. OMMS prepends any confirmed `<user-preferences>` block (when `userPreferences` is on, even if `chatMessage.enabled` is `false` or the task prompt is private, without touching the parent session's fingerprint map), searches memory with that call's `prompt` when `chatMessage.enabled` is on, and adds the result to the subagent's context.
 
 When OMMS finds no matching call, it adds nothing. Parallel subagents of the same type take their calls in order, oldest first, and each call is used once. A background call stays open until its agent ends, so a later start with no new call finds nothing. The subagent session draws no recall rows. OMMS registers no `SubagentStop` hook, so subagent turns are not captured on their own.
 
@@ -780,7 +789,8 @@ If you added the hooks by hand, remove the four hook entries from
 
 ## Limitations
 
-- Capture and profile learning need the external API. There is no session model path.
+- Capture, profile learning and preference learning need the external API. There is no session model path.
+- User preferences are delivered through `additionalContext` rather than the system prompt; Experiments 29 to 31 did not cover this context channel, and confirmed rules are not yet scoped by language or tool.
 - Claude Code has no in-session import command. Use `om-memory-system import-claude-history` or the Settings page. See [claude-code-history-import.md](../import/claude-code-history-import.md).
 - One user prompt is one work unit. OMMS does not capture single tool calls.
 - Subagent (sidechain) turns are not captured. OMMS registers no `SubagentStop` hook.
