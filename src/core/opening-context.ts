@@ -89,10 +89,11 @@ export async function buildFirstPromptSections(
 
   const wrapperBytes = input.budget.wrapperBytes ?? retrievalWrapperBytes();
   const promptResults = promptSearch?.results ?? [];
+  const promptUserId = tags.user.userEmail || null;
   const promptText =
-    promptResults.length > 0
+    promptResults.length > 0 || (input.config.injectProfile && promptUserId)
       ? await formatContextForPrompt(
-          tags.user.userEmail || null,
+          promptUserId,
           { results: promptResults },
           { ...input.budget, wrapperBytes },
           promptSearch?.queryVector,

@@ -67,6 +67,7 @@ mock.module(${JSON.stringify(contextServiceUrl)}, () => ({
     configs.push(config);
     formatted.push({ userId, ids: memories.results.map((r) => r.id), budget, queryVector });
     if (fill) return "x".repeat(budget.maxBytes - (budget.wrapperBytes ?? 0));
+    if (memories.results.length === 0) return "";
     return "<memory_context>" + memories.results.map((r) => r.id).join("|") + "</memory_context>";
   },
 }));
@@ -239,8 +240,21 @@ ${call()}
 `);
     expect(output.captured.promptSection).toBeNull();
     expect(output.captured.openingSection).toContain("<memory_context>b</memory_context>");
-    expect(output.formatted).toHaveLength(1);
-    expect(output.formatted[0].budget).toEqual({ maxBytes: 3950, wrapperBytes: output.wrapper });
+    // D3 checks formatContextForPrompt for a profile even when prompt search finds no memories.
+    expect(output.formatted).toHaveLength(2);
+    expect(output.formatted[0].ids).toEqual([]);
+    expect(output.formatted[1].budget).toEqual({ maxBytes: 3950, wrapperBytes: output.wrapper });
+
+    const off = runScenario(`
+results = { "project setup": [memory("b")] };
+captured = await buildFirstPromptSections({ prompt: "fix the queue", openingQuery: "project setup",
+  directory: "/repo", sessionId: "ses-1", excludeCurrentSession: EXCLUDE, budget: { maxBytes: 4000, wrapperBytes: wrapper },
+  openingReserveBytes: 50, config: { injectProfile: false } });
+`);
+    expect(off.captured.promptSection).toBeNull();
+    expect(off.captured.openingSection).toContain("<memory_context>b</memory_context>");
+    expect(off.formatted).toHaveLength(1);
+    expect(off.formatted[0].budget).toEqual({ maxBytes: 3950, wrapperBytes: off.wrapper });
   });
 
   it("reserves the tag when the budget names no wrapper bytes", () => {

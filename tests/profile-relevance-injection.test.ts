@@ -168,7 +168,12 @@ describe("profile block follows the prompt", () => {
        out.text = await formatContextForPrompt("user@example.com", { results: [{ id: "m1", memory: "A project memory", similarity: 0.9 }] }, undefined, undefined, CONFIG);`,
       true
     );
-    expect(out.section).toBeNull();
+    // D3: a failed search still formats the profile block in the existing order, with no memory.
+    expect(out.section).toContain("<user_profile>");
+    expect(out.section).toContain("Use British spelling");
+    expect(out.section).toContain("Prefers TypeScript");
+    expect(out.section).not.toContain("Use bun as the package manager");
+    expect(out.section).not.toContain("<project_knowledge>");
     expect(out.text).toContain("Use British spelling");
     expect(out.text).toContain("Prefers TypeScript");
     expect(out.text).not.toContain("Use bun as the package manager");

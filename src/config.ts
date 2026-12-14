@@ -9,10 +9,8 @@ import { getAutoCaptureProviderStatus } from "./services/ai/live-model-choice.js
 import { parseBackfillModel } from "./utils/backfill-model.js";
 import { parseIgnoredDirectories, parseImportPathMaps } from "./utils/import-path-config.js";
 import { HOSTS } from "./shared/hosts.js";
-import {
-  normaliseSkillConfig,
-  projectSkillOverride,
-} from "./services/skill-learning/skill-config.js";
+import { normaliseSkillConfig } from "./services/skill-learning/skill-config.js";
+import * as userPreferences from "./services/user-preferences/settings.js";
 import * as visibleRecall from "./services/visible-recall-config.js";
 import * as injectionOptions from "./services/injection-options-config.js";
 import { keepGlobalExtraParams } from "./services/memory-extra-params-merge.js";
@@ -39,7 +37,10 @@ import { backfillSpaceLabelsFromDisk } from "./services/spaces/space-label.js";
 import { resetStoreHandles } from "./services/spaces/store-handles.js";
 import * as memorisation from "./core/memorisation-settings.js";
 import * as profileLearning from "./core/profile-learning/settings.js";
-import { filterProjectConfigOverrides } from "./utils/project-config-policy.js";
+import {
+  applyOffOnlyProjectSwitches,
+  filterProjectConfigOverrides,
+} from "./utils/project-config-policy.js";
 import { CONFIG_FILES, DATA_DIR, LEGACY_CONFIG_FILES, OMMS_CONFIG_DIR } from "./config-paths.js";
 import * as problems from "./services/config-problems.js";
 import type { ConfigProblem } from "./services/config-problems.js";
@@ -596,6 +597,7 @@ function buildConfig(fileConfig: OmmsConfig) {
       fileConfig.captureRetryRetentionHours
     ),
     ...normaliseSkillConfig(fileConfig),
+    ...userPreferences.userPreferencesFromFile(fileConfig),
     ...visibleRecall.visibleRecallFromFile(fileConfig),
     ...injectionOptions.injectionOptionsFromFile(fileConfig, log),
     autoBackfill: fileConfig.autoBackfill ?? DEFAULTS.autoBackfill,
@@ -793,22 +795,17 @@ export function initConfig(directory: string, options: { strict?: boolean } = {}
   const projectConfig = loadConfigFromPaths(projectPaths, options.strict, found);
   assertProjectRemoteProviderConfigIsSafe(projectConfig);
   const projectOverrides = { ...projectConfig };
-  // A checked-in project file must not start recording conversations; it may
-  // only turn tracing off for its project.
-  if (projectOverrides.captureTrace === true) {
-    log("Project config cannot turn on captureTrace; the value was ignored", { directory });
-  }
-  if (projectOverrides.captureTrace !== false) delete projectOverrides.captureTrace;
+  // Off-only project switches: a repository file may turn these off, never on.
+  applyOffOnlyProjectSwitches(
+    projectConfig as Record<string, unknown>,
+    projectOverrides as Record<string, unknown>,
+    ["captureTrace", "skillLearning"],
+    (key) => log(`Project config cannot turn on ${key}; the value was ignored`, { directory })
+  );
   profileLearning.removeProfileLearningProjectOverrides(projectOverrides, (message) =>
     log(message, { directory })
   );
-  // Skill learning stores full turns: a project may only turn it off.
-  const skillRule = projectSkillOverride(projectConfig);
-  if (skillRule.ignoredTurnOn) {
-    log("Project config cannot turn on skillLearning; the value was ignored", { directory });
-  }
-  delete projectOverrides.skillLearning;
-  Object.assign(projectOverrides, skillRule.override);
+  userPreferences.applyProjectUserPreferences(projectConfig, projectOverrides, directory, log);
   visibleRecall.applyProjectVisibleRecall(projectConfig, projectOverrides, directory, log);
   injectionOptions.applyProjectInjectionOptions(projectConfig, projectOverrides, directory, log);
   // Global-only keys (webServer*, reranker*, memorisation*, backfill, folder paths,
@@ -820,6 +817,7 @@ export function initConfig(directory: string, options: { strict?: boolean } = {}
   keepGlobalExtraParams(globalConfig, projectOverrides, (message) => log(message, { directory }));
   const merged: OmmsConfig = { ...globalConfig, ...projectOverrides };
   // The active memory space picks the storage folder unless the project sets its own (ADR-041).
+  const prevActiveSpaceId = activeSpace.id;
   const globalStoragePath = storagePathFrom(globalConfig);
   activeSpace = resolveActiveSpace(DATA_DIR, globalStoragePath, "storagePath" in projectConfig);
   // The label pass repairs space.json files at the first registry read. It is
@@ -839,9 +837,10 @@ export function initConfig(directory: string, options: { strict?: boolean } = {}
   problems.recordConfigProblems([...found, ...built.problems]);
   lastFileConfig = built.fileConfig;
   lastGlobalFileConfig = globalConfig;
-  const storageMoved = nextConfig.storagePath !== CONFIG.storagePath;
+  const storageMoved =
+    nextConfig.storagePath !== CONFIG.storagePath || prevActiveSpaceId !== activeSpace.id;
   CONFIG = nextConfig;
-  // A new storage folder (another memory space) needs fresh store handles (ADR-041).
+  // A new storage folder or active space needs fresh store handles (ADR-041).
   if (storageMoved) void resetStoreHandles();
   lastConfigDirectory = directory;
   lastConfigSignature = signature;

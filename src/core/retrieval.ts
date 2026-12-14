@@ -7,6 +7,7 @@ import { utf8ByteLength } from "../utils/context-limit.js";
 import { packContextSection, type ContextBudgetOptions } from "./context-budget.js";
 
 export const RETRIEVAL_SECTION_TAG = "omms-retrieval";
+export const USER_PREFERENCES_TAG = "user-preferences";
 
 /**
  * The search step of every query-driven section (`buildRetrievalSection` and
@@ -60,7 +61,7 @@ export function searchablePrompt(prompt: string): string | null {
  * OpenCode v2 `prompt`/`context` hooks): search the shared project memory with
  * the incoming prompt and format a bounded context section (memory + user
  * profile). `excludeCurrentSession` is `CONFIG.chatMessage.excludeCurrentSession`.
- * Returns null when nothing relevant is found.
+ * Returns null when nothing relevant is found and no user profile applies.
  */
 export async function buildRetrievalSection(
   prompt: string,
@@ -82,13 +83,15 @@ export async function buildRetrievalSection(
     excludeCurrentSession,
     config
   );
-  if (!search || search.results.length === 0) return null;
+  const results = search?.results ?? [];
+  const userId = tags.user.userEmail || null;
+  if (results.length === 0 && (!config.injectProfile || !userId)) return null;
 
   const memoryContext = await formatContextForPrompt(
-    tags.user.userEmail || null,
-    { results: search.results },
+    userId,
+    { results },
     budget,
-    search.queryVector,
+    search?.queryVector,
     config
   );
 
@@ -111,10 +114,17 @@ const RETRIEVAL_SECTION_RE = new RegExp(
   `<${RETRIEVAL_SECTION_TAG}>[\\s\\S]*?</${RETRIEVAL_SECTION_TAG}>`,
   "g"
 );
+const USER_PREFERENCES_SECTION_RE = new RegExp(
+  `<${USER_PREFERENCES_TAG}>[\\s\\S]*?</${USER_PREFERENCES_TAG}>`,
+  "g"
+);
 
-/** Remove injected retrieval sections, so injected memories are never captured as user text. */
+/**
+ * Remove injected retrieval and user-preferences sections, so injected memories and standing
+ * preferences are never captured as user text.
+ */
 export function stripRetrievalSections(text: string): string {
-  return text.replace(RETRIEVAL_SECTION_RE, "").trim();
+  return text.replace(RETRIEVAL_SECTION_RE, "").replace(USER_PREFERENCES_SECTION_RE, "").trim();
 }
 
 const EMBEDDED_TAGS_FOOTER_RE = /\n*Tags: ([^\n]*)\s*$/;
