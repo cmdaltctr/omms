@@ -6,7 +6,7 @@
  * runCapture) and a single-shot JSON CLI entrypoint when executed directly.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as configModule from "../../../dist/config.js";
 import { parseClaudeTranscript, type ClaudeTranscriptEntry } from "../../../dist/core/claude-conversation.js";
@@ -118,6 +118,23 @@ function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, text);
   renameSync(tmp, path);
+}
+
+export function flushPendingPersonaCommit(dir: string): void {
+  const pendingPath = join(dir, "persona-commit.json");
+  if (!existsSync(pendingPath)) return;
+  const pending = JSON.parse(readFileSync(pendingPath, "utf8")) as { personaMd: string; evidenceText: string; stateText: string };
+  writeAtomic(join(dir, "persona-evidence.jsonl"), pending.evidenceText);
+  writeAtomic(join(dir, "user-preferences.md"), pending.personaMd);
+  writeAtomic(join(dir, "persona-state.json"), pending.stateText);
+  unlinkSync(pendingPath);
+}
+
+function commitPersonaAtomically(dir: string, personaMd: string, allEvidence: EvidenceEvent[], nextProcessed: Record<string, number>): void {
+  const evidenceText = allEvidence.length > 0 ? `${allEvidence.map((e) => JSON.stringify(e)).join("\n")}\n` : "";
+  const stateText = `${JSON.stringify({ processed: nextProcessed }, null, 2)}\n`;
+  writeAtomic(join(dir, "persona-commit.json"), JSON.stringify({ personaMd, evidenceText, stateText }));
+  flushPendingPersonaCommit(dir);
 }
 
 function readText(path: string): string {
@@ -285,6 +302,7 @@ export async function runRetrieve(args: RetrieveArgs, deps: HelperDeps = {}): Pr
 
   let selection = { ids: [] as string[], text: "", estTokens: 0 };
   try {
+    flushPendingPersonaCommit(args.studyDir);
     selection = selectForInjection(parsePersona(readText(join(args.studyDir, "user-preferences.md"))), budgetTokens);
   } catch {
     // A broken persona file never blocks retrieval; injections.jsonl logs zero profile chars.
@@ -318,6 +336,7 @@ async function runPersonaStep(
   deps: HelperDeps,
 ): Promise<{ personaCalled: boolean; personaOk: boolean; changes: LearningChangesSummary | null }> {
   mkdirSync(args.studyDir, { recursive: true });
+  flushPendingPersonaCommit(args.studyDir);
   const statePath = join(args.studyDir, "persona-state.json");
   const personaPath = join(args.studyDir, "user-preferences.md");
   const evidencePath = join(args.studyDir, "persona-evidence.jsonl");
@@ -335,6 +354,7 @@ async function runPersonaStep(
   const confirmAfter = args.confirmAfter ?? EXPLICIT_CC_LEARNING_OPTIONS.confirmAfter;
   const requireDisjointFiles = args.requireDisjointFiles ?? EXPLICIT_CC_LEARNING_OPTIONS.requireDisjointFiles;
   const at = new Date().toISOString();
+  let incurredUsage = ZERO_USAGE;
   const logUsage = (ok: boolean, usage: Record<string, number>, extra: Record<string, unknown>) =>
     appendJsonl(usagePath, { at, sessionId: args.sessionId, model: personaModel, ...usage, ok, ...extra });
 
@@ -359,6 +379,7 @@ async function runPersonaStep(
     }
 
     const usage = normaliseUsage(reply.usage);
+    incurredUsage = usage;
     const items = parseLearningReply(reply.text, knownIds);
     if (!items) throw new PersonaStepError("bad_reply", usage);
 
@@ -369,12 +390,10 @@ async function runPersonaStep(
       { sessionId: args.sessionId, projectPath: args.cwd, changedFiles, at },
       { confirmAfter, requireDisjointFiles },
     );
-    writeAtomic(personaPath, renderPersona(out.file));
-    for (const event of out.newEvidence) appendJsonl(evidencePath, event);
-    writeAtomic(
-      statePath,
-      `${JSON.stringify({ processed: { ...processed, [args.sessionId]: texts.length } }, null, 2)}\n`,
-    );
+    commitPersonaAtomically(args.studyDir, renderPersona(out.file), [...evidence, ...out.newEvidence], {
+      ...processed,
+      [args.sessionId]: texts.length,
+    });
 
     const changes: LearningChangesSummary = {
       added: out.changes.added.length,
@@ -387,7 +406,7 @@ async function runPersonaStep(
     return { personaCalled: true, personaOk: true, changes };
   } catch (err) {
     const known = err instanceof PersonaStepError;
-    logUsage(false, known ? err.usage : ZERO_USAGE, { error: known ? err.code : "internal_error", changes: null });
+    logUsage(false, known ? err.usage : incurredUsage, { error: known ? err.code : "internal_error", changes: null });
     return { personaCalled: true, personaOk: false, changes: null };
   }
 }

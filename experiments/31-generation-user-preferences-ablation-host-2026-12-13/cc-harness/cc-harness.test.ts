@@ -50,7 +50,7 @@ fi
 if [[ "$1" == "bash" && "$2" == "-c" ]]; then
   printf '%s\n' "$3" >> ${JSON.stringify(join(logDir, "cleanup-calls.log"))}
   bash -c "$3"
-  exit 0
+  exit $?
 fi
 if [[ "$1" == "rm" ]]; then rm -f "$3"; exit 0; fi
 exit 1
@@ -119,7 +119,7 @@ function makeGitRepo(dir: string): void {
   execFileSync("git", ["config", "user.name", "Study Tester"], { cwd: dir, stdio: "ignore" });
   writeFileSync(join(dir, "README.md"), "init\n");
   execFileSync("git", ["add", "README.md"], { cwd: dir, stdio: "ignore" });
-  execFileSync("git", ["commit", "-m", "init"], { cwd: dir, stdio: "ignore" });
+  execFileSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "init"], { cwd: dir, stdio: "ignore" });
 }
 
 function writeTranscript(path: string, lines: Array<Record<string, unknown>>): void {
@@ -223,7 +223,7 @@ describe("container-bash-mcp", () => {
     expect(logLines).toHaveLength(3);
     expect(logLines[0]).toMatchObject({ exitCode: 0, timedOut: false });
     expect(logLines[1]).toMatchObject({ command: "echo fail-msg >&2; exit 7", exitCode: 7, timedOut: false });
-    expect(logLines[2]).toMatchObject({ command: "sleep 10", timedOut: true });
+    expect(logLines[2]).toMatchObject({ command: "sleep 10", timedOut: true, cleanupOk: true });
 
     const cleanupLog = readFileSync(join(tmp, "cleanup-calls.log"), "utf8");
     expect(cleanupLog).toContain("kill -KILL -- -$(cat /tmp/cc-exec-");

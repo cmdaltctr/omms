@@ -35,6 +35,7 @@ export interface ContainerExecResult {
   stderr: string;
   exitCode: number | null;
   timedOut: boolean;
+  cleanupOk?: boolean | null;
   durationMs: number;
   text: string;
   isError: boolean;
@@ -69,11 +70,7 @@ function runProcess(bin: string, args: string[], timeoutMs?: number): Promise<nu
     const timer =
       timeoutMs && timeoutMs > 0
         ? setTimeout(() => {
-            try {
-              child.kill("SIGKILL");
-            } catch {
-              // Best-effort local cleanup timeout.
-            }
+            try { child.kill("SIGKILL"); } catch { /* best-effort */ }
             done(null);
           }, timeoutMs)
         : undefined;
@@ -82,21 +79,75 @@ function runProcess(bin: string, args: string[], timeoutMs?: number): Promise<nu
   });
 }
 
-function capOutputBytes(text: string, maxBytes = MAX_OUTPUT_BYTES): string {
+function utf8HeadEnd(buf: Buffer, limit: number): number {
+  let end = Math.min(limit, buf.length);
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) end--;
+  if (end > 0) {
+    let lead = end - 1;
+    while (lead > 0 && (buf[lead] & 0xc0) === 0x80) lead--;
+    const b = buf[lead]!;
+    const seqLen = b < 0x80 ? 1 : (b & 0xe0) === 0xc0 ? 2 : (b & 0xf0) === 0xe0 ? 3 : 4;
+    if (lead + seqLen > end) end = lead;
+  }
+  return end;
+}
+
+function utf8TailStart(buf: Buffer, start: number): number {
+  let pos = Math.max(0, Math.min(start, buf.length));
+  while (pos < buf.length && (buf[pos]! & 0xc0) === 0x80) pos++;
+  return pos;
+}
+
+function capOutputBytes(text: string, maxBytes = MAX_OUTPUT_BYTES, reportedTotalBytes?: number): string {
   const buf = Buffer.from(text, "utf8");
-  if (buf.length <= maxBytes) return text;
-  const headBytes = Math.floor(maxBytes * 0.25);
-  const marker = `\n...[output truncated: ${buf.length} bytes total, cap ${maxBytes} bytes]...\n`;
+  const totalBytes = Math.max(buf.length, reportedTotalBytes ?? 0);
+  if (buf.length <= maxBytes && totalBytes <= maxBytes) return text;
+  const headLimit = Math.floor(maxBytes * 0.25);
+  const marker = `\n...[output truncated: ${totalBytes} bytes total, cap ${maxBytes} bytes]...\n`;
   const markerBytes = Buffer.byteLength(marker, "utf8");
-  const tailBytes = Math.max(0, maxBytes - headBytes - markerBytes);
-  const head = buf.subarray(0, headBytes).toString("utf8");
-  const tail = buf.subarray(buf.length - tailBytes).toString("utf8");
+  const tailLimit = Math.max(0, maxBytes - headLimit - markerBytes);
+  const head = buf.subarray(0, utf8HeadEnd(buf, headLimit)).toString("utf8");
+  const tail = buf.subarray(utf8TailStart(buf, buf.length - tailLimit)).toString("utf8");
   return `${head}${marker}${tail}`;
+}
+
+function createBoundedCollector(maxBytes = MAX_OUTPUT_BYTES * 2) {
+  const headCap = Math.floor(maxBytes * 0.25);
+  const tailCap = Math.max(1024, maxBytes - headCap);
+  const headChunks: Buffer[] = [];
+  let headBytes = 0;
+  let tailBuf = Buffer.alloc(0);
+  let totalBytes = 0;
+  let truncated = false;
+  return {
+    push(chunk: Buffer) {
+      totalBytes += chunk.length;
+      if (headBytes < headCap) {
+        const take = chunk.subarray(0, headCap - headBytes);
+        headChunks.push(take);
+        headBytes += take.length;
+      }
+      if (totalBytes > maxBytes) truncated = true;
+      const combined = tailBuf.length > 0 ? Buffer.concat([tailBuf, chunk]) : chunk;
+      tailBuf = combined.length > tailCap ? combined.subarray(combined.length - tailCap) : combined;
+    },
+    bytes: () => totalBytes,
+    toString(): string {
+      if (!truncated) {
+        const h = Buffer.concat(headChunks);
+        return h.length >= totalBytes ? h.toString("utf8") : Buffer.concat([h, tailBuf.subarray(tailBuf.length - (totalBytes - h.length))]).toString("utf8");
+      }
+      const h = Buffer.concat(headChunks);
+      const head = h.subarray(0, utf8HeadEnd(h, h.length)).toString("utf8");
+      const tail = tailBuf.subarray(utf8TailStart(tailBuf, 0)).toString("utf8");
+      return `${head}\n...[stream truncated: ${totalBytes} bytes]...\n${tail}`;
+    },
+  };
 }
 
 function appendBashLog(
   logPath: string | undefined,
-  entry: { at: string; command: string; exitCode: number | null; timedOut: boolean; durationMs: number },
+  entry: { at: string; command: string; exitCode: number | null; timedOut: boolean; cleanupOk?: boolean | null; durationMs: number },
 ): void {
   if (!logPath) return;
   try {
@@ -128,31 +179,20 @@ export async function execInContainer(
 
   if (!container) {
     const durationMs = Date.now() - startedAt;
-    appendBashLog(bashLogPath, {
-      at: new Date().toISOString(),
-      command,
-      exitCode: 1,
-      timedOut: false,
-      durationMs,
-    });
-    return {
-      stdout: "",
-      stderr: "STUDY_CONTAINER is not set",
-      exitCode: 1,
-      timedOut: false,
-      durationMs,
-      text: "STUDY_CONTAINER is not set",
-      isError: true,
-    };
+    const msg = "STUDY_CONTAINER is not set";
+    appendBashLog(bashLogPath, { at: new Date().toISOString(), command, exitCode: 1, timedOut: false, durationMs });
+    return { stdout: "", stderr: msg, exitCode: 1, timedOut: false, durationMs, text: msg, isError: true };
   }
 
   const pidFile = `/tmp/cc-exec-${randomUUID()}.pid`;
   const script = `echo $$ > ${pidFile}\n${activate} || exit 97\n${command}`;
 
   return new Promise<ContainerExecResult>((resolve) => {
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
+    const stdoutCol = createBoundedCollector();
+    const stderrCol = createBoundedCollector();
     let timedOut = false;
+    let cleanupOk: boolean | null = null;
+    let cleanupPromise: Promise<void> | null = null;
     let settled = false;
     let spawnErr: string | null = null;
 
@@ -161,80 +201,81 @@ export async function execInContainer(
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-    const killProcessGroup = async () => {
-      if (timedOut) return;
+    const killProcessGroup = () => {
+      if (timedOut) return cleanupPromise ?? Promise.resolve();
       timedOut = true;
-      try {
-        await runProcess(
-          dockerBin,
-          [
-            "exec",
-            container,
-            // Use bash rather than sh because dash rejects "--" in kill.
-            "bash",
-            "-c",
-            `kill -KILL -- -$(cat ${pidFile}) 2>/dev/null; rm -f ${pidFile}`,
-          ],
-          CLEANUP_TIMEOUT_MS,
-        );
-      } finally {
+      cleanupPromise = (async () => {
         try {
-          child.kill("SIGKILL");
-        } catch {
-          // Process already exited.
-        }
-        setTimeout(() => {
-          if (!settled) {
-            child.stdout.destroy();
-            child.stderr.destroy();
-            finish(null);
+          const killCode = await runProcess(
+            dockerBin,
+            [
+              "exec",
+              container,
+              // Use bash rather than sh because dash rejects "--" in kill.
+              "bash",
+              "-c",
+              `kill -KILL -- -$(cat ${pidFile}) 2>/dev/null; rc=$?; rm -f ${pidFile}; exit $rc`,
+            ],
+            CLEANUP_TIMEOUT_MS,
+          );
+          cleanupOk = killCode === 0;
+        } finally {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Process already exited.
           }
-        }, 500).unref();
-      }
+          setTimeout(() => {
+            if (!settled) {
+              child.stdout.destroy();
+              child.stderr.destroy();
+              void finish(null);
+            }
+          }, 500).unref();
+        }
+      })();
+      return cleanupPromise;
     };
 
     const timer = setTimeout(() => {
       void killProcessGroup();
     }, timeoutSec * 1000);
 
-    child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => stdoutCol.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderrCol.push(chunk));
 
-    const finish = (exitCode: number | null) => {
+    const finish = async (exitCode: number | null) => {
+      if (settled) return;
+      if (cleanupPromise) await cleanupPromise;
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       const durationMs = Date.now() - startedAt;
-      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
-      const stderr = Buffer.concat(stderrChunks).toString("utf8");
+      const stdout = stdoutCol.toString();
+      const stderr = stderrCol.toString();
+      const reportedBytes = stdoutCol.bytes() + stderrCol.bytes();
 
       if (!timedOut) {
         void runProcess(dockerBin, ["exec", container, "rm", "-f", pidFile], CLEANUP_TIMEOUT_MS);
       }
 
       const combined = [stdout, stderr, spawnErr].filter(Boolean).join(stdout && stderr ? "\n" : "");
+      const cleanupNote = timedOut && cleanupOk === false ? "Warning: container timeout cleanup did not confirm termination." : "";
       const body = timedOut
-        ? [`Command timed out after ${timeoutSec}s.`, combined].filter(Boolean).join("\n")
+        ? [`Command timed out after ${timeoutSec}s.`, cleanupNote, combined].filter(Boolean).join("\n")
         : combined || `(exit code ${exitCode ?? "null"})`;
-      const text = capOutputBytes(body);
+      const text = capOutputBytes(body, MAX_OUTPUT_BYTES, reportedBytes);
       const isError = timedOut || exitCode !== 0;
 
-      appendBashLog(bashLogPath, {
-        at: new Date().toISOString(),
-        command,
-        exitCode,
-        timedOut,
-        durationMs,
-      });
-
-      resolve({ stdout, stderr, exitCode, timedOut, durationMs, text, isError });
+      appendBashLog(bashLogPath, { at: new Date().toISOString(), command, exitCode, timedOut, ...(timedOut ? { cleanupOk } : {}), durationMs });
+      resolve({ stdout, stderr, exitCode, timedOut, ...(timedOut ? { cleanupOk } : {}), durationMs, text, isError });
     };
 
     child.on("error", (err) => {
       spawnErr = err instanceof Error ? err.message : String(err);
-      finish(1);
+      void finish(1);
     });
-    child.on("close", (code) => finish(code));
+    child.on("close", (code) => void finish(code));
   });
 }
 

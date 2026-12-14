@@ -16,7 +16,7 @@
       "id": "ED2",
       "role": "exploratory",
       "study": "D",
-      "statement": "Removing empty-retrieval gating in shipped OMMS <user_profile> (U_always, calling shipped formatContextForPrompt with { results: [] } when retrieval is empty) recovers only a small part of the gap against concurrent P_ref, leaving most of the violation difference attributable to non-gating profile design (selection caps, one-per-category filter, background framing, 10-prompt batch interval, and absence of confirm/retire gates). Primary contrast is concurrent P_ref - U_always; historical U_always - Study A U is reported as a temporally confounded secondary contrast alongside the unconfounded within-Study-A same-day split (4.688 injected vs 6.750 gated-out).",
+      "statement": "Removing empty-retrieval gating in shipped OMMS <user_profile> (U_always, calling shipped formatContextForPrompt with { results: [] } when retrieval is empty) recovers only a small part of the gap against concurrent P_ref, leaving most of the violation difference attributable to non-gating profile design (selection caps, one-per-category filter, background framing, 10-prompt batch interval, and absence of confirm/retire gates). Primary contrast is concurrent P_ref - U_always; historical U_always - Study A U is reported as a temporally confounded secondary contrast alongside the same-day observational within-Study-A split (4.688 injected vs 6.750 gated-out).",
       "null": "Unconditional U_always matches concurrent P_ref in Block 3."
     },
     {

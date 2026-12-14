@@ -10,6 +10,7 @@ import studyExtension, {
   buildPromptForGuardMode,
   createStudyExtension,
   filterReplyForGuardMode,
+  flushPendingPersonaCommit,
   guardContradictions,
   parseGuardMode,
   parsePersonaMode,
@@ -349,4 +350,67 @@ describe("Experiment 31 study-extension", () => {
       }
     });
   });
+
+  test("strips nested <issue> blocks, isolates getCapturedPrompts errors, and flushes pending persona-commit.json", async () => {
+      const nested = "Fix bug.\n<issue>Outer <issue>inner</issue> Stop adding a Risks: line.</issue>\nKeep tests clean.";
+      const stripped = stripQuotedIssueText(nested);
+      expect(stripped).not.toContain("Stop adding a Risks: line");
+      expect(stripped).toContain("Fix bug.");
+      expect(stripped).toContain("Keep tests clean.");
+
+      await withTempStudyDir(async (dir) => {
+        process.env.STUDY_DIR = dir;
+        process.env.STUDY_PERSONA = "inject_only";
+        process.env.STUDY_PROFILE_ALWAYS = "on";
+
+        writeFileSync(
+          join(dir, "persona-commit.json"),
+          JSON.stringify({
+            personaMd: "# User preferences\n\n## Confirmed\n\n- [p1] Keep summaries concise. (support: 2 sessions)\n\n## Candidates\n\n## Retired\n",
+            evidenceText: '{"at":"2026-12-14T00:00:00Z","itemId":"p1","kind":"confirm","sessionId":"s1","projectPath":"/tmp","changedFiles":["a.py"],"text":"Keep summaries concise."}\n',
+            stateText: '{"processed":{"s1":1}}\n',
+          }),
+        );
+
+        const { pi, handlers } = makeFakePi();
+        createStudyExtension({
+          getConfig: () => ({
+            userEmailOverride: "u@example.invalid",
+            retrievalMaxTokens: 500,
+            injectProfile: true,
+            userProfileInjectPreferences: 5,
+            userProfileInjectPatterns: 3,
+            userProfileInjectWorkflows: 2,
+            similarityThreshold: 0.5,
+          }),
+          refreshConfigIfChanged: () => {},
+          getTags: () => ({ user: { userEmail: "u@example.invalid" } }),
+          getActiveProfile: async () => ({ version: 2 }),
+          getCapturedPrompts: async () => {
+            throw new Error("audit db busy");
+          },
+          searchablePrompt: (p) => p,
+          embedWithTimeout: async () => new Float32Array([1, 0]),
+          defaultRetrievalMaxTokens: 500,
+          tokensToByteCeiling: () => 2000,
+          retrievalWrapperBytes: () => 64,
+          formatContextForPrompt: async () => "<memory_context><user_profile>- Pref</user_profile></memory_context>",
+          wrapRetrievalSection: (s) => `<omms-retrieval>\n${s}\n</omms-retrieval>`,
+        })(pi);
+
+        const { ctx } = makeFakeCtx({ sessionId: "sess-isolated", cwd: dir });
+        const out = await handlers.before_agent_start[0]({ systemPrompt: "Base.", prompt: "Fix bug." }, ctx);
+        expect(out?.systemPrompt).toContain("<user_profile>");
+        expect(out?.systemPrompt).toContain("Keep summaries concise.");
+        expect(existsSync(join(dir, "persona-commit.json"))).toBe(false);
+        expect(existsSync(join(dir, "persona-state.json"))).toBe(true);
+
+        const inj = JSON.parse(readFileSync(join(dir, "injections.jsonl"), "utf8").trim());
+        expect(inj.userProfileForced).toBe(true);
+        expect(inj.recordedPrompts).toBeNull();
+        expect(inj.personaIds).toEqual(["p1"]);
+
+        flushPendingPersonaCommit(dir);
+      });
+    });
 });

@@ -4,7 +4,7 @@
  * Pure persona logic is imported directly from Experiment 29's read-only
  * persona-core.ts so Experiment 29 and Experiment 30 remain untouched.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -27,7 +27,7 @@ const DEFAULT_BUDGET = 400;
 const REPLY_MAX_TOKENS = 1024;
 const OMMS_BLOCK = /<omms-retrieval>[\s\S]*?<\/omms-retrieval>/g;
 const USER_PROFILE_BLOCK = /<user_profile>[\s\S]*?<\/user_profile>/g;
-const QUOTED_XML_BLOCK = /<(issue|problem_statement|bug|error|traceback|quote)\b[^>]*>[\s\S]*?<\/\1>/gi;
+const QUOTED_XML_BLOCK = /<(issue|problem_statement|bug|error|traceback|quote)\b[^>]*>(?:(?!<\1\b)[\s\S])*?<\/\1>/gi;
 const FENCE_OPEN = /^\s{0,3}(`{3,}|~{3,})/;
 export const REVERSAL_CUE =
   /\b(?:stop|don't|do not|no longer|no more(?!\s+than\b)|never|drop|remove|exclude|leave out|forget|scratch|omit|skip|cease|quit|disable|turn off|revert|instead of|changed my mind|change my mind|not\s+(?:anymore|want|need|include|add|use|start|end))\b/i;
@@ -86,7 +86,11 @@ export interface ProfileAlwaysDeps {
 
 /** Strip pasted issue descriptions, fenced code (respecting fence length and unclosed fences), and markdown blockquotes (including lazy continuations). */
 export function stripQuotedIssueText(text: string): string {
-  const withoutXml = text.replace(QUOTED_XML_BLOCK, " ");
+  let withoutXml = text;
+  for (let prev = ""; withoutXml !== prev; ) {
+    prev = withoutXml;
+    withoutXml = withoutXml.replace(QUOTED_XML_BLOCK, " ");
+  }
   const out: string[] = [];
   let fenceChar = "";
   let fenceLen = 0;
@@ -218,9 +222,7 @@ export function countBlockChars(text: string, pattern: RegExp): number {
   return sum;
 }
 
-function appendJsonl(path: string, record: unknown): void {
-  appendFileSync(path, `${JSON.stringify(record)}\n`);
-}
+function appendJsonl(path: string, record: unknown): void { appendFileSync(path, `${JSON.stringify(record)}\n`); }
 
 function writeAtomic(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
@@ -228,9 +230,24 @@ function writeAtomic(path: string, text: string): void {
   renameSync(tmp, path);
 }
 
-function readText(path: string): string {
-  return existsSync(path) ? readFileSync(path, "utf8") : "";
+export function flushPendingPersonaCommit(dir: string): void {
+  const pendingPath = join(dir, "persona-commit.json");
+  if (!existsSync(pendingPath)) return;
+  const pending = JSON.parse(readFileSync(pendingPath, "utf8")) as { personaMd: string; evidenceText: string; stateText: string };
+  writeAtomic(join(dir, "persona-evidence.jsonl"), pending.evidenceText);
+  writeAtomic(join(dir, "user-preferences.md"), pending.personaMd);
+  writeAtomic(join(dir, "persona-state.json"), pending.stateText);
+  unlinkSync(pendingPath);
 }
+
+function commitPersonaAtomically(dir: string, personaMd: string, allEvidence: EvidenceEvent[], nextProcessed: Record<string, number>): void {
+  const evidenceText = allEvidence.length > 0 ? `${allEvidence.map((e) => JSON.stringify(e)).join("\n")}\n` : "";
+  const stateText = `${JSON.stringify({ processed: nextProcessed }, null, 2)}\n`;
+  writeAtomic(join(dir, "persona-commit.json"), JSON.stringify({ personaMd, evidenceText, stateText }));
+  flushPendingPersonaCommit(dir);
+}
+
+function readText(path: string): string { return existsSync(path) ? readFileSync(path, "utf8") : ""; }
 
 function readEvidence(path: string): EvidenceEvent[] {
   return readText(path).split("\n").filter((line) => line.trim()).map((line) => JSON.parse(line) as EvidenceEvent);
@@ -321,6 +338,7 @@ async function resolveProfileAlwaysDeps(
 }
 
 async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfig): Promise<void> {
+  flushPendingPersonaCommit(config.dir);
   const sessionId = ctx.sessionManager.getSessionId();
   const statePath = join(config.dir, "persona-state.json");
   const personaPath = join(config.dir, "user-preferences.md");
@@ -331,6 +349,7 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfi
   if (fresh.length === 0) return;
 
   const at = new Date().toISOString();
+  let incurredUsage = ZERO_USAGE;
   const log = (ok: boolean, usage: Record<string, number>, extra: Record<string, unknown>) =>
     appendJsonl(join(config.dir, "persona-usage.jsonl"), { at, sessionId, model: config.model, ...usage, ok, ...extra });
   try {
@@ -363,22 +382,21 @@ async function learn(pi: ExtensionAPI, ctx: ExtensionContext, config: StudyConfi
       throw new StudyError("model_threw");
     }
     const usage = usageOf(reply);
+    incurredUsage = usage;
     if (reply?.stopReason === "error" || reply?.stopReason === "aborted") throw new StudyError("model_error", usage);
     const parsedItems = parseLearningReply(textOf(reply?.content), knownIds);
     if (!parsedItems) throw new StudyError("bad_reply", usage);
     const items = filterReplyForGuardMode(config.guardMode, parsedItems, fresh, file.items);
 
     const out = applyLearning(file, evidence, items, { sessionId, projectPath: ctx.cwd, changedFiles, at }, config.learning);
-    writeAtomic(personaPath, renderPersona(out.file));
-    for (const event of out.newEvidence) appendJsonl(evidencePath, event);
-    writeAtomic(statePath, `${JSON.stringify({ processed: { ...processed, [sessionId]: texts.length } }, null, 2)}\n`);
+    commitPersonaAtomically(config.dir, renderPersona(out.file), [...evidence, ...out.newEvidence], { ...processed, [sessionId]: texts.length });
     const c = out.changes;
     log(true, usage, {
       changes: { added: c.added.length, supported: c.supported.length, confirmed: c.confirmed.length, retired: c.retired.length, skipped: c.skipped },
     });
   } catch (error) {
     const known = error instanceof StudyError;
-    log(false, known ? error.usage : ZERO_USAGE, { error: known ? error.code : "internal_error", changes: null });
+    log(false, known ? error.usage : incurredUsage, { error: known ? error.code : "internal_error", changes: null });
   }
 }
 
@@ -405,7 +423,7 @@ export function createStudyExtension(deps?: Partial<ProfileAlwaysDeps>) {
           const userEmail = omms.getTags(ctx.cwd).user.userEmail || liveConfig.userEmailOverride || null;
           const activeProfile = userEmail ? await omms.getActiveProfile(userEmail) : null;
           profileVersion = activeProfile?.version ?? null;
-          recordedPrompts = (await omms.getCapturedPrompts()).length;
+          try { recordedPrompts = (await omms.getCapturedPrompts()).length; } catch { recordedPrompts = null; }
 
           if (userProfileChars === 0 && userEmail) {
             const query = omms.searchablePrompt((event as { prompt?: string }).prompt ?? "");
@@ -439,6 +457,7 @@ export function createStudyExtension(deps?: Partial<ProfileAlwaysDeps>) {
       let personaEstTokens = 0;
       try {
         if (config.personaMode === "on" || config.personaMode === "inject_only") {
+          flushPendingPersonaCommit(config.dir);
           const selection = selectForInjection(parsePersona(readText(join(config.dir, "user-preferences.md"))), config.budget);
           personaIds = selection.ids;
           personaEstTokens = selection.estTokens;
@@ -464,15 +483,9 @@ export function createStudyExtension(deps?: Partial<ProfileAlwaysDeps>) {
 
     pi.on("agent_settled", async (_event, ctx) => {
       if (config.personaMode !== "on") return;
-      try {
-        await learn(pi, ctx, config);
-      } catch {
-        // learn() logs its own failures; a failed log write must still not fail the run.
-      }
+      try { await learn(pi, ctx, config); } catch { /* learn() logs failures */ }
     });
   };
 }
 
-export default function (pi: ExtensionAPI) {
-  createStudyExtension()(pi);
-}
+export default function (pi: ExtensionAPI) { createStudyExtension()(pi); }

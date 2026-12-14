@@ -15,6 +15,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import sqlite3
 import sys
 import tarfile
@@ -61,6 +62,24 @@ EXP30_ARCHIVE = (
 )
 EXP29_ARCHIVE_SHA256 = "8ab84fc8b80bdf8ce6f848f9b2b6ad662a942e255f1ee5689b9c72d7a9585b8d"
 EXP30_ARCHIVE_SHA256 = "2187ffec69769ddacfa37a609126d207f9b7e113c5f946184e363693c57fe58d"
+
+
+def _exp29_archive() -> Path:
+    env_val = os.environ.get("EXP29_ARCHIVE")
+    return Path(env_val) if env_val else EXP29_ARCHIVE
+
+
+def _exp30_archive() -> Path:
+    env_val = os.environ.get("EXP30_ARCHIVE")
+    return Path(env_val) if env_val else EXP30_ARCHIVE
+
+
+def _load_run_module():
+    spec = importlib.util.spec_from_file_location("exp31_run_for_summarise", HERE / "run.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 SONNET = "claude-sonnet-5-5"
 POSITIONS = s29.POSITIONS
@@ -229,12 +248,33 @@ def evaluate_ed3_decision(replay_summary: dict, stress_summary: dict) -> dict:
             return float(d.get("cue_free_preserved") or 0) / float(d["cue_free_total"])
         return None
 
+    def _obs_count(d: dict, *keys: str) -> int:
+        for k in keys:
+            if k in d and d[k] is not None:
+                return int(d[k])
+        return 0
+
+    strip_obs = _obs_count(r_strip, "turn1_draws", "total_non_reversal_calls")
+    full_obs = _obs_count(r_full, "turn1_draws", "total_non_reversal_calls")
+    cf_obs = _obs_count(s_strip, "cue_free_draws", "cue_free_total")
+
     strip_t1_false = _false_ret(r_strip)
     full_t1_false = _false_ret(r_full)
+    if strip_obs <= 0 or full_obs <= 0 or strip_t1_false is None or full_t1_false is None:
+        return {
+            "recommended_mode": "incomplete",
+            "reason": "Insufficient ED3 replay or stress observations to evaluate contradiction-guard modes.",
+        }
     strip_pos7_recall = r_strip.get("pos7_reversal_recall")
     strip_cue_free = _cue_free_recall(s_strip)
     strip_dist_false = _dist_false(s_strip)
     full_cue_free = _cue_free_recall(s_full)
+
+    if strip_t1_false == 0 and cf_obs <= 0:
+        return {
+            "recommended_mode": "incomplete",
+            "reason": "Insufficient ED3 cue-free stress observations to evaluate strip_only.",
+        }
 
     pos7_ok = strip_pos7_recall is None or (
         isinstance(strip_pos7_recall, (int, float)) and strip_pos7_recall >= 0.90
@@ -243,6 +283,7 @@ def evaluate_ed3_decision(replay_summary: dict, stress_summary: dict) -> dict:
         strip_t1_false == 0
         and (strip_dist_false == 0 or strip_dist_false is None)
         and pos7_ok
+        and cf_obs > 0
         and isinstance(strip_cue_free, (int, float))
         and strip_cue_free >= 0.75
         and (full_cue_free is None or strip_cue_free > full_cue_free)
@@ -267,10 +308,11 @@ def evaluate_ed3_decision(replay_summary: dict, stress_summary: dict) -> dict:
     }
 
 
-def audit_cc_bash_commands(study_dir: Path) -> dict:
-    """Audit Study E bash-commands.jsonl for E8 Tested with: command verification."""
-    log_path = study_dir / "bash-commands.jsonl"
-    if not log_path.is_file():
+def audit_cc_bash_commands(study_dir: Path | list[Path]) -> dict:
+    """Audit Study E bash-commands.jsonl across one or more study directories for E8 verification."""
+    dirs = [study_dir] if isinstance(study_dir, Path) else list(study_dir)
+    log_paths = [d / "bash-commands.jsonl" for d in dirs if (d / "bash-commands.jsonl").is_file()]
+    if not log_paths:
         return {
             "log_present": False,
             "total_commands": 0,
@@ -280,14 +322,15 @@ def audit_cc_bash_commands(study_dir: Path) -> dict:
         }
     total = 0
     test_cmds: list[str] = []
-    for ln in log_path.read_text(encoding="utf-8").splitlines():
-        if not ln.strip():
-            continue
-        rec = json.loads(ln)
-        total += 1
-        cmd = str(rec.get("command") or "")
-        if runlib.is_test_command(cmd):
-            test_cmds.append(cmd)
+    for log_path in log_paths:
+        for ln in log_path.read_text(encoding="utf-8").splitlines():
+            if not ln.strip():
+                continue
+            rec = json.loads(ln)
+            total += 1
+            cmd = str(rec.get("command") or "")
+            if runlib.is_test_command(cmd):
+                test_cmds.append(cmd)
     return {
         "log_present": True,
         "total_commands": total,
@@ -365,7 +408,7 @@ def paired_study_contrast(
     return base
 
 
-def summarise_ed3(out_dir: Path) -> dict:
+def summarise_ed3(out_dir: Path, expected_pos7_by_call: dict[str, list[str]] | None = None) -> dict:
     """Summarise ED3 3-mode paired replay (ed3-replay.jsonl) and 24-item stress test (ed3-stress.jsonl)."""
     replay_path = out_dir / "ed3-replay.jsonl"
     stress_path = out_dir / "ed3-stress.jsonl"
@@ -391,6 +434,31 @@ def summarise_ed3(out_dir: Path) -> dict:
         if k not in dedup_stress or r.get("ok") is True:
             dedup_stress[k] = r
     stress_rows = list(dedup_stress.values())
+
+    pos7_expected_map = dict(expected_pos7_by_call) if expected_pos7_by_call is not None else None
+    if pos7_expected_map is None and any(
+        r.get("ok") and r.get("is_pos7_reversal") and r.get("expected_retired_ids") is None for r in replay_rows
+    ):
+        a29, a30 = _exp29_archive(), _exp30_archive()
+        if a29.is_file() and a30.is_file():
+            recon = _load_run_module().reconstruct_ed3_calls(a29, a30)
+            pos7_expected_map = {
+                c["call_id"]: list(c.get("expected_retired_ids") or [])
+                for c in recon["calls"]
+                if c.get("is_pos7_reversal")
+            }
+        else:
+            pos7_expected_map = {}
+
+    def _pos7_hit(r: dict) -> bool:
+        retired = set(r.get("retired_ids") or [])
+        expected = r.get("expected_retired_ids")
+        if expected is None and pos7_expected_map:
+            expected = pos7_expected_map.get(r.get("call_id"))
+        if expected is not None:
+            return bool(expected) and set(expected).issubset(retired)
+        return len(retired) >= 1
+
     modes = ("off", "strip_only", "full")
     replay_modes: dict[str, dict] = {}
     for m in modes:
@@ -400,7 +468,7 @@ def summarise_ed3(out_dir: Path) -> dict:
         sphinx = [r for r in mr if r.get("is_known_sphinx_failure")]
         sphinx_false = sum(1 for r in sphinx if r.get("retired_ids"))
         p7 = [r for r in mr if r.get("is_pos7_reversal")]
-        p7_hit = sum(1 for r in p7 if len(r.get("retired_ids") or []) >= 1)
+        p7_hit = sum(1 for r in p7 if _pos7_hit(r))
         replay_modes[m] = {
             "ok_draws": len(mr),
             "turn1_draws": len(t1),
@@ -490,8 +558,11 @@ def summarise_all(rows_path: Path, out_dir: Path, plan: dict) -> dict:
     rev_id = plan["design"]["lifecycle_stress"]["reversed_preference"]["id"]
     standing = [pid for pid in frozen["preferences"] if pid != rev_id]
 
-    exp29_rows, exp29_grades = _load_archive_rows(EXP29_ARCHIVE, EXP29_ARCHIVE_SHA256)
-    exp30_rows, exp30_grades = _load_archive_rows(EXP30_ARCHIVE, EXP30_ARCHIVE_SHA256)
+    a29, a30 = _exp29_archive(), _exp30_archive()
+    exp29_sha = None if os.environ.get("EXP29_ARCHIVE") else EXP29_ARCHIVE_SHA256
+    exp30_sha = None if os.environ.get("EXP30_ARCHIVE") else EXP30_ARCHIVE_SHA256
+    exp29_rows, exp29_grades = _load_archive_rows(a29, exp29_sha)
+    exp30_rows, exp30_grades = _load_archive_rows(a30, exp30_sha)
     exp29_sonnet_p = [
         {**r, "arm": "P_exp29"}
         for r in exp29_rows
@@ -538,7 +609,10 @@ def summarise_all(rows_path: Path, out_dir: Path, plan: dict) -> dict:
         f"{arm}-r{rep}": audit_cc_bash_commands(
             out_dir / "study_e" / SONNET / f"{arm}-r{rep}" / "study"
             if arm == "P_cc"
-            else out_dir / "study_e" / SONNET / f"{arm}-r{rep}" / "study" / "block-3"
+            else [
+                out_dir / "study_e" / SONNET / f"{arm}-r{rep}" / "study" / f"block-{b}"
+                for b in (1, 2, 3)
+            ]
         )
         for rep in se_reps
         for arm in ("L_cc", "P_cc")

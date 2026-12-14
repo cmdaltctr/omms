@@ -16,7 +16,7 @@
 # %% [markdown]
 # # Experiment 31: mechanism ablation and second-host generalisation
 # Reads `output/summary.json` and `output/rows.jsonl` only. It runs no experiment logic.
-# Run `uv run --project experiments --no-sync python summarise.py` first.
+# Run `uv run --project experiments --no-sync python experiments/31-generation-user-preferences-ablation-host-2026-12-13/summarise.py` first.
 
 # %%
 import json

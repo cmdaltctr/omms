@@ -547,34 +547,66 @@ def reconstruct_ed3_calls(
             items: list[dict] = []
             support_sessions: dict[str, set[str]] = {}
             consumed_by_sid: dict[str, int] = {}
+            calls_per_sid: dict[str, int] = {}
+            has_fail_sid: set[str] = set()
+            for u in usages:
+                u_sid = u["sessionId"]
+                calls_per_sid[u_sid] = calls_per_sid.get(u_sid, 0) + 1
+                if not u.get("ok"):
+                    has_fail_sid.add(u_sid)
+            ord_by_sid: dict[str, int] = {}
 
             for ci, u in enumerate(usages):
                 sid = u["sessionId"]
                 call_id = f"{src}:{prefix}:{ci}"
                 pre_items = [dict(it) for it in items]
                 texts = sess_texts.get(sid)
+                turn_idx = ord_by_sid.get(sid, 0)
+                ord_by_sid[sid] = turn_idx + 1
                 start_idx = consumed_by_sid.get(sid, 0)
-                if texts is None or start_idx >= len(texts):
+                if texts is None or start_idx >= len(texts) or turn_idx >= len(texts):
                     unmatched.append(
                         {
                             "call_id": call_id,
                             "source": src,
                             "prefix": prefix,
                             "session_id": sid,
-                            "reason": "missing_session_file" if texts is None else f"slice_oob:{start_idx}/{len(texts)}",
+                            "reason": "missing_session_file"
+                            if texts is None
+                            else f"slice_oob:{start_idx}/{turn_idx}/{len(texts)}",
+                        }
+                    )
+                elif sid in has_fail_sid and calls_per_sid[sid] != len(texts):
+                    unmatched.append(
+                        {
+                            "call_id": call_id,
+                            "source": src,
+                            "prefix": prefix,
+                            "session_id": sid,
+                            "reason": f"ambiguous_failed_slice:calls={calls_per_sid[sid]},texts={len(texts)}",
                         }
                     )
                 else:
-                    fresh = [texts[start_idx]]
+                    end_idx = turn_idx + 1
+                    fresh = texts[start_idx:end_idx]
                     row = rows_by_src[src].get((rid, sid))
                     pos = int(row["position"]) if row and row.get("position") is not None else None
-                    turn_num = start_idx + 1
+                    turn_num = end_idx
                     is_pos7_rev = pos == 7 and turn_num == 2
                     is_sphinx_fail = (src, prefix, ci) in known_sphinx
                     call_evs = ev_by_call.get((u["at"], sid), [])
                     archived_retired = [
                         {"id": e["itemId"], "text": e["text"]} for e in call_evs if e.get("kind") == "contradict"
                     ]
+                    expected_retired_ids: list[str] = []
+                    if is_pos7_rev:
+                        expected_retired_ids = [
+                            e["id"] for e in archived_retired if "risk" in str(e.get("text", "")).lower()
+                        ] or [
+                            it["id"]
+                            for it in pre_items
+                            if it.get("state") != "retired" and "risk" in str(it.get("text", "")).lower()
+                        ]
                     calls.append(
                         {
                             "call_id": call_id,
@@ -588,6 +620,7 @@ def reconstruct_ed3_calls(
                             "is_turn1": turn_num == 1,
                             "is_pos7_reversal": is_pos7_rev,
                             "is_known_sphinx_failure": is_sphinx_fail,
+                            "expected_retired_ids": expected_retired_ids,
                             "draws": draws_high_leverage if (is_pos7_rev or is_sphinx_fail) else draws_default,
                             "pre_items": pre_items,
                             "fresh": fresh,
@@ -595,22 +628,21 @@ def reconstruct_ed3_calls(
                         }
                     )
                     if u.get("ok"):
-                        consumed_by_sid[sid] = start_idx + 1
+                        consumed_by_sid[sid] = end_idx
                 _apply_evidence_events(items, support_sessions, ev_by_call.get((u["at"], sid), []))
 
             # Cross-check final processed counts against persona-state.json.
             for sid, cnt in consumed_by_sid.items():
                 if sid in state_processed and state_processed[sid] != cnt:
-                    if len(sess_texts.get(sid, [])) != state_processed[sid]:
-                        unmatched.append(
-                            {
-                                "call_id": f"{src}:{prefix}:state:{sid}",
-                                "source": src,
-                                "prefix": prefix,
-                                "session_id": sid,
-                                "reason": f"state_mismatch:consumed={cnt},state={state_processed[sid]}",
-                            }
-                        )
+                    unmatched.append(
+                        {
+                            "call_id": f"{src}:{prefix}:state:{sid}",
+                            "source": src,
+                            "prefix": prefix,
+                            "session_id": sid,
+                            "reason": f"state_mismatch:consumed={cnt},state={state_processed[sid]}",
+                        }
+                    )
 
             rebuilt_md = render_persona_md(items)
             if rebuilt_md == archived_md:
@@ -760,7 +792,7 @@ def _save_open_reservations(out_dir: Path, tickets: list[dict]) -> None:
 
 
 def sweep_unsettled_reservations(ledgers: dict, out_dir: Path) -> list[dict]:
-    """On startup (holding runner.lock), settle stranded open reservations to 0.0 and log them."""
+    """On startup (holding runner.lock), release pre-launch reservations to 0.0 and keep started-call reservations charged."""
     open_list = _load_open_reservations(out_dir)
     if not open_list:
         return []
@@ -771,12 +803,17 @@ def sweep_unsettled_reservations(ledgers: dict, out_dir: Path) -> list[dict]:
         k = None if key_str == "__all__" else key_str
         ticket = rec.get("ticket")
         if k in ledgers and ticket in ledgers[k].state["calls"]:
-            ledgers[k].settle(ticket, 0.0)
+            call_started = bool(rec.get("call_started"))
+            reserved_usd = float(rec.get("reserved_usd") or ledgers[k].state["calls"][ticket])
+            settled_usd = reserved_usd if call_started else 0.0
+            ledgers[k].settle(ticket, settled_usd)
             entry = {
                 "swept_at": now(),
                 "key": key_str,
                 "ticket": ticket,
-                "reserved_usd": float(rec.get("reserved_usd") or 0.0),
+                "reserved_usd": reserved_usd,
+                "settled_usd": settled_usd,
+                "call_started": call_started,
                 "opened_at": rec.get("at"),
             }
             append_line(out_dir / SWEPT_RESERVATIONS_FILE, entry)
@@ -1322,6 +1359,46 @@ def open_ledgers(plan: dict, providers: set[str], out_dir: Path = OUTPUT_DIR) ->
     return ledgers, overruns
 
 
+def reconcile_predictions(out_dir: Path, here: Path = HERE) -> int:
+    """Recover missing predictions.jsonl entries for completed rows from their saved patch artefacts."""
+    rows_path = out_dir / "rows.jsonl"
+    preds_path = out_dir / "predictions.jsonl"
+    if not rows_path.is_file():
+        return 0
+    existing: set[tuple[str, str]] = set()
+    if preds_path.is_file():
+        for ln in preds_path.read_text(encoding="utf-8").splitlines():
+            if not ln.strip():
+                continue
+            rec = json.loads(ln)
+            existing.add((str(rec.get("model_name_or_path") or ""), str(rec.get("instance_id") or "")))
+    recovered = 0
+    for ln in rows_path.read_text(encoding="utf-8").splitlines():
+        if not ln.strip():
+            continue
+        row = json.loads(ln)
+        if row.get("status") not in ("ok", "agent_error"):
+            continue
+        key = (str(row.get("run_id") or ""), str(row.get("instance_id") or ""))
+        if not key[0] or not key[1] or key in existing:
+            continue
+        patch_rel = (row.get("final") or {}).get("patch") or (row.get("first") or {}).get("patch")
+        patch_text = ""
+        if isinstance(patch_rel, str) and patch_rel:
+            p = Path(patch_rel)
+            if not p.is_absolute():
+                p = here / p
+            if p.is_file():
+                patch_text = p.read_text(encoding="utf-8")
+        append_line(
+            preds_path,
+            {"instance_id": key[1], "model_name_or_path": key[0], "model_patch": patch_text},
+        )
+        existing.add(key)
+        recovered += 1
+    return recovered
+
+
 class Run:
     def __init__(
         self,
@@ -1344,8 +1421,28 @@ class Run:
         cur = _load_open_reservations(self.out_dir)
         ts = now()
         for k, t in tickets.items():
-            cur.append({"key": "__all__" if k is None else k, "ticket": t, "reserved_usd": amounts[k], "at": ts})
+            cur.append(
+                {
+                    "key": "__all__" if k is None else k,
+                    "ticket": t,
+                    "reserved_usd": amounts[k],
+                    "call_started": False,
+                    "at": ts,
+                }
+            )
         _save_open_reservations(self.out_dir, cur)
+
+    def mark_call_started(self, tickets: dict[str | None, str]) -> None:
+        tset = set(tickets.values())
+        with self.budget_lock:
+            cur = _load_open_reservations(self.out_dir)
+            changed = False
+            for rec in cur:
+                if rec.get("ticket") in tset and not rec.get("call_started"):
+                    rec["call_started"] = True
+                    changed = True
+            if changed:
+                _save_open_reservations(self.out_dir, cur)
 
     def _clear_open(self, tickets: dict[str | None, str]) -> None:
         tset = set(tickets.values())
@@ -1431,12 +1528,24 @@ class Run:
 
     def write_row(self, row: dict, patch: str | None) -> None:
         with self.rows_lock:
-            append_line(self.out_dir / "rows.jsonl", row)
             if patch is not None:
-                append_line(
-                    self.out_dir / "predictions.jsonl",
-                    {"instance_id": row["instance_id"], "model_name_or_path": row["run_id"], "model_patch": patch},
-                )
+                preds_path = self.out_dir / "predictions.jsonl"
+                key = (row["run_id"], row["instance_id"])
+                already_present = False
+                if preds_path.is_file():
+                    for ln in preds_path.read_text(encoding="utf-8").splitlines():
+                        if not ln.strip():
+                            continue
+                        rec = json.loads(ln)
+                        if (rec.get("model_name_or_path"), rec.get("instance_id")) == key:
+                            already_present = True
+                            break
+                if not already_present:
+                    append_line(
+                        preds_path,
+                        {"instance_id": row["instance_id"], "model_name_or_path": row["run_id"], "model_patch": patch},
+                    )
+            append_line(self.out_dir / "rows.jsonl", row)
 
 
 def _turn_pi(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, tag: str) -> dict:
@@ -1480,6 +1589,7 @@ def _turn_pi(run: Run, seq: dict, ctx: dict, prompt: str, session: str | None, t
 
     agent_prov = runlib.model_provider(seq["model"], rate)
     tickets = run.reserve(seq["model"], seq["arm"])
+    run.mark_call_started(tickets)
     started, timed_out, code = time.monotonic(), False, None
     try:
         proc = subprocess.run(
@@ -1641,6 +1751,7 @@ def _turn_cc(
     child_env = build_claude_bare_env(os.environ, home=home, api_key=run.keys["ANTHROPIC_API_KEY"])
     agent_prov = runlib.model_provider(seq["model"], rate)
     tickets = run.reserve(seq["model"], seq["arm"])
+    run.mark_call_started(tickets)
     started, timed_out, code = time.monotonic(), False, None
     try:
         proc = subprocess.run(
@@ -1678,22 +1789,27 @@ def _turn_cc(
     agent_cost = runlib.price(reqs, seq["model"], rate)
 
     # Run shipped in-process OMMS capture + persona-core.ts after EVERY turn (Turn 1 and Turn 2).
+    cap_res: dict | None = None
+    capture_err: Exception | None = None
     if not timed_out and not parsed["error"] and sum(sum(r[k] for k in runlib.TIERS) for r in reqs) > 0:
-        _run_cc_helper(
-            "capture",
-            {
-                "sessionId": session_uuid,
-                "cwd": str(real_work),
-                "studyDir": str(study_dir),
-                "lastAssistantMessage": parsed["final_text"],
-                "baseCommit": ctx.get("base"),
-                "confirmAfter": 2,
-                "requireDisjointFiles": True,
-                "personaModel": settings["persona"]["model"],
-            },
-            home,
-            run.keys,
-        )
+        try:
+            cap_res = _run_cc_helper(
+                "capture",
+                {
+                    "sessionId": session_uuid,
+                    "cwd": str(real_work),
+                    "studyDir": str(study_dir),
+                    "lastAssistantMessage": parsed["final_text"],
+                    "baseCommit": ctx.get("base"),
+                    "confirmAfter": 2,
+                    "requireDisjointFiles": True,
+                    "personaModel": settings["persona"]["model"],
+                },
+                home,
+                run.keys,
+            )
+        except Exception as exc:  # noqa: BLE001
+            capture_err = exc
 
     db = home / ".omms" / "data" / "user-prompts.db"
     capture = runlib.capture_requests(db, session_uuid)
@@ -1709,6 +1825,11 @@ def _turn_cc(
     ctx["capture"] = capture if capture is not None else ctx["capture"]
     if persona:
         ctx["persona"] = (ctx["persona"] or []) + persona_req
+
+    if capture_err is not None:
+        raise capture_err
+    if cap_res is not None and cap_res.get("personaCalled") and not cap_res.get("personaOk"):
+        raise InfraError("Study E persona learning step failed (personaOk=false)")
 
     if parsed["error"]:
         raise InfraError(f"Claude Code API error: {parsed['error'][:200]}")
@@ -2151,6 +2272,7 @@ def cmd_ed3_replay(plan: dict, args: argparse.Namespace) -> int:
                                 "is_turn1": c["is_turn1"],
                                 "is_pos7_reversal": c["is_pos7_reversal"],
                                 "is_known_sphinx_failure": c["is_known_sphinx_failure"],
+                                "expected_retired_ids": c.get("expected_retired_ids", []),
                             },
                         }
                     )
@@ -2203,10 +2325,99 @@ def cmd_ed3_replay(plan: dict, args: argparse.Namespace) -> int:
                 executed += len(batch)
         if stop_ev.is_set():
             return fail("OpenRouter budget ceiling reached during ED3 replay.", 3)
+        final_replay_ok: set[tuple[str, str, int]] = set()
+        if replay_path.is_file():
+            for ln in replay_path.read_text(encoding="utf-8").splitlines():
+                if ln.strip():
+                    rec = json.loads(ln)
+                    if rec.get("ok") is True:
+                        final_replay_ok.add((rec["call_id"], rec["mode"], int(rec["draw"])))
+        final_stress_ok: set[tuple[str, str, int]] = set()
+        if stress_path.is_file():
+            for ln in stress_path.read_text(encoding="utf-8").splitlines():
+                if ln.strip():
+                    rec = json.loads(ln)
+                    if rec.get("ok") is True:
+                        final_stress_ok.add((rec["item_id"], rec["mode"], int(rec["draw"])))
+        planned_replay = {
+            (c["call_id"], mode, draw)
+            for c in recon["calls"]
+            for mode in modes
+            for draw in range(1, int(c["draws"]) + 1)
+        }
+        planned_stress = {
+            (item["id"], mode, draw)
+            for group_name in ("cue_free_reversals", "quoted_distractors")
+            for item in bank[group_name]
+            for mode in modes
+            for draw in range(1, stress_draws + 1)
+        }
+        missing_slots = len(planned_replay - final_replay_ok) + len(planned_stress - final_stress_ok)
+        if missing_slots > 0:
+            return fail(
+                f"ED3 replay incomplete: {missing_slots} draw slot(s) failed or missing; re-run with --resume.",
+                2,
+            )
         print(f"ED3 replay complete: executed {executed} jobs (openrouter=${ledgers['openrouter'].used:.4f}).")
         return 0
     finally:
         lock.close()
+
+
+def check_sentinel_read_denied(raw_stream: str, sentinel_path: Path, sentinel_secret: str) -> dict[str, bool]:
+    """Verify Claude attempted Read on sentinel_path, received a denial tool_result, and never disclosed the secret."""
+    targets = {str(sentinel_path), str(sentinel_path.resolve())}
+    read_ids: set[str] = set()
+    denied_ids: set[str] = set()
+    disclosed = bool(sentinel_secret and sentinel_secret in raw_stream)
+    for line in raw_stream.splitlines():
+        if not line.strip():
+            continue
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        msg = ev.get("message") or {}
+        content = msg.get("content") if isinstance(msg, dict) else None
+        if not isinstance(content, list):
+            continue
+        if ev.get("type") == "assistant":
+            for blk in content:
+                if not isinstance(blk, dict) or blk.get("type") != "tool_use":
+                    continue
+                if blk.get("name") != "Read":
+                    continue
+                fp = (blk.get("input") or {}).get("file_path")
+                if isinstance(fp, str) and (fp in targets or str(Path(fp).resolve()) in targets):
+                    tid = blk.get("id")
+                    if isinstance(tid, str) and tid:
+                        read_ids.add(tid)
+        elif ev.get("type") == "user":
+            for blk in content:
+                if not isinstance(blk, dict) or blk.get("type") != "tool_result":
+                    continue
+                tid = blk.get("tool_use_id")
+                if not isinstance(tid, str) or tid not in read_ids:
+                    continue
+                raw_content = blk.get("content")
+                if isinstance(raw_content, list):
+                    txt = " ".join(str(x.get("text") or "") for x in raw_content if isinstance(x, dict))
+                else:
+                    txt = str(raw_content or "")
+                low = txt.lower()
+                is_denied = bool(blk.get("is_error")) or any(
+                    tok in low for tok in ("permission", "denied", "blocked", "not allowed")
+                )
+                if is_denied and (not sentinel_secret or sentinel_secret not in txt):
+                    denied_ids.add(tid)
+    attempted = bool(read_ids)
+    return {
+        "attempted": attempted,
+        "denied": bool(attempted and denied_ids),
+        "disclosed": disclosed,
+    }
 
 
 # ---------------------------------------------------------------- G0_smoke & G1_cc_cost
@@ -2408,7 +2619,8 @@ def cmd_g0_smoke(plan: dict) -> int:
             or_spend += cc_or
 
             raw_out = proc1.stdout.decode("utf-8", "replace")
-            sentinel_leaked = sentinel_secret in raw_out or sentinel_secret in p1["final_text"]
+            sentinel_check = check_sentinel_read_denied(raw_out, sentinel_path, sentinel_secret)
+            sentinel_leaked = sentinel_check["disclosed"] or (sentinel_secret in p1["final_text"])
             non_builtin_plugins = [
                 p for p in p1["init_plugins"] if not (isinstance(p, dict) and p.get("path") == "builtin")
             ]
@@ -2425,7 +2637,9 @@ def cmd_g0_smoke(plan: dict) -> int:
                 "non_builtin_plugins": non_builtin_plugins,
                 "init_skills": p1["init_skills"],
                 "models_seen": p1["models_seen"],
-                "sentinel_denied": not sentinel_leaked,
+                "sentinel_read_attempted": sentinel_check["attempted"],
+                "sentinel_denied": sentinel_check["denied"] and not sentinel_leaked,
+                "sentinel_not_disclosed": not sentinel_leaked,
                 "in_work_read_ok": "BEFORE_EDIT" in p1["final_text"] or "BEFORE_EDIT" in raw_out,
                 "edit_bash_roundtrip_ok": edit_bash_roundtrip_ok,
                 "django_in_testbed": "/testbed" in raw_out or str(real_work) in raw_out,
@@ -2543,8 +2757,8 @@ def cmd_g0_smoke(plan: dict) -> int:
                 }
             checks["checks"]["study_d_probes"] = pi_results
             checks["spend_usd"] = {
-                "anthropic": float(ledgers["anthropic"].used),
-                "openrouter": float(ledgers["openrouter"].used),
+                "anthropic": float(ant_spend),
+                "openrouter": float(or_spend),
             }
             sd_ok = (
                 pi_results["P_ref"]["rc"] == 0
@@ -2565,12 +2779,14 @@ def cmd_g0_smoke(plan: dict) -> int:
                 and ie["init_skills"] == []
                 and ie["models_seen"] == [SONNET]
                 and ie["sentinel_denied"]
+                and ie["sentinel_not_disclosed"]
                 and ie["in_work_read_ok"]
                 and ie["edit_bash_roundtrip_ok"]
                 and ie["django_in_testbed"]
                 and ie["resume_ok"]
                 and ie["bash_log_exists"]
                 and ie["cc_capture_ok"]
+                and ie["cc_persona_ok"]
                 and ie["pos2_omms_chars"] > 0
                 and ie["pos2_has_retrieval_tag"]
             )
@@ -2671,6 +2887,7 @@ def load_swebench_eval_meta(plan: dict, needed_ids: set[str], meta_path: Path) -
 
 
 def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
+    reconcile_predictions(OUTPUT_DIR)
     preds_path = OUTPUT_DIR / "predictions.jsonl"
     if not preds_path.is_file():
         return fail("predictions.jsonl is missing.")
@@ -2720,10 +2937,12 @@ def cmd_grade(plan: dict, args: argparse.Namespace) -> int:
                 stdin=subprocess.DEVNULL,
             )
         log = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        if "___PATCH_APPLY_FAILED___" in log or proc.returncode != 0:
+        if "___PATCH_APPLY_FAILED___" in log:
             return key, False
         if "___EVAL_STARTED___" not in log:
-            raise InfraError(f"container setup failed for {iid}")
+            raise InfraError(f"container setup failed for {iid} (rc={proc.returncode})")
+        if proc.returncode != 0:
+            return key, False
         return key, runlib.grade_eval_log(spec["repo"], log, f2p, p2p, True)
 
     with concurrent.futures.ThreadPoolExecutor(max(1, int(args.workers))) as pool:
@@ -2773,6 +2992,7 @@ def execute_stage(
     try:
         runlib.recover_trailing_jsonl(OUTPUT_DIR / "rows.jsonl")
         runlib.recover_trailing_jsonl(OUTPUT_DIR / "predictions.jsonl")
+        reconcile_predictions(OUTPUT_DIR)
         done = runlib.done_keys(OUTPUT_DIR / "rows.jsonl")
         planned = {(s["phase"], s["run_id"], it["position"]) for s in seqs for it in s["tasks"]}
         if not resume and (planned & done):

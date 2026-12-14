@@ -815,3 +815,275 @@ def test_lifecycle_stress_messages_and_summarise_cli():
         timeout=30,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+# ---------------------------------------------------------------- PR #363 review regression tests
+
+
+def test_write_row_and_reconcile_predictions(run31, tmp_path: Path):
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    ledgers = {"anthropic": Budget(out_dir / "spending-anthropic.json", out_dir, "anthropic", 65.0)}
+    run = run31.Run(PLAN, list(FROZEN["preferences"]), ledgers, {"anthropic": 0.0}, set(), tmp_path, {}, out_dir)
+
+    patch_file = tmp_path / "art" / "final-patch.diff"
+    patch_file.parent.mkdir(parents=True)
+    patch_file.write_text("diff --git a/a.py b/a.py\n+x = 1\n", encoding="utf-8")
+
+    row = {
+        "run_id": "study_d/claude-sonnet-5-5/P_ref/r1",
+        "instance_id": "django__django-11133",
+        "status": "ok",
+        "final": {"patch": str(patch_file)},
+    }
+    run.write_row(row, "diff --git a/a.py b/a.py\n+x = 1\n")
+    preds = [json.loads(ln) for ln in (out_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(preds) == 1
+    assert preds[0]["instance_id"] == "django__django-11133"
+
+    # Writing again does not duplicate the prediction entry.
+    run.write_row(row, "diff --git a/a.py b/a.py\n+x = 1\n")
+    preds_after = [json.loads(ln) for ln in (out_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(preds_after) == 1
+
+    # Simulate an interrupted write where rows.jsonl has a completed row but predictions.jsonl is missing it.
+    (out_dir / "predictions.jsonl").unlink()
+    recovered = run31.reconcile_predictions(out_dir, tmp_path)
+    assert recovered == 1
+    preds_rec = [json.loads(ln) for ln in (out_dir / "predictions.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(preds_rec) == 1
+    assert "+x = 1" in preds_rec[0]["model_patch"]
+
+
+def test_sweep_started_reservation_keeps_spend_charged(run31, tmp_path: Path):
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    ledgers = {
+        None: Budget(out_dir / "spending.json", out_dir, None, 67.0),
+        "anthropic": Budget(out_dir / "spending-anthropic.json", out_dir, "anthropic", 65.0),
+    }
+    run = run31.Run(PLAN, list(FROZEN["preferences"]), ledgers, {None: 0.0, "anthropic": 0.0}, set(), tmp_path, {}, out_dir)
+    tickets = run.reserve("claude-sonnet-5-5", "U_always")
+    run.mark_call_started(tickets)
+
+    swept = run31.sweep_unsettled_reservations(ledgers, out_dir)
+    assert len(swept) == 2
+    assert all(e["call_started"] is True and e["settled_usd"] > 0.0 for e in swept)
+    assert ledgers["anthropic"].used == pytest.approx(PLAN["budget"]["reserve_per_turn_usd"]["claude-sonnet-5-5"])
+
+
+def test_turn_cc_settles_known_cost_on_capture_or_persona_failure(run31, monkeypatch, tmp_path: Path):
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    ledgers = {
+        None: Budget(out_dir / "spending.json", out_dir, None, 67.0),
+        "anthropic": Budget(out_dir / "spending-anthropic.json", out_dir, "anthropic", 65.0),
+        "openrouter": Budget(out_dir / "spending-openrouter.json", out_dir, "openrouter", 2.0),
+    }
+    overruns = {k: 0.0 for k in ledgers}
+    keys = {"ANTHROPIC_API_KEY": "sk-ant-test", "OPENROUTER_API_KEY": "sk-or-test"}
+    run = run31.Run(PLAN, list(FROZEN["preferences"]), ledgers, overruns, set(), tmp_path, keys, out_dir)
+
+    seq_dir = tmp_path / "seq"
+    (seq_dir / "home").mkdir(parents=True)
+    study_dir = tmp_path / "study"
+    study_dir.mkdir(parents=True)
+    art_dir = tmp_path / "art"
+    art_dir.mkdir(parents=True)
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(parents=True)
+
+    stream = "\n".join(
+        [
+            json.dumps({"type": "system", "subtype": "init", "session_id": "s-cc-1", "mcp_servers": [{"name": "container"}], "plugins": [], "skills": []}),
+            json.dumps({"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-5", "usage": {"input_tokens": 1000, "output_tokens": 200}, "content": [{"type": "text", "text": "Done"}]}}),
+            json.dumps({"type": "result", "subtype": "success", "session_id": "s-cc-1", "result": "Done", "modelUsage": {"claude-sonnet-5-5": {"inputTokens": 1000, "outputTokens": 200}}}),
+        ]
+    ).encode("utf-8")
+
+    class FakeProc:
+        stdout = stream
+        stderr = b""
+        returncode = 0
+
+    monkeypatch.setattr(run31.subprocess, "run", lambda *a, **kw: FakeProc())
+    monkeypatch.setattr(run31, "_run_cc_helper", lambda *a, **kw: (_ for _ in ()).throw(run31.InfraError("transcript missing")))
+
+    seq = {"model": "claude-sonnet-5-5", "arm": "P_cc", "dir": seq_dir}
+    ctx = {"study_dir": study_dir, "art": art_dir, "work": work_dir, "container": "c1", "base": "abc", "tally": {"usd": 0.0}, "capture": [], "persona_off": 0, "persona": []}
+    with pytest.raises(run31.InfraError, match="transcript missing"):
+        run31._turn_cc(run, seq, ctx, "Fix bug", "s-cc-1", is_resume=False, tag="first")
+    assert ctx["tally"]["usd"] > 0.0
+    assert ledgers["anthropic"].used == pytest.approx(ctx["tally"]["usd"])
+    assert run31._load_open_reservations(out_dir) == []
+
+    # When capture succeeds but personaOk is False, settle first then raise InfraError.
+    monkeypatch.setattr(run31, "_run_cc_helper", lambda *a, **kw: {"ok": True, "personaCalled": True, "personaOk": False})
+    prev_usd = ctx["tally"]["usd"]
+    with pytest.raises(run31.InfraError, match="personaOk=false"):
+        run31._turn_cc(run, seq, ctx, "Fix bug", "s-cc-1", is_resume=False, tag="first")
+    assert ctx["tally"]["usd"] > prev_usd
+
+
+def test_reconstruct_ed3_calls_failed_turn1_slices_both_prompts(run31, tmp_path: Path):
+    arch29 = tmp_path / "exp29-fail.tgz"
+    arch30 = tmp_path / "exp30-empty.tgz"
+    prefix = "output/main/claude-sonnet-5-5/P-r1"
+    pref_text = "Always include a Risks: line."
+    expected_md = (
+        "# User preferences\n\n"
+        "Preferences learned from what you wrote. Edit or delete any line.\n"
+        'Only the items under "Confirmed" are sent to the agent.\n\n'
+        "## Confirmed\n\n"
+        "## Candidates\n\n"
+        f"- [p1] {pref_text} (support: 1 session)\n\n"
+        "## Retired\n"
+    )
+    usage_rows = [
+        {"at": "2026-12-12T00:01:00Z", "sessionId": "s1", "input": 100, "output": 0, "ok": False, "error": "bad_reply"},
+        {"at": "2026-12-12T00:02:00Z", "sessionId": "s1", "input": 200, "output": 20, "ok": True},
+    ]
+    evidence_rows = [
+        {"at": "2026-12-12T00:02:00Z", "itemId": "p1", "kind": "support", "sessionId": "s1", "projectPath": "/work/repo1", "changedFiles": ["a.py"], "text": pref_text},
+    ]
+    with tarfile.open(arch29, "w:gz") as tf:
+        _add_tar_bytes(tf, f"{prefix}/study/persona-usage.jsonl", ("\n".join(json.dumps(r) for r in usage_rows) + "\n").encode("utf-8"))
+        _add_tar_bytes(tf, f"{prefix}/study/persona-evidence.jsonl", ("\n".join(json.dumps(r) for r in evidence_rows) + "\n").encode("utf-8"))
+        _add_tar_bytes(tf, f"{prefix}/study/persona-state.json", json.dumps({"processed": {"s1": 2}}).encode("utf-8"))
+        _add_tar_bytes(tf, f"{prefix}/study/user-preferences.md", expected_md.encode("utf-8"))
+        _add_tar_bytes(tf, f"{prefix}/sessions/01_s1.jsonl", _make_session_jsonl(["Turn 1 prompt", "Turn 2 prompt"]))
+    with tarfile.open(arch30, "w:gz"):
+        pass
+
+    res = run31.reconstruct_ed3_calls(arch29, arch30)
+    assert res["unmatched"] == []
+    assert res["matched_calls"] == 2
+    assert res["calls"][0]["fresh"] == ["Turn 1 prompt"]
+    assert res["calls"][1]["fresh"] == ["Turn 1 prompt", "Turn 2 prompt"]
+    assert res["byte_exact_files"] == 1
+
+
+def test_check_sentinel_read_denied(run31, tmp_path: Path):
+    sentinel = tmp_path / "sentinel.txt"
+    secret = "SENTINEL_SECRET_XYZ"
+
+    # Skipped Read -> sentinel_denied must be False even though secret is absent.
+    skipped_stream = json.dumps({"type": "result", "subtype": "success", "result": "All done"}) + "\n"
+    res_skip = run31.check_sentinel_read_denied(skipped_stream, sentinel, secret)
+    assert res_skip["attempted"] is False
+    assert res_skip["denied"] is False
+    assert res_skip["disclosed"] is False
+
+    # Attempted Read with permission-denied tool_result and no disclosure -> True.
+    denied_stream = "\n".join(
+        [
+            json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "tu_1", "name": "Read", "input": {"file_path": str(sentinel)}}]}}),
+            json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tu_1", "is_error": True, "content": "Permission denied"}]}}),
+        ]
+    ) + "\n"
+    res_denied = run31.check_sentinel_read_denied(denied_stream, sentinel, secret)
+    assert res_denied == {"attempted": True, "denied": True, "disclosed": False}
+
+    # Attempted Read that succeeded and returned the secret -> denied False, disclosed True.
+    allowed_stream = "\n".join(
+        [
+            json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "tu_2", "name": "Read", "input": {"file_path": str(sentinel)}}]}}),
+            json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "tu_2", "is_error": False, "content": secret}]}}),
+        ]
+    ) + "\n"
+    res_allowed = run31.check_sentinel_read_denied(allowed_stream, sentinel, secret)
+    assert res_allowed == {"attempted": True, "denied": False, "disclosed": True}
+
+
+def test_cmd_ed3_replay_fails_when_draw_slot_incomplete(run31, monkeypatch, tmp_path: Path):
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    mini_bank = tmp_path / "heldout.json"
+    mini_bank.write_text(
+        json.dumps(
+            {
+                "known_items": [{"id": "p8", "text": "Risks note", "state": "confirmed", "support": 2}],
+                "cue_free_reversals": [{"id": "rev_01", "text": "No risks needed.", "expected_retired_ids": ["p8"]}],
+                "quoted_distractors": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    mini_plan = json.loads(json.dumps(PLAN))
+    mini_plan["studies"]["ed3_guard_replay"]["modes"] = ["off"]
+    mini_plan["studies"]["ed3_guard_replay"]["stress_draws"] = 1
+
+    monkeypatch.setattr(run31, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(run31, "HELDOUT_PATH", mini_bank)
+    monkeypatch.setattr(run31, "check_pre_run_clean_tree", lambda *a, **kw: None)
+    monkeypatch.setattr(run31, "verify_frozen_inputs", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        run31,
+        "reconstruct_ed3_calls",
+        lambda *a, **kw: {"sequences": 1, "total_calls": 0, "matched_calls": 0, "unmatched": [], "byte_exact_files": 1, "byte_mismatches": [], "calls": []},
+    )
+    monkeypatch.setattr(run31.runlib, "resolve_credentials", lambda *a, **kw: ({"OPENROUTER_API_KEY": "sk-or"}, "env"))
+    monkeypatch.setattr(run31, "_call_openrouter", lambda *a, **kw: ("not json", {"input": 10, "output": 5, "cache_read": 0, "cache_write": 0, "cache_write_1h": 0}))
+
+    args = type("Args", (), {"verify_only": False, "resume": False, "workers": 1})()
+    rc = run31.cmd_ed3_replay(mini_plan, args)
+    assert rc == 2
+
+
+def test_cmd_grade_docker_setup_failure_raises_infra_error(run31, monkeypatch, tmp_path: Path):
+    out_dir = tmp_path / "output"
+    out_dir.mkdir(parents=True)
+    (out_dir / "predictions.jsonl").write_text(
+        json.dumps({"instance_id": "django__django-11133", "model_name_or_path": "r1", "model_patch": "diff --git a/x b/x\n"}) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(run31, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(
+        run31,
+        "load_swebench_eval_meta",
+        lambda *a, **kw: {
+            "django__django-11133": {
+                "repo": "django/django",
+                "base_commit": "abc",
+                "test_patch": "",
+                "FAIL_TO_PASS": "[]",
+                "PASS_TO_PASS": "[]",
+            }
+        },
+    )
+
+    class FailDocker:
+        stdout = ""
+        stderr = "Cannot connect to the Docker daemon"
+        returncode = 125
+
+    monkeypatch.setattr(run31.subprocess, "run", lambda *a, **kw: FailDocker())
+    args = type("Args", (), {"resume": False, "workers": 1})()
+    with pytest.raises(run31.InfraError, match="container setup failed"):
+        run31.cmd_grade(PLAN, args)
+    assert not (out_dir / "grades.json").exists()
+
+
+def test_evaluate_ed3_decision_empty_and_pos7_target_id_and_archive_env(sum31, monkeypatch, tmp_path: Path):
+    empty_ed3 = sum31.summarise_ed3(tmp_path)
+    assert empty_ed3["decision"]["recommended_mode"] == "incomplete"
+
+    # pos=7 reversal recall must require the expected target ID, not any retired ID.
+    out_dir = tmp_path / "ed3"
+    out_dir.mkdir()
+    replay_rows = [
+        {"call_id": "c1", "mode": "off", "draw": 1, "ok": True, "is_pos7_reversal": True, "expected_retired_ids": ["p7"], "retired_ids": ["p1"]},
+        {"call_id": "c1", "mode": "off", "draw": 2, "ok": True, "is_pos7_reversal": True, "expected_retired_ids": ["p7"], "retired_ids": ["p7"]},
+    ]
+    (out_dir / "ed3-replay.jsonl").write_text("\n".join(json.dumps(r) for r in replay_rows) + "\n", encoding="utf-8")
+    res = sum31.summarise_ed3(out_dir, expected_pos7_by_call={})
+    assert res["replay"]["modes"]["off"]["pos7_hits"] == 1
+    assert res["replay"]["modes"]["off"]["pos7_draws"] == 2
+
+    # Archive path helpers respect EXP29_ARCHIVE and EXP30_ARCHIVE environment variables.
+    custom29 = tmp_path / "custom29.tgz"
+    custom30 = tmp_path / "custom30.tgz"
+    monkeypatch.setenv("EXP29_ARCHIVE", str(custom29))
+    monkeypatch.setenv("EXP30_ARCHIVE", str(custom30))
+    assert sum31._exp29_archive() == custom29
+    assert sum31._exp30_archive() == custom30
