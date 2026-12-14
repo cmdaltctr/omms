@@ -177,8 +177,7 @@ It has no `npx` fallback. A plugin install gives the launcher behaviour above.
           {
             "type": "command",
             "command": "om-memory-system claude-hook stop",
-            "timeout": 60,
-            "async": true
+            "timeout": 60
           }
         ]
       }
@@ -245,12 +244,14 @@ Each hook:
 The hook exits with code 0 on every failure. A broken or missing OMMS never
 blocks Claude Code.
 
-| Event              | `hooks.json` timeout | Start budget | Request budget | Mode  |
-| ------------------ | -------------------- | ------------ | -------------- | ----- |
-| `SessionStart`     | 20 s                 | 15 s         | 3 s            | sync  |
-| `UserPromptSubmit` | 10 s                 | 5 s          | 3 s            | sync  |
-| `SubagentStart`    | 10 s                 | 5 s          | 3 s            | sync  |
-| `Stop`             | 60 s                 | 30 s         | 5 s            | async |
+| Event              | `hooks.json` timeout | Start budget | Request budget | Mode |
+| ------------------ | -------------------- | ------------ | -------------- | ---- |
+| `SessionStart`     | 20 s                 | 15 s         | 3 s            | sync |
+| `UserPromptSubmit` | 10 s                 | 5 s          | 3 s            | sync |
+| `SubagentStart`    | 10 s                 | 5 s          | 3 s            | sync |
+| `Stop`             | 60 s                 | 30 s         | 5 s            | sync |
+
+All four hooks stay synchronous so single-shot headless runs (`claude -p`) wait for `Stop` before exiting; Claude Code kills `"async": true` hooks at teardown in `-p` mode. `POST /api/claude/capture` queues the turn onto the web app's background worker and answers `202` immediately, so a synchronous `Stop` finishes in roughly 200–250 ms while the web app is running and still exits with code 0 on every failure.
 
 The hook reads the API token from `~/.omms/.auth-token`, the same file the web
 app creates. When `webServerAuthPassword` is set, the hook also sends Basic
