@@ -694,33 +694,33 @@ Standing user preferences complement the broader user profile. They hold short, 
 From the top, the view shows:
 
 1. The **User profile** / **User preferences** switcher, plus **Add preference**, **Preference settings** (which opens `/settings#settings-section-user-preferences`) and **Refresh**.
-2. The path of the active space's `user-preferences.md` file, and a **Learning and injection off** badge whenever `userPreferences` is turned off for the global config or current project.
+2. The path of the active space's `user-preferences.md` file, and an **Off in settings** badge whenever `userPreferences` is turned off for the global config or current project.
 3. Three sections — **Confirmed**, **Candidates** and **Retired** — each showing its item count and one card per rule.
 
 Each card shows a coloured state badge, its stable ID (such as `p1`), the rule text, the number of independent supporting sessions (`Support: N sessions`), an **Evidence (N)** button, and the item's actions.
 
-| Action             | Where shown              | What it does                                                                                                                                                                                            |
-| ------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Add preference** | Header                   | Opens a dialog and adds a new rule straight under **Confirmed**. Text must be 1 to 200 characters on a single line, without line breaks or control characters.                                          |
-| **Edit**           | Every card (pencil icon) | Changes the rule's text while keeping its ID, state and supporting session count.                                                                                                                       |
-| **Confirm**        | **Candidates** cards     | Promotes a candidate rule to **Confirmed** at once, without waiting for more sessions.                                                                                                                  |
-| **Retire**         | Active cards             | Moves a confirmed or candidate rule to **Retired** so it is no longer injected, recording its previous state on the manual evidence event.                                                              |
-| **Restore**        | **Retired** cards        | Returns a retired rule to the state recorded when it was retired. For an item retired by hand in the file with no recorded retirement state, it falls back to earlier `confirm` events, else candidate. |
-| **Delete**         | Every card (bin icon)    | Asks first, then removes both the line in `user-preferences.md` and every matching record in `user-preferences-evidence.jsonl`.                                                                         |
-| **Evidence (N)**   | Every card               | Opens a dialog listing the item's recorded evidence events in chronological order: event kind, date, rule text, session ID (or `manual` for web edits) and project folder where recorded.               |
+| Action             | Where shown              | What it does                                                                                                                                                                                                                                                |
+| ------------------ | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Add preference** | Header                   | Opens a dialog and adds a new rule straight under **Confirmed**. Text must be 1 to 200 characters on a single line, without line breaks or control characters; `<private>` regions are redacted and fully private text is refused.                          |
+| **Edit**           | Every card (pencil icon) | Changes the rule's text while keeping its ID, state and supporting session count, applying the same validation and `<private>` redaction as **Add preference**.                                                                                             |
+| **Confirm**        | **Candidates** cards     | Promotes a candidate rule to **Confirmed** at once, without waiting for more sessions.                                                                                                                                                                      |
+| **Retire**         | Active cards             | Moves a confirmed or candidate rule to **Retired** so it is no longer injected, recording its previous state on the manual evidence event.                                                                                                                  |
+| **Restore**        | **Retired** cards        | Returns a retired rule to the state recorded when it was retired. For an item retired by hand in the file with no recorded retirement state, it falls back to earlier `confirm` events, else candidate.                                                     |
+| **Delete**         | Every card (bin icon)    | Asks first, then removes both the line in `user-preferences.md` and every matching record in `user-preferences-evidence.jsonl`.                                                                                                                             |
+| **Evidence (N)**   | Every card               | Opens a dialog listing the item's recorded evidence events in chronological order: event kind (including the manual action for web changes), date, rule text, session ID (or **Manual change in web app** for web edits) and project folder where recorded. |
 
 Every manual add, edit, confirm, retire and restore writes through the shared store lock and appends a `manual` event with an empty project path (`""`). Manual events record what changed in the UI and never add to an item's independent session support count.
 
 ### User preferences API
 
-| Route                                    | Effect                                                                                                                                                                     |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/user-preferences`              | Returns `data.path`, `data.spaceId`, `data.exists`, `data.settings` and `data.items` (each with `id`, `text`, `state`, `support`, optional `restoreState` and `evidence`). |
-| `POST /api/user-preferences/items`       | Body `{"text": "..."}`. Validates 1 to 200 single-line characters, creates a confirmed item, records a `manual` `add` event and returns `201` with `data.item`.            |
-| `PATCH /api/user-preferences/items/:id`  | Body `{"action": "edit", "text": "..."}` or `{"action": "confirm" \| "retire" \| "restore"}`. Returns `data.item`, or `404` if `:id` is missing on disk.                   |
-| `DELETE /api/user-preferences/items/:id` | Removes the item from `user-preferences.md` and prunes its events from `user-preferences-evidence.jsonl`. Returns `data.deleted`, or `404` if `:id` is missing.            |
+| Route                                    | Effect                                                                                                                                                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/user-preferences`              | Returns `data.path`, `data.spaceId`, `data.exists`, `data.settings` and `data.items` (each with `id`, `text`, `state`, `support`, optional `restoreState` and `evidence`).                                                           |
+| `POST /api/user-preferences/items`       | Body `{"text": "..."}`. Strips `<private>` regions (refusing fully private text with `400`), validates 1 to 200 single-line characters, creates a confirmed item, records a `manual` `add` event and returns `200` with `data.item`. |
+| `PATCH /api/user-preferences/items/:id`  | Body `{"action": "edit", "text": "..."}` (with the same `<private>` and single-line checks) or `{"action": "confirm" \| "retire" \| "restore"}`. Returns `200` with `data.item`, or `404` if `:id` is missing on disk.               |
+| `DELETE /api/user-preferences/items/:id` | Removes the item from `user-preferences.md` and prunes its events from `user-preferences-evidence.jsonl`. Returns `200` with `data.deleted`, or `404` if `:id` is missing.                                                           |
 
-`GET` requires the standard web API token. `POST`, `PATCH` and `DELETE` apply the same write-access checks as profile item edits (loopback caller with the local token, or Basic Auth on a non-loopback host).
+All four routes apply the same access checks as `/api/user-profile/item`: the standard web API token (the embedded local token or an unexpired API token), plus Basic Auth or a browser session cookie whenever `webServerAuthPassword` is enabled.
 
 ## Troubleshooting
 

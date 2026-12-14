@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DATA_DIR, LEGACY_CONFIG_FILES } from "../src/config-paths.js";
 import { resetStoreHandles } from "../src/services/spaces/store-handles.js";
 import {
   preferencesUsage,
@@ -361,5 +362,60 @@ describe("om-memory-system preferences", () => {
     const parsed = JSON.parse(proc.stdout.toString("utf8"));
     expect(parsed.path).toBe(join(globalStore, "user-preferences.md"));
     expect(parsed.confirmed).toEqual([{ id: "p1", text: "Global rule", support: 2 }]);
+  });
+
+  it("falls back to a legacy global config via config-paths and prefers omms.jsonc when present", async () => {
+    const home = makeScratchHome();
+    const legacyStore = join(home, "legacy-store");
+    const ommsStore = join(home, "omms-store");
+    mkdirSync(legacyStore, { recursive: true });
+    mkdirSync(ommsStore, { recursive: true });
+
+    const legacyRelPath = relative(dirname(DATA_DIR), LEGACY_CONFIG_FILES[0]!);
+    const legacyConfigPath = join(home, legacyRelPath);
+    mkdirSync(dirname(legacyConfigPath), { recursive: true });
+    writeFileSync(legacyConfigPath, JSON.stringify({ storagePath: legacyStore }), "utf8");
+    writeFileSync(
+      join(legacyStore, "user-preferences.md"),
+      "# User preferences\n\n## Confirmed\n\n- [p1] Legacy config rule (support: 2 sessions)\n",
+      "utf8"
+    );
+
+    const legacyRes = await runCmd(["--json"], { home });
+    expect(legacyRes.code).toBe(0);
+    expect(legacyRes.err).toBe("");
+    expect(JSON.parse(legacyRes.out)).toEqual({
+      path: join(legacyStore, "user-preferences.md"),
+      exists: true,
+      spaceId: "default",
+      confirmed: [{ id: "p1", text: "Legacy config rule", support: 2 }],
+      candidates: [],
+      retired: [],
+    });
+    expect(existsSync(join(home, ".omms"))).toBe(false);
+
+    mkdirSync(join(home, ".config", "omms"), { recursive: true });
+    writeFileSync(
+      join(home, ".config", "omms", "omms.jsonc"),
+      JSON.stringify({ storagePath: ommsStore }),
+      "utf8"
+    );
+    writeFileSync(
+      join(ommsStore, "user-preferences.md"),
+      "# User preferences\n\n## Confirmed\n\n- [p2] OMMS config rule (support: 3 sessions)\n",
+      "utf8"
+    );
+
+    const ommsRes = await runCmd(["--json"], { home });
+    expect(ommsRes.code).toBe(0);
+    expect(ommsRes.err).toBe("");
+    expect(JSON.parse(ommsRes.out)).toEqual({
+      path: join(ommsStore, "user-preferences.md"),
+      exists: true,
+      spaceId: "default",
+      confirmed: [{ id: "p2", text: "OMMS config rule", support: 3 }],
+      candidates: [],
+      retired: [],
+    });
   });
 });

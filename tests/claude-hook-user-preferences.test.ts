@@ -814,6 +814,221 @@ scenario = {
     expect(missingExternal.noModelLogs).toHaveLength(1);
     expect(missingExternal.logDump).not.toContain("British spelling");
   });
+
+  it("marks messages processed on HTTP 200 non-tool or malformed-JSON replies without resending or asking for save_memories, while retrying HTTP 500 errors (UP-REV-02)", async () => {
+    const anthropicPlainText = await createHarness({
+      ...EXTERNAL_API,
+      memoryProvider: "anthropic",
+    }).run(`
+const anthropicRequests = [];
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(req) {
+    anthropicRequests.push(await req.json());
+    return Response.json({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: "claude-test",
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: "I found no standing preferences." }],
+    });
+  },
+});
+
+try {
+  config.CONFIG.memoryApiUrl = "http://127.0.0.1:" + server.port + "/v1";
+  const origEmbedErr = memoryClient.getEmbeddingInitError;
+  memoryClient.getEmbeddingInitError = () => new Error("embeddings offline");
+
+  appendFileSync(
+    transcript,
+    entry("user", "u-anth-plain", "Please always write clear commit messages.")
+  );
+  appendFileSync(
+    transcript,
+    entry("assistant", "a-anth-plain", [{ type: "text", text: "Done." }])
+  );
+
+  api.handleClaudeCapture({
+    session_id: "ses-1",
+    transcript_path: transcript,
+    cwd: projectDir,
+  });
+  await api.whenClaudeCaptureIdle();
+
+  // Second Stop with no new user message must NOT resend u-anth-plain.
+  api.handleClaudeCapture({
+    session_id: "ses-1",
+    transcript_path: transcript,
+    cwd: projectDir,
+  });
+  await api.whenClaudeCaptureIdle();
+  memoryClient.getEmbeddingInitError = origEmbedErr;
+
+  const snap = readUserPreferencesSnapshot(prefPaths);
+  const allBodies = JSON.stringify(anthropicRequests);
+  scenario = {
+    requestCount: anthropicRequests.length,
+    mentionsSaveMemories: allBodies.includes("save_memories"),
+    items: snap.file.items,
+    processed: snap.state.processed,
+  };
+} finally {
+  server.stop(true);
+}
+`);
+    expect(anthropicPlainText.mentionsSaveMemories).toBe(false);
+    expect(anthropicPlainText.requestCount).toBe(1);
+    expect(anthropicPlainText.items).toEqual([]);
+    expect(anthropicPlainText.processed).toEqual(["claude-code:ses-1:u-anth-plain"]);
+
+    const openaiMalformedAndHttp500 = await createHarness(EXTERNAL_API).run(`
+const apiRequests = [];
+let mode = "malformed";
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(req) {
+    apiRequests.push(await req.json());
+    if (mode === "malformed") {
+      return Response.json({
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "call_bad_json",
+                  type: "function",
+                  function: {
+                    name: "record_user_preferences",
+                    arguments: "{not valid json",
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }
+    if (mode === "http500") {
+      return new Response("upstream overloaded", { status: 500 });
+    }
+    return Response.json({
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call_good",
+                type: "function",
+                function: {
+                  name: "record_user_preferences",
+                  arguments: JSON.stringify({
+                    items: [{ new: "Always run focused tests first." }],
+                  }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  },
+});
+
+try {
+  config.CONFIG.memoryApiUrl = "http://127.0.0.1:" + server.port + "/v1";
+  const origEmbedErr = memoryClient.getEmbeddingInitError;
+  memoryClient.getEmbeddingInitError = () => new Error("embeddings offline");
+
+  // 1. Malformed tool-call JSON -> rejected_reply, marked processed, never resent.
+  appendFileSync(
+    transcript,
+    entry("user", "u-bad-json", "UNIQUE_MALFORMED_TURN_TEXT always format files.")
+  );
+  appendFileSync(
+    transcript,
+    entry("assistant", "a-bad-json", [{ type: "text", text: "Okay." }])
+  );
+  api.handleClaudeCapture({
+    session_id: "ses-1",
+    transcript_path: transcript,
+    cwd: projectDir,
+  });
+  await api.whenClaudeCaptureIdle();
+  const processedAfterMalformed = [...readUserPreferencesSnapshot(prefPaths).state.processed];
+
+  // 2. HTTP 500 on new message -> failed (model_error), NOT marked processed.
+  mode = "http500";
+  appendFileSync(
+    transcript,
+    entry("user", "u-retry-500", "Always run focused tests first.")
+  );
+  appendFileSync(
+    transcript,
+    entry("assistant", "a-retry-500", [{ type: "text", text: "Okay." }])
+  );
+  api.handleClaudeCapture({
+    session_id: "ses-1",
+    transcript_path: transcript,
+    cwd: projectDir,
+  });
+  await api.whenClaudeCaptureIdle();
+  const processedAfter500 = [...readUserPreferencesSnapshot(prefPaths).state.processed];
+
+  // 3. Next Stop succeeds -> retries u-retry-500 without resending u-bad-json!
+  mode = "good";
+  api.handleClaudeCapture({
+    session_id: "ses-1",
+    transcript_path: transcript,
+    cwd: projectDir,
+  });
+  await api.whenClaudeCaptureIdle();
+  memoryClient.getEmbeddingInitError = origEmbedErr;
+
+  const lastRequestText = JSON.stringify(apiRequests[apiRequests.length - 1]);
+  const snap = readUserPreferencesSnapshot(prefPaths);
+  scenario = {
+    requestCount: apiRequests.length,
+    processedAfterMalformed,
+    processedAfter500,
+    lastResentMalformed: lastRequestText.includes("UNIQUE_MALFORMED_TURN_TEXT"),
+    lastRetried500: lastRequestText.includes("Always run focused tests first."),
+    items: snap.file.items,
+    finalProcessed: snap.state.processed,
+  };
+} finally {
+  server.stop(true);
+}
+`);
+    expect(openaiMalformedAndHttp500.processedAfterMalformed).toEqual([
+      "claude-code:ses-1:u-bad-json",
+    ]);
+    expect(openaiMalformedAndHttp500.processedAfter500).toEqual(["claude-code:ses-1:u-bad-json"]);
+    expect(openaiMalformedAndHttp500.requestCount).toBe(3);
+    expect(openaiMalformedAndHttp500.lastResentMalformed).toBe(false);
+    expect(openaiMalformedAndHttp500.lastRetried500).toBe(true);
+    expect(openaiMalformedAndHttp500.items).toEqual([
+      {
+        id: "p1",
+        text: "Always run focused tests first.",
+        state: "candidate",
+        support: 1,
+      },
+    ]);
+    expect(openaiMalformedAndHttp500.finalProcessed).toEqual([
+      "claude-code:ses-1:u-bad-json",
+      "claude-code:ses-1:u-retry-500",
+    ]);
+  });
 });
 
 describe("Task 6.7: Claude Code size cut preserves <user-preferences> and cuts memories first", () => {

@@ -124,7 +124,8 @@ export function applyLearning(
   options: LearningOptions
 ): { file: PreferencesFile; newEvidence: EvidenceEvent[]; changes: LearningChanges } {
   const items = file.items.map((item) => ({ ...item }));
-  const fileIds = new Set(items.map((item) => item.id));
+  const preExistingById = new Map(items.map((item) => [item.id, item]));
+  const fileIds = new Set(preExistingById.keys());
   const liveEvidence = evidence.filter((event) => fileIds.has(event.itemId));
   const newEvidence: EvidenceEvent[] = [];
   const changes: LearningChanges = {
@@ -134,7 +135,14 @@ export function applyLearning(
     retired: [],
     skipped: 0,
   };
-  let next = nextFreeNumber([...fileIds, ...evidence.map((event) => event.itemId)]);
+  const referencedIds = modelItems.flatMap((m) =>
+    "supports" in m ? [m.supports] : "contradicts" in m ? [m.contradicts] : []
+  );
+  let next = nextFreeNumber([
+    ...fileIds,
+    ...evidence.map((event) => event.itemId),
+    ...referencedIds,
+  ]);
   const supportedNow = new Set(
     liveEvidence
       .filter((e) => e.sessionId === session.sessionId && e.kind === "support")
@@ -195,7 +203,7 @@ export function applyLearning(
       continue;
     }
     const id = "supports" in modelItem ? modelItem.supports : modelItem.contradicts;
-    const item = items.find((candidate) => candidate.id === id);
+    const item = preExistingById.get(id);
     if (!item) {
       changes.skipped++;
     } else if ("contradicts" in modelItem) {

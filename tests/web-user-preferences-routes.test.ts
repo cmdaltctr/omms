@@ -243,6 +243,76 @@ describe("user preferences routes (7.1)", () => {
 
     expect(readFileSync(paths.preferencesPath, "utf8")).toBe(initial);
   });
+
+  it("strips <private> blocks and refuses fully private text on POST and PATCH edit (UP-G7-02)", async () => {
+    const paths = userPreferencesPathsForFolder(spaceDir);
+    const initial = renderPreferences({
+      items: [{ id: "p1", text: "Use British spelling in docs", state: "confirmed", support: 2 }],
+    });
+    writeFileSync(paths.preferencesPath, initial, "utf8");
+
+    for (const fullyPrivate of [
+      "<private>ONLY_SECRET</private>",
+      "   <private>first</private>   <private>second</private>  ",
+      "<private>unclosed secret to end",
+    ]) {
+      const postPrivate = await routeUserPreferences(
+        "/api/user-preferences/items",
+        "POST",
+        async () => ({ text: fullyPrivate }),
+        workspaceDir,
+        configModule,
+        { paths }
+      );
+      expect(postPrivate?.status).toBe(400);
+
+      const patchPrivate = await routeUserPreferences(
+        "/api/user-preferences/items/p1",
+        "PATCH",
+        async () => ({ action: "edit", text: fullyPrivate }),
+        workspaceDir,
+        configModule,
+        { paths }
+      );
+      expect(patchPrivate?.status).toBe(400);
+    }
+    expect(readFileSync(paths.preferencesPath, "utf8")).toBe(initial);
+    expect(existsSync(paths.evidencePath)).toBe(false);
+
+    const postPartial = await routeUserPreferences(
+      "/api/user-preferences/items",
+      "POST",
+      async () => ({ text: "Use tabs <private>SECRET_POST_123</private> in Makefiles" }),
+      workspaceDir,
+      configModule,
+      { paths, now: () => "2026-12-14T04:20:00.000Z" }
+    );
+    expect(postPartial?.status).toBe(200);
+    expect(postPartial?.body.data.item.text).toBe("Use tabs [REDACTED] in Makefiles");
+
+    const patchPartial = await routeUserPreferences(
+      "/api/user-preferences/items/p1",
+      "PATCH",
+      async () => ({
+        action: "edit",
+        text: "Use British spelling <private>SECRET_EDIT_456</private>",
+      }),
+      workspaceDir,
+      configModule,
+      { paths, now: () => "2026-12-14T04:21:00.000Z" }
+    );
+    expect(patchPartial?.status).toBe(200);
+    expect(patchPartial?.body.data.item.text).toBe("Use British spelling [REDACTED]");
+
+    const storedMd = readFileSync(paths.preferencesPath, "utf8");
+    const storedEvidence = readFileSync(paths.evidencePath, "utf8");
+    expect(storedMd).not.toContain("SECRET_POST_123");
+    expect(storedMd).not.toContain("SECRET_EDIT_456");
+    expect(storedMd).not.toContain("<private>");
+    expect(storedEvidence).not.toContain("SECRET_POST_123");
+    expect(storedEvidence).not.toContain("SECRET_EDIT_456");
+    expect(storedEvidence).not.toContain("<private>");
+  });
 });
 
 describe("user preferences actions (7.2)", () => {

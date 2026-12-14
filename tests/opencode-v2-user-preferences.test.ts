@@ -314,6 +314,191 @@ try {
 `
 );
 
+const idleExternalModelScenario = runV2Scenario(
+  {
+    userPreferences: true,
+    autoCaptureEnabled: true,
+    memoryProvider: "openai-chat",
+    memoryModel: "ext-pref-model",
+    memoryApiKey: "test-ext-api-key",
+  },
+  `
+const configMod = await import(${JSON.stringify(url("../src/config.js"))});
+const requestedTools = [];
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(req) {
+    const body = await req.json();
+    const toolName = body.tools?.[0]?.function?.name ?? "none";
+    requestedTools.push(toolName);
+    const allContent = (body.messages ?? []).map((m) => String(m.content ?? "")).join("\\n");
+    const args =
+      toolName === "record_user_preferences"
+        ? allContent.includes("p1:")
+          ? { items: [{ supports: "p1" }] }
+          : { items: [{ new: "Always use British spelling in documentation." }] }
+        : {
+            preferences: [
+              {
+                category: "style",
+                description: "Always use British spelling in documentation.",
+                confidence: 0.9,
+                evidence: ["Always use British spelling in documentation."],
+              },
+            ],
+            patterns: [],
+            workflows: [],
+          };
+    return Response.json({
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call_oc_ext_" + requestedTools.length,
+                type: "function",
+                function: {
+                  name: toolName,
+                  arguments: JSON.stringify(args),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  },
+});
+
+const apiUrl = "http://127.0.0.1:" + server.port + "/v1";
+writeFileSync(
+  join(${JSON.stringify(tmpdir())}, "..") && join(globalStore, "..", "..", ".config", "omms", "omms.jsonc"),
+  JSON.stringify({
+    storagePath: globalStore,
+    webServerEnabled: false,
+    autoBackfill: false,
+    showAutoCaptureToasts: false,
+    showUserProfileToasts: false,
+    showErrorToasts: false,
+    userProfileAnalysisInterval: 0,
+    userPreferences: true,
+    autoCaptureEnabled: true,
+    memoryProvider: "openai-chat",
+    memoryModel: "ext-pref-model",
+    memoryApiUrl: apiUrl,
+    memoryApiKey: "test-ext-api-key",
+  }),
+  "utf8"
+);
+configMod.initConfig(directory);
+
+let hostGenerateAttempts = 0;
+const fake = createFakeV2Context({
+  directory,
+  models: [{ providerID: "openai", id: "gpt-broken", name: "GPT Broken" }],
+  messages: {
+    "ses-ext-step2": [
+      { id: "u-ext-1", type: "user", text: "Please always use British spelling in documentation." },
+      { id: "a-ext-1", type: "assistant", content: [{ type: "text", text: "Done." }] },
+    ],
+    "ses-ext-fallback": [
+      { id: "u-ext-2", type: "user", text: "Remember: always use British spelling in documentation." },
+      { id: "a-ext-2", type: "assistant", content: [{ type: "text", text: "Done." }] },
+    ],
+  },
+  generateText: () => {
+    hostGenerateAttempts++;
+    throw new Error("opencode host model unavailable");
+  },
+});
+
+const stop = await plugin.setup(fake.ctx);
+try {
+  // 1. Step 2 external API selected directly (no opencodeProvider/opencodeModel).
+  fake.emit({
+    type: "session.created",
+    location: { directory },
+    data: { session: { id: "ses-ext-step2" } },
+  });
+  await waitFor(
+    () => readUserPreferencesSnapshot(paths).state.baselines.some((b) => b.key === "opencode:ses-ext-step2"),
+    5_000
+  );
+  writeFileSync(join(directory, "ext-a.md"), "# A\\n", "utf8");
+  fake.emit({
+    type: "session.execution.succeeded",
+    location: { directory },
+    data: { sessionID: "ses-ext-step2" },
+  });
+  await waitFor(
+    () => readUserPreferencesSnapshot(paths).state.processed.includes("opencode:ses-ext-step2:u-ext-1"),
+    20_000
+  );
+  const hostCallsAfterStep2 = hostGenerateAttempts;
+
+  // 2. Host model configured (step 1) but throws -> falls back to external preference model.
+  writeFileSync(
+    join(globalStore, "..", "..", ".config", "omms", "omms.jsonc"),
+    JSON.stringify({
+      storagePath: globalStore,
+      webServerEnabled: false,
+      autoBackfill: false,
+      showAutoCaptureToasts: false,
+      showUserProfileToasts: false,
+      showErrorToasts: false,
+      userProfileAnalysisInterval: 0,
+      userPreferences: true,
+      autoCaptureEnabled: true,
+      opencodeProvider: "openai",
+      opencodeModel: "gpt-broken",
+      memoryProvider: "openai-chat",
+      memoryModel: "ext-pref-model",
+      memoryApiUrl: apiUrl,
+      memoryApiKey: "test-ext-api-key",
+    }),
+    "utf8"
+  );
+  configMod.initConfig(directory);
+
+  fake.emit({
+    type: "session.created",
+    location: { directory },
+    data: { session: { id: "ses-ext-fallback" } },
+  });
+  await waitFor(
+    () => readUserPreferencesSnapshot(paths).state.baselines.some((b) => b.key === "opencode:ses-ext-fallback"),
+    5_000
+  );
+  writeFileSync(join(directory, "ext-b.md"), "# B\\n", "utf8");
+  fake.emit({
+    type: "session.execution.succeeded",
+    location: { directory },
+    data: { sessionID: "ses-ext-fallback" },
+  });
+  await waitFor(
+    () => readUserPreferencesSnapshot(paths).state.processed.includes("opencode:ses-ext-fallback:u-ext-2"),
+    20_000
+  );
+
+  const snap = readUserPreferencesSnapshot(paths);
+  result = {
+    requestedTools,
+    hostCallsAfterStep2,
+    hostCallsTotal: hostGenerateAttempts,
+    items: snap.file.items,
+    processed: snap.state.processed,
+  };
+} finally {
+  await stop();
+  server.stop(true);
+}
+`
+);
+
 describe("OpenCode V2 user preferences: baseline, idle learning and prompt stripping (5.3)", () => {
   it("records baselines on session.created and lazily in prompt, skips internal/synthetic/system messages and internal sessions, and learns after idle capture", async () => {
     const out = await idleLearningScenario;
@@ -351,6 +536,25 @@ describe("OpenCode V2 user preferences: baseline, idle learning and prompt strip
     expect(out.generateCalls).toBe(0);
     expect(out.hasPreferencesFile).toBe(false);
     expect(out.processed).toEqual([]);
+  });
+
+  it("learns preferences via external API when live-model choice selects step 2 or falls back from a failing OpenCode model (UP-REV-01)", async () => {
+    const out = await idleExternalModelScenario;
+    expect(out.hostCallsAfterStep2).toBe(0);
+    expect(out.hostCallsTotal).toBe(1);
+    expect(out.requestedTools).toEqual(["record_user_preferences", "record_user_preferences"]);
+    expect(out.items).toEqual([
+      {
+        id: "p1",
+        text: "Always use British spelling in documentation.",
+        state: "confirmed",
+        support: 2,
+      },
+    ]);
+    expect(out.processed).toEqual([
+      "opencode:ses-ext-step2:u-ext-1",
+      "opencode:ses-ext-fallback:u-ext-2",
+    ]);
   });
 
   it("creates no state file on session.created or prompt when userPreferences is false or autoCaptureEnabled is false", async () => {

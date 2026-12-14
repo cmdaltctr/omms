@@ -51,7 +51,7 @@ How OMMS reads and preserves your edits:
 
 - **Sections define state.** Moving a line between `## Confirmed`, `## Candidates` and `## Retired` changes its state on the next read.
 - **Lines without an ID.** Adding a plain bullet such as `- Keep commit subjects under 72 characters` under `## Confirmed` works; OMMS assigns the next free `pN` ID on its next write, skipping every ID already recorded in `user-preferences-evidence.jsonl`.
-- **Safe parsing.** Lines outside the three sections and lines that are not `-` or `*` list items are ignored and never crash reads. If an ID appears twice, the first line keeps it and the later copy receives a fresh ID.
+- **Safe parsing.** Lines outside the three sections and lines that are not `-` or `*` list items are ignored and never crash reads. Uppercase `[PN]` IDs normalise to lowercase `[pN]`. If an ID appears twice, the first line keeps it and the later copy receives a fresh ID.
 - **IDs are never reused.** Deleting a line by hand leaves its past evidence ignored; if you state the same rule later, OMMS starts a new candidate with a new ID and 1 session of support.
 - **Concurrent writes.** Every write acquires `.write-locks/user-preferences.lock` (reclaiming stale locks from dead processes, with a 5-second timeout), re-reads the files, applies its change, writes to a temporary `*.tmp` file and renames it atomically. A hand edit saved while a learning call is in flight is kept, and concurrent writes from two hosts both land.
 

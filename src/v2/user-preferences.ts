@@ -1,6 +1,6 @@
 import type { Context } from "@opencode/plugin/promise/plugin";
 import { loadOpencodeProvider } from "../adapters/opencode/opencode-provider-loader.js";
-import { createOpencodeLearningModel } from "../adapters/opencode/profile-model.js";
+import { createOpencodePreferenceModel } from "../adapters/opencode/profile-model.js";
 import type { OpencodeNotice } from "../adapters/opencode/toast.js";
 import { isInternalPrompt } from "../adapters/opencode/user-prompt.js";
 import * as configModule from "../config.js";
@@ -149,7 +149,7 @@ async function resolveOpencodePreferenceModel(
       }
     }
   }
-  return createOpencodeLearningModel(notify);
+  return createOpencodePreferenceModel(notify);
 }
 
 export interface LearnOpencodePreferencesInput {

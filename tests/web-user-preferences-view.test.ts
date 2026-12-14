@@ -19,6 +19,7 @@ import { SETTINGS_CATALOGUE } from "../web/src/lib/settings-catalogue.js";
 import { settingsCatalogueText } from "../web/src/lib/i18n/settings-catalogue.js";
 import { searchSettings } from "../web/src/lib/settings-search.js";
 import { visibleSettingsSections } from "../web/src/lib/settings-sections.js";
+import { cardText } from "../web/src/lib/i18n/settings-cards.js";
 import { translations } from "../web/src/lib/i18n/translations.js";
 import { runBunTest, TEST_PARENT_TIMEOUT_MS } from "./test-process.js";
 
@@ -49,6 +50,12 @@ describe("PreferencesView routing and translations (7.3)", () => {
       "up-btn-retire",
       "up-btn-restore",
       "up-error-invalid-text",
+      "up-error-request-failed",
+      "up-action-add",
+      "up-action-edit",
+      "up-action-confirm",
+      "up-action-retire",
+      "up-action-restore",
       "up-evidence-title",
     ];
     for (const lang of ["en", "zh", "ar"] as const) {
@@ -57,6 +64,7 @@ describe("PreferencesView routing and translations (7.3)", () => {
         expect(Boolean(table[key]), `${lang}.${key}`).toBe(true);
       }
     }
+    expect(cardText("{count} sessions", "ar", { count: 2 })).toBe("جلستان");
   });
 
   it("keeps App.tsx, ProfileView.tsx and PreferencesView.tsx within the 500-line ceiling", () => {
@@ -86,13 +94,15 @@ describe("PreferencesView routing and translations (7.3)", () => {
       const textareaUrl = pathToFileURL(
         join(rootDir, "web/src/lib/components/ui/textarea.tsx")
       ).href;
+      const dialogUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/dialog.tsx")).href;
+      const i18nUrl = pathToFileURL(join(rootDir, "web/src/lib/i18n/index.ts")).href;
 
       const harness = join(scratch, "render-preferences-view.spec.ts");
       writeFileSync(
         harness,
         `import { expect, it } from "bun:test";
 import { createElement as h } from ${JSON.stringify(reactUrl)};
-import { installFetch, installReact, resetRender, settle, allText, byType, text } from ${JSON.stringify(spaceKitUrl)};
+import { installFetch, installReact, render, resetRender, settle, allText, byType, text } from ${JSON.stringify(spaceKitUrl)};
 
 installReact();
 
@@ -101,6 +111,8 @@ const profileMod = await import(${JSON.stringify(profileViewUrl)});
 const { Button } = await import(${JSON.stringify(buttonUrl)});
 const { Badge } = await import(${JSON.stringify(badgeUrl)});
 const { Textarea } = await import(${JSON.stringify(textareaUrl)});
+const D = await import(${JSON.stringify(dialogUrl)});
+const { setLanguage } = await import(${JSON.stringify(i18nUrl)});
 
 const { PreferencesView, PreferencesViewOwnComponents } = prefMod;
 const own = PreferencesViewOwnComponents ?? [PreferencesView];
@@ -272,6 +284,166 @@ it("drives PreferencesView and ProfileView switcher", async () => {
   );
   expect(allText(pTree)).toContain("User preferences");
 });
+
+it("handles load failure, in-dialog saving and errors, reload errors, and zh/ar translations (UP-G7-04, UP-G7-05)", async () => {
+  try {
+    setLanguage("en");
+    resetRender();
+
+    // 1. Initial load failure shows the error alert without fake empty sections
+    installFetch(() => ({ status: 500, body: { success: false, error: "Disk unavailable" } }));
+    let tree = await settle(h(PreferencesView), own);
+    const failedLoadText = allText(tree);
+    expect(failedLoadText).toContain("Disk unavailable");
+    expect(failedLoadText).not.toContain("No confirmed rules yet");
+    expect(failedLoadText).not.toContain("No candidate rules waiting for confirmation.");
+    expect(failedLoadText).not.toContain("No retired rules.");
+
+    // 2. Modal saving state and server errors render inside DialogContent, and reload failure is not overwritten
+    resetRender();
+    let failNextGet = false;
+    let releasePost: (() => void) | null = null;
+    installFetch((req) => {
+      if (req.method === "GET" && req.path === "/api/user-preferences") {
+        if (failNextGet) {
+          return { status: 500, body: { success: false, error: "Reload failed after confirm" } };
+        }
+        return {
+          body: {
+            success: true,
+            data: {
+              path: "/tmp/space/user-preferences.md",
+              spaceId: "default",
+              exists: true,
+              settings: {
+                userPreferences: true,
+                userPreferencesConfirmSessions: 2,
+                userPreferencesTokenBudget: 400,
+                userPreferencesGuard: "full",
+              },
+              items: [
+                {
+                  id: "p1",
+                  text: "Rule one",
+                  state: "candidate",
+                  support: 1,
+                  evidence: [
+                    {
+                      at: "2026-12-12T10:00:00.000Z",
+                      itemId: "p1",
+                      kind: "manual",
+                      action: "retire",
+                      sessionId: "",
+                      projectPath: "",
+                      changedFiles: [],
+                      text: "Rule one",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        };
+      }
+      if (req.method === "POST" && req.path === "/api/user-preferences/items") {
+        return new Promise((resolve) => {
+          releasePost = () =>
+            resolve({ status: 400, body: { success: false, error: "Preference text is entirely private." } });
+        });
+      }
+      if (req.method === "PATCH" && req.path === "/api/user-preferences/items/p1") {
+        if (req.body.action === "edit") {
+          return { status: 404, body: { success: false, error: "Preference item not found." } };
+        }
+        if (req.body.action === "confirm") {
+          failNextGet = true;
+          return { body: { success: true, data: { item: { id: "p1", text: "Rule one", state: "confirmed", support: 1, evidence: [] } } } };
+        }
+      }
+      if (req.method === "DELETE") {
+        return { status: 200, body: { success: false } };
+      }
+      return { status: 404, body: { success: false, error: "Not found" } };
+    });
+
+    const findBtn = (nodes: any[], label: string) =>
+      byType(nodes, Button).find(
+        (n) => text(n.props.children).includes(label) || n.props.title === label || n.props["aria-label"] === label
+      )!;
+
+    tree = await settle(h(PreferencesView), own);
+
+    // Open Add dialog, start POST (stays pending), check Saving… inside DialogContent
+    findBtn(tree, "Add preference").props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    byType(tree, Textarea)[0]!.props.onChange({ target: { value: "Valid looking draft" } });
+    tree = await settle(h(PreferencesView), own);
+    const savePromise = findBtn(tree, "Save").props.onClick({ preventDefault() {} });
+    await new Promise((r) => setTimeout(r, 0));
+    const inFlightTree = render(h(PreferencesView), own);
+    const inFlightDialogText = text(byType(inFlightTree, D.DialogContent)[0]!.props.children);
+    expect(inFlightDialogText).toContain("Saving…");
+
+    // Release POST with 400 error -> dialog stays open and shows error inside DialogContent
+    releasePost!();
+    await savePromise;
+    tree = await settle(h(PreferencesView), own);
+    expect(byType(tree, D.Dialog)[0]!.props.open).toBe(true);
+    expect(text(byType(tree, D.DialogContent)[0]!.props.children)).toContain(
+      "Preference text is entirely private."
+    );
+
+    // Close Add dialog, open Edit dialog for p1 -> 404 shown inside DialogContent
+    findBtn(tree, "Cancel").props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    byType(tree, Button).find((n) => n.props["data-action"] === "edit-p1")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    // Previous modal error was cleared when opening the new dialog
+    expect(text(byType(tree, D.DialogContent)[0]!.props.children)).not.toContain(
+      "Preference text is entirely private."
+    );
+    await findBtn(tree, "Save").props.onClick({ preventDefault() {} });
+    tree = await settle(h(PreferencesView), own);
+    expect(byType(tree, D.Dialog)[0]!.props.open).toBe(true);
+    expect(text(byType(tree, D.DialogContent)[0]!.props.children)).toContain(
+      "Preference item not found."
+    );
+    findBtn(tree, "Cancel").props.onClick();
+    tree = await settle(h(PreferencesView), own);
+
+    // Confirm p1 succeeds, follow-up GET fails -> reload error preserved, not overwritten by ok notice
+    byType(tree, Button).find((n) => n.props["data-action"] === "confirm-p1")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    const afterFailedReload = allText(tree);
+    expect(afterFailedReload).toContain("Reload failed after confirm");
+    expect(afterFailedReload).not.toContain("Preference confirmed.");
+    failNextGet = false;
+
+    // 3. UP-G7-05: Chinese and Arabic translate entry.action and empty-error fallback
+    setLanguage("zh");
+    byType(tree, Button).find((n) => n.props["data-evidence-key"] === "p1")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    expect(byType(tree, Badge).map((b) => text(b.props.children))).toContain("手动 · 停用");
+    expect(allText(tree)).not.toContain("retire");
+
+    setLanguage("ar");
+    tree = await settle(h(PreferencesView), own);
+    expect(byType(tree, Badge).map((b) => text(b.props.children))).toContain("يدوي · إيقاف");
+    expect(allText(tree)).not.toContain("retire");
+
+    // Delete failure with no error message falls back to translated up-error-request-failed inside DialogContent
+    setLanguage("zh");
+    byType(tree, Button).find((n) => n.props["data-action"] === "delete-p1")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    await byType(tree, Button).find((n) => n.props["data-action"] === "confirm-delete")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    const zhDeleteDialog = text(byType(tree, D.DialogContent)[0]!.props.children);
+    expect(zhDeleteDialog).toContain("请求失败");
+    expect(zhDeleteDialog).not.toContain("Request failed");
+  } finally {
+    setLanguage("en");
+  }
+});
 `,
         "utf8"
       );
@@ -321,37 +493,98 @@ describe("User preferences settings catalogue, writer and card (7.4)", () => {
     }
   });
 
-  it("enforces global-only and off-only project rules in getSettingsSnapshot", () => {
-    const projOff = join(scratch, "proj-off");
-    mkdirSync(join(projOff, ".opencode"), { recursive: true });
-    writeFileSync(
-      join(projOff, ".opencode", "omms.jsonc"),
-      JSON.stringify({
-        userPreferences: false,
-        userPreferencesConfirmSessions: 7,
-        userPreferencesTokenBudget: 900,
-        userPreferencesGuard: "strip",
-      }),
-      "utf8"
-    );
-    const snapOff = getSettingsSnapshot(projOff, configModule);
-    const sOff = snapOff.settings as Record<string, { value: unknown; source: string }>;
-    expect(sOff.userPreferences?.value).toBe(false);
-    expect(sOff.userPreferences?.source).toBe("project");
-    expect(sOff.userPreferencesConfirmSessions?.source).not.toBe("project");
-    expect(sOff.userPreferencesTokenBudget?.source).not.toBe("project");
-    expect(sOff.userPreferencesGuard?.source).not.toBe("project");
+  it("enforces global-only, off-only project rules, and tolerant globalValue in getSettingsSnapshot (UP-G7-03)", () => {
+    const globalPath = configModule.getGlobalConfigWritePath();
+    try {
+      rmSync(globalPath, { force: true });
+      const projOff = join(scratch, "proj-off");
+      mkdirSync(join(projOff, ".opencode"), { recursive: true });
+      writeFileSync(
+        join(projOff, ".opencode", "omms.jsonc"),
+        JSON.stringify({
+          userPreferences: false,
+          userPreferencesConfirmSessions: 7,
+          userPreferencesTokenBudget: 900,
+          userPreferencesGuard: "strip",
+        }),
+        "utf8"
+      );
+      configModule.initConfig(projOff);
+      const snapOff = getSettingsSnapshot(projOff, configModule);
+      const sOff = snapOff.settings as Record<
+        string,
+        { value: unknown; source: string; globalValue: unknown }
+      >;
+      expect(sOff.userPreferences).toMatchObject({
+        value: false,
+        source: "project",
+        globalValue: true,
+      });
+      expect(sOff.userPreferencesConfirmSessions).toMatchObject({
+        value: 2,
+        source: "default",
+        globalValue: 2,
+      });
+      expect(sOff.userPreferencesTokenBudget).toMatchObject({
+        value: 400,
+        source: "default",
+        globalValue: 400,
+      });
+      expect(sOff.userPreferencesGuard).toMatchObject({
+        value: "full",
+        source: "default",
+        globalValue: "full",
+      });
 
-    const projOn = join(scratch, "proj-on");
-    mkdirSync(join(projOn, ".opencode"), { recursive: true });
-    writeFileSync(
-      join(projOn, ".opencode", "omms.jsonc"),
-      JSON.stringify({ userPreferences: true }),
-      "utf8"
-    );
-    const snapOn = getSettingsSnapshot(projOn, configModule);
-    const sOn = snapOn.settings as Record<string, { value: unknown; source: string }>;
-    expect(sOn.userPreferences?.source).not.toBe("project");
+      // Global userPreferences: false cannot be turned on by a project config
+      mkdirSync(join(globalPath, ".."), { recursive: true });
+      writeFileSync(globalPath, JSON.stringify({ userPreferences: false }), "utf8");
+      const projOn = join(scratch, "proj-on");
+      mkdirSync(join(projOn, ".opencode"), { recursive: true });
+      writeFileSync(
+        join(projOn, ".opencode", "omms.jsonc"),
+        JSON.stringify({ userPreferences: true }),
+        "utf8"
+      );
+      configModule.initConfig(projOn);
+      const snapOn = getSettingsSnapshot(projOn, configModule);
+      const sOn = snapOn.settings as Record<
+        string,
+        { value: unknown; source: string; globalValue: unknown }
+      >;
+      expect(sOn.userPreferences).toMatchObject({
+        value: false,
+        source: "global",
+        globalValue: false,
+      });
+
+      // Invalid global values fall back tolerantly to defaults instead of leaking raw values
+      const projClean = join(scratch, "proj-clean");
+      mkdirSync(projClean, { recursive: true });
+      writeFileSync(
+        globalPath,
+        JSON.stringify({
+          userPreferences: "yes",
+          userPreferencesConfirmSessions: 1,
+          userPreferencesTokenBudget: "bad",
+          userPreferencesGuard: "off",
+        }),
+        "utf8"
+      );
+      configModule.initConfig(projClean);
+      const snapInvalid = getSettingsSnapshot(projClean, configModule);
+      const sInvalid = snapInvalid.settings as Record<
+        string,
+        { value: unknown; source: string; globalValue: unknown }
+      >;
+      expect(sInvalid.userPreferences).toMatchObject({ value: true, globalValue: true });
+      expect(sInvalid.userPreferencesConfirmSessions).toMatchObject({ value: 2, globalValue: 2 });
+      expect(sInvalid.userPreferencesTokenBudget).toMatchObject({ value: 400, globalValue: 400 });
+      expect(sInvalid.userPreferencesGuard).toMatchObject({ value: "full", globalValue: "full" });
+    } finally {
+      rmSync(globalPath, { force: true });
+      configModule.initConfig(scratch);
+    }
   });
 
   it("accepts a valid value and rejects an invalid value for each of the four keys in writeGlobalConfigKeys", async () => {

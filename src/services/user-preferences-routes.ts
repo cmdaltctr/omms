@@ -16,6 +16,7 @@ import type { EvidenceEvent, ManualPreferenceAction } from "../core/user-prefere
 import { validateNewPreferenceText } from "../core/user-preferences/prompt.js";
 import type { RouteResult } from "./chat/chat-routes.js";
 import { log } from "./logger.js";
+import { isFullyPrivate, stripPrivateContent } from "./privacy.js";
 import {
   resolveUserPreferencesPaths,
   type UserPreferencesPaths,
@@ -65,6 +66,24 @@ const fail = (status: number, code: string, error: string): RouteResult => ({
 const PATCH_ACTIONS: readonly ManualPreferenceAction[] = ["edit", "confirm", "retire", "restore"];
 const INVALID_TEXT_MESSAGE =
   "Preference text must be 1 to 200 characters on a single line without control characters.";
+const FULLY_PRIVATE_MESSAGE = "Preference text is entirely private.";
+
+function validateSubmittedText(
+  rawInput: unknown
+): { ok: true; text: string } | { ok: false; response: RouteResult } {
+  const raw = typeof rawInput === "string" ? rawInput : "";
+  if (raw.trim().length === 0) {
+    return { ok: false, response: fail(400, "invalid-text", INVALID_TEXT_MESSAGE) };
+  }
+  if (isFullyPrivate(raw)) {
+    return { ok: false, response: fail(400, "private-content", FULLY_PRIVATE_MESSAGE) };
+  }
+  const validated = validateNewPreferenceText(stripPrivateContent(raw));
+  if (!validated) {
+    return { ok: false, response: fail(400, "invalid-text", INVALID_TEXT_MESSAGE) };
+  }
+  return { ok: true, text: validated };
+}
 
 function decodeItemId(raw: string): string | null {
   try {
@@ -196,10 +215,11 @@ export async function routeUserPreferences(
     if (path === "/api/user-preferences/items") {
       if (method !== "POST") return fail(405, "method-not-allowed", "Method not allowed.");
       const body = await readBody();
-      const validated = validateNewPreferenceText(typeof body.text === "string" ? body.text : "");
-      if (!validated) {
-        return fail(400, "invalid-text", INVALID_TEXT_MESSAGE);
+      const submitted = validateSubmittedText(body.text);
+      if (!submitted.ok) {
+        return submitted.response;
       }
+      const validated = submitted.text;
       return await updateUserPreferencesStore(paths, (snapshot) => {
         const next = nextFreeNumber([
           ...snapshot.file.items.map((entry) => entry.id),
@@ -236,13 +256,11 @@ export async function routeUserPreferences(
       if (!action || !PATCH_ACTIONS.includes(action)) {
         return fail(400, "invalid-action", "Action must be edit, confirm, retire or restore.");
       }
-      const validatedEdit =
-        action === "edit"
-          ? validateNewPreferenceText(typeof body.text === "string" ? body.text : "")
-          : null;
-      if (action === "edit" && !validatedEdit) {
-        return fail(400, "invalid-text", INVALID_TEXT_MESSAGE);
+      const submittedEdit = action === "edit" ? validateSubmittedText(body.text) : null;
+      if (submittedEdit && !submittedEdit.ok) {
+        return submittedEdit.response;
       }
+      const validatedEdit = submittedEdit?.ok ? submittedEdit.text : null;
 
       return await updateUserPreferencesStore(paths, (snapshot) => {
         const items = snapshot.file.items.map((entry) => ({ ...entry }));

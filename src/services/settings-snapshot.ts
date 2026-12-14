@@ -14,6 +14,11 @@ import { resolveSecretValue } from "./secret-resolver.js";
 import { injectionOptionsFromFile } from "./injection-options-config.js";
 import { getMemoryLimitRule, MEMORY_LIMIT_SETTINGS } from "../utils/memory-limits.js";
 import { isExternalModelReady, liveModelStatuses } from "./ai/live-model-choice.js";
+import {
+  USER_PREFERENCES_DEFAULTS,
+  userPreferencesFromFile,
+  type UserPreferencesSettings,
+} from "./user-preferences/settings.js";
 
 /**
  * The config module as the snapshot reads it. The caller passes the live module and the
@@ -93,6 +98,31 @@ const editable = [
  * runtime rules, never the runtime value, which can hold a project's.
  */
 const injectionKeys = ["openingContext", "openingContextQuery", "subagentMemory"] as const;
+
+const userPreferencesKeys = [
+  "userPreferences",
+  "userPreferencesConfirmSessions",
+  "userPreferencesTokenBudget",
+  "userPreferencesGuard",
+] as const satisfies readonly (keyof UserPreferencesSettings)[];
+
+function tolerantUserPreferencesFromFile(fileConfig: Record<string, unknown>): {
+  values: UserPreferencesSettings;
+  validInGlobal: Set<keyof UserPreferencesSettings>;
+} {
+  const values: Record<string, unknown> = { ...USER_PREFERENCES_DEFAULTS };
+  const validInGlobal = new Set<keyof UserPreferencesSettings>();
+  for (const key of userPreferencesKeys) {
+    if (!Object.hasOwn(fileConfig, key) || fileConfig[key] === undefined) continue;
+    try {
+      values[key] = userPreferencesFromFile({ [key]: fileConfig[key] })[key];
+      validInGlobal.add(key);
+    } catch {
+      values[key] = USER_PREFERENCES_DEFAULTS[key];
+    }
+  }
+  return { values: values as unknown as UserPreferencesSettings, validInGlobal };
+}
 
 /** Defaults of the nested keys, as `DEFAULTS` in src/config.ts sets them. */
 const NESTED_DEFAULTS: Record<string, unknown> = {
@@ -232,6 +262,7 @@ export function getSettingsSnapshot(directory: string, config: SnapshotConfigMod
   const runtime = CONFIG as unknown as Record<string, unknown>;
   const injection = injectionOptionsFromFile(global);
   const injectionDefaults = injectionOptionsFromFile({});
+  const userPrefsGlobal = tolerantUserPreferencesFromFile(global);
   const settings = Object.fromEntries(
     editable.map((key) => {
       const limitRule = getMemoryLimitRule(key);
@@ -256,13 +287,33 @@ export function getSettingsSnapshot(directory: string, config: SnapshotConfigMod
           },
         ];
       }
+      const userPrefKey = userPreferencesKeys.find((name) => name === key);
+      if (userPrefKey) {
+        const projectTurnsOff =
+          userPrefKey === "userPreferences" &&
+          Object.hasOwn(project, "userPreferences") &&
+          project.userPreferences === false;
+        const globalVal = userPrefsGlobal.values[userPrefKey];
+        const hasGlobal = Object.hasOwn(global, userPrefKey);
+        return [
+          key,
+          {
+            value: projectTurnsOff ? false : globalVal,
+            source: projectTurnsOff
+              ? "project"
+              : userPrefsGlobal.validInGlobal.has(userPrefKey)
+                ? "global"
+                : "default",
+            globalValue: globalVal,
+            default: USER_PREFERENCES_DEFAULTS[userPrefKey],
+            hasGlobal,
+          },
+        ];
+      }
       const projectOverrides =
         Object.hasOwn(project, key) &&
         // A project may turn these off, never on.
-        (key === "captureTrace" ||
-        key === "skillLearning" ||
-        key === "visibleRecall" ||
-        key === "userPreferences"
+        (key === "captureTrace" || key === "skillLearning" || key === "visibleRecall"
           ? project[key] === false
           : !key.endsWith("RetentionDays") && !globalOnly.includes(key));
       const source = projectOverrides

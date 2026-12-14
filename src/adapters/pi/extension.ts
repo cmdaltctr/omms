@@ -422,7 +422,7 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
         sessionId: ctx.sessionManager.getSessionId(),
         directory: ctx.cwd,
         entries,
-        model: liveModels.profile,
+        model: liveModels.preferences,
         configModule,
       });
 

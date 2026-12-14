@@ -34,7 +34,7 @@ const HEADER = [
 const ITEM_LINE = /^\s*[-*]\s+(?:\[(p\d+)\]\s*)?(.*?)\s*(?:\(support:\s*(\d+)\s*sessions?\))?\s*$/i;
 
 export function idNumber(id: string): number {
-  const match = /^p(\d+)$/.exec(id);
+  const match = /^p(\d+)$/i.exec(id);
   return match?.[1] ? Number(match[1]) : 0;
 }
 
@@ -70,7 +70,7 @@ export function parsePreferences(
     const text = match?.[2]?.trim();
     if (!match || !text) continue;
     parsed.push({
-      id: match[1],
+      id: match[1]?.toLowerCase(),
       text,
       state,
       support: match[3] ? Number(match[3]) : 0,

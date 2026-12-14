@@ -62,6 +62,13 @@ const FORMS: Readonly<Record<string, Forms>> = {
     many: "رفض {count} مقترحاً؟",
     other: "رفض {count} مقترح؟",
   },
+  "{count} sessions": {
+    one: "جلسة واحدة",
+    two: "جلستان",
+    few: "{count} جلسات",
+    many: "{count} جلسة",
+    other: "{count} جلسة",
+  },
 };
 
 const rules = new Intl.PluralRules("ar");

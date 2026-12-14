@@ -90,7 +90,7 @@ export interface PreferenceLearningResult {
   changes?: LearningChanges;
 }
 
-class PreferenceModelTimeoutError extends Error {
+export class PreferenceModelTimeoutError extends Error {
   constructor() {
     super("preference_model_timeout");
     this.name = "PreferenceModelTimeoutError";
@@ -260,10 +260,11 @@ export async function runPreferenceLearningStep(
         processed: appendProcessedKeys(current.state.processed, unprocessedKeys),
       };
       const liveItems = current.file.items.filter((item) => item.state !== "retired");
-      const parsed = parseLearningReply(
-        rawReply,
-        liveItems.map((item) => item.id)
-      );
+      const knownIds = new Set([
+        ...initialLiveItems.map((item) => item.id),
+        ...liveItems.map((item) => item.id),
+      ]);
+      const parsed = parseLearningReply(rawReply, knownIds);
       if (parsed === null) {
         return {
           state: nextState,

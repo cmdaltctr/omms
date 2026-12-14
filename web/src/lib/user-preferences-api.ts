@@ -62,6 +62,37 @@ export const KIND_LABEL_KEY: Record<EvidenceKind, TranslationKey> = {
   manual: "up-evidence-kind-manual",
 };
 
+export const ACTION_LABEL_KEY: Record<ManualPreferenceAction, TranslationKey> = {
+  add: "up-action-add",
+  edit: "up-action-edit",
+  confirm: "up-action-confirm",
+  retire: "up-action-retire",
+  restore: "up-action-restore",
+};
+
+export const PREFERENCE_SECTIONS = [
+  ["preferences-confirmed", "confirmed", "up-section-confirmed", "up-empty-confirmed"],
+  ["preferences-candidates", "candidate", "up-section-candidates", "up-empty-candidates"],
+  ["preferences-retired", "retired", "up-section-retired", "up-empty-retired"],
+] as const;
+
+export const PREFERENCE_DIALOG_TITLES: Record<
+  "evidence" | "delete" | "add" | "edit",
+  TranslationKey
+> = {
+  evidence: "up-evidence-title",
+  delete: "up-dialog-delete-title",
+  add: "up-dialog-add-title",
+  edit: "up-dialog-edit-title",
+};
+
+export function formatEvidenceAction(
+  action: ManualPreferenceAction,
+  t: (key: TranslationKey) => string
+): string {
+  return action in ACTION_LABEL_KEY ? t(ACTION_LABEL_KEY[action]) : action;
+}
+
 export function formatPreferenceSupport(
   count: number,
   t: (key: TranslationKey, vars?: Record<string, string | number>) => string

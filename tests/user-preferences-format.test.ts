@@ -123,4 +123,25 @@ Free text that is not an item.
     expect(nextFreeNumber([])).toBe(1);
     expect(nextFreeNumber(["p2", "p9", "other"])).toBe(10);
   });
+
+  test("normalises hand-edited uppercase [P1] ids so newly assigned ids never collide and duplicates deduplicate (UP-REV-05)", () => {
+    expect(idNumber("P12")).toBe(12);
+    expect(nextFreeNumber(["P1", "P9"])).toBe(10);
+
+    const edited = `# User preferences
+
+## Confirmed
+- [P1] Hand-edited uppercase id
+- Hand-edited line without id
+
+## Candidates
+- [p1] Duplicate lowercase id gets a fresh id
+`;
+    const parsed = parsePreferences(edited, ["P4"]);
+    expect(parsed.items).toEqual([
+      { id: "p1", text: "Hand-edited uppercase id", state: "confirmed", support: 0 },
+      { id: "p5", text: "Hand-edited line without id", state: "confirmed", support: 0 },
+      { id: "p6", text: "Duplicate lowercase id gets a fresh id", state: "candidate", support: 0 },
+    ]);
+  });
 });

@@ -377,4 +377,135 @@ describe("user-preferences learning-step", () => {
     expect(existsSync(paths.preferencesPath)).toBe(false);
     expect(existsSync(paths.statePath)).toBe(false);
   });
+
+  test("concurrent retirement or deletion of prompt-time items while the model call is in flight preserves surviving and new updates, while still rejecting hallucinated ids (UP-REV-03)", async () => {
+    await updateUserPreferencesStore(paths, () => ({
+      file: {
+        items: [
+          {
+            id: "p1",
+            text: "Use British spelling in documentation.",
+            state: "candidate",
+            support: 1,
+          },
+          {
+            id: "p2",
+            text: "Keep commit subjects under 72 characters.",
+            state: "candidate",
+            support: 1,
+          },
+          {
+            id: "p3",
+            text: "Prefer explicit return types.",
+            state: "confirmed",
+            support: 2,
+          },
+        ],
+      },
+      appendEvidence: [
+        {
+          at: "2026-12-13T00:00:00.000Z",
+          itemId: "p1",
+          kind: "support",
+          sessionId: "sess-earlier",
+          projectPath: "/repo-earlier",
+          changedFiles: ["readme.md"],
+          text: "Use British spelling in documentation.",
+        },
+      ],
+      result: null,
+    }));
+
+    const { model } = makeFakeModel(async (_sys, prompt) => {
+      expect(prompt).toContain("- p1:");
+      expect(prompt).toContain("- p2:");
+      expect(prompt).toContain("- p3:");
+
+      // Concurrent writer retires p2 and deletes p3 while this model call is in flight.
+      await updateUserPreferencesStore(paths, (current) => ({
+        file: {
+          items: current.file.items
+            .filter((item) => item.id !== "p3")
+            .map((item) => (item.id === "p2" ? { ...item, state: "retired" as const } : item)),
+        },
+        result: null,
+      }));
+
+      return JSON.stringify({
+        items: [
+          { supports: "p1" },
+          { supports: "p2" },
+          { contradicts: "p3" },
+          { new: "Never use emojis in log messages." },
+        ],
+      });
+    });
+
+    const res = await runPreferenceLearningStep({
+      host: "pi",
+      sessionId: "sess-concurrent",
+      projectPath: "/repo-a",
+      paths,
+      config: {
+        userPreferences: true,
+        autoCaptureEnabled: true,
+        userPreferencesGuard: "strip",
+      },
+      model,
+      resolveChangedFiles: async () => ({ projectPath: "/repo-a", changedFiles: ["app.ts"] }),
+      messages: [
+        {
+          id: "m-concurrent",
+          text: "Use British spelling, keep commit subjects under 72 chars, stop requiring explicit return types, and never use emojis in log messages.",
+        },
+      ],
+    });
+
+    expect(res.outcome).toBe("updated");
+    expect(res.changes?.skipped).toBe(1);
+
+    const snap = readUserPreferencesSnapshot(paths);
+    expect(snap.file.items).toEqual([
+      {
+        id: "p1",
+        text: "Use British spelling in documentation.",
+        state: "confirmed",
+        support: 2,
+      },
+      {
+        id: "p4",
+        text: "Keep commit subjects under 72 characters.",
+        state: "candidate",
+        support: 1,
+      },
+      {
+        id: "p5",
+        text: "Never use emojis in log messages.",
+        state: "candidate",
+        support: 1,
+      },
+      {
+        id: "p2",
+        text: "Keep commit subjects under 72 characters.",
+        state: "retired",
+        support: 1,
+      },
+    ]);
+
+    // Hallucinated id (neither shown to the model nor currently live) is still rejected.
+    const { model: hallucinatingModel } = makeFakeModel(() =>
+      JSON.stringify({ items: [{ supports: "p99" }] })
+    );
+    const hallucinated = await runPreferenceLearningStep({
+      host: "pi",
+      sessionId: "sess-concurrent",
+      projectPath: "/repo-a",
+      paths,
+      config: { userPreferences: true, autoCaptureEnabled: true },
+      model: hallucinatingModel,
+      resolveChangedFiles: async () => ({ projectPath: "/repo-a", changedFiles: ["app.ts"] }),
+      messages: [{ id: "m-hallucinated", text: "Always check types before committing." }],
+    });
+    expect(hallucinated.outcome).toBe("rejected_reply");
+  });
 });

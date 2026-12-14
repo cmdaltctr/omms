@@ -39,6 +39,23 @@ function HueBadge({ hueKey, children }: { hueKey: string; children: ReactNode })
   );
 }
 
+function SavingLine({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Loader className="size-4 animate-spin" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
+
+function AlertLine({ children, small = false }: { children: ReactNode; small?: boolean }) {
+  return (
+    <p role="alert" className={`${small ? "text-xs" : "text-sm"} text-destructive-label`}>
+      {children}
+    </p>
+  );
+}
+
 function RuleBox({ value }: { value: string }) {
   return (
     <div className="rounded-lg border border-border bg-muted p-3">
@@ -107,7 +124,7 @@ function EvidenceBody({ item }: { item: up.UserPreferenceItem }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <HueBadge hueKey={entry.kind}>
                     {t(up.KIND_LABEL_KEY[entry.kind])}
-                    {entry.action ? ` · ${entry.action}` : ""}
+                    {entry.action ? ` · ${up.formatEvidenceAction(entry.action, t)}` : ""}
                   </HueBadge>
                   <span className="text-muted-foreground">
                     {t("up-evidence-date")}: {entry.at ? formatDate(entry.at) : "—"}
@@ -145,23 +162,30 @@ function EvidenceBody({ item }: { item: up.UserPreferenceItem }) {
   );
 }
 
-function PrefCard({
-  item,
-  busy,
-  onAction,
-}: {
+type PrefCardProps = {
   item: up.UserPreferenceItem;
   busy: boolean;
   onAction: (action: CardAction, item: up.UserPreferenceItem) => void;
-}) {
+};
+
+function PrefCard({ item, busy, onAction }: PrefCardProps) {
   const { t } = useI18n();
   const isActive = item.state !== "retired";
-  const ToggleIcon = isActive ? Archive : RotateCcw;
-  const toggleAction: CardAction = isActive ? "retire" : "restore";
   const iconActions = [
     ["edit", t("btn-edit"), Pencil],
     ["delete", t("btn-delete"), Trash2],
   ] as const;
+  const footerActions = [
+    ...(item.state === "candidate"
+      ? ([["default", "confirm", "up-btn-confirm", Check]] as const)
+      : []),
+    [
+      "outline",
+      isActive ? "retire" : "restore",
+      isActive ? "up-btn-retire" : "up-btn-restore",
+      isActive ? Archive : RotateCcw,
+    ] as const,
+  ];
 
   return (
     <div className="min-w-0 rounded-xl border border-border bg-card p-4 space-y-3">
@@ -205,58 +229,52 @@ function PrefCard({
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {item.state === "candidate" ? (
+        {footerActions.map(([variant, act, labelKey, Icon]) => (
           <Button
+            key={act}
             type="button"
+            variant={variant}
             size="xs"
-            data-action={`confirm-${item.id}`}
+            data-action={`${act}-${item.id}`}
             disabled={busy}
-            onClick={() => onAction("confirm", item)}
+            onClick={() => onAction(act, item)}
           >
-            <Check className="size-3" aria-hidden="true" />
-            {t("up-btn-confirm")}
+            <Icon className="size-3" aria-hidden="true" />
+            {t(labelKey)}
           </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-action={`${toggleAction}-${item.id}`}
-          disabled={busy}
-          onClick={() => onAction(toggleAction, item)}
-        >
-          <ToggleIcon className="size-3" aria-hidden="true" />
-          {t(isActive ? "up-btn-retire" : "up-btn-restore")}
-        </Button>
+        ))}
       </div>
     </div>
   );
 }
 
-const SECTIONS = [
-  ["preferences-confirmed", "confirmed", "up-section-confirmed", "up-empty-confirmed"],
-  ["preferences-candidates", "candidate", "up-section-candidates", "up-empty-candidates"],
-  ["preferences-retired", "retired", "up-section-retired", "up-empty-retired"],
-] as const;
+const INLINE_ACTIONS = {
+  confirm: [up.userPreferencesApi.confirm, "up-status-confirmed"],
+  retire: [up.userPreferencesApi.retire, "up-status-retired"],
+  restore: [up.userPreferencesApi.restore, "up-status-restored"],
+} as const;
 
 export function PreferencesView() {
   const { t } = useI18n();
   const [payload, setPayload] = useState<up.UserPreferencesPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ ok?: string; err?: string }>({});
+  const [notice, setNotice] = useState<{ okKey?: TranslationKey; err?: string }>({});
   const [modal, setModal] = useState<ModalState>(null);
-  const [draftText, setDraftText] = useState("");
-  const [draftError, setDraftError] = useState("");
+  const [modalErr, setModalErr] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ text: "", err: "" });
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     const res = await up.userPreferencesApi.get();
     setLoading(false);
     if (res.success && res.data) {
       setPayload(res.data);
-      setNotice((prev) => ({ ok: prev.ok }));
-    } else if (!res.success) setNotice({ err: res.error ?? "Request failed" });
+      setNotice((prev) => ({ okKey: prev.okKey }));
+      return true;
+    }
+    setNotice({ err: res.error ?? "" });
+    return false;
   }, []);
 
   useEffect(() => {
@@ -265,66 +283,61 @@ export function PreferencesView() {
 
   async function runAction(
     request: () => Promise<{ success: boolean; error?: string }>,
-    doneKey: TranslationKey
+    doneKey: TranslationKey,
+    inModal = false
   ): Promise<boolean> {
     setBusy(true);
-    setNotice({});
+    if (inModal) setModalErr(null);
+    else setNotice({});
     const res = await request();
     if (!res.success) {
       setBusy(false);
-      setNotice({ err: res.error ?? "Request failed" });
+      if (inModal) setModalErr(res.error ?? "");
+      else setNotice({ err: res.error ?? "" });
       return false;
     }
-    await load();
+    const reloaded = await load();
     setBusy(false);
-    setNotice({ ok: t(doneKey) });
+    if (reloaded) setNotice({ okKey: doneKey });
     return true;
   }
 
+  const openModal = (next: ModalState, text = "") => {
+    setModal(next);
+    setModalErr(null);
+    setDraft({ text, err: "" });
+  };
+  const closeModal = () => openModal(null);
+  const openAdd = () => openModal({ kind: "add" });
+
   function handleCardAction(action: CardAction, item: up.UserPreferenceItem) {
-    if (action === "evidence" || action === "delete") setModal({ kind: action, item });
-    else if (action === "edit") {
-      setModal({ kind: "edit", item });
-      setDraftText(item.text);
-      setDraftError("");
-    } else if (action === "confirm")
-      void runAction(() => up.userPreferencesApi.confirm(item.id), "up-status-confirmed");
-    else if (action === "retire")
-      void runAction(() => up.userPreferencesApi.retire(item.id), "up-status-retired");
-    else void runAction(() => up.userPreferencesApi.restore(item.id), "up-status-restored");
+    if (action === "evidence" || action === "delete") openModal({ kind: action, item });
+    else if (action === "edit") openModal({ kind: "edit", item }, item.text);
+    else void runAction(() => INLINE_ACTIONS[action][0](item.id), INLINE_ACTIONS[action][1]);
   }
 
   async function submitForm(event?: FormEvent) {
     event?.preventDefault();
     if (!modal || modal.kind === "delete" || modal.kind === "evidence") return;
-    const validated = up.validatePreferenceDraft(draftText);
-    if (!validated) {
-      setDraftError(t("up-error-invalid-text"));
-      return;
-    }
-    setDraftError("");
-    const ok =
+    const validated = up.validatePreferenceDraft(draft.text);
+    if (!validated) return setDraft((prev) => ({ ...prev, err: t("up-error-invalid-text") }));
+    setDraft((prev) => ({ ...prev, err: "" }));
+    const req =
       modal.kind === "add"
-        ? await runAction(() => up.userPreferencesApi.add(validated), "up-status-added")
-        : await runAction(
-            () => up.userPreferencesApi.edit(modal.item.id, validated),
-            "up-status-updated"
-          );
-    if (ok) setModal(null);
+        ? () => up.userPreferencesApi.add(validated)
+        : () => up.userPreferencesApi.edit(modal.item.id, validated);
+    const done = modal.kind === "add" ? "up-status-added" : "up-status-updated";
+    if (await runAction(req, done, true)) closeModal();
   }
 
-  const closeModal = () => setModal(null);
-  const openAdd = () => {
-    setModal({ kind: "add" });
-    setDraftText("");
-    setDraftError("");
-  };
   const openSettings = () => navigate(`${ROUTES.settings}#settings-section-user-preferences`);
   const confirmDelete = () =>
     modal?.kind === "delete" &&
-    void runAction(() => up.userPreferencesApi.remove(modal.item.id), "up-status-deleted").then(
-      (ok) => ok && closeModal()
-    );
+    void runAction(
+      () => up.userPreferencesApi.remove(modal.item.id),
+      "up-status-deleted",
+      true
+    ).then((ok) => ok && closeModal());
 
   const headerActions = [
     ["default", "up-btn-add", Plus, busy, openAdd],
@@ -333,14 +346,7 @@ export function PreferencesView() {
   ] as const;
 
   const items = payload?.items ?? [];
-  const dialogTitleKey: TranslationKey =
-    modal?.kind === "evidence"
-      ? "up-evidence-title"
-      : modal?.kind === "delete"
-        ? "up-dialog-delete-title"
-        : modal?.kind === "add"
-          ? "up-dialog-add-title"
-          : "up-dialog-edit-title";
+  const dialogTitleKey = modal ? up.PREFERENCE_DIALOG_TITLES[modal.kind] : "up-dialog-edit-title";
 
   return (
     <div className="space-y-8">
@@ -377,28 +383,23 @@ export function PreferencesView() {
             ) : null}
           </div>
         ) : null}
-        {busy ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader className="size-4 animate-spin" aria-hidden="true" />
-            {t("up-saving")}
-          </p>
-        ) : notice.ok ? (
+        {busy && !modal ? (
+          <SavingLine>{t("up-saving")}</SavingLine>
+        ) : notice.okKey ? (
           <p role="status" className="text-sm">
-            {notice.ok}
+            {t(notice.okKey)}
           </p>
         ) : null}
-        {notice.err ? (
-          <p role="alert" className="text-sm text-destructive-label">
-            {notice.err}
-          </p>
+        {notice.err !== undefined ? (
+          <AlertLine>{notice.err || t("up-error-request-failed")}</AlertLine>
         ) : null}
       </div>
 
       {loading && !payload ? (
         <div className="py-8 text-center text-sm text-muted-foreground">{t("up-loading")}</div>
-      ) : (
+      ) : payload ? (
         <div className="grid gap-8">
-          {SECTIONS.map(([id, state, titleKey, emptyKey]) => {
+          {up.PREFERENCE_SECTIONS.map(([id, state, titleKey, emptyKey]) => {
             const list = items.filter((entry) => entry.state === state);
             return (
               <section key={id} id={id} className="scroll-mt-4 space-y-3">
@@ -421,9 +422,9 @@ export function PreferencesView() {
             );
           })}
         </div>
-      )}
+      ) : null}
 
-      <D.Dialog open={modal !== null} onOpenChange={(open) => !open && closeModal()}>
+      <D.Dialog open={modal !== null} onOpenChange={(open) => !open && !busy && closeModal()}>
         <D.DialogContent className="sm:max-w-lg">
           <D.DialogHeader>
             <D.DialogTitle>{t(dialogTitleKey)}</D.DialogTitle>
@@ -445,25 +446,25 @@ export function PreferencesView() {
                   <Textarea
                     id="preference-rule-text"
                     rows={3}
-                    value={draftText}
+                    value={draft.text}
                     maxLength={up.MAX_PREFERENCE_TEXT_LENGTH + 20}
                     placeholder={t("up-field-placeholder")}
                     disabled={busy}
-                    aria-invalid={Boolean(draftError)}
+                    aria-invalid={Boolean(draft.err)}
                     onChange={(e) => {
-                      setDraftText(e.target.value);
-                      if (draftError) setDraftError("");
+                      setDraft({ text: e.target.value, err: "" });
+                      if (modalErr !== null) setModalErr(null);
                     }}
                   />
-                  {draftError ? (
-                    <p role="alert" className="text-xs text-destructive-label">
-                      {draftError}
-                    </p>
-                  ) : null}
+                  {draft.err ? <AlertLine small>{draft.err}</AlertLine> : null}
                 </div>
               )}
+              {modalErr !== null ? (
+                <AlertLine>{modalErr || t("up-error-request-failed")}</AlertLine>
+              ) : null}
+              {busy ? <SavingLine>{t("up-saving")}</SavingLine> : null}
               <D.DialogFooter>
-                <Button type="button" variant="outline" onClick={closeModal}>
+                <Button type="button" variant="outline" disabled={busy} onClick={closeModal}>
                   {t("btn-cancel")}
                 </Button>
                 <Button
@@ -491,4 +492,6 @@ export const PreferencesViewOwnComponents = [
   EvidenceBody,
   HueBadge,
   RuleBox,
+  SavingLine,
+  AlertLine,
 ];

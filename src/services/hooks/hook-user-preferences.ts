@@ -1,6 +1,7 @@
 import type { ModelPort } from "../../core/profile-analysis.js";
 import type { MemoryHost } from "../../shared/hosts.js";
 import { ensureSessionBaseline, recordSessionBaseline } from "../user-preferences/changed-files.js";
+import { createExternalPreferenceModel } from "../user-preferences/external-model.js";
 import {
   readPreferenceInjection,
   resolveContextPreferenceInjection,
@@ -18,49 +19,12 @@ import {
 import { effectiveUserPreferencesSettings } from "../user-preferences/settings.js";
 import { getHookRuntime, type HookConfig } from "./hook-runtime.js";
 
+export { createExternalPreferenceModel };
+
 /**
  * Shared user-preferences helpers for context-based hook hosts (D5, D7, D9).
  * Accepts `MemoryHost` everywhere without host-name comparisons or `CONFIG` imports.
  */
-
-const DEFAULT_PREFERENCE_MODEL_TIMEOUT_MS = 30_000;
-
-const PREFERENCE_LEARNING_TOOL = {
-  type: "function" as const,
-  function: {
-    name: "record_user_preferences",
-    description:
-      "Record standing developer preference updates extracted from the developer messages",
-    parameters: {
-      type: "object" as const,
-      properties: {
-        items: {
-          type: "array",
-          description:
-            "At most 20 updates; each object must set exactly one of supports, contradicts, or new",
-          items: {
-            type: "object",
-            properties: {
-              supports: {
-                type: "string",
-                description: "Id of a known live item supported by the messages",
-              },
-              contradicts: {
-                type: "string",
-                description: "Id of a known live item explicitly contradicted",
-              },
-              new: {
-                type: "string",
-                description: "One short imperative preference sentence (1 to 200 characters)",
-              },
-            },
-          },
-        },
-      },
-      required: ["items"],
-    },
-  },
-};
 
 export function resolveHookPreferencesPaths(
   config?: Pick<HookConfig, "storagePath" | "skillStoragePath">
@@ -184,69 +148,6 @@ export function readHookSubagentPreferenceBlock(
 /** Combine non-empty context blocks in order, keeping `<user-preferences>` first. */
 export function joinContextBlocks(...blocks: Array<string | null | undefined>): string {
   return blocks.filter((block): block is string => Boolean(block)).join("\n");
-}
-
-function serialiseToolPreferenceData(data: unknown): string {
-  if (typeof data === "string") return data;
-  if (data && typeof data === "object" && !Array.isArray(data)) {
-    const raw = data as Record<string, unknown>;
-    if (Array.isArray(raw.items)) {
-      const items = raw.items.map((entry) => {
-        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
-        return Object.fromEntries(
-          Object.entries(entry as Record<string, unknown>).filter(
-            ([, value]) => value !== null && value !== undefined
-          )
-        );
-      });
-      return JSON.stringify({ ...raw, items });
-    }
-  }
-  return JSON.stringify(data);
-}
-
-/** Build an external-API `ModelPort` for preference learning on hook hosts. */
-export function createExternalPreferenceModel(config: HookConfig): ModelPort {
-  const timeoutMs = config.autoCaptureIterationTimeout ?? DEFAULT_PREFERENCE_MODEL_TIMEOUT_MS;
-  return {
-    provider: config.memoryProvider,
-    modelId: config.memoryModel ?? "",
-    limitsOwnCalls: true,
-    async complete(systemPrompt: string, userPrompt: string): Promise<string> {
-      const [{ AIProviderFactory }, { buildMemoryProviderConfig }, { aiSessionManager }] =
-        await Promise.all([
-          import("../ai/ai-provider-factory.js"),
-          import("../ai/provider-config.js"),
-          import("../storage/ai-sessions.js"),
-        ]);
-      const provider = AIProviderFactory.createProvider(
-        config.memoryProvider as Parameters<typeof AIProviderFactory.createProvider>[0],
-        buildMemoryProviderConfig(config, {
-          maxIterations: 2,
-          iterationTimeout: timeoutMs,
-        })
-      );
-      const sessionId = `user_prefs_${crypto.randomUUID()}`;
-      try {
-        const result = await provider.executeToolCall(
-          [systemPrompt, "Call the record_user_preferences tool with your JSON items result."]
-            .filter(Boolean)
-            .join("\n\n"),
-          userPrompt,
-          PREFERENCE_LEARNING_TOOL,
-          sessionId
-        );
-        if (!result.success || !result.data) {
-          throw new Error(result.error ?? "External preference model call failed");
-        }
-        return serialiseToolPreferenceData(result.data);
-      } finally {
-        await aiSessionManager
-          .deleteSession(sessionId, config.memoryProvider as never)
-          .catch(() => undefined);
-      }
-    },
-  };
 }
 
 export interface LearnHookPreferencesInput {

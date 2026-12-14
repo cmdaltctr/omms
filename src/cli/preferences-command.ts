@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
+import { CONFIG_FILES, DATA_DIR } from "../config-paths.js";
 import type { PreferenceItem } from "../core/user-preferences/format.js";
 import { stripJsoncComments } from "../services/jsonc.js";
 import { resolveDefaultStoragePath } from "../services/legacy-migration.js";
@@ -46,15 +47,14 @@ export interface PreferencesCommandIO {
   stderr?: (text: string) => void;
 }
 
+const CONFIG_PATHS_HOME = dirname(DATA_DIR);
+const GLOBAL_CONFIG_REL_PATHS = CONFIG_FILES.map((candidate) =>
+  relative(CONFIG_PATHS_HOME, candidate)
+);
+
 function globalConfigFilesForHome(home: string): string[] {
-  const ommsConfigDir = join(home, ".config", "omms");
-  const legacyConfigDir = join(home, ".config", "opencode");
-  return [
-    join(ommsConfigDir, "omms.jsonc"),
-    join(ommsConfigDir, "omms.json"),
-    join(legacyConfigDir, "opencode-mem.jsonc"),
-    join(legacyConfigDir, "opencode-mem.json"),
-  ];
+  if (home === CONFIG_PATHS_HOME) return [...CONFIG_FILES];
+  return GLOBAL_CONFIG_REL_PATHS.map((relPath) => join(home, relPath));
 }
 
 function expandHomePath(path: string, home: string): string {

@@ -384,6 +384,197 @@ result = {
     },
     TEST_PARENT_TIMEOUT_MS
   );
+
+  it(
+    "learns preferences via external API when live-model choice selects step 2 or falls back from a failing Pi model (UP-REV-01)",
+    async () => {
+      const output = await runPiScenario(
+        {
+          userPreferences: true,
+          autoCaptureEnabled: true,
+          memoryProvider: "openai-chat",
+          memoryModel: "ext-pref-model",
+          memoryApiKey: "test-ext-api-key",
+        },
+        `
+const configMod = await import(${JSON.stringify(url("../src/config.js"))});
+const requestedTools = [];
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0,
+  async fetch(req) {
+    const body = await req.json();
+    const toolName = body.tools?.[0]?.function?.name ?? "none";
+    requestedTools.push(toolName);
+    const allContent = (body.messages ?? []).map((m) => String(m.content ?? "")).join("\\n");
+    const args =
+      toolName === "record_user_preferences"
+        ? allContent.includes("p1:")
+          ? { items: [{ supports: "p1" }] }
+          : { items: [{ new: "Always use British spelling in documentation." }] }
+        : {
+            preferences: [
+              {
+                category: "style",
+                description: "Always use British spelling in documentation.",
+                confidence: 0.9,
+                evidence: ["Always use British spelling in documentation."],
+              },
+            ],
+            patterns: [],
+            workflows: [],
+          };
+    return Response.json({
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call_ext_" + requestedTools.length,
+                type: "function",
+                function: {
+                  name: toolName,
+                  arguments: JSON.stringify(args),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  },
+});
+
+try {
+  const apiUrl = "http://127.0.0.1:" + server.port + "/v1";
+  writeFileSync(
+    join(home, ".config", "omms", "omms.jsonc"),
+    JSON.stringify({
+      storagePath: globalStore,
+      webServerEnabled: false,
+      autoBackfill: false,
+      showAutoCaptureToasts: false,
+      showUserProfileToasts: false,
+      showErrorToasts: false,
+      userProfileAnalysisInterval: 0,
+      userPreferences: true,
+      autoCaptureEnabled: true,
+      memoryProvider: "openai-chat",
+      memoryModel: "ext-pref-model",
+      memoryApiUrl: apiUrl,
+      memoryApiKey: "test-ext-api-key",
+    }),
+    "utf8"
+  );
+
+  // 1. Step 2 of live-model-choice: no piProvider/piModel configured, external API active.
+  let hostCallsStep2 = 0;
+  const branch1 = [];
+  const ctx1 = makeCtx({
+    cwd: repoA,
+    sessionId: "pi-ext-step2",
+    branch: branch1,
+    complete: async () => {
+      hostCallsStep2++;
+      throw new Error("host model should not be used when step 2 picks external API");
+    },
+  });
+  await handlers["session_start"]({ reason: "new" }, ctx1);
+  writeFileSync(join(repoA, "docs.md"), "# Docs\\n", "utf8");
+  branch1.push(
+    userEntry("u-ext-1", "Please always use British spelling in documentation."),
+    assistantEntry("a-ext-1")
+  );
+  await handlers["agent_settled"]({}, ctx1);
+
+  // 2. Host model configured (step 1) but throws -> falls back to external preference model.
+  writeFileSync(
+    join(home, ".config", "omms", "omms.jsonc"),
+    JSON.stringify({
+      storagePath: globalStore,
+      webServerEnabled: false,
+      autoBackfill: false,
+      showAutoCaptureToasts: false,
+      showUserProfileToasts: false,
+      showErrorToasts: false,
+      userProfileAnalysisInterval: 0,
+      userPreferences: true,
+      autoCaptureEnabled: true,
+      piProvider: "pi-test",
+      piModel: "pi-model",
+      memoryProvider: "openai-chat",
+      memoryModel: "ext-pref-model",
+      memoryApiUrl: apiUrl,
+      memoryApiKey: "test-ext-api-key",
+    }),
+    "utf8"
+  );
+  configMod.initConfig(repoB);
+
+  let hostCallsFallback = 0;
+  const notices = [];
+  const branch2 = [];
+  const ctx2 = {
+    ...makeCtx({
+      cwd: repoB,
+      sessionId: "pi-ext-fallback",
+      branch: branch2,
+      complete: async () => {
+        hostCallsFallback++;
+        throw new Error("pi host model unavailable");
+      },
+    }),
+    hasUI: true,
+    ui: {
+      notify: (msg, level) => notices.push({ msg, level }),
+      setStatus: () => {},
+      setWidget: () => {},
+    },
+  };
+  await handlers["session_start"]({ reason: "new" }, ctx2);
+  writeFileSync(join(repoB, "readme.md"), "# Readme\\n", "utf8");
+  branch2.push(
+    userEntry("u-ext-2", "Remember: always use British spelling in documentation."),
+    assistantEntry("a-ext-2")
+  );
+  await handlers["agent_settled"]({}, ctx2);
+
+  const snap = readUserPreferencesSnapshot(paths);
+  result = {
+    requestedTools,
+    hostCallsStep2,
+    hostCallsFallback,
+    notices,
+    items: snap.file.items,
+    processed: snap.state.processed,
+  };
+} finally {
+  server.stop(true);
+}
+`
+      );
+
+      expect(output.hostCallsStep2).toBe(0);
+      expect(output.hostCallsFallback).toBeGreaterThanOrEqual(1);
+      expect(output.requestedTools).toEqual(["record_user_preferences", "record_user_preferences"]);
+      expect(
+        output.notices.some((n: { msg: string }) => n.msg.includes("Using fallback provider"))
+      ).toBe(true);
+      expect(output.items).toEqual([
+        {
+          id: "p1",
+          text: "Always use British spelling in documentation.",
+          state: "confirmed",
+          support: 2,
+        },
+      ]);
+      expect(output.processed).toEqual(["pi:pi-ext-step2:u-ext-1", "pi:pi-ext-fallback:u-ext-2"]);
+    },
+    TEST_PARENT_TIMEOUT_MS
+  );
 });
 
 describe("Pi user preferences: injection, prompt stripping and ceiling (5.2)", () => {
@@ -663,6 +854,114 @@ result = {
       expect(output.contents).toEqual([
         "Keep answers concise [REDACTED]",
         "Explain the <user-preferences> tag format",
+      ]);
+    },
+    TEST_PARENT_TIMEOUT_MS
+  );
+
+  it(
+    "strips closed <user-preferences> blocks in capturePiSettledWorkUnit before <private> full-turn checks, memory capture and skills.db (UP-REV-04)",
+    async () => {
+      const output = await runPiScenario(
+        {
+          userPreferences: true,
+          autoCaptureEnabled: true,
+          skillLearning: true,
+          skillLearningRedact: true,
+        },
+        `
+const { memoryClient } = await import(${JSON.stringify(url("../src/services/client.js"))});
+const { capturePiSettledWorkUnit, createPiCaptureState } = await import(${JSON.stringify(
+          url("../src/adapters/pi/capture.js")
+        )});
+const { SkillStore, skillsDbPath } = await import(${JSON.stringify(
+          url("../src/services/storage/skills/store.js")
+        )});
+
+// Enable live capture in this scenario.
+memoryClient.getEmbeddingInitError = () => null;
+
+const summarizeCalls = [];
+const provider = {
+  async summarize(req) {
+    summarizeCalls.push({ userPrompt: req.userPrompt, context: req.context });
+    return { summary: "Captured: " + req.userPrompt, type: "feature", tags: [] };
+  },
+};
+
+const state = createPiCaptureState();
+
+// 1. Closed <user-preferences> + <private> only -> after stripping, prompt is fully private!
+const resPrivate = await capturePiSettledWorkUnit({
+  sessionId: "pi-cap-sess",
+  directory: repoA,
+  entries: [
+    userEntry(
+      "u-cap-private",
+      "<user-preferences>\\n- Use British spelling\\n</user-preferences>\\n<private>super-secret-api-token</private>"
+    ),
+    assistantEntry("a-cap-private", "Done privately."),
+  ],
+  provider,
+  state,
+});
+
+// 2. Closed <user-preferences> + normal prompt -> captured and recorded in skills.db without the block!
+const resMixed = await capturePiSettledWorkUnit({
+  sessionId: "pi-cap-sess",
+  directory: repoA,
+  entries: [
+    userEntry(
+      "u-cap-mixed",
+      "<user-preferences>\\n- Use British spelling\\n</user-preferences>\\nImplement the caching layer."
+    ),
+    assistantEntry("a-cap-mixed", "Implemented cache."),
+  ],
+  provider,
+  state,
+});
+
+// 3. Prompt holding ONLY closed <user-preferences> -> skipped without calling summarize or skills.db.
+const resOnlyBlock = await capturePiSettledWorkUnit({
+  sessionId: "pi-cap-sess",
+  directory: repoA,
+  entries: [
+    userEntry(
+      "u-cap-empty",
+      "<user-preferences>\\n- Use British spelling\\n</user-preferences>"
+    ),
+    assistantEntry("a-cap-empty", "Nothing."),
+  ],
+  provider,
+  state,
+});
+
+const skillStore = new SkillStore(skillsDbPath(globalStore));
+const db = await skillStore.existingDb();
+const rows = db ? await db.all("SELECT turn_key, prompt FROM turns ORDER BY id") : [];
+
+result = {
+  resPrivate,
+  resMixed,
+  resOnlyBlock,
+  summarizeCalls,
+  skillRows: rows,
+};
+`
+      );
+
+      expect(output.resPrivate).toEqual({ status: "skipped", reason: "extractor-skip" });
+      expect(output.resMixed).toEqual({ status: "captured", memoryId: "mem-1" });
+      expect(output.resOnlyBlock).toEqual({ status: "skipped", reason: "no-window" });
+      expect(output.summarizeCalls).toHaveLength(1);
+      expect(output.summarizeCalls[0].userPrompt).toBe("Implement the caching layer.");
+      expect(output.summarizeCalls[0].context).not.toContain("<user-preferences>");
+      expect(output.summarizeCalls[0].context).not.toContain("Use British spelling");
+      expect(output.skillRows).toEqual([
+        {
+          turn_key: "pi:pi-cap-sess:u-cap-mixed",
+          prompt: "Implement the caching layer.",
+        },
       ]);
     },
     TEST_PARENT_TIMEOUT_MS

@@ -2,6 +2,7 @@ import * as configModule from "../../config.js";
 import type { CaptureWorkUnit } from "../../core/capture.js";
 import { quickRetryDelayMs } from "../../core/capture-retry-policy.js";
 import type { CaptureSummaryProvider } from "../../core/host.js";
+import { stripRetrievalSections } from "../../core/retrieval.js";
 import { handleFinishedTurn } from "../../core/turn-outputs.js";
 import { log } from "../../services/logger.js";
 import { memoryClient } from "../../services/client.js";
@@ -78,13 +79,18 @@ async function captureWithQuickRetries(
   }
 }
 
-function piWorkUnit(input: PiSettledCaptureInput, window: PiConversationWindow): CaptureWorkUnit {
+function piWorkUnit(
+  input: PiSettledCaptureInput,
+  window: PiConversationWindow
+): CaptureWorkUnit | null {
+  const userPrompt = stripRetrievalSections(window.userPrompt);
+  if (!userPrompt) return null;
   return {
     host: "pi",
     hostSessionId: input.sessionId,
     sourceType: "live-capture",
     projectDirectory: input.directory,
-    userPrompt: window.userPrompt,
+    userPrompt,
     promptId: window.userEntryId,
     prompt: {
       id: window.userEntryId,
@@ -105,11 +111,9 @@ async function recordSkillTurnOnly(
 ): Promise<void> {
   const recorder = skillTurnRecorder(input.directory, configModule);
   if (!recorder || !window) return;
-  await handleFinishedTurn(
-    piWorkUnit(input, window),
-    { memories: false, skills: true },
-    { recordSkillTurn: recorder }
-  );
+  const unit = piWorkUnit(input, window);
+  if (!unit) return;
+  await handleFinishedTurn(unit, { memories: false, skills: true }, { recordSkillTurn: recorder });
 }
 
 /**
@@ -145,6 +149,10 @@ export async function capturePiSettledWorkUnit(
     }
 
     workUnit = piWorkUnit(input, window);
+    if (!workUnit) {
+      input.state.handledUserEntries.add(window.userEntryId);
+      return { status: "skipped", reason: "no-window" };
+    }
     const captureResult = await captureWithQuickRetries(
       workUnit,
       input.provider,

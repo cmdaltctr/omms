@@ -8,6 +8,7 @@ import {
 } from "../../services/ai/live-model-choice.js";
 import { log } from "../../services/logger.js";
 import { OPENCODE_PROFILE_CLEANUP_TIMEOUT_MS } from "../../services/request-timeouts.js";
+import { createExternalPreferenceModel } from "../../services/user-preferences/external-model.js";
 import { registerHostProfileModel } from "../../services/user-profile/profile-model.js";
 import type { OpencodeModelRef } from "./opencode-import-models.js";
 import { loadOpencodeProvider } from "./opencode-provider-loader.js";
@@ -87,6 +88,7 @@ async function structuredOutput<T>(
 
 /** The limit on one learning call, as the OpenCode loop had before the shared pass. */
 export const OPENCODE_PROFILE_LEARNING_TIMEOUT_MS = 120_000;
+const DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS = 30_000;
 
 /** OpenCode's host model for a learning pass: structured output with the 120 s limit. */
 function opencodeLearningPort(hostModel: OpencodeModelRef): ModelPort {
@@ -130,6 +132,28 @@ export function createOpencodeLearningModel(
     hostModel ? opencodeLearningPort(hostModel) : null,
     external,
     notify
+  );
+}
+
+/**
+ * The model of an OpenCode preference-learning step: OpenCode's host model with
+ * the external preference model (`record_user_preferences`) behind it when
+ * configured, or the external preference model directly when live-model choice
+ * selects the external API. Null when neither exists.
+ */
+export function createOpencodePreferenceModel(
+  notify?: (notice: ProfileLearningNotice) => void | Promise<void>
+): ModelPort | null {
+  const hostModel = resolveOpencodeHostModel(CONFIG);
+  const external = isExternalModelReady(CONFIG) ? createExternalPreferenceModel(CONFIG) : null;
+  return withExternalFallback(
+    "opencode",
+    hostModel ? opencodeLearningPort(hostModel) : null,
+    external,
+    notify,
+    {
+      attemptTimeoutMs: CONFIG.autoCaptureIterationTimeout ?? DEFAULT_PREFERENCE_ATTEMPT_TIMEOUT_MS,
+    }
   );
 }
 
