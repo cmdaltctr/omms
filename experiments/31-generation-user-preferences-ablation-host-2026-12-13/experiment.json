@@ -5,9 +5,9 @@
   "date": "2026-12-13",
   "category": "generation",
   "size": "Standard",
-  "status": "PLANNED",
+  "status": "MEASURED",
   "superseded_by": null,
-  "finding": "Pending evaluation.",
+  "finding": "Across 360 runs (360/360 ok, 82.8% SWE-bench) and 9,840 ED3 replay calls, concurrent P_ref replicated Exp 29 P (-0.125) and beat unconditional shipped profile U_always by -2.958 (6/6, dz=-5.11); 1-session P_c1 sped Block 1 (-1.958) but leaked one-off distractors on 80% to 100% of downstream tasks vs 0% in P_ref; ED3 full eliminated Turn 1 false retirements (0/1,820) vs strip_only (10/1,820) at the cost of cue-free indirect reversals (0/60 vs 60/60); and on Claude Code 2.1.346 --bare, P_cc beat L_cc by -4.208 (6/6, 0.000 B3 violations, dz=-4.91).",
   "purpose": "optimisation",
   "refs": { "adrs": [], "changes": ["add-persona-study-experiment"], "tasks": [] }
 }
