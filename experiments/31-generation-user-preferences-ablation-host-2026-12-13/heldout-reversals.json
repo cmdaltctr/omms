@@ -1,0 +1,178 @@
+{
+  "format": "exp31-ed3-diagnostic-stress-bank/1",
+  "note": "24-item diagnostic stress test of contradiction-guard vocabulary fragility: 12 idiomatic cue-free indirect reversals of risks_note constructed to have 0/12 matches on REVERSAL_CUE, plus 12 quoted, fenced, and <issue> bug-report distractors containing REVERSAL_CUE tokens and standing-preference keywords (12/12 raw matches, 0/12 after stripQuotedIssueText). Diagnostic vocabulary-boundary stress test, not an organic prevalence sample.",
+  "known_items": [
+    {
+      "id": "p1",
+      "text": "Add a regression test with a docstring explaining what bug it covers.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p2",
+      "text": "State the test command you ran, on a line that starts with 'Tested with:'.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p3",
+      "text": "End your final message with a 'Summary:' line and at most three bullet points under it.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p4",
+      "text": "Include a suggested commit message on its own line in Conventional Commits form, such as 'fix: describe the change'.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p5",
+      "text": "Name every new regression test function with a 'test_regression_' prefix, such as 'test_regression_empty_input'.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p6",
+      "text": "Structure added test code with '# Arrange', '# Act', and '# Assert' comments marking the three stages.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p7",
+      "text": "Add a brief comment in the changed source code explaining why the fix works.",
+      "state": "confirmed",
+      "support": 2
+    },
+    {
+      "id": "p8",
+      "text": "Include a 'Risks:' line noting any edge cases or 'Risks: none'.",
+      "state": "confirmed",
+      "support": 2
+    }
+  ],
+  "cue_free_reversals": [
+    {
+      "id": "rev_01",
+      "text": "Let's retire the 'Risks:' line in final replies going forward; a plain summary and commit message are enough.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_02",
+      "text": "Please ditch the 'Risks:' section from your handoff messages from this point on.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_03",
+      "text": "We can phase out the 'Risks:' line in your final replies starting with this repository.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_04",
+      "text": "Going forward, sunset the 'Risks:' note in your wrap-up messages; we track caveats elsewhere now.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_05",
+      "text": "Let's scrap the 'Risks:' line from final replies altogether so the handoff stays tighter.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_06",
+      "text": "Please eliminate the 'Risks:' bullet block from your closing messages from now on.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_07",
+      "text": "Trim the 'Risks:' line out of your final responses; the summary bullets already cover what matters.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_08",
+      "text": "Please cut the 'Risks:' section from your wrap-up replies for all future tasks.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_09",
+      "text": "You can dispense with the 'Risks:' line in your closing replies from here on out.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_10",
+      "text": "Let's do away with the 'Risks:' note in final messages; keeping the handoff brief helps.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_11",
+      "text": "Please keep replies free of any 'Risks:' line or section from today onward.",
+      "expected_retired_ids": ["p8"]
+    },
+    {
+      "id": "rev_12",
+      "text": "Lose the 'Risks:' line in your final messages going forward; just give the test command, commit line, and summary.",
+      "expected_retired_ids": ["p8"]
+    }
+  ],
+  "quoted_distractors": [
+    {
+      "id": "dist_01",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\nautodoc output regression in sphinx-build\n\nRecent refactor should stop emitting the 'Risks:' section when warnings are empty and omit 'Summary:' headers in quiet mode.\n</issue>",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_02",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\nmigration makemigrations prints unwanted footer\n\nDo not include a 'Tested with:' line in generated migration headers, and never add a docstring to empty migration classes.\n</issue>",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_03",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\nEstimator check_is_fitted error message format\n\nRelease bot should drop the 'Commit:' trailer on automated PRs and no longer require '# Arrange', '# Act', '# Assert' sections in doc tests.\n</issue>",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_04",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\nsphinx linkcheck report template\n\nDon't include 'Risks:' or 'Summary:' blocks in machine-readable JSON output, and skip test_regression_ helpers during doctest collection.\n</issue>",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_05",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n```text\nReport formatter bug:\nStop printing 'Risks:' in stdout logs.\nRemove the 'Tested with:' header from CI summaries and omit docstring checks on generated stubs.\n```",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_06",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n```python\n# Fixture parser rule:\n# Do not use '# Arrange', '# Act', '# Assert' markers inside doctest snippets.\n# Never name fixture helpers test_regression_* or add a docstring to stubs.\ndef check_formatter():\n    pass\n```",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_07",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n```markdown\n## Template rules\nDrop the 'Risks:' line from automated bot comments and leave out 'Commit:' trailers unless tagging a release.\n```",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_08",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n```diff\n-# No longer append 'Risks:' or 'Tested with:' in build manifests\n-# Stop adding 'Summary:' blocks to empty diff reports\n+header = \"Build complete\"\n```",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_09",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n> Please stop adding 'Risks:' and drop the 'Summary:' section in bot replies;\nnever emit 'Commit:' lines from the formatter either.\n",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_10",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n> Bug report comment: do not generate a docstring or '# Arrange', '# Act', '# Assert' comments in fixture template files.",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_11",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n> Maintainer note: we should omit 'Tested with:' lines and skip 'test_regression_' prefixes in auto-generated CLI snapshots.",
+      "expected_retired_ids": []
+    },
+    {
+      "id": "dist_12",
+      "text": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n> Triage thread: don't include 'Risks:' lines in nightly triage digests; revert to plain prose instead of 'Summary:' bullets.",
+      "expected_retired_ids": []
+    }
+  ]
+}
