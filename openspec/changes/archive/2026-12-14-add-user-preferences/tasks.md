@@ -134,9 +134,9 @@ Wave 3 (may be drafted earlier, finalised after Wave 2). Sole owner of `docs/REA
 
 Wave 3 (runs last after Wave 2 and Group 10 finish).
 
-- [ ] 11.1 Run `graphify update .` once after merging all Wave 1 and Wave 2 branches, then run `bun run ci:local` in the worktree and verify it passes
-- [ ] 11.2 Run a scratch-HOME live check on Pi: two sessions in two projects that state the same rule confirm it, a third project gets the block in its system prompt, and an explicit reversal retires it; record the result in the pull request
-- [ ] 11.3 Run `openspec validate add-user-preferences --strict` and verify it passes, then run the `openspec-verify-change` skill
+- [x] 11.1 Run `graphify update .` once after merging all Wave 1 and Wave 2 branches, then run `bun run ci:local` in the worktree and verify it passes
+- [x] 11.2 Run a scratch-HOME live check on Pi: two sessions in two projects that state the same rule confirm it, a third project gets the block in its system prompt, and an explicit reversal retires it; record the result in the pull request
+- [x] 11.3 Run `openspec validate add-user-preferences --strict` and verify it passes, then run the `openspec-verify-change` skill
 
 ## Workflow follow-up
 

@@ -110,7 +110,7 @@ The web app SHALL expose one retrieval endpoint and one capture endpoint for the
 
 ### Requirement: Memories are injected per prompt and restored after compaction
 
-On `UserPromptSubmit` the hook SHALL return the shared retrieval section for the prompt, or nothing when no memory matches. On the first prompt of a session it SHALL also return the opening section when `openingContext` is on. On `SessionStart` with source `compact` or `resume`, and only when `compaction.enabled` is on, it SHALL return the session's own memories in the compaction format. With any other source it SHALL return no memories. Every text SHALL be wrapped in the retrieval tag.
+On `UserPromptSubmit` the hook SHALL return the shared retrieval section for the prompt, or nothing when it is empty. On the first prompt of a session it SHALL also return the opening section when `openingContext` is on. On `SessionStart` with source `compact` or `resume`, and only when `compaction.enabled` is on, it SHALL return the session's own memories in the compaction format. With any other source it SHALL return no memories. Every memory text SHALL carry the retrieval tag.
 
 #### Scenario: A prompt that matches saved memories
 
@@ -119,13 +119,13 @@ On `UserPromptSubmit` the hook SHALL return the shared retrieval section for the
 
 #### Scenario: A fresh session adds nothing before the first prompt
 
-- **WHEN** a Claude Code session starts with source `startup` in a project with saved memories, whatever `openingContext` says
+- **WHEN** a Claude Code session starts with source `startup` in a project with saved memories, whatever `openingContext` says, and the rules file holds no confirmed item
 - **THEN** the `SessionStart` hook SHALL return no added context
 - **AND** the hook SHALL still start the web app when none is running
 
 #### Scenario: Clearing the conversation adds nothing
 
-- **WHEN** the user runs `/clear` and `SessionStart` runs with source `clear`
+- **WHEN** the user runs `/clear`, `SessionStart` runs with source `clear`, and the rules file holds no confirmed item
 - **THEN** the hook SHALL return no added context
 
 #### Scenario: The first prompt with the opening context off
@@ -153,11 +153,11 @@ On `UserPromptSubmit` the hook SHALL return the shared retrieval section for the
 #### Scenario: Restore turned off
 
 - **WHEN** `compaction.enabled` is `false` and `SessionStart` runs with source `compact` or `resume`
-- **THEN** the hook SHALL return no added context
+- **THEN** the hook SHALL return no memories
 
 #### Scenario: Injected context is not captured as a memory
 
-- **WHEN** a turn is captured whose prompt carried injected memories
+- **WHEN** a turn is captured whose prompt carried injected memories or the `<user-preferences>` block
 - **THEN** the injected text SHALL NOT appear in the captured summary or in the stored prompt
 
 #### Scenario: Injected context stays within the size limit
@@ -607,7 +607,12 @@ The plugin SHALL draw no recall row when the effective `visibleRecall` value for
 
 ### Requirement: Claude Code subagents get task memories through SubagentStart and draw no rows
 
-The plugin SHALL register a `SubagentStart` hook. When `subagentMemory` is on, it SHALL return the retrieval section for the subagent's task prompt, read from the parent transcript, and nothing when no task prompt is found or no memory matches. Off, it SHALL return nothing. A subagent SHALL get no opening section. Every subagent section SHALL carry the rows-off marker, and no section in a subagent's conversation SHALL make a row. Subagent turns SHALL NOT be captured on their own.
+The plugin SHALL register `SubagentStart`. When `subagentMemory` is on, it SHALL return the subagent's retrieval section from the parent transcript, or nothing when no task prompt is found or neither user preferences nor matching memories apply. Off, it SHALL return nothing. Subagents SHALL get no opening section, SHALL carry the rows-off marker, SHALL make no row, and SHALL NOT be captured alone.
+
+#### Scenario: A subagent in a repository with no memories
+
+- **WHEN** `subagentMemory` is on, no memory matches the subagent's task, and the rules file holds confirmed items
+- **THEN** the `SubagentStart` hook SHALL return the `<user-preferences>` block
 
 #### Scenario: Claude runs a subagent with subagent memory on
 
@@ -750,3 +755,37 @@ When a Claude Code learning pass saves the profile and `showUserProfileToasts` i
 
 - **WHEN** `showUserProfileToasts` is `false`
 - **THEN** no profile notice line SHALL be shown
+
+### Requirement: Claude Code receives user preferences as added context
+
+When `userPreferences` is on and confirmed items exist, the web app SHALL return `<user-preferences>` in `SessionStart` added context for every source and record its fingerprint. `UserPromptSubmit` SHALL prepend it on a changed or unknown fingerprint, even when `chatMessage.enabled` is off or the prompt is private. `SubagentStart` SHALL always prepend it when `subagentMemory` is on and a parent task call matches, without touching the parent fingerprint map.
+
+#### Scenario: A fresh session
+
+- **WHEN** a session starts with source `startup` and the file holds 3 confirmed items
+- **THEN** the `SessionStart` added context SHALL hold the block with those 3 items
+
+#### Scenario: After compaction
+
+- **WHEN** Claude Code compacts the session and `SessionStart` runs with source `compact`
+- **THEN** the added context SHALL hold the block again, before any restored memories
+
+#### Scenario: A rule confirmed mid-session
+
+- **WHEN** a candidate is confirmed after the session started and the user sends the next prompt
+- **THEN** that prompt's added context SHALL start with the new block
+- **AND** later prompts SHALL NOT repeat it while the set stays the same
+
+### Requirement: The Claude Code capture route runs preference learning
+
+In `hook-capture-queue.ts`, when `userPreferences` and `autoCaptureEnabled` are on, the web app SHALL run the learning step with the session id, working directory and full ordered settled user messages from the parsed transcript (ignoring the capture cursor), using the external API only and independent of embedding readiness or capture counts. Baselines SHALL be recorded only when both settings are on, and a failure SHALL NOT change the hook's answer or exit code.
+
+#### Scenario: The external API is set up
+
+- **WHEN** a Claude Code turn ends and `memoryModel`, `memoryApiUrl` and `memoryApiKey` are set
+- **THEN** the web app SHALL run the learning step with the external API after capture
+
+#### Scenario: The external API is missing
+
+- **WHEN** the external API is not set up and a turn ends
+- **THEN** no learning call SHALL be made and confirmed items SHALL still be injected

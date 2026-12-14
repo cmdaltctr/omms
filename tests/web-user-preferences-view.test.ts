@@ -86,6 +86,9 @@ describe("PreferencesView routing and translations (7.3)", () => {
       const prefViewUrl = pathToFileURL(
         join(rootDir, "web/src/lib/components/explorer/PreferencesView.tsx")
       ).href;
+      const keywordBadgeUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/explorer/KeywordBadge.tsx")
+      ).href;
       const profileViewUrl = pathToFileURL(
         join(rootDir, "web/src/lib/components/explorer/ProfileView.tsx")
       ).href;
@@ -107,6 +110,7 @@ import { installFetch, installReact, render, resetRender, settle, allText, byTyp
 installReact();
 
 const prefMod = await import(${JSON.stringify(prefViewUrl)});
+const { keywordHue } = await import(${JSON.stringify(keywordBadgeUrl)});
 const profileMod = await import(${JSON.stringify(profileViewUrl)});
 const { Button } = await import(${JSON.stringify(buttonUrl)});
 const { Badge } = await import(${JSON.stringify(badgeUrl)});
@@ -224,17 +228,60 @@ it("drives PreferencesView and ProfileView switcher", async () => {
   expect(badges.length).toBeGreaterThanOrEqual(3);
   expect(badges.every((b) => String(b.props.style?.["--category-hue"] ?? "").length > 0)).toBe(true);
 
-  // Open Evidence dialog for p1
+  const pillTree = render(h(PreferencesView), [...own, Badge]);
+  const badgeSpans = pillTree.filter((n) => n.type === "span" && n.props["data-slot"] === "badge");
+  for (const stateLabel of ["Confirmed", "Candidate", "Retired"] as const) {
+    const pill = badgeSpans.find((n) => text(n.props.children) === stateLabel)!;
+    expect(pill, stateLabel).toBeDefined();
+    expect(pill.props.style?.["--category-hue"]).toBe(String(keywordHue(stateLabel)));
+    expect(pill.props.className).toContain("bg-transparent");
+    expect(pill.props.className).toContain("border-current");
+    expect(pill.props.className).toContain("text-[oklch(0.42_0.13_var(--category-hue))]");
+    expect(pill.props.className).toContain("dark:text-[oklch(0.8_0.13_var(--category-hue))]");
+    expect(pill.props.className).not.toContain("text-foreground");
+    expect(pill.props.className).not.toContain("border-border");
+  }
+  expect(
+    new Set([keywordHue("Confirmed"), keywordHue("Candidate"), keywordHue("Retired")]).size
+  ).toBe(3);
+
+  const closedDialogTree = (nodes: any[]) => {
+    const dlg = byType(nodes, D.Dialog)[0]!;
+    expect(dlg.props.open).toBe(false);
+    return dlg.props.children ? render(dlg.props.children, own) : [];
+  };
+
+  // Open Evidence dialog for p1, then close it and check content stays stable during exit animation
   findBtn(tree, "Evidence (1)").props.onClick();
   tree = await settle(h(PreferencesView), own);
   const evText = allText(tree);
   expect(evText).toContain("sess-alpha");
   expect(evText).toContain("/Users/dev/repo-one");
   expect(evText).toContain("Use British spelling in docs");
+  byType(tree, D.Dialog)[0]!.props.onOpenChange(false);
+  tree = await settle(h(PreferencesView), own);
+  const evClosing = closedDialogTree(tree);
+  expect(text(byType(evClosing, D.DialogTitle)[0]!.props.children)).toBe("Preference evidence");
+  expect(allText(evClosing)).toContain("sess-alpha");
+  expect(byType(evClosing, Textarea)).toHaveLength(0);
 
-  // Add preference (multiline refused first, then single-line succeeds)
+  // Open Add dialog, type a draft, cancel -> content stays Add (with draft) during exit animation
   findBtn(tree, "Add preference").props.onClick();
   tree = await settle(h(PreferencesView), own);
+  byType(tree, Textarea)[0]!.props.onChange({ target: { value: "Draft while closing" } });
+  tree = await settle(h(PreferencesView), own);
+  findBtn(tree, "Cancel").props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  const addCancelClosing = closedDialogTree(tree);
+  expect(text(byType(addCancelClosing, D.DialogTitle)[0]!.props.children)).toBe(
+    "Add confirmed preference"
+  );
+  expect(byType(addCancelClosing, Textarea)[0]!.props.value).toBe("Draft while closing");
+
+  // Add preference (re-open resets draft; multiline refused first, then single-line succeeds)
+  findBtn(tree, "Add preference").props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  expect(byType(tree, Textarea)[0]!.props.value).toBe("");
   byType(tree, Textarea)[0]!.props.onChange({ target: { value: "Line 1\\nLine 2" } });
   tree = await settle(h(PreferencesView), own);
   const postCountBefore = calls.filter((c) => c.method === "POST").length;
@@ -246,6 +293,13 @@ it("drives PreferencesView and ProfileView switcher", async () => {
   tree = await settle(h(PreferencesView), own);
   await findBtn(tree, "Save").props.onClick({ preventDefault() {} });
   tree = await settle(h(PreferencesView), own);
+  const addSaveClosing = closedDialogTree(tree);
+  expect(text(byType(addSaveClosing, D.DialogTitle)[0]!.props.children)).toBe(
+    "Add confirmed preference"
+  );
+  expect(byType(addSaveClosing, Textarea)[0]!.props.value).toBe(
+    "Keep commit subjects under 72 chars"
+  );
 
   // Edit p1
   byType(tree, Button).find((n) => n.props["data-action"] === "edit-p1")!.props.onClick();
@@ -266,6 +320,13 @@ it("drives PreferencesView and ProfileView switcher", async () => {
   tree = await settle(h(PreferencesView), own);
   await byType(tree, Button).find((n) => n.props["data-action"] === "confirm-delete")!.props.onClick();
   tree = await settle(h(PreferencesView), own);
+  const delClosing = closedDialogTree(tree);
+  expect(text(byType(delClosing, D.DialogTitle)[0]!.props.children)).toBe("Delete preference?");
+  expect(allText(delClosing)).toContain("Add Tested with line to commits");
+  expect(byType(delClosing, Textarea)).toHaveLength(0);
+  expect(byType(delClosing, Button).some((n) => n.props["data-action"] === "confirm-delete")).toBe(
+    true
+  );
 
   expect(calls.filter((c) => c.method !== "GET")).toEqual([
     { method: "POST", path: "/api/user-preferences/items", body: { text: "Keep commit subjects under 72 chars" } },

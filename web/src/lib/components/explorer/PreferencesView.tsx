@@ -24,11 +24,12 @@ import { navigate, ROUTES } from "$lib/router";
 import * as up from "$lib/user-preferences-api";
 
 const HUE_BADGE =
-  "bg-transparent border-current [color:oklch(0.42_0.13_var(--category-hue))] dark:[color:oklch(0.8_0.13_var(--category-hue))]";
+  "bg-transparent border-current text-[oklch(0.42_0.13_var(--category-hue))] dark:text-[oklch(0.8_0.13_var(--category-hue))]";
 
 type CardAction = "edit" | "delete" | "confirm" | "retire" | "restore" | "evidence";
-type ModalState =
-  { kind: "add" } | { kind: "edit" | "delete" | "evidence"; item: up.UserPreferenceItem } | null;
+type ModalTarget =
+  { kind: "add" } | { kind: "edit" | "delete" | "evidence"; item: up.UserPreferenceItem };
+type ModalState = ModalTarget & { open: boolean };
 
 function HueBadge({ hueKey, children }: { hueKey: string; children: ReactNode }) {
   const style = { ["--category-hue" as string]: String(keywordHue(hueKey)) };
@@ -167,7 +168,6 @@ type PrefCardProps = {
   busy: boolean;
   onAction: (action: CardAction, item: up.UserPreferenceItem) => void;
 };
-
 function PrefCard({ item, busy, onAction }: PrefCardProps) {
   const { t } = useI18n();
   const isActive = item.state !== "retired";
@@ -260,7 +260,7 @@ export function PreferencesView() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ okKey?: TranslationKey; err?: string }>({});
-  const [modal, setModal] = useState<ModalState>(null);
+  const [modal, setModal] = useState<ModalState>({ kind: "add", open: false });
   const [modalErr, setModalErr] = useState<string | null>(null);
   const [draft, setDraft] = useState({ text: "", err: "" });
 
@@ -277,9 +277,7 @@ export function PreferencesView() {
     return false;
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useEffect(() => void load(), [load]);
 
   async function runAction(
     request: () => Promise<{ success: boolean; error?: string }>,
@@ -302,12 +300,12 @@ export function PreferencesView() {
     return true;
   }
 
-  const openModal = (next: ModalState, text = "") => {
-    setModal(next);
+  const openModal = (next: ModalTarget, text = "") => {
+    setModal({ ...next, open: true });
     setModalErr(null);
     setDraft({ text, err: "" });
   };
-  const closeModal = () => openModal(null);
+  const closeModal = () => setModal((prev) => ({ ...prev, open: false }));
   const openAdd = () => openModal({ kind: "add" });
 
   function handleCardAction(action: CardAction, item: up.UserPreferenceItem) {
@@ -318,7 +316,7 @@ export function PreferencesView() {
 
   async function submitForm(event?: FormEvent) {
     event?.preventDefault();
-    if (!modal || modal.kind === "delete" || modal.kind === "evidence") return;
+    if (!modal.open || modal.kind === "delete" || modal.kind === "evidence") return;
     const validated = up.validatePreferenceDraft(draft.text);
     if (!validated) return setDraft((prev) => ({ ...prev, err: t("up-error-invalid-text") }));
     setDraft((prev) => ({ ...prev, err: "" }));
@@ -332,7 +330,8 @@ export function PreferencesView() {
 
   const openSettings = () => navigate(`${ROUTES.settings}#settings-section-user-preferences`);
   const confirmDelete = () =>
-    modal?.kind === "delete" &&
+    modal.open &&
+    modal.kind === "delete" &&
     void runAction(
       () => up.userPreferencesApi.remove(modal.item.id),
       "up-status-deleted",
@@ -346,7 +345,6 @@ export function PreferencesView() {
   ] as const;
 
   const items = payload?.items ?? [];
-  const dialogTitleKey = modal ? up.PREFERENCE_DIALOG_TITLES[modal.kind] : "up-dialog-edit-title";
 
   return (
     <div className="space-y-8">
@@ -383,7 +381,7 @@ export function PreferencesView() {
             ) : null}
           </div>
         ) : null}
-        {busy && !modal ? (
+        {busy && !modal.open ? (
           <SavingLine>{t("up-saving")}</SavingLine>
         ) : notice.okKey ? (
           <p role="status" className="text-sm">
@@ -424,21 +422,21 @@ export function PreferencesView() {
         </div>
       ) : null}
 
-      <D.Dialog open={modal !== null} onOpenChange={(open) => !open && !busy && closeModal()}>
+      <D.Dialog open={modal.open} onOpenChange={(open) => !open && !busy && closeModal()}>
         <D.DialogContent className="sm:max-w-lg">
           <D.DialogHeader>
-            <D.DialogTitle>{t(dialogTitleKey)}</D.DialogTitle>
-            <D.DialogDescription className={modal?.kind === "evidence" ? "sr-only" : undefined}>
-              {modal?.kind === "evidence"
+            <D.DialogTitle>{t(up.PREFERENCE_DIALOG_TITLES[modal.kind])}</D.DialogTitle>
+            <D.DialogDescription className={modal.kind === "evidence" ? "sr-only" : undefined}>
+              {modal.kind === "evidence"
                 ? modal.item.text
-                : t(modal?.kind === "delete" ? "up-dialog-delete-note" : "up-field-hint")}
+                : t(modal.kind === "delete" ? "up-dialog-delete-note" : "up-field-hint")}
             </D.DialogDescription>
           </D.DialogHeader>
-          {modal?.kind === "evidence" ? (
+          {modal.kind === "evidence" ? (
             <EvidenceBody item={modal.item} />
           ) : (
             <form className="space-y-4" onSubmit={(e) => void submitForm(e)}>
-              {modal?.kind === "delete" ? (
+              {modal.kind === "delete" ? (
                 <RuleBox value={modal.item.text} />
               ) : (
                 <div className="space-y-2">
@@ -469,12 +467,12 @@ export function PreferencesView() {
                 </Button>
                 <Button
                   type="button"
-                  variant={modal?.kind === "delete" ? "destructive" : "default"}
-                  data-action={modal?.kind === "delete" ? "confirm-delete" : undefined}
+                  variant={modal.kind === "delete" ? "destructive" : "default"}
+                  data-action={modal.kind === "delete" ? "confirm-delete" : undefined}
                   disabled={busy}
-                  onClick={() => (modal?.kind === "delete" ? confirmDelete() : void submitForm())}
+                  onClick={() => (modal.kind === "delete" ? confirmDelete() : void submitForm())}
                 >
-                  {t(modal?.kind === "delete" ? "btn-delete" : "btn-save")}
+                  {t(modal.kind === "delete" ? "btn-delete" : "btn-save")}
                 </Button>
               </D.DialogFooter>
             </form>
