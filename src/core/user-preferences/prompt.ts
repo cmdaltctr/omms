@@ -3,6 +3,7 @@
  * validation for user preferences.
  */
 
+import { isFullyPrivate, stripPrivateContent } from "../../services/privacy.js";
 import type { PreferenceItem } from "./format.js";
 import { stripQuotedIssueText } from "./guard.js";
 import type { ModelItem } from "./lifecycle.js";
@@ -42,7 +43,7 @@ export function buildLearningPrompt(items: PreferenceItem[], userTexts: string[]
     live.length > 0 ? live.map((item) => `- ${item.id}: ${item.text}`).join("\n") : "(none yet)";
   const messages = userTexts
     .map((raw, i) => {
-      const cleaned = stripQuotedIssueText(stripInjectedContextBlocks(raw));
+      const cleaned = stripQuotedIssueText(stripInjectedContextBlocks(stripPrivateContent(raw)));
       // A closing tag inside the user's text must not end the data block early.
       const safe = cleaned.split(`</${MESSAGE_TAG}`).join(`<\\/${MESSAGE_TAG}`);
       return `<${MESSAGE_TAG} index="${i + 1}">\n${safe}\n</${MESSAGE_TAG}>`;
@@ -126,7 +127,10 @@ export function parseLearningReply(text: string, knownIds: Iterable<string>): Mo
     } else if (key === "new") {
       const validated = validateNewPreferenceText(value);
       if (!validated) return null;
-      result.push({ new: validated });
+      if (isFullyPrivate(validated)) continue;
+      const cleaned = validateNewPreferenceText(stripPrivateContent(validated));
+      if (!cleaned || isFullyPrivate(cleaned)) continue;
+      result.push({ new: cleaned });
     } else {
       return null;
     }

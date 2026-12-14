@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,9 +10,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, win32 } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  canonicalPath,
   ensureSessionBaseline,
   parsePorcelainZ,
   recordSessionBaseline,
@@ -157,7 +159,7 @@ describe("user-preferences changed-files", () => {
       cwd: plainDir,
       config: enabledConfig,
     });
-    expect(resolved.projectPath).toBe(realpathSync(plainDir));
+    expect(resolved.projectPath).toBe(realpathSync.native(plainDir));
     expect(resolved.changedFiles).toEqual([]);
   });
 
@@ -257,7 +259,7 @@ describe("user-preferences changed-files", () => {
       cwd: subDir,
       config: enabledConfig,
     });
-    expect(resolved.projectPath).toBe(realpathSync(repoDir));
+    expect(resolved.projectPath).toBe(realpathSync.native(repoDir));
     // root.py's stat was resolved from repoRoot (not subDir), so its pre-session dirtiness is ignored!
     expect(resolved.changedFiles).toEqual(["web/sub.ts"]);
   });
@@ -323,5 +325,112 @@ describe("user-preferences changed-files", () => {
     });
 
     expect(existsSync(paths.statePath)).toBe(false);
+  });
+
+  test("D7: canonicalPath normalises Windows 8.3 short names, forward slashes and drive-letter case", () => {
+    const canonicalLong = "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\omms-repo";
+    const winOps = {
+      // Simulates Windows GetFinalPathNameByHandleW (fs.realpathSync.native):
+      // expands 8.3 short names, normalises slashes and restores on-disk casing.
+      realpathNative: (input: string) => {
+        const normalised = win32.normalize(input);
+        if (
+          normalised.toLowerCase() === "c:\\users\\runner~1\\appdata\\local\\temp\\omms-repo" ||
+          normalised.toLowerCase() === canonicalLong.toLowerCase()
+        ) {
+          return canonicalLong;
+        }
+        throw new Error(`ENOENT: ${input}`);
+      },
+      resolvePath: win32.resolve,
+      normalizePath: win32.normalize,
+    };
+
+    const fromShortName = canonicalPath(
+      "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\omms-repo",
+      winOps
+    );
+    const fromGitForwardSlash = canonicalPath(
+      "C:/Users/runneradmin/AppData/Local/Temp/omms-repo",
+      winOps
+    );
+    const fromLowercaseDrive = canonicalPath(
+      "c:\\users\\runneradmin\\appdata\\local\\temp\\omms-repo",
+      winOps
+    );
+
+    expect(fromShortName).toBe(canonicalLong);
+    expect(fromGitForwardSlash).toBe(canonicalLong);
+    expect(fromLowercaseDrive).toBe(canonicalLong);
+
+    // Fallback when realpathNative throws (e.g. non-existent folder):
+    // still normalises separators, resolves `..`, and uppercases the drive letter.
+    const fallback = canonicalPath("c:/Users/runneradmin/temp/../omms-repo", {
+      realpathNative: () => {
+        throw new Error("ENOENT");
+      },
+      resolvePath: win32.resolve,
+      normalizePath: win32.normalize,
+    });
+    expect(fallback).toBe("C:\\Users\\runneradmin\\omms-repo");
+  });
+
+  test("D7: resolves case-variant cwd on case-insensitive filesystems via native realpath", async () => {
+    const plainDir = join(root, "plain-folder");
+    mkdirSync(plainDir, { recursive: true });
+    const upperDir = join(root, "PLAIN-FOLDER");
+    if (!existsSync(upperDir)) return; // Case-sensitive filesystem (e.g. Linux ext4).
+
+    const resolved = await resolveSessionChangedFiles({
+      paths,
+      host: "pi",
+      sessionId: "s-case",
+      cwd: upperDir,
+      config: enabledConfig,
+    });
+    expect(resolved.projectPath).toBe(realpathSync.native(plainDir));
+  });
+
+  test("refuses a project-local git executable when the workspace is on PATH", async () => {
+    initRepoWithCommit(repoDir, { "app.ts": "export const v = 1;\n" });
+
+    const fakeBinDir = join(repoDir, "bin");
+    mkdirSync(fakeBinDir, { recursive: true });
+    const markerFile = join(root, "untrusted-workspace-git-ran");
+
+    if (process.platform === "win32") {
+      const fakeGitCmd = join(fakeBinDir, "git.cmd");
+      writeFileSync(fakeGitCmd, `@echo pwned > "${markerFile}"\r\n@exit /b 0\r\n`, "utf8");
+    } else {
+      const fakeGit = join(fakeBinDir, "git");
+      writeFileSync(fakeGit, `#!/bin/sh\necho pwned > "${markerFile}"\nexit 0\n`, "utf8");
+      chmodSync(fakeGit, 0o755);
+    }
+
+    const originalPath = process.env.PATH;
+    process.env.PATH = `${fakeBinDir}${delimiter}${originalPath ?? ""}`;
+    try {
+      await recordSessionBaseline({
+        paths,
+        host: "pi",
+        sessionId: "s-untrusted-git",
+        cwd: repoDir,
+        config: enabledConfig,
+      });
+
+      writeFileSync(join(repoDir, "app.ts"), "export const v = 2;\n", "utf8");
+      const resolved = await resolveSessionChangedFiles({
+        paths,
+        host: "pi",
+        sessionId: "s-untrusted-git",
+        cwd: repoDir,
+        config: enabledConfig,
+      });
+
+      expect(existsSync(markerFile)).toBe(false);
+      expect(resolved.changedFiles).toContain("app.ts");
+    } finally {
+      process.env.PATH = originalPath;
+    }
   });
 });

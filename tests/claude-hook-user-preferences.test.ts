@@ -283,6 +283,67 @@ scenario = {
     expect(scenario.afterRestartSecond).not.toContain("<user-preferences>");
   });
 
+  it("emits a one-time revocation block when the final confirmed rule is retired, and adds nothing after /clear when empty", async () => {
+    const { run } = createHarness({ ...EXTERNAL_API, chatMessage: { enabled: false } });
+    const scenario = await run(`
+await seedPreferences([
+  { id: "p1", text: "Always show verbose test logs.", state: "confirmed", support: 2 },
+]);
+const start = (await api.handleClaudeRetrieve({
+  event: "session-start",
+  session_id: "ses-retire",
+  cwd: projectDir,
+  source: "startup",
+})).additionalContext;
+
+await seedPreferences([
+  { id: "p1", text: "Always show verbose test logs.", state: "retired", support: 2 },
+]);
+const afterFinalRetire = (await api.handleClaudeRetrieve({
+  event: "user-prompt-submit",
+  session_id: "ses-retire",
+  cwd: projectDir,
+  prompt: "Run the test suite",
+})).additionalContext;
+
+const nextAfterRevoke = (await api.handleClaudeRetrieve({
+  event: "user-prompt-submit",
+  session_id: "ses-retire",
+  cwd: projectDir,
+  prompt: "Run another check",
+})).additionalContext;
+
+// Session that had rules and then ran /clear while rules are empty gets no added context on clear.
+await seedPreferences([
+  { id: "p2", text: "Use strict mode.", state: "confirmed", support: 2 },
+]);
+await api.handleClaudeRetrieve({
+  event: "session-start",
+  session_id: "ses-clear",
+  cwd: projectDir,
+  source: "startup",
+});
+await seedPreferences([
+  { id: "p2", text: "Use strict mode.", state: "retired", support: 2 },
+]);
+const afterClearEmpty = (await api.handleClaudeRetrieve({
+  event: "session-start",
+  session_id: "ses-clear",
+  cwd: projectDir,
+  source: "clear",
+})).additionalContext;
+
+scenario = { start, afterFinalRetire, nextAfterRevoke, afterClearEmpty };
+`);
+
+    expect(scenario.start).toContain("- Always show verbose test logs.");
+    expect(scenario.afterFinalRetire).toContain("<user-preferences>");
+    expect(scenario.afterFinalRetire).not.toContain("Always show verbose test logs.");
+    expect(scenario.afterFinalRetire).toMatch(/retired/i);
+    expect(scenario.nextAfterRevoke).toBe("");
+    expect(scenario.afterClearEmpty).toBe("");
+  });
+
   it("bypasses chatMessage.enabled: false and fully private prompts on UserPromptSubmit", async () => {
     const retrievalOff = await createHarness({
       ...EXTERNAL_API,

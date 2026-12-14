@@ -109,6 +109,7 @@ export interface ResolveHookPreferenceBlockInput {
   config: HookConfig;
   compacted?: boolean;
   force?: boolean;
+  cleared?: boolean;
   commit?: boolean;
 }
 
@@ -126,6 +127,7 @@ export function resolveHookPreferenceBlock(
     paths: resolveHookPreferencesPaths(input.config),
     compacted: input.compacted,
     force: input.force,
+    cleared: input.cleared,
     commit: input.commit,
   });
 }

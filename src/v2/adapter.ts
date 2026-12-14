@@ -303,9 +303,9 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     await decideFirstRequest(sessionID, event.messages as any, retrieval);
     if (memory.isConfigured() && !internalPrompts.has(sessionID) && memory.readUserPreferences) {
       const subagent = await withTimeout(
-        parents.isSubagent(sessionID),
+        parents.isSubagentOrUnknown(sessionID),
         memory.retrievalTimeoutMs,
-        false
+        true
       );
       const preferencesSection = memory.readUserPreferences({ isSubagent: subagent });
       if (preferencesSection) {

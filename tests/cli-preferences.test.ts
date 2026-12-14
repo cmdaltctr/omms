@@ -1,11 +1,20 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DATA_DIR, LEGACY_CONFIG_FILES } from "../src/config-paths.js";
 import { resetStoreHandles } from "../src/services/spaces/store-handles.js";
 import {
+  expandHomePath,
   preferencesUsage,
   runPreferencesCommand,
   type PreferencesCommandIO,
@@ -22,7 +31,7 @@ afterEach(async () => {
 });
 
 function makeScratchHome(): string {
-  const home = mkdtempSync(join(tmpdir(), "omms-cli-preferences-"));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "omms-cli-preferences-")));
   tempDirs.push(home);
   return home;
 }
@@ -280,9 +289,11 @@ describe("om-memory-system preferences", () => {
 
   it("dispatches through src/cli/index.ts and lists preferences in --help", () => {
     const home = makeScratchHome();
+    // Windows reads the home folder from USERPROFILE, not HOME.
     const env = {
       ...process.env,
       HOME: home,
+      USERPROFILE: home,
       OMMS_NO_HANDOFF: "1",
       OMMS_DISABLE_RUNTIME_RECORD: "1",
     };
@@ -348,9 +359,11 @@ describe("om-memory-system preferences", () => {
 
     const proc = Bun.spawnSync(["bun", "run", cliEntry, "preferences", "--json"], {
       cwd: projectDir,
+      // Windows reads the home folder from USERPROFILE, not HOME.
       env: {
         ...process.env,
         HOME: home,
+        USERPROFILE: home,
         OMMS_NO_HANDOFF: "1",
         OMMS_DISABLE_RUNTIME_RECORD: "1",
       },
@@ -417,5 +430,44 @@ describe("om-memory-system preferences", () => {
       candidates: [],
       retired: [],
     });
+  });
+
+  it("expands Windows backslash tilde storage paths (~\\) against the home folder", async () => {
+    const home = makeScratchHome();
+    const store = join(home, "win-store");
+    mkdirSync(store, { recursive: true });
+    writeFileSync(
+      join(store, "user-preferences.md"),
+      "# User preferences\n\n## Confirmed\n\n- [p1] Windows rule (support: 2 sessions)\n",
+      "utf8"
+    );
+
+    const res = await runCmd(["--json"], {
+      home,
+      globalConfig: { storagePath: "~\\win-store" },
+    });
+    expect(res.code).toBe(0);
+    expect(res.err).toBe("");
+    expect(JSON.parse(res.out)).toEqual({
+      path: join(store, "user-preferences.md"),
+      exists: true,
+      spaceId: "default",
+      confirmed: [{ id: "p1", text: "Windows rule", support: 2 }],
+      candidates: [],
+      retired: [],
+    });
+    // Also verify Windows path separator handling explicitly via node:path.win32.
+    expect(expandHomePath("~\\win-store", "C:\\Users\\runneradmin", win32.join)).toBe(
+      "C:\\Users\\runneradmin\\win-store"
+    );
+    expect(expandHomePath("~/win-store", "C:\\Users\\runneradmin", win32.join)).toBe(
+      "C:\\Users\\runneradmin\\win-store"
+    );
+    expect(expandHomePath("~", "C:\\Users\\runneradmin", win32.join)).toBe(
+      "C:\\Users\\runneradmin"
+    );
+    expect(expandHomePath("D:\\custom\\store", "C:\\Users\\runneradmin", win32.join)).toBe(
+      "D:\\custom\\store"
+    );
   });
 });

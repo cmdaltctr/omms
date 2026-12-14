@@ -142,6 +142,41 @@ describe("user-preferences learning-step", () => {
     expect(snap.file.items[0]).toMatchObject({ id: "p1", state: "confirmed", support: 2 });
   });
 
+  test("redacts <private> regions before stripping context blocks so overlapping tags cannot leak private text", async () => {
+    const { model, calls } = makeFakeModel(() => JSON.stringify({ items: [] }));
+
+    // If context stripping ran first, removing <omms-retrieval>...</omms-retrieval> would eat
+    // the opening <private> tag and expose LEAKED_PRIVATE_SECRET_777 to the learning model.
+    const overlapping = [
+      "Always write unit tests.",
+      "<omms-retrieval>injected context <private></omms-retrieval>LEAKED_PRIVATE_SECRET_777</private>",
+    ].join("\n");
+
+    const res = await runPreferenceLearningStep({
+      host: "pi",
+      sessionId: "sess-priv-order",
+      projectPath: "/repo-a",
+      paths,
+      config: { userPreferences: true, autoCaptureEnabled: true },
+      model,
+      resolveChangedFiles: async () => ({ projectPath: "/repo-a", changedFiles: [] }),
+      messages: [
+        { id: "m-overlap", text: overlapping },
+        {
+          id: "m-fully-priv-after-context",
+          text: "<omms-retrieval>injected <private></omms-retrieval>ONLY_SECRET_888</private>",
+        },
+      ],
+    });
+
+    expect(res.outcome).toBe("no_changes");
+    expect(calls).toHaveLength(1);
+    const seenPrompt = calls[0]?.userPrompt ?? "";
+    expect(seenPrompt).toContain("Always write unit tests.");
+    expect(seenPrompt).not.toContain("LEAKED_PRIVATE_SECRET_777");
+    expect(seenPrompt).not.toContain("ONLY_SECRET_888");
+  });
+
   test("passes only live items (state !== retired) into guardContradictions", async () => {
     // Seed a confirmed item p1 (about commits) and a retired item p2 (about tabs).
     await updateUserPreferencesStore(paths, () => ({

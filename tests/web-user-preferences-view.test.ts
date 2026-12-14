@@ -50,7 +50,14 @@ describe("PreferencesView routing and translations (7.3)", () => {
       "up-btn-retire",
       "up-btn-restore",
       "up-error-invalid-text",
+      "up-error-private-content",
+      "up-error-not-found",
+      "up-error-invalid-state",
+      "up-error-space-mismatch",
+      "up-error-lock-timeout",
       "up-error-request-failed",
+      "up-disabled-saving",
+      "up-status-refreshed",
       "up-action-add",
       "up-action-edit",
       "up-action-confirm",
@@ -72,6 +79,7 @@ describe("PreferencesView routing and translations (7.3)", () => {
       "web/src/App.tsx",
       "web/src/lib/components/explorer/ProfileView.tsx",
       "web/src/lib/components/explorer/PreferencesView.tsx",
+      "web/src/lib/components/explorer/PreferenceParts.tsx",
     ]) {
       const lines = readRepoFile(rel).split("\n").length;
       expect(lines, `${rel} line count`).toBeLessThanOrEqual(500);
@@ -97,6 +105,7 @@ describe("PreferencesView routing and translations (7.3)", () => {
       const textareaUrl = pathToFileURL(
         join(rootDir, "web/src/lib/components/ui/textarea.tsx")
       ).href;
+      const tooltipUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/tooltip.tsx")).href;
       const dialogUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/dialog.tsx")).href;
       const i18nUrl = pathToFileURL(join(rootDir, "web/src/lib/i18n/index.ts")).href;
 
@@ -115,6 +124,7 @@ const profileMod = await import(${JSON.stringify(profileViewUrl)});
 const { Button } = await import(${JSON.stringify(buttonUrl)});
 const { Badge } = await import(${JSON.stringify(badgeUrl)});
 const { Textarea } = await import(${JSON.stringify(textareaUrl)});
+const { Tooltip } = await import(${JSON.stringify(tooltipUrl)});
 const D = await import(${JSON.stringify(dialogUrl)});
 const { setLanguage } = await import(${JSON.stringify(i18nUrl)});
 
@@ -329,12 +339,12 @@ it("drives PreferencesView and ProfileView switcher", async () => {
   );
 
   expect(calls.filter((c) => c.method !== "GET")).toEqual([
-    { method: "POST", path: "/api/user-preferences/items", body: { text: "Keep commit subjects under 72 chars" } },
-    { method: "PATCH", path: "/api/user-preferences/items/p1", body: { action: "edit", text: "Use British English spelling in docs" } },
-    { method: "PATCH", path: "/api/user-preferences/items/p2", body: { action: "confirm" } },
-    { method: "PATCH", path: "/api/user-preferences/items/p1", body: { action: "retire" } },
-    { method: "PATCH", path: "/api/user-preferences/items/p3", body: { action: "restore" } },
-    { method: "DELETE", path: "/api/user-preferences/items/p2", body: undefined },
+    { method: "POST", path: "/api/user-preferences/items", body: { text: "Keep commit subjects under 72 chars", spaceId: "default" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p1", body: { action: "edit", text: "Use British English spelling in docs", spaceId: "default" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p2", body: { action: "confirm", spaceId: "default" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p1", body: { action: "retire", spaceId: "default" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p3", body: { action: "restore", spaceId: "default" } },
+    { method: "DELETE", path: "/api/user-preferences/items/p2", body: { spaceId: "default" } },
   ]);
 
   // ProfileView switcher renders even when profile does not exist
@@ -501,6 +511,178 @@ it("handles load failure, in-dialog saving and errors, reload errors, and zh/ar 
     const zhDeleteDialog = text(byType(tree, D.DialogContent)[0]!.props.children);
     expect(zhDeleteDialog).toContain("请求失败");
     expect(zhDeleteDialog).not.toContain("Request failed");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+it("announces refresh progress, localises error codes, explains disabled card actions, and reloads on space-mismatch", async () => {
+  try {
+    setLanguage("en");
+    resetRender();
+
+    let activeSpace = "work";
+    let releaseGet: (() => void) | null = null;
+    let holdGet = false;
+    let releasePatch: (() => void) | null = null;
+
+    installFetch((req) => {
+      if (req.method === "GET" && req.path === "/api/user-preferences") {
+        const reply = {
+          body: {
+            success: true,
+            data: {
+              path: \`/tmp/\${activeSpace}/user-preferences.md\`,
+              spaceId: activeSpace,
+              exists: true,
+              settings: {
+                userPreferences: true,
+                userPreferencesConfirmSessions: 2,
+                userPreferencesTokenBudget: 400,
+                userPreferencesGuard: "full",
+              },
+              items: [
+                {
+                  id: "p1",
+                  text: activeSpace === "work" ? "Work rule p1" : "Personal rule p1",
+                  state: "candidate",
+                  support: 1,
+                  evidence: [],
+                },
+              ],
+            },
+          },
+        };
+        if (holdGet) {
+          return new Promise((resolve) => {
+            releaseGet = () => resolve(reply);
+          });
+        }
+        return reply;
+      }
+      if (req.method === "POST" && req.path === "/api/user-preferences/items") {
+        return {
+          status: 400,
+          body: {
+            success: false,
+            code: "private-content",
+            error: "Preference text is entirely private.",
+          },
+        };
+      }
+      if (req.method === "PATCH" && req.path === "/api/user-preferences/items/p1") {
+        return new Promise((resolve) => {
+          releasePatch = () =>
+            resolve({
+              body: {
+                success: true,
+                data: {
+                  item: { id: "p1", text: "Work rule p1", state: "confirmed", support: 1, evidence: [] },
+                },
+              },
+            });
+        });
+      }
+      if (req.method === "DELETE" && req.path === "/api/user-preferences/items/p1") {
+        if (req.body?.spaceId !== activeSpace) {
+          return {
+            status: 409,
+            body: {
+              success: false,
+              code: "space-mismatch",
+              error: "Active memory space changed. Reload user preferences and try again.",
+            },
+          };
+        }
+        return { body: { success: true, data: { deleted: "p1" } } };
+      }
+      return { status: 404, body: { success: false, error: "Not found" } };
+    });
+
+    const findBtn = (nodes: any[], label: string) =>
+      byType(nodes, Button).find(
+        (n) => text(n.props.children).includes(label) || n.props.title === label || n.props["aria-label"] === label
+      )!;
+
+    let tree = await settle(h(PreferencesView), own);
+    expect(allText(tree)).toContain("Work rule p1");
+
+    // 1. Refresh on an already loaded list announces loading with role="status", then completion
+    holdGet = true;
+    findBtn(tree, "Refresh").props.onClick();
+    await new Promise((r) => setTimeout(r, 0));
+    const refreshingTree = render(h(PreferencesView), own);
+    const statusLines = refreshingTree.filter((n) => n.props?.role === "status");
+    expect(statusLines.some((n) => text(n.props.children).includes("Loading user preferences"))).toBe(
+      true
+    );
+    holdGet = false;
+    releaseGet!();
+    tree = await settle(h(PreferencesView), own);
+    expect(
+      tree.some((n) => n.props?.role === "status" && text(n.props.children).includes("refreshed"))
+    ).toBe(true);
+
+    // 2. While a card action is saving, disabled PrefCard buttons have Tooltip + focusable span + aria-describedby
+    const patchPromise = byType(tree, Button)
+      .find((n) => n.props["data-action"] === "confirm-p1")!
+      .props.onClick();
+    await new Promise((r) => setTimeout(r, 0));
+    const busyTree = render(h(PreferencesView), own);
+    for (const actionKey of ["edit-p1", "delete-p1", "confirm-p1", "retire-p1"]) {
+      const btn = byType(busyTree, Button).find((n) => n.props["data-action"] === actionKey)!;
+      expect(btn.props.disabled, actionKey).toBe(true);
+      const reasonId = btn.props["aria-describedby"];
+      expect(Boolean(reasonId), \`\${actionKey} aria-describedby\`).toBe(true);
+      const reasonNode = busyTree.find((n) => n.props?.id === reasonId);
+      expect(text(reasonNode?.props.children)).toContain("Wait for the current change to finish.");
+    }
+    const cardTooltips = byType(busyTree, Tooltip).filter((n) =>
+      String(n.props.content).includes("Wait for the current change to finish.")
+    );
+    expect(cardTooltips.length).toBeGreaterThanOrEqual(4);
+    expect(cardTooltips.every((tp) => tp.props.children?.props?.tabIndex === 0)).toBe(true);
+    releasePatch!();
+    await patchPromise;
+    tree = await settle(h(PreferencesView), own);
+
+    // 3. Error codes (e.g. private-content) localise in Chinese and Arabic instead of printing English res.error
+    setLanguage("zh");
+    tree = await settle(h(PreferencesView), own);
+    byType(tree, Button)[2]!.props.onClick(); // Add preference
+    tree = await settle(h(PreferencesView), own);
+    byType(tree, Textarea)[0]!.props.onChange({ target: { value: "<private>secret</private>" } });
+    tree = await settle(h(PreferencesView), own);
+    const dlgButtons = byType(byType(tree, D.DialogContent), Button);
+    const saveInZh = byType(tree, Button).filter((n) => text(n.props.children).includes("保存"))[0]!;
+    await saveInZh.props.onClick({ preventDefault() {} });
+    tree = await settle(h(PreferencesView), own);
+    const zhDialogText = text(byType(tree, D.DialogContent)[0]!.props.children);
+    expect(zhDialogText).toContain("私密");
+    expect(zhDialogText).not.toContain("Preference text is entirely private.");
+    void dlgButtons;
+
+    setLanguage("ar");
+    tree = await settle(h(PreferencesView), own);
+    const arDialogText = text(byType(tree, D.DialogContent)[0]!.props.children);
+    expect(arDialogText).toContain("خاص");
+    expect(arDialogText).not.toContain("Preference text is entirely private.");
+    byType(tree, D.Dialog)[0]!.props.onOpenChange(false);
+
+    // 4. Stale delete after an external space switch (409 space-mismatch) closes the modal, reloads the active space, and alerts
+    setLanguage("en");
+    tree = await settle(h(PreferencesView), own);
+    activeSpace = "personal";
+    byType(tree, Button).find((n) => n.props["data-action"] === "delete-p1")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    await byType(tree, Button).find((n) => n.props["data-action"] === "confirm-delete")!.props.onClick();
+    tree = await settle(h(PreferencesView), own);
+    expect(byType(tree, D.Dialog)[0]!.props.open).toBe(false);
+    expect(allText(tree)).toContain("Personal rule p1");
+    expect(allText(tree)).not.toContain("Work rule p1");
+    expect(
+      tree.some((n) => n.props?.role === "alert" && text(n.props.children).toLowerCase().includes("space"))
+    ).toBe(true);
   } finally {
     setLanguage("en");
   }
@@ -703,6 +885,10 @@ describe("User preferences settings catalogue, writer and card (7.4)", () => {
       const buttonUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/button.tsx")).href;
       const inputUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/input.tsx")).href;
       const switchUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/switch.tsx")).href;
+      const sectionTooltipUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/ui/tooltip.tsx")
+      ).href;
+      const settingsApiUrl = pathToFileURL(join(rootDir, "web/src/lib/settings-api.ts")).href;
 
       const harness = join(scratch, "render-user-preferences-section.spec.ts");
       writeFileSync(
@@ -721,6 +907,7 @@ const { Callout } = await import(${JSON.stringify(calloutUrl)});
 const { Button } = await import(${JSON.stringify(buttonUrl)});
 const { Input } = await import(${JSON.stringify(inputUrl)});
 const { Switch } = await import(${JSON.stringify(switchUrl)});
+const { Tooltip } = await import(${JSON.stringify(sectionTooltipUrl)});
 
 const own = [UserPreferencesSection, SettingRow, SettingsConfirmDialog, SettingsChangeList, Callout];
 
@@ -734,12 +921,13 @@ it("validates range, shows guard limits and saves through confirm-before-save", 
   };
   const patches: Array<unknown> = [];
 
+  let readOnlyFlag = false;
   installFetch((req) => {
     if (req.method === "GET" && req.path === "/api/settings") {
       return {
         body: {
           revision,
-          readOnly: false,
+          readOnly: readOnlyFlag,
           settings: Object.fromEntries(
             Object.entries(saved).map(([k, v]) => [k, { value: v, source: "global", globalValue: v }])
           ),
@@ -762,13 +950,39 @@ it("validates range, shows guard limits and saves through confirm-before-save", 
   expect(rendered.toLowerCase()).toContain("offline");
   expect(rendered.toLowerCase()).toContain("project");
 
-  // Out-of-range confirmSessions = 1 refuses Save and names range 2 to 10
+  // Unchanged Save button is disabled with Tooltip + focusable span + aria-describedby reason
+  const initialSaveBtn = byType(tree, Button).find((n) => text(n.props.children) === "Save")!;
+  expect(initialSaveBtn.props.disabled).toBe(true);
+  expect(initialSaveBtn.props["aria-describedby"]).toBe("up-settings-save-reason");
+  expect(
+    text(tree.find((n) => n.props?.id === "up-settings-save-reason")?.props.children)
+  ).toBe("Change a setting to turn on Save.");
+  expect(
+    byType(tree, Tooltip).some(
+      (tp) =>
+        tp.props.content === "Change a setting to turn on Save." &&
+        tp.props.children?.props?.tabIndex === 0
+    )
+  ).toBe(true);
+
+  // Out-of-range confirmSessions = 1 refuses Save, names range 2 to 10, and exposes reason on Save Tooltip + aria-describedby
   const confirmInput = byType(tree, Input).find((n) => n.props.id === "up-setting-userPreferencesConfirmSessions")!;
   confirmInput.props.onChange({ target: { value: "1" } });
   tree = await settle(h(UserPreferencesSection), own);
   expect(allText(tree)).toMatch(/2.*10/);
   const saveBtnWhenInvalid = byType(tree, Button).find((n) => text(n.props.children) === "Save")!;
   expect(saveBtnWhenInvalid.props.disabled).toBe(true);
+  expect(saveBtnWhenInvalid.props["aria-describedby"]).toBe("up-settings-save-reason");
+  expect(
+    text(tree.find((n) => n.props?.id === "up-settings-save-reason")?.props.children)
+  ).toBe("Use a whole number from 2 to 10.");
+  expect(
+    byType(tree, Tooltip).some(
+      (tp) =>
+        tp.props.content === "Use a whole number from 2 to 10." &&
+        tp.props.children?.props?.tabIndex === 0
+    )
+  ).toBe(true);
   saveBtnWhenInvalid.props.onClick?.();
   expect(patches).toHaveLength(0);
 
@@ -805,6 +1019,22 @@ it("validates range, shows guard limits and saves through confirm-before-save", 
   byType(tree, Button).find((n) => text(n.props.children) === "Save")!.props.onClick();
   tree = await settle(h(UserPreferencesSection), own);
   expect(allText(tree)).toContain("Off");
+
+  // Read-only snapshot also disables Save with focusable Tooltip + aria-describedby reason
+  readOnlyFlag = true;
+  const { reloadSettingsSnapshot } = await import(${JSON.stringify(settingsApiUrl)});
+  await reloadSettingsSnapshot();
+  tree = await settle(h(UserPreferencesSection), own);
+  const roSaveBtn = byType(tree, Button).find((n) => text(n.props.children) === "Save")!;
+  expect(roSaveBtn.props.disabled).toBe(true);
+  expect(roSaveBtn.props["aria-describedby"]).toBe("up-settings-save-reason");
+  expect(
+    byType(tree, Tooltip).some(
+      (tp) =>
+        tp.props.content === "Saving is turned off until the file is fixed." &&
+        tp.props.children?.props?.tabIndex === 0
+    )
+  ).toBe(true);
 });
 `,
         "utf8"

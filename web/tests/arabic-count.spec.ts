@@ -30,3 +30,27 @@ it("the Settings card translator uses the Arabic form, and leaves other language
   expect(cardText("{count} days", "en", { count: "30" })).toBe("30 days");
   expect(cardText("{count} days", "zh", { count: "30" })).toBe("30 天");
 });
+
+it("formats preference support counts in Arabic across 0, 1, 2, few (3..10 and 103), many (11) and other (100)", async () => {
+  const { formatPreferenceSupport } = await import("../src/lib/user-preferences-api.ts");
+  const { setLanguage, t } = await import("../src/lib/i18n/index.ts");
+  try {
+    setLanguage("ar");
+    expect(formatPreferenceSupport(0, t)).toBe("قاعدة يدوية (0 جلسات)");
+    expect(formatPreferenceSupport(1, t)).toBe("الدعم: جلسة واحدة");
+    expect(formatPreferenceSupport(2, t)).toBe("الدعم: جلستان");
+    expect(formatPreferenceSupport(3, t)).toBe("الدعم: 3 جلسات");
+    expect(formatPreferenceSupport(10, t)).toBe("الدعم: 10 جلسات");
+    expect(formatPreferenceSupport(11, t)).toBe("الدعم: 11 جلسة");
+    expect(formatPreferenceSupport(100, t)).toBe("الدعم: 100 جلسة");
+    expect(formatPreferenceSupport(103, t)).toBe("الدعم: 103 جلسات");
+    expect(formatPreferenceSupport(111, t)).toBe("الدعم: 111 جلسة");
+
+    setLanguage("en");
+    expect(formatPreferenceSupport(103, t)).toBe("Support: 103 sessions");
+    setLanguage("zh");
+    expect(formatPreferenceSupport(103, t)).toBe("支持：103 次会话");
+  } finally {
+    setLanguage("en");
+  }
+});

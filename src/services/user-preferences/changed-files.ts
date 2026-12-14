@@ -9,8 +9,9 @@
 
 import { execFile } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, normalize, resolve } from "node:path";
 import type { MemoryHost } from "../../shared/hosts.js";
+import { resolveTrustedGitCommand } from "../trusted-git.js";
 import type { UserPreferencesPaths } from "./paths.js";
 import {
   getSessionBaseline,
@@ -39,27 +40,48 @@ export interface SessionChangedFilesInput {
 }
 
 export interface ResolvedSessionChangedFiles {
-  /** Canonical project path: resolved git repository root, or `realpathSync(cwd)` outside git. */
+  /** Canonical project path: resolved git repository root, or `realpathSync.native(cwd)` outside git. */
   projectPath: string;
   changedFiles: string[];
+}
+
+export interface CanonicalPathOps {
+  realpathNative?: (path: string) => string;
+  resolvePath?: (path: string) => string;
+  normalizePath?: (path: string) => string;
 }
 
 function isLearningEnabled(config: SessionBaselineGateConfig): boolean {
   return (config.userPreferences ?? true) && (config.autoCaptureEnabled ?? true);
 }
 
-function canonicalPath(path: string): string {
+function normaliseDriveLetter(path: string): string {
+  return /^[a-z]:\\/.test(path) ? `${path[0]!.toUpperCase()}${path.slice(1)}` : path;
+}
+
+/**
+ * Canonicalise a project or repository path so Windows 8.3 short names,
+ * forward slashes from Git, and drive-letter or directory case differences
+ * collapse to one stable path.
+ */
+export function canonicalPath(path: string, ops: CanonicalPathOps = {}): string {
+  const realpathNative = ops.realpathNative ?? realpathSync.native ?? realpathSync;
+  const resolvePath = ops.resolvePath ?? resolve;
+  const normalizePath = ops.normalizePath ?? normalize;
   try {
-    return realpathSync(path);
+    return normaliseDriveLetter(normalizePath(realpathNative(path)));
   } catch {
-    return resolve(path);
+    return normaliseDriveLetter(normalizePath(resolvePath(path)));
   }
 }
 
 function runGit(cwd: string, args: string[], timeoutMs: number): Promise<string | null> {
+  const gitCommand = resolveTrustedGitCommand(cwd);
+  if (!gitCommand) return Promise.resolve(null);
+
   return new Promise((done) => {
     execFile(
-      "git",
+      gitCommand.executable,
       args,
       {
         cwd,
@@ -67,6 +89,7 @@ function runGit(cwd: string, args: string[], timeoutMs: number): Promise<string 
         maxBuffer: 4 * 1024 * 1024,
         windowsHide: true,
         encoding: "utf8",
+        shell: gitCommand.shell,
       },
       (error, stdout) => {
         if (error) {

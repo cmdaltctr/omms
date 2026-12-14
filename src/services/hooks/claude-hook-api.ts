@@ -254,6 +254,9 @@ async function retrievalText(
     config,
     compacted: request.event === "session-start" && request.source === "compact",
     force: request.event === "session-start",
+    cleared:
+      request.event === "session-start" &&
+      (request.source === "clear" || request.source === "startup"),
   });
   return joinContextBlocks(preferences?.text, memoryText);
 }

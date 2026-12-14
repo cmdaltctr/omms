@@ -101,12 +101,15 @@ function cleanMessageForLearning(rawText: string): string | null {
   if (isStructuredSummaryPromptMessage(rawText) || isPreferenceLearningPrompt(rawText)) {
     return null;
   }
-  const withoutInjected = stripInjectedContextBlocks(rawText);
+  if (isFullyPrivate(rawText)) {
+    return null;
+  }
+  const withoutPrivate = stripPrivateContent(rawText);
+  const withoutInjected = stripInjectedContextBlocks(withoutPrivate);
   if (!withoutInjected || isFullyPrivate(withoutInjected)) {
     return null;
   }
-  const withoutPrivate = stripPrivateContent(withoutInjected);
-  const unquoted = stripQuotedIssueText(withoutPrivate);
+  const unquoted = stripQuotedIssueText(withoutInjected);
   const visibleProse = unquoted.split("[REDACTED]").join("").trim();
   if (!visibleProse || isTrivialPrompt(visibleProse)) {
     return null;

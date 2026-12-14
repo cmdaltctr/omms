@@ -1,5 +1,14 @@
 import type { ModelPort } from "../../core/profile-analysis.js";
 import type { MemoryProviderRuntimeConfig } from "../ai/provider-config.js";
+import type { BaseAIProvider, ProviderConfig } from "../ai/providers/base-provider.js";
+import type {
+  AIMessage,
+  AIProviderType,
+  AISession,
+  SessionCreateParams,
+  SessionUpdateParams,
+} from "../ai/session/session-types.js";
+import type { AISessionManager } from "../storage/ai-sessions.js";
 import { PreferenceModelTimeoutError } from "./learning-step.js";
 
 /**
@@ -71,6 +80,110 @@ function serialiseToolPreferenceData(data: unknown): string {
 }
 
 /**
+ * Ephemeral in-memory session store for one-shot preference calls so prompts and
+ * replies are never written to `ai-sessions.db` on disk.
+ */
+function createEphemeralSessionManager(): AISessionManager {
+  const sessions = new Map<string, AISession>();
+  const messages = new Map<string, AIMessage[]>();
+  const keyOf = (sessionId: string, provider: AIProviderType) => `${provider}:${sessionId}`;
+
+  const stub = {
+    async getSession(sessionId: string, provider: AIProviderType): Promise<AISession | null> {
+      return sessions.get(keyOf(sessionId, provider)) ?? null;
+    },
+    async createSession(params: SessionCreateParams): Promise<AISession> {
+      const now = Date.now();
+      const session: AISession = {
+        id: `ephemeral_${crypto.randomUUID()}`,
+        provider: params.provider,
+        sessionId: params.sessionId,
+        conversationId: params.conversationId,
+        metadata: params.metadata,
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: now + 60_000,
+      };
+      sessions.set(keyOf(params.sessionId, params.provider), session);
+      messages.set(session.id, []);
+      return session;
+    },
+    async updateSession(
+      sessionId: string,
+      provider: AIProviderType,
+      updates: SessionUpdateParams
+    ): Promise<void> {
+      const existing = sessions.get(keyOf(sessionId, provider));
+      if (!existing) return;
+      if (updates.conversationId !== undefined) existing.conversationId = updates.conversationId;
+      if (updates.metadata !== undefined) existing.metadata = updates.metadata;
+      existing.updatedAt = Date.now();
+    },
+    async cleanupExpiredSessions(): Promise<number> {
+      return 0;
+    },
+    async deleteSession(sessionId: string, provider: AIProviderType): Promise<void> {
+      const existing = sessions.get(keyOf(sessionId, provider));
+      if (existing) messages.delete(existing.id);
+      sessions.delete(keyOf(sessionId, provider));
+    },
+    async addMessage(message: Omit<AIMessage, "id" | "createdAt">): Promise<void> {
+      const list = messages.get(message.aiSessionId) ?? [];
+      list.push({ ...message, id: list.length + 1, createdAt: Date.now() });
+      messages.set(message.aiSessionId, list);
+    },
+    async getMessages(aiSessionId: string): Promise<AIMessage[]> {
+      return [...(messages.get(aiSessionId) ?? [])];
+    },
+    async getLastSequence(aiSessionId: string): Promise<number> {
+      const list = messages.get(aiSessionId) ?? [];
+      return list.length === 0 ? -1 : Math.max(...list.map((m) => m.sequence));
+    },
+    async clearMessages(aiSessionId: string): Promise<void> {
+      messages.set(aiSessionId, []);
+    },
+  };
+
+  return stub as unknown as AISessionManager;
+}
+
+async function createEphemeralProvider(
+  providerType: string,
+  config: ProviderConfig
+): Promise<BaseAIProvider> {
+  const sessionManager = createEphemeralSessionManager();
+  switch (providerType) {
+    case "openai-chat": {
+      const { OpenAIChatCompletionProvider } =
+        await import("../ai/providers/openai-chat-completion.js");
+      return new OpenAIChatCompletionProvider(config, sessionManager);
+    }
+    case "openai-responses": {
+      const { OpenAIResponsesProvider } = await import("../ai/providers/openai-responses.js");
+      return new OpenAIResponsesProvider(config, sessionManager);
+    }
+    case "anthropic": {
+      const { AnthropicMessagesProvider } = await import("../ai/providers/anthropic-messages.js");
+      return new AnthropicMessagesProvider(config, sessionManager);
+    }
+    case "minimax": {
+      const { MiniMaxProvider } = await import("../ai/providers/minimax.js");
+      return new MiniMaxProvider(config, sessionManager);
+    }
+    case "google-gemini": {
+      const { GoogleGeminiProvider } = await import("../ai/providers/google-gemini.js");
+      return new GoogleGeminiProvider(config, sessionManager);
+    }
+    case "orcarouter": {
+      const { OrcaRouterProvider } = await import("../ai/providers/orcarouter.js");
+      return new OrcaRouterProvider(config, sessionManager);
+    }
+    default:
+      throw new Error(`Unknown provider type: ${providerType}`);
+  }
+}
+
+/**
  * True when a failed `executeToolCall` reflects a transport, HTTP, upstream
  * gateway or provider-config error that should leave messages unprocessed for
  * retry, rather than a completed HTTP 200 reply where the model produced plain
@@ -100,16 +213,11 @@ export function createExternalPreferenceModel(config: ExternalPreferenceModelCon
     modelId: config.memoryModel ?? "",
     limitsOwnCalls: true,
     async complete(systemPrompt: string, userPrompt: string): Promise<string> {
-      const [{ AIProviderFactory }, { buildMemoryProviderConfig }, { aiSessionManager }] =
-        await Promise.all([
-          import("../ai/ai-provider-factory.js"),
-          import("../ai/provider-config.js"),
-          import("../storage/ai-sessions.js"),
-        ]);
+      const { buildMemoryProviderConfig } = await import("../ai/provider-config.js");
       // Single iteration prevents providers with capture-specific second-turn retry
       // prompts (`save_memories`) from sending a follow-up for a non-existent tool.
-      const provider = AIProviderFactory.createProvider(
-        providerName as Parameters<typeof AIProviderFactory.createProvider>[0],
+      const provider = await createEphemeralProvider(
+        providerName,
         buildMemoryProviderConfig(
           { ...config, memoryProvider: providerName },
           {
@@ -119,32 +227,31 @@ export function createExternalPreferenceModel(config: ExternalPreferenceModelCon
         )
       );
       const sessionId = `user_prefs_${crypto.randomUUID()}`;
-      try {
-        const result = await provider.executeToolCall(
-          [systemPrompt, "Call the record_user_preferences tool with your JSON items result."]
-            .filter(Boolean)
-            .join("\n\n"),
-          userPrompt,
-          PREFERENCE_LEARNING_TOOL,
-          sessionId
-        );
-        if (!result.success || !result.data) {
-          if (isRetryableProviderFailure(result)) {
-            if (result.transportError && /timeout/i.test(result.error ?? "")) {
-              throw new PreferenceModelTimeoutError();
-            }
-            throw new Error(result.error ?? "External preference model call failed");
+      const result = await provider.executeToolCall(
+        [systemPrompt, "Call the record_user_preferences tool with your JSON items result."]
+          .filter(Boolean)
+          .join("\n\n"),
+        userPrompt,
+        PREFERENCE_LEARNING_TOOL,
+        sessionId
+      );
+      if (!result.success || !result.data) {
+        if (isRetryableProviderFailure(result)) {
+          if (result.transportError && /timeout/i.test(result.error ?? "")) {
+            throw new PreferenceModelTimeoutError();
           }
-          // Non-JSON or non-tool HTTP 200 replies count as rejected model replies so
-          // `runPreferenceLearningStep` marks the turn's messages processed.
-          return "";
+          // Do not propagate upstream HTTP error bodies, which may echo prompt text.
+          throw new Error(
+            result.httpStatus !== undefined
+              ? `External preference model HTTP ${result.httpStatus}`
+              : "External preference model call failed"
+          );
         }
-        return serialiseToolPreferenceData(result.data);
-      } finally {
-        await aiSessionManager
-          .deleteSession(sessionId, providerName as never)
-          .catch(() => undefined);
+        // Non-JSON or non-tool HTTP 200 replies count as rejected model replies so
+        // `runPreferenceLearningStep` marks the turn's messages processed.
+        return "";
       }
+      return serialiseToolPreferenceData(result.data);
     },
   };
 }

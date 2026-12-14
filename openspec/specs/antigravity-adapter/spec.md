@@ -452,7 +452,7 @@ When `compaction.enabled` is `true` and `PreInvocation` finds a `CHECKPOINT` ste
 
 ### Requirement: Antigravity adds user preferences once per conversation
 
-When `userPreferences` is on and confirmed items exist, the web app SHALL prepend `<user-preferences>` to the first `PreInvocation` system message and record its fingerprint, even if `chatMessage.enabled` is off or the prompt is private. It SHALL resend only when the fingerprint changes or is unknown, or once after each new `CHECKPOINT` tracked in its own checkpoint map.
+When `userPreferences` is on and confirmed items exist, the web app SHALL prepend `<user-preferences>` to the first `PreInvocation` system message and record its fingerprint, bypassing `chatMessage.enabled: false` and private prompts. It SHALL resend only when the fingerprint changes or is unknown (including repeated prompts and a one-time revocation when the last confirmed item is retired), or once after each new `CHECKPOINT` in its checkpoint map.
 
 #### Scenario: The first turn of a conversation
 

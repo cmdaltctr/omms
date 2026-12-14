@@ -396,8 +396,7 @@ async function handlePreInvocation(
         commit: false,
       })
     : null;
-  const pendingPrefCheckpoint = Boolean(newPrefCheckpoint && duePreference);
-  if (samePrompt && !pendingRestore && !pendingPrefCheckpoint) return {};
+  if (samePrompt && !pendingRestore && !duePreference) return {};
 
   await ensureHookSessionBaseline(HOST, request.sessionId, request.cwd, config);
   const firstTurn = !known && checkpoint === null && prefCheckpoint === null && isFirstTurn(loaded);
@@ -407,7 +406,7 @@ async function handlePreInvocation(
     config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
   );
   const restoredSection = await restoreSessionSection(request, checkpoint, budgetBytes, config);
-  if (samePrompt && !restoredSection && !pendingPrefCheckpoint) return {};
+  if (samePrompt && !restoredSection && !duePreference) return {};
 
   const preferenceBlock = preferencesOn
     ? resolveHookPreferenceBlock({

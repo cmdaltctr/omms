@@ -923,4 +923,79 @@ try {
     expect(out.beforeTexts[0]).toContain("<user-preferences>");
     expect(out.afterTexts).toEqual([]);
   });
+
+  it("fails closed for user preferences when parent lookup throws, returns undefined, or times out under subagentMemory: false", async () => {
+    const out = await runV2Scenario(
+      {
+        userPreferences: true,
+        subagentMemory: false,
+        chatMessage: { enabled: false, excludeCurrentSession: true },
+      },
+      `
+await updateUserPreferencesStore(paths, () => ({
+  file: {
+    items: [{ id: "p1", text: "Use British spelling in docs.", state: "confirmed", support: 2 }],
+  },
+  result: null,
+}));
+
+const fake = createFakeV2Context({ directory });
+let failThrowOnce = true;
+fake.ctx.session.get = async ({ sessionID }) => {
+  fake.calls.get.push(sessionID);
+  if (sessionID === "ses-throw" && failThrowOnce) {
+    failThrowOnce = false;
+    throw new Error("parent lookup failed");
+  }
+  if (sessionID === "ses-undefined") {
+    return undefined;
+  }
+  if (sessionID === "ses-slow") {
+    await sleep(5_200);
+    return { id: sessionID, title: "Slow session", location: { directory } };
+  }
+  return { id: sessionID, title: "Recovered root", location: { directory } };
+};
+
+const stop = await plugin.setup(fake.ctx);
+try {
+  const askContext = async (sessionID, msgId) => {
+    await fake.hooks.get("prompt")({
+      sessionID,
+      messageID: msgId,
+      prompt: { text: "Check session" },
+    });
+    const sys = [];
+    await fake.hooks.get("context")({
+      sessionID,
+      model: { providerID: "anthropic", id: "claude" },
+      system: sys,
+      messages: [{ id: msgId, role: "user" }],
+    });
+    return sys.map((s) => s.text);
+  };
+
+  const thrownTexts = await askContext("ses-throw", "m-1");
+  const undefinedTexts = await askContext("ses-undefined", "m-2");
+  const timedOutTexts = await askContext("ses-slow", "m-3");
+  const recoveredRootTexts = await askContext("ses-throw", "m-4");
+
+  result = {
+    thrownTexts,
+    undefinedTexts,
+    timedOutTexts,
+    recoveredRootTexts,
+  };
+} finally {
+  await stop();
+}
+`
+    );
+
+    expect(out.thrownTexts).toEqual([]);
+    expect(out.undefinedTexts).toEqual([]);
+    expect(out.timedOutTexts).toEqual([]);
+    expect(out.recoveredRootTexts).toHaveLength(1);
+    expect(out.recoveredRootTexts[0]).toContain("<user-preferences>");
+  });
 });

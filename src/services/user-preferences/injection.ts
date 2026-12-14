@@ -3,8 +3,15 @@
  * fingerprint tracker for context-based hosts (D9).
  */
 
-import { selectForInjection } from "../../core/user-preferences/block.js";
+import {
+  USER_PREFERENCES_INTRO,
+  USER_PREFERENCES_TAG,
+  fingerprintPreferenceBlock,
+  selectForInjection,
+} from "../../core/user-preferences/block.js";
 import type { MemoryHost } from "../../shared/hosts.js";
+import { isFullyPrivate, stripPrivateContent } from "../privacy.js";
+import { resettable } from "../spaces/store-handles.js";
 import {
   resolveUserPreferencesPaths,
   type ResolveUserPreferencesPathsOptions,
@@ -14,6 +21,17 @@ import { effectiveUserPreferencesSettings } from "./settings.js";
 import { readUserPreferencesSnapshot } from "./store.js";
 
 export const MAX_SESSION_FINGERPRINTS = 500;
+export const USER_PREFERENCES_FINGERPRINTS_HANDLE = "user-preferences-fingerprints";
+export const USER_PREFERENCES_UPDATED_INTRO =
+  "These updated standing preferences replace any earlier <user-preferences> block. Follow them unless told otherwise.";
+export const USER_PREFERENCES_REVOKED_BLOCK = [
+  `<${USER_PREFERENCES_TAG}>`,
+  "All earlier standing preferences in <user-preferences> have been retired. Do not apply them.",
+  `</${USER_PREFERENCES_TAG}>`,
+].join("\n");
+const USER_PREFERENCES_REVOKED_FINGERPRINT = fingerprintPreferenceBlock(
+  USER_PREFERENCES_REVOKED_BLOCK
+);
 
 export interface PreferenceInjectionConfig {
   userPreferences?: boolean;
@@ -42,6 +60,8 @@ export interface ResolveContextPreferenceInjectionOptions extends ReadPreference
   compacted?: boolean;
   /** Force a resend (e.g. Claude `SessionStart` on `startup` or `clear`) and record its fingerprint. */
   force?: boolean;
+  /** True when the conversation context was just reset (`startup` or `clear`) with no prior block. */
+  cleared?: boolean;
   /** When false, checks whether injection is due without updating the fingerprint map. Defaults to true. */
   commit?: boolean;
 }
@@ -56,6 +76,10 @@ export class SessionPreferenceFingerprintMap {
 
   get size(): number {
     return this.entries.size;
+  }
+
+  has(sessionKey: string): boolean {
+    return this.entries.has(sessionKey);
   }
 
   hasSame(sessionKey: string, fingerprint: string): boolean {
@@ -79,12 +103,23 @@ export class SessionPreferenceFingerprintMap {
   clear(): void {
     this.entries.clear();
   }
+
+  reset(): void {
+    this.clear();
+  }
 }
 
-const sessionFingerprints = new SessionPreferenceFingerprintMap(MAX_SESSION_FINGERPRINTS);
+const sessionFingerprints = resettable(
+  USER_PREFERENCES_FINGERPRINTS_HANDLE,
+  new SessionPreferenceFingerprintMap(MAX_SESSION_FINGERPRINTS)
+);
 
-function contextSessionKey(sessionId: string, host?: MemoryHost): string {
-  return host ? `${host}:${sessionId}` : sessionId;
+function contextSessionKey(
+  sessionId: string,
+  host: MemoryHost | undefined,
+  folder: string
+): string {
+  return `${host ?? ""}\0${folder}\0${sessionId}`;
 }
 
 /** Clear all remembered per-session fingerprints (for tests). */
@@ -109,7 +144,17 @@ export function readPreferenceInjection(
     const snapshot = readUserPreferencesSnapshot(paths);
     if (snapshot.file.items.length === 0) return null;
 
-    const selected = selectForInjection(snapshot.file, settings.userPreferencesTokenBudget);
+    const sanitisedItems = snapshot.file.items.flatMap((item) => {
+      if (item.state !== "confirmed") return [item];
+      if (isFullyPrivate(item.text)) return [];
+      const text = stripPrivateContent(item.text).trim();
+      return text && !isFullyPrivate(text) ? [{ ...item, text }] : [];
+    });
+
+    const selected = selectForInjection(
+      { ...snapshot.file, items: sanitisedItems },
+      settings.userPreferencesTokenBudget
+    );
     if (selected.ids.length === 0 || !selected.text) return null;
 
     return {
@@ -125,20 +170,56 @@ export function readPreferenceInjection(
 /**
  * Resolve `<user-preferences>` injection for a context-based host session.
  * Sends the block when the session is unknown, when the block's fingerprint
- * changed, or when `compacted` / `force` is set.
+ * changed (including a one-time revocation when the last rule is retired), or
+ * when `compacted` / `force` is set.
  */
 export function resolveContextPreferenceInjection(
   options: ResolveContextPreferenceInjectionOptions
 ): PreferenceInjectionResult | null {
-  const key = contextSessionKey(options.sessionId, options.host);
-  const current = readPreferenceInjection(options);
+  let paths: UserPreferencesPaths;
+  try {
+    paths = options.paths ?? resolveUserPreferencesPaths(options.pathsOptions);
+  } catch {
+    return null;
+  }
+  const key = contextSessionKey(options.sessionId, options.host, paths.folder);
   const commit = options.commit ?? true;
 
-  if (!current) {
+  if (options.cleared && commit) {
+    sessionFingerprints.delete(key);
+  }
+
+  let enabled: boolean;
+  try {
+    const settings = effectiveUserPreferencesSettings(options.config);
+    enabled =
+      settings.userPreferences && !(options.isSubagent && options.config.subagentMemory === false);
+  } catch {
+    enabled = false;
+  }
+
+  if (!enabled) {
     if (commit) {
       sessionFingerprints.delete(key);
     }
     return null;
+  }
+
+  const hadPrevious = !options.cleared && sessionFingerprints.has(key);
+  const current = readPreferenceInjection({ ...options, paths });
+
+  if (!current) {
+    if (!hadPrevious) {
+      return null;
+    }
+    if (commit) {
+      sessionFingerprints.delete(key);
+    }
+    return {
+      text: USER_PREFERENCES_REVOKED_BLOCK,
+      ids: [],
+      fingerprint: USER_PREFERENCES_REVOKED_FINGERPRINT,
+    };
   }
 
   const shouldSend =
@@ -152,6 +233,13 @@ export function resolveContextPreferenceInjection(
 
   if (commit) {
     sessionFingerprints.record(key, current.fingerprint);
+  }
+
+  if (hadPrevious && !options.compacted && !options.force) {
+    return {
+      ...current,
+      text: current.text.replace(USER_PREFERENCES_INTRO, USER_PREFERENCES_UPDATED_INTRO),
+    };
   }
   return current;
 }

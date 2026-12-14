@@ -57,8 +57,12 @@ function globalConfigFilesForHome(home: string): string[] {
   return GLOBAL_CONFIG_REL_PATHS.map((relPath) => join(home, relPath));
 }
 
-function expandHomePath(path: string, home: string): string {
-  if (path.startsWith("~/")) return join(home, path.slice(2));
+export function expandHomePath(
+  path: string,
+  home: string,
+  joinPath: (...paths: string[]) => string = join
+): string {
+  if (path.startsWith("~/") || path.startsWith("~\\")) return joinPath(home, path.slice(2));
   if (path === "~") return home;
   return path;
 }

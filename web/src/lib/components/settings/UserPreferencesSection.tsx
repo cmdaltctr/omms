@@ -8,6 +8,7 @@ import { Button } from "$lib/components/ui/button";
 import { Input } from "$lib/components/ui/input";
 import { Select } from "$lib/components/ui/select";
 import { Switch } from "$lib/components/ui/switch";
+import { Tooltip } from "$lib/components/ui/tooltip";
 import { SettingsChangeList } from "$lib/components/settings/SettingsChangeList";
 import { useCardText } from "$lib/i18n/settings-cards";
 import { navigate, ROUTES } from "$lib/router";
@@ -83,6 +84,20 @@ export function UserPreferencesSection() {
   if (budgetValue !== null && budgetValue !== savedBudget) edits[KEY_BUDGET] = budgetValue;
   if (nextGuard !== savedGuard) edits[KEY_GUARD] = nextGuard;
   const changed = Object.keys(edits).length > 0;
+  const saveReason = busy
+    ? t("Wait until the current save finishes.")
+    : !snapshot
+      ? t("The settings have not loaded yet.")
+      : readOnly
+        ? t("Saving is turned off until the file is fixed.")
+        : confirmInvalid
+          ? t("Use a whole number from 2 to 10.")
+          : budgetInvalid
+            ? t("Use a whole number from 100 to 2,000.")
+            : !changed
+              ? t("Change a setting to turn on Save.")
+              : undefined;
+  const saveReasonId = "up-settings-save-reason";
 
   const printGuard = (code: unknown) =>
     t(code === "strip" ? "Strip quotes only" : "Full guard (recommended)");
@@ -254,15 +269,36 @@ export function UserPreferencesSection() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="button"
-          disabled={busy || !snapshot || readOnly || !changed || confirmInvalid || budgetInvalid}
-          onClick={save}
-        >
-          {t("Save")}
-        </Button>
+        {(() => {
+          const saveBtn = (
+            <Button
+              type="button"
+              disabled={saveReason !== undefined}
+              aria-describedby={saveReason ? saveReasonId : undefined}
+              onClick={save}
+            >
+              {t("Save")}
+            </Button>
+          );
+          if (!saveReason) return saveBtn;
+          return (
+            <Tooltip content={saveReason}>
+              <span
+                tabIndex={0}
+                className="inline-flex rounded-[9px] focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {saveBtn}
+                {!readOnly ? (
+                  <span id={saveReasonId} className="sr-only">
+                    {saveReason}
+                  </span>
+                ) : null}
+              </span>
+            </Tooltip>
+          );
+        })()}
         {readOnly ? (
-          <p className="text-xs text-muted-foreground">
+          <p id={saveReasonId} className="text-xs text-muted-foreground">
             {t("Saving is turned off until the file is fixed.")}
           </p>
         ) : null}

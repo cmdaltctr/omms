@@ -45,7 +45,7 @@ export const spaceTransferText = {
     "spaces-export-title": "Export {name}",
     "spaces-export-from": "From",
     "spaces-export-to": "To",
-    "spaces-export-profile-label": "Include the profile and personal memories",
+    "spaces-export-profile-label": "Include the profile, user preferences and personal memories",
     "spaces-export-profile-note": "Ticking this box adds personal data to the export file.",
     "spaces-export-replaced":
       "Replaced in the file: {paths} home paths and {emails} email addresses.",
@@ -136,7 +136,7 @@ export const spaceTransferText = {
     "spaces-export-title": "导出 {name}",
     "spaces-export-from": "开始日期",
     "spaces-export-to": "结束日期",
-    "spaces-export-profile-label": "包含画像和个人记忆",
+    "spaces-export-profile-label": "包含画像、用户偏好规则和个人记忆",
     "spaces-export-profile-note": "勾选后会把个人数据加入导出文件。",
     "spaces-export-replaced": "文件中已替换 {paths} 个主目录路径和 {emails} 个电子邮件地址。",
     "spaces-export-names-note": "无法检测记忆正文中手写的名称。分享文件前请先检查。",
@@ -222,7 +222,7 @@ export const spaceTransferText = {
     "spaces-export-title": "تصدير {name}",
     "spaces-export-from": "من تاريخ",
     "spaces-export-to": "إلى تاريخ",
-    "spaces-export-profile-label": "تضمين الملف الشخصي والذكريات الشخصية",
+    "spaces-export-profile-label": "تضمين الملف الشخصي وتفضيلات المستخدم والذكريات الشخصية",
     "spaces-export-profile-note": "تحديد هذا الخيار يضيف بيانات شخصية إلى ملف التصدير.",
     "spaces-export-replaced":
       "استُبدل في الملف: {paths} من مسارات المجلد المنزلي و{emails} من عناوين البريد الإلكتروني.",

@@ -246,6 +246,76 @@ scenario = { turn1, toolLoop, turn2Unchanged, turn3Changed, afterRestart };
     expect(scenario.afterRestart.systemMessage.indexOf("<user-preferences>")).toBe(0);
   });
 
+  it("delivers updated or revoked preferences when the user repeats the exact same prompt without a checkpoint, without repeating memory search", async () => {
+    const { run } = createHarness({ ...EXTERNAL_API, similarityThreshold: 0 });
+    const scenario = await run(`
+await seedPreferences([
+  { id: "p1", text: "Print detailed test summaries.", state: "confirmed", support: 2 },
+]);
+const tag = getTags(projectDir).project.tag;
+await memoryClient.addMemory("Saved workspace memory about runner", tag, {
+  sessionID: "old-conv",
+  host: "antigravity",
+});
+const file = emptyTranscript("antigravity-cli", "conv-repeat");
+const ask = (prompt) =>
+  api.handleAntigravityRetrieve(
+    {
+      event: "pre-invocation",
+      session_id: "conv-repeat",
+      cwd: projectDir,
+      prompt,
+      transcript_path: file,
+      notices: true,
+    },
+    { geminiRoot }
+  );
+
+const first = await ask("Continue working on the tests");
+await seedPreferences([
+  { id: "p1", text: "Keep test summaries brief.", state: "confirmed", support: 2 },
+]);
+const repeatedAfterEdit = await ask("Continue working on the tests");
+const toolLoopAfterEdit = await ask("Continue working on the tests");
+
+// Retire final rule and submit the same prompt again -> one-time revocation delivered, then {}.
+await seedPreferences([
+  { id: "p1", text: "Keep test summaries brief.", state: "retired", support: 2 },
+]);
+const repeatedAfterFinalRetire = await ask("Continue working on the tests");
+const toolLoopAfterRetire = await ask("Continue working on the tests");
+const differentPromptAfterRetire = await ask("Now check lint");
+
+scenario = {
+  first,
+  repeatedAfterEdit,
+  toolLoopAfterEdit,
+  repeatedAfterFinalRetire,
+  toolLoopAfterRetire,
+  differentPromptAfterRetire,
+};
+`);
+
+    expect(scenario.first.systemMessage).toContain("- Print detailed test summaries.");
+    expect(scenario.first.systemMessage).toContain("<omms-retrieval>");
+
+    expect(scenario.repeatedAfterEdit.systemMessage).toContain("<user-preferences>");
+    expect(scenario.repeatedAfterEdit.systemMessage).toContain("- Keep test summaries brief.");
+    expect(scenario.repeatedAfterEdit.systemMessage).toMatch(/replace/i);
+    // Memory search was NOT repeated on samePrompt when only preferences changed.
+    expect(scenario.repeatedAfterEdit.systemMessage).not.toContain("<omms-retrieval>");
+    expect(scenario.toolLoopAfterEdit).toEqual({});
+
+    expect(scenario.repeatedAfterFinalRetire.systemMessage).toContain("<user-preferences>");
+    expect(scenario.repeatedAfterFinalRetire.systemMessage).not.toContain(
+      "Keep test summaries brief."
+    );
+    expect(scenario.repeatedAfterFinalRetire.systemMessage).toMatch(/retired/i);
+    expect(scenario.toolLoopAfterRetire).toEqual({});
+    expect(scenario.differentPromptAfterRetire.systemMessage).not.toContain("<user-preferences>");
+    expect(scenario.differentPromptAfterRetire.systemMessage).toContain("<omms-retrieval>");
+  });
+
   it("resends once after each CHECKPOINT with compaction.enabled: false, with zero session memories, and on mid-turn compaction with the same prompt", async () => {
     // 1. compaction.enabled: false
     const compactionDisabled = await createHarness({

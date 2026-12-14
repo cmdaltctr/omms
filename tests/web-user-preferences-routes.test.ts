@@ -661,4 +661,128 @@ describe("user preferences actions (7.2)", () => {
     expect(remainingGet?.body.data.items.map((i: { id: string }) => i.id)).toEqual(["p1"]);
     expect(readEvidenceEvents(paths.evidencePath).map((e) => e.itemId)).toEqual(["p1"]);
   });
+
+  it("refuses stale mutations after a space switch with 409 space-mismatch and leaves both spaces unchanged", async () => {
+    const workDir = join(spaceDir, "work");
+    const personalDir = join(spaceDir, "personal");
+    mkdirSync(workDir, { recursive: true });
+    mkdirSync(personalDir, { recursive: true });
+
+    const workPaths = userPreferencesPathsForFolder(workDir, "work");
+    const personalPaths = userPreferencesPathsForFolder(personalDir, "personal");
+
+    const workMd = renderPreferences({
+      items: [{ id: "p1", text: "Work rule one", state: "confirmed", support: 2 }],
+    });
+    const personalMd = renderPreferences({
+      items: [{ id: "p1", text: "Personal rule one", state: "confirmed", support: 2 }],
+    });
+    const workEv = `${JSON.stringify({
+      at: "2026-12-10T00:00:00.000Z",
+      itemId: "p1",
+      kind: "support",
+      sessionId: "sw1",
+      projectPath: "/work",
+      changedFiles: [],
+      text: "Work rule one",
+    } satisfies EvidenceEvent)}\n`;
+    const personalEv = `${JSON.stringify({
+      at: "2026-12-10T00:00:00.000Z",
+      itemId: "p1",
+      kind: "support",
+      sessionId: "sp1",
+      projectPath: "/personal",
+      changedFiles: [],
+      text: "Personal rule one",
+    } satisfies EvidenceEvent)}\n`;
+
+    writeFileSync(workPaths.preferencesPath, workMd, "utf8");
+    writeFileSync(workPaths.evidencePath, workEv, "utf8");
+    writeFileSync(personalPaths.preferencesPath, personalMd, "utf8");
+    writeFileSync(personalPaths.evidencePath, personalEv, "utf8");
+
+    // Active space switched to "personal", while the browser view still holds spaceId "work".
+    const stalePost = await routeUserPreferences(
+      "/api/user-preferences/items",
+      "POST",
+      async () => ({ text: "New rule from stale Work tab", spaceId: "work" }),
+      workspaceDir,
+      configModule,
+      { paths: personalPaths }
+    );
+    expect(stalePost?.status).toBe(409);
+    expect(stalePost?.body).toMatchObject({ success: false, code: "space-mismatch" });
+
+    for (const body of [
+      { action: "edit", text: "Edited from stale Work tab", spaceId: "work" },
+      { action: "retire", spaceId: "work" },
+    ]) {
+      const stalePatch = await routeUserPreferences(
+        "/api/user-preferences/items/p1",
+        "PATCH",
+        async () => body,
+        workspaceDir,
+        configModule,
+        { paths: personalPaths }
+      );
+      expect(stalePatch?.status).toBe(409);
+      expect(stalePatch?.body).toMatchObject({ success: false, code: "space-mismatch" });
+    }
+
+    const staleDelete = await routeUserPreferences(
+      "/api/user-preferences/items/p1",
+      "DELETE",
+      async () => ({ spaceId: "work" }),
+      workspaceDir,
+      configModule,
+      { paths: personalPaths }
+    );
+    expect(staleDelete?.status).toBe(409);
+    expect(staleDelete?.body).toMatchObject({ success: false, code: "space-mismatch" });
+
+    // Also check through routeRequest with an HTTP DELETE carrying a JSON spaceId body
+    // against Default ("default") when the request expects "work".
+    const defaultPaths = userPreferencesPathsForFolder(spaceDir);
+    writeFileSync(defaultPaths.preferencesPath, personalMd, "utf8");
+    writeFileSync(defaultPaths.evidencePath, personalEv, "utf8");
+    const host = makeFakeRouteHost();
+    const token = getOrCreateAuthToken();
+    const httpStaleDelete = await routeRequest(
+      host,
+      new Request("http://127.0.0.1:14747/api/user-preferences/items/p1", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          [AUTH_HEADER]: token,
+        },
+        body: JSON.stringify({ spaceId: "work" }),
+      }),
+      "127.0.0.1"
+    );
+    expect(httpStaleDelete.status).toBe(409);
+    expect(await httpStaleDelete.json()).toMatchObject({
+      success: false,
+      code: "space-mismatch",
+    });
+
+    // Invalid non-string or blank spaceId is rejected with 400 invalid-space.
+    const invalidSpace = await routeUserPreferences(
+      "/api/user-preferences/items/p1",
+      "DELETE",
+      async () => ({ spaceId: "" }),
+      workspaceDir,
+      configModule,
+      { paths: personalPaths }
+    );
+    expect(invalidSpace?.status).toBe(400);
+    expect(invalidSpace?.body).toMatchObject({ success: false, code: "invalid-space" });
+
+    // Neither space was modified.
+    expect(readFileSync(workPaths.preferencesPath, "utf8")).toBe(workMd);
+    expect(readFileSync(workPaths.evidencePath, "utf8")).toBe(workEv);
+    expect(readFileSync(personalPaths.preferencesPath, "utf8")).toBe(personalMd);
+    expect(readFileSync(personalPaths.evidencePath, "utf8")).toBe(personalEv);
+    expect(readFileSync(defaultPaths.preferencesPath, "utf8")).toBe(personalMd);
+    expect(readFileSync(defaultPaths.evidencePath, "utf8")).toBe(personalEv);
+  });
 });

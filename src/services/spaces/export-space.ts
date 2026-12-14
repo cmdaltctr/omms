@@ -52,7 +52,7 @@ export interface ExportSpaceOptions {
   since?: number;
   /** Inclusive upper bound on the memory creation time, in epoch milliseconds. */
   until?: number;
-  /** Opt-in that adds the user-scope memories and the learned profile. */
+  /** Opt-in that adds the user-scope memories, the learned profile and the learned user preferences. */
   includeProfile?: boolean;
   /** Recorded in the file so an import can warn on a model mismatch. */
   embeddingModel: string;

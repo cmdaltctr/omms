@@ -412,7 +412,7 @@ After idle capture, the OpenCode V2 plugin SHALL call the learning step with the
 
 ### Requirement: OpenCode injects user preferences through the context hook
 
-On every model request of a user session, when `userPreferences` is on and the file holds confirmed items, the plugin SHALL push the `<user-preferences>` block onto `event.system` in the V2 `context` hook, before any OMMS retrieval section. The block SHALL be built by the shared injection service and SHALL NOT depend on memory search or `chatMessage.enabled`; `context` SHALL still check `parents.isSubagent(sessionID)` even when no retrieval entry exists.
+On every model request of a user session, when `userPreferences` is on and confirmed items exist, the plugin SHALL push `<user-preferences>` onto `event.system` in the V2 `context` hook before any OMMS retrieval section. The block SHALL NOT depend on memory search or `chatMessage.enabled`; `context` SHALL still check parent status when no retrieval entry exists, failing closed under `subagentMemory: false` if parent lookup fails or times out.
 
 #### Scenario: A model request in a new repository
 

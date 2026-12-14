@@ -67,6 +67,19 @@ const PATCH_ACTIONS: readonly ManualPreferenceAction[] = ["edit", "confirm", "re
 const INVALID_TEXT_MESSAGE =
   "Preference text must be 1 to 200 characters on a single line without control characters.";
 const FULLY_PRIVATE_MESSAGE = "Preference text is entirely private.";
+const SPACE_MISMATCH_MESSAGE =
+  "Active memory space changed. Reload user preferences and try again.";
+
+function checkExpectedSpace(body: Body, paths: UserPreferencesPaths): RouteResult | null {
+  if (body.spaceId === undefined) return null;
+  if (typeof body.spaceId !== "string" || body.spaceId.trim().length === 0) {
+    return fail(400, "invalid-space", "Invalid memory space identifier.");
+  }
+  if (body.spaceId !== paths.spaceId) {
+    return fail(409, "space-mismatch", SPACE_MISMATCH_MESSAGE);
+  }
+  return null;
+}
 
 function validateSubmittedText(
   rawInput: unknown
@@ -215,12 +228,16 @@ export async function routeUserPreferences(
     if (path === "/api/user-preferences/items") {
       if (method !== "POST") return fail(405, "method-not-allowed", "Method not allowed.");
       const body = await readBody();
+      const spaceErr = checkExpectedSpace(body, paths);
+      if (spaceErr) return spaceErr;
       const submitted = validateSubmittedText(body.text);
       if (!submitted.ok) {
         return submitted.response;
       }
       const validated = submitted.text;
       return await updateUserPreferencesStore(paths, (snapshot) => {
+        const liveSpaceErr = checkExpectedSpace(body, resolvePaths(cwd, configModule, options));
+        if (liveSpaceErr) return { result: liveSpaceErr };
         const next = nextFreeNumber([
           ...snapshot.file.items.map((entry) => entry.id),
           ...snapshot.evidence.map((event) => event.itemId),
@@ -252,6 +269,8 @@ export async function routeUserPreferences(
 
     if (method === "PATCH") {
       const body = await readBody();
+      const spaceErr = checkExpectedSpace(body, paths);
+      if (spaceErr) return spaceErr;
       const action = body.action as ManualPreferenceAction | undefined;
       if (!action || !PATCH_ACTIONS.includes(action)) {
         return fail(400, "invalid-action", "Action must be edit, confirm, retire or restore.");
@@ -263,6 +282,8 @@ export async function routeUserPreferences(
       const validatedEdit = submittedEdit?.ok ? submittedEdit.text : null;
 
       return await updateUserPreferencesStore(paths, (snapshot) => {
+        const liveSpaceErr = checkExpectedSpace(body, resolvePaths(cwd, configModule, options));
+        if (liveSpaceErr) return { result: liveSpaceErr };
         const items = snapshot.file.items.map((entry) => ({ ...entry }));
         const item = items.find((entry) => entry.id === id);
         if (!item) {
@@ -309,7 +330,12 @@ export async function routeUserPreferences(
     }
 
     if (method === "DELETE") {
+      const body = await readBody();
+      const spaceErr = checkExpectedSpace(body, paths);
+      if (spaceErr) return spaceErr;
       return await updateUserPreferencesStore(paths, (snapshot) => {
+        const liveSpaceErr = checkExpectedSpace(body, resolvePaths(cwd, configModule, options));
+        if (liveSpaceErr) return { result: liveSpaceErr };
         const exists = snapshot.file.items.some((entry) => entry.id === id);
         if (!exists) {
           return { result: fail(404, "not-found", "Preference item not found.") };

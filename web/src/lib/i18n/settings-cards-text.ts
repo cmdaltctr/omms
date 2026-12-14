@@ -276,6 +276,12 @@ export const settingsCardsText: Readonly<Record<string, readonly [string, string
       "حدود الحارس المعروفة: عبارات التراجع بالإنجليزية فقط، والجملة التي لا تذكر قاعدة معروفة تمرّر التعارضات، وقد قيس الحارس دون اتصال بنموذج واحد.",
     ],
   "Save user preferences?": ["保存用户偏好设置？", "حفظ إعدادات تفضيلات المستخدم؟"],
+  "Wait until the current save finishes.": ["请等当前保存完成。", "انتظر حتى ينتهي الحفظ الحالي."],
+  "The settings have not loaded yet.": ["设置尚未加载。", "لم يتم تحميل الإعدادات بعد."],
+  "Change a setting to turn on Save.": [
+    "更改某项设置后才能保存。",
+    "غيّر أحد الإعدادات لتفعيل الحفظ.",
+  ],
   "{count} sessions": ["{count} 个会话", "{count} جلسات"],
   "{count} word pieces": ["{count} 个词块", "{count} قطعة كلمة"],
 };

@@ -758,7 +758,7 @@ When a Claude Code learning pass saves the profile and `showUserProfileToasts` i
 
 ### Requirement: Claude Code receives user preferences as added context
 
-When `userPreferences` is on and confirmed items exist, the web app SHALL return `<user-preferences>` in `SessionStart` added context for every source and record its fingerprint. `UserPromptSubmit` SHALL prepend it on a changed or unknown fingerprint, even when `chatMessage.enabled` is off or the prompt is private. `SubagentStart` SHALL always prepend it when `subagentMemory` is on and a parent task call matches, without touching the parent fingerprint map.
+When `userPreferences` is on and confirmed items exist, the web app SHALL return `<user-preferences>` in `SessionStart` added context for every source and record its fingerprint. `UserPromptSubmit` SHALL prepend it on a changed or unknown fingerprint (or a one-time revocation when the last confirmed item is retired), bypassing `chatMessage.enabled: false` and private prompts. `SubagentStart` SHALL prepend it on a matched parent task call under `subagentMemory` without touching the parent fingerprint.
 
 #### Scenario: A fresh session
 

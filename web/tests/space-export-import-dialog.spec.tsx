@@ -275,10 +275,21 @@ it("opens Export unticked with the personal-data note beside the checkbox", asyn
   const box = byType(dialogOf(tree), Checkbox)[0]!;
   expect(box.props.checked).toBe(false);
   const words = allText(dialogOf(tree));
-  expect(words).toContain("Include the profile and personal memories");
+  expect(words).toContain("Include the profile, user preferences and personal memories");
   expect(words).toContain("Ticking this box adds personal data to the export file.");
   expect(words).toContain("From");
   expect(words).toContain("To");
+
+  setLanguage("zh");
+  const zhTree = await settle(page, own);
+  expect(allText(dialogOf(zhTree))).toContain("包含画像、用户偏好规则和个人记忆");
+
+  setLanguage("ar");
+  const arTree = await settle(page, own);
+  expect(allText(dialogOf(arTree))).toContain(
+    "تضمين الملف الشخصي وتفضيلات المستخدم والذكريات الشخصية"
+  );
+  setLanguage("en");
 });
 
 it("downloads after the range and the opt-in, then shows the replaced counts, the names note and the server warnings", async () => {

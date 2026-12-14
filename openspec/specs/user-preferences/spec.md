@@ -126,7 +126,7 @@ The step SHALL record each processed message by host, session id and message id 
 
 ### Requirement: The model reply is validated strictly
 
-The reply SHALL be a JSON object, optionally inside one code fence, with exactly one key `items` holding at most 20 entries. Each entry SHALL have exactly one key: `supports` or `contradicts` with the id of a known live item, or `new` with 1 to 200 characters on one line, without control characters, U+2028 or U+2029. Any deviation SHALL change nothing.
+The reply SHALL be a JSON object, optionally inside one code fence, with exactly one key `items` holding at most 20 entries. Each entry SHALL have exactly one key: `supports` or `contradicts` with the id of a known live item, or `new` with 1 to 200 characters on one line, without control characters, U+2028 or U+2029. Any `<private>` text in a `new` entry SHALL be stripped, and a `new` entry that is fully private SHALL be dropped. Any schema deviation SHALL change nothing.
 
 #### Scenario: A forged heading
 
@@ -270,7 +270,7 @@ When a cue sentence names no known item, the `full` guard SHALL let every `contr
 
 ### Requirement: Confirmed items are injected under a token budget
 
-OMMS SHALL inject confirmed items only, in file order, inside `<user-preferences>` with "The user stated these standing preferences in earlier sessions. Follow them unless the current request says otherwise." and one `- text` line per item, stopping before exceeding `userPreferencesTokenBudget` (`ceil(chars / 4)`). Known limit: every confirmed rule is injected in every project of the active memory space whatever its language.
+OMMS SHALL inject confirmed items only, in file order, inside `<user-preferences>` with "The user stated these standing preferences in earlier sessions. Follow them unless the current request says otherwise." and one `- text` line per item, stopping before exceeding `userPreferencesTokenBudget` (`ceil(chars / 4)`). `<private>` text on a confirmed item SHALL be stripped and fully private items omitted. Every confirmed rule applies across projects in the space.
 
 #### Scenario: The budget is reached
 
@@ -298,12 +298,18 @@ The block SHALL NOT depend on memory search, `chatMessage.enabled`, `injectProfi
 
 ### Requirement: Context-based hosts re-send the block only on change
 
-Where the block enters the conversation as context and not as the system prompt, OMMS SHALL keep a fingerprint of the last block it sent per session. It SHALL send the block again only when the fingerprint changes or the session was compacted. A session whose fingerprint OMMS does not know SHALL count as changed.
+Where the block enters the conversation as context rather than the system prompt, OMMS SHALL keep a per-session, per-space fingerprint of the last block sent (cleared on space switches). It SHALL resend only on a fingerprint change (stating replacement of earlier blocks, or sending a one-time revocation block when an already-injected session's confirmed set becomes empty) or compaction. An unknown session SHALL count as changed.
 
 #### Scenario: An unchanged set
 
 - **WHEN** the block was sent at the start of a session and the confirmed set has not changed
 - **THEN** later prompts in that session SHALL NOT carry the block again
+
+#### Scenario: The final confirmed rule is retired mid-session
+
+- **WHEN** a session already received a `<user-preferences>` block and its last confirmed rule is retired
+- **THEN** the next prompt in that session SHALL carry a one-time revocation `<user-preferences>` block stating that earlier standing preferences have been retired
+- **AND** following prompts while the confirmed set stays empty SHALL carry no block
 
 #### Scenario: The web app restarted
 

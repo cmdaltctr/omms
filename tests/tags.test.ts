@@ -1,9 +1,10 @@
 import { describe, it, expect } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONFIG } from "../src/config.js";
 import { getProjectName, getProjectTagInfo, getUserTagInfo } from "../src/services/tags.js";
+import { resolveTrustedGitCommand } from "../src/services/trusted-git.js";
 
 describe("tags", () => {
   describe("getProjectName", () => {
@@ -103,6 +104,27 @@ describe("getGitEmail trusted git lookup", () => {
       const { getGitEmail } = await import("../src/services/tags.js");
       withFakeGit(true, (root) => {
         expect(getGitEmail(root)).toBeNull();
+      });
+    }
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "resolves trusted git directly outside a project and blocks git inside .git or .omms-project roots",
+    () => {
+      withFakeGit(false, (root) => {
+        expect(resolveTrustedGitCommand(root)).toEqual({
+          executable: realpathSync(join(root, "bin", "git")),
+          shell: false,
+        });
+      });
+
+      withFakeGit(true, (root) => {
+        expect(resolveTrustedGitCommand(root)).toBeNull();
+      });
+
+      withFakeGit(false, (root) => {
+        writeFileSync(join(root, ".omms-project"), "");
+        expect(resolveTrustedGitCommand(root)).toBeNull();
       });
     }
   );

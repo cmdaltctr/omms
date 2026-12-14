@@ -273,4 +273,134 @@ describe("user-preferences injection service", () => {
     expect(small.hasSame("s2", "fp1")).toBe(true);
     expect(small.hasSame("s3", "fp1")).toBe(true);
   });
+
+  test("strips <private> text from hand-edited confirmed rules and omits fully private confirmed rules", async () => {
+    await seedItems([
+      {
+        id: "p1",
+        text: "<private>Never mention internal codename Orion</private>",
+        state: "confirmed",
+        support: 2,
+      },
+      {
+        id: "p2",
+        text: "Use British spelling <private>for client Orion</private> in docs.",
+        state: "confirmed",
+        support: 2,
+      },
+    ]);
+
+    const res = readPreferenceInjection({
+      paths,
+      config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+    });
+    expect(res).not.toBeNull();
+    expect(res?.ids).toEqual(["p2"]);
+    expect(res?.text).not.toContain("Orion");
+    expect(res?.text).toContain("- Use British spelling [REDACTED] in docs.");
+
+    await seedItems([
+      {
+        id: "p1",
+        text: "<private>Completely private confirmed rule</private>",
+        state: "confirmed",
+        support: 2,
+      },
+    ]);
+    expect(
+      readPreferenceInjection({
+        paths,
+        config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+      })
+    ).toBeNull();
+  });
+
+  test("emits a one-time revocation when the final confirmed rule is retired, and uses explicit replacement wording on mid-session updates", async () => {
+    const baseOpts = {
+      paths,
+      host: "claude-code" as const,
+      sessionId: "cc-revoke-1",
+      config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+    };
+
+    // Session that never had confirmed rules emits nothing when empty.
+    expect(resolveContextPreferenceInjection(baseOpts)).toBeNull();
+
+    // Turn 1: one confirmed rule sent.
+    await seedItems([
+      { id: "p1", text: "Always print verbose test output.", state: "confirmed", support: 2 },
+    ]);
+    const initial = resolveContextPreferenceInjection(baseOpts);
+    expect(initial?.ids).toEqual(["p1"]);
+    expect(initial?.text).toContain(
+      "The user stated these standing preferences in earlier sessions."
+    );
+
+    // Mid-session update (p1 edited or p2 added): states explicit replacement semantics.
+    await seedItems([
+      { id: "p1", text: "Keep test output concise.", state: "confirmed", support: 2 },
+    ]);
+    const updated = resolveContextPreferenceInjection(baseOpts);
+    expect(updated?.ids).toEqual(["p1"]);
+    expect(updated?.text).toMatch(/replace/i);
+    expect(updated?.text).toContain("- Keep test output concise.");
+    expect(resolveContextPreferenceInjection(baseOpts)).toBeNull();
+
+    // Final confirmed rule is retired: commit: false previews revocation without consuming it,
+    // then commit: true emits the one-time revocation block, and the following turn emits null.
+    await seedItems([
+      { id: "p1", text: "Keep test output concise.", state: "retired", support: 2 },
+    ]);
+    const previewRevoke = resolveContextPreferenceInjection({ ...baseOpts, commit: false });
+    expect(previewRevoke).not.toBeNull();
+    expect(previewRevoke?.ids).toEqual([]);
+    expect(previewRevoke?.text).toContain("<user-preferences>");
+    expect(previewRevoke?.text).toMatch(/retired/i);
+
+    const committedRevoke = resolveContextPreferenceInjection(baseOpts);
+    expect(committedRevoke).toEqual(previewRevoke);
+    expect(resolveContextPreferenceInjection(baseOpts)).toBeNull();
+  });
+
+  test("clears remembered fingerprints on space switch so an identical rule block in the new space is not suppressed", async () => {
+    const spaceBDir = join(root, "space-b");
+    mkdirSync(spaceBDir, { recursive: true });
+    const pathsB = userPreferencesPathsForFolder(spaceBDir, "space-b");
+    const sameRule = [
+      { id: "p1", text: "Use British spelling in docs.", state: "confirmed" as const, support: 2 },
+    ];
+
+    await seedItems(sameRule);
+    await updateUserPreferencesStore(pathsB, () => ({
+      file: { items: sameRule },
+      result: null,
+    }));
+
+    const firstSpace = resolveContextPreferenceInjection({
+      paths,
+      host: "claude-code",
+      sessionId: "cc-space-switch",
+      config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+    });
+    expect(firstSpace?.ids).toEqual(["p1"]);
+
+    // Even before resetStoreHandles (different space folder), and after resetStoreHandles (same or new space),
+    // the identical block in Space B is sent rather than suppressed by Space A's fingerprint.
+    const secondSpaceBeforeReset = resolveContextPreferenceInjection({
+      paths: pathsB,
+      host: "claude-code",
+      sessionId: "cc-space-switch",
+      config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+    });
+    expect(secondSpaceBeforeReset?.ids).toEqual(["p1"]);
+
+    await resetStoreHandles();
+    const afterStoreReset = resolveContextPreferenceInjection({
+      paths: pathsB,
+      host: "claude-code",
+      sessionId: "cc-space-switch",
+      config: { userPreferences: true, userPreferencesTokenBudget: 400 },
+    });
+    expect(afterStoreReset?.ids).toEqual(["p1"]);
+  });
 });
