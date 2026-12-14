@@ -1,0 +1,129 @@
+import { fetchAPI } from "./api";
+import type { TranslationKey } from "./i18n/translations";
+
+export type PreferenceState = "confirmed" | "candidate" | "retired";
+export type ManualPreferenceAction = "add" | "edit" | "confirm" | "retire" | "restore";
+export type EvidenceKind = "support" | "contradict" | "confirm" | "manual";
+
+export interface UserPreferenceEvidence {
+  at: string;
+  itemId: string;
+  kind: EvidenceKind;
+  sessionId: string;
+  projectPath: string;
+  changedFiles: string[];
+  text: string;
+  action?: ManualPreferenceAction;
+  previousState?: "confirmed" | "candidate";
+}
+
+export interface UserPreferenceItem {
+  id: string;
+  text: string;
+  state: PreferenceState;
+  support: number;
+  restoreState?: "confirmed" | "candidate";
+  evidence: UserPreferenceEvidence[];
+}
+
+export interface UserPreferencesSettingsSummary {
+  userPreferences: boolean;
+  userPreferencesConfirmSessions: number;
+  userPreferencesTokenBudget: number;
+  userPreferencesGuard: "full" | "strip";
+}
+
+export interface UserPreferencesPayload {
+  path: string;
+  spaceId: string;
+  exists: boolean;
+  settings: UserPreferencesSettingsSummary;
+  items: UserPreferenceItem[];
+}
+
+export const MAX_PREFERENCE_TEXT_LENGTH = 200;
+
+export const STATE_HUE_KEY: Record<PreferenceState, string> = {
+  confirmed: "Confirmed",
+  candidate: "Candidate",
+  retired: "Retired",
+};
+
+export const STATE_LABEL_KEY: Record<PreferenceState, TranslationKey> = {
+  confirmed: "up-state-confirmed",
+  candidate: "up-state-candidate",
+  retired: "up-state-retired",
+};
+
+export const KIND_LABEL_KEY: Record<EvidenceKind, TranslationKey> = {
+  support: "up-evidence-kind-support",
+  confirm: "up-evidence-kind-confirm",
+  contradict: "up-evidence-kind-contradict",
+  manual: "up-evidence-kind-manual",
+};
+
+export function formatPreferenceSupport(
+  count: number,
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string
+): string {
+  if (count <= 0) return t("up-support-zero");
+  if (count === 1) return t("up-support-one");
+  if (count === 2) return t("up-support-two");
+  if (count >= 3 && count <= 10) return t("up-support-few", { count });
+  return t("up-support-many", { count });
+}
+
+/**
+ * Validate new or edited preference text before sending: 1 to 200 characters on
+ * one line, without line breaks, control characters, U+2028 or U+2029.
+ */
+export function validatePreferenceDraft(value: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_PREFERENCE_TEXT_LENGTH) return null;
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x2028 || code === 0x2029) return null;
+  }
+  return trimmed;
+}
+
+const BASE = "/api/user-preferences";
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+export const userPreferencesApi = {
+  get: () => fetchAPI<UserPreferencesPayload>(BASE),
+  add: (text: string) =>
+    fetchAPI<{ item: UserPreferenceItem }>(`${BASE}/items`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ text }),
+    }),
+  edit: (id: string, text: string) =>
+    fetchAPI<{ item: UserPreferenceItem }>(`${BASE}/items/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ action: "edit", text }),
+    }),
+  confirm: (id: string) =>
+    fetchAPI<{ item: UserPreferenceItem }>(`${BASE}/items/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ action: "confirm" }),
+    }),
+  retire: (id: string) =>
+    fetchAPI<{ item: UserPreferenceItem }>(`${BASE}/items/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ action: "retire" }),
+    }),
+  restore: (id: string) =>
+    fetchAPI<{ item: UserPreferenceItem }>(`${BASE}/items/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ action: "restore" }),
+    }),
+  remove: (id: string) =>
+    fetchAPI<{ deleted: string }>(`${BASE}/items/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+};

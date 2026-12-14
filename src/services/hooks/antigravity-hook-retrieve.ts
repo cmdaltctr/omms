@@ -45,6 +45,15 @@ import {
   snapshotHookConfig,
   type HookConfig as ConfigType,
 } from "./hook-runtime.js";
+import { resetContextPreferenceFingerprints } from "../user-preferences/injection.js";
+import { effectiveUserPreferencesSettings } from "../user-preferences/settings.js";
+import {
+  ensureHookSessionBaseline,
+  joinContextBlocks,
+  readHookSubagentPreferenceBlock,
+  recordHookSessionBaseline,
+  resolveHookPreferenceBlock,
+} from "./hook-user-preferences.js";
 
 // The web app's retrieval side of the Antigravity hooks:
 // - `SessionStart`: starts backfill and retry drain, and returns pending user notices when asked.
@@ -117,14 +126,28 @@ const lastAnswered = new Map<string, string>();
 const setupLineShown = new Map<string, true>();
 /** Highest `CHECKPOINT` `step_index` already restored per conversation. */
 const lastRestoredCheckpoint = new Map<string, number>();
+/** Highest `CHECKPOINT` `step_index` already tracked for `<user-preferences>` resends. */
+const lastPreferenceCheckpoint = new Map<string, number>();
 
 const digestOf = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+function highestCheckpoint(steps: readonly AntigravityStep[]): number | null {
+  let max: number | null = null;
+  for (const step of steps) {
+    if (step.type === "CHECKPOINT" && (max === null || step.step_index > max)) {
+      max = step.step_index;
+    }
+  }
+  return max;
+}
 
 /** Forget every conversation and any pending notices. For tests. */
 export function resetAntigravityRetrieveState(): void {
   lastAnswered.clear();
   setupLineShown.clear();
   lastRestoredCheckpoint.clear();
+  lastPreferenceCheckpoint.clear();
+  resetContextPreferenceFingerprints();
   resetAntigravityNoticeState();
 }
 
@@ -302,33 +325,39 @@ async function handleSubagentStart(
   request: RetrieveRequest,
   config: ConfigType
 ): Promise<AntigravityRetrieveResponse> {
-  if (!config.subagentMemory || !config.chatMessage.enabled) return {};
+  if (!config.subagentMemory) return {};
   const rawPrompt = request.prompt ?? "";
-  const cleanPrompt = stripPrivateContent(rawPrompt).trim();
-  if (!cleanPrompt || isFullyPrivate(rawPrompt)) return {};
-  const budgetBytes = tokensToByteCeiling(
-    config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
-  );
-  const limits = { budgetBytes, rowsOff: true };
-  try {
-    const section = await buildRetrievalSection(
-      cleanPrompt,
-      request.cwd,
-      request.sessionId,
-      config.chatMessage.excludeCurrentSession,
-      sectionBudget(limits),
-      config
-    );
-    const wrapped = section ? wrapSection(section, limits) : "";
-    return wrapped ? { systemMessage: wrapped } : {};
-  } catch (error) {
-    log(
-      "Antigravity retrieval failed",
-      { event: request.event, sessionID: request.sessionId, code: errorCode(error) },
-      "error"
-    );
-    return {};
+  if (!rawPrompt.trim()) return {};
+  const preferences = readHookSubagentPreferenceBlock(config);
+  let memorySection = "";
+  if (config.chatMessage.enabled) {
+    const cleanPrompt = stripPrivateContent(rawPrompt).trim();
+    if (cleanPrompt && !isFullyPrivate(rawPrompt)) {
+      const budgetBytes = tokensToByteCeiling(
+        config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
+      );
+      const limits = { budgetBytes, rowsOff: true };
+      try {
+        const section = await buildRetrievalSection(
+          cleanPrompt,
+          request.cwd,
+          request.sessionId,
+          config.chatMessage.excludeCurrentSession,
+          sectionBudget(limits),
+          config
+        );
+        if (section) memorySection = wrapSection(section, limits);
+      } catch (error) {
+        log(
+          "Antigravity retrieval failed",
+          { event: request.event, sessionID: request.sessionId, code: errorCode(error) },
+          "error"
+        );
+      }
+    }
   }
+  const systemMessage = joinContextBlocks(preferences?.text, memorySection);
+  return systemMessage ? { systemMessage } : {};
 }
 
 async function handlePreInvocation(
@@ -340,34 +369,65 @@ async function handlePreInvocation(
   if (!prompt.trim()) return {};
   const digest = digestOf(prompt);
   const samePrompt = lastAnswered.get(request.sessionId) === digest;
-  if (samePrompt && !config.compaction.enabled) return {};
+  const preferencesOn = effectiveUserPreferencesSettings(config).userPreferences;
+  if (samePrompt && !config.compaction.enabled && !preferencesOn) return {};
 
-  // Read the transcript when the conversation is unseen or compaction restore is enabled so a
-  // CHECKPOINT on a later turn in an already-known conversation is still detected.
+  // Read the transcript when the conversation is unseen, compaction restore is enabled, or user
+  // preferences are enabled so a CHECKPOINT on a later turn or mid-turn is always detected.
   const known = lastAnswered.has(request.sessionId);
-  const loaded = !known || config.compaction.enabled ? await savedSteps(request, deps) : null;
+  const loaded =
+    !known || config.compaction.enabled || preferencesOn ? await savedSteps(request, deps) : null;
   const checkpoint = latestUnrestoredCheckpoint(loaded?.steps ?? []);
   const pendingRestore =
     config.compaction.enabled &&
     checkpoint !== null &&
     checkpoint > (lastRestoredCheckpoint.get(request.sessionId) ?? -1);
-  if (samePrompt && !pendingRestore) return {};
 
-  const firstTurn = !known && checkpoint === null && isFirstTurn(loaded);
+  const prefCheckpoint = highestCheckpoint(loaded?.steps ?? []);
+  const newPrefCheckpoint =
+    prefCheckpoint !== null &&
+    prefCheckpoint > (lastPreferenceCheckpoint.get(request.sessionId) ?? -1);
+  const duePreference = preferencesOn
+    ? resolveHookPreferenceBlock({
+        host: HOST,
+        sessionId: request.sessionId,
+        config,
+        compacted: newPrefCheckpoint,
+        commit: false,
+      })
+    : null;
+  const pendingPrefCheckpoint = Boolean(newPrefCheckpoint && duePreference);
+  if (samePrompt && !pendingRestore && !pendingPrefCheckpoint) return {};
+
+  await ensureHookSessionBaseline(HOST, request.sessionId, request.cwd, config);
+  const firstTurn = !known && checkpoint === null && prefCheckpoint === null && isFirstTurn(loaded);
   remember(lastAnswered, request.sessionId, digest);
 
   const budgetBytes = tokensToByteCeiling(
     config.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
   );
   const restoredSection = await restoreSessionSection(request, checkpoint, budgetBytes, config);
-  if (samePrompt && !restoredSection) return {};
+  if (samePrompt && !restoredSection && !pendingPrefCheckpoint) return {};
 
+  const preferenceBlock = preferencesOn
+    ? resolveHookPreferenceBlock({
+        host: HOST,
+        sessionId: request.sessionId,
+        config,
+        compacted: newPrefCheckpoint,
+      })
+    : null;
+  if (prefCheckpoint !== null) {
+    remember(lastPreferenceCheckpoint, request.sessionId, prefCheckpoint);
+  }
+
+  const runPromptSearch = !samePrompt || Boolean(restoredSection);
   const remainingBytes = Math.max(
     0,
     budgetBytes - (restoredSection ? utf8ByteLength(restoredSection) + 1 : 0)
   );
   const { promptSection, openingSection, openingQuery } =
-    remainingBytes > retrievalWrapperBytes()
+    runPromptSearch && remainingBytes > retrievalWrapperBytes()
       ? await promptParts(request, prompt, firstTurn, remainingBytes, config)
       : { promptSection: null, openingSection: null, openingQuery: null };
 
@@ -375,9 +435,13 @@ async function handlePreInvocation(
     ? ""
     : setupLine(request.sessionId, () => !known && holdsSetupLine(loaded), config);
   const notice = request.notices ? antigravityHookNotices("pre-invocation", config) : {};
-  const systemMessage = [legacyLine, restoredSection, promptSection, openingSection]
-    .filter(Boolean)
-    .join("\n");
+  const systemMessage = joinContextBlocks(
+    preferenceBlock?.text,
+    legacyLine,
+    restoredSection,
+    promptSection,
+    openingSection
+  );
   const userMarkdown =
     config.visibleRecall !== false
       ? buildUserMarkdown(prompt, restoredSection, promptSection, openingSection, openingQuery)
@@ -406,6 +470,7 @@ export async function handleAntigravityRetrieve(
   if (request.event === "session-start") {
     maybeStartBackfill(deps, config);
     startCaptureRetryDrain(HOST);
+    await recordHookSessionBaseline(HOST, request.sessionId, request.cwd, config);
     if (!request.notices) return {};
     const { userNotice, noticeKeys } = antigravityHookNotices("session-start", config);
     return {

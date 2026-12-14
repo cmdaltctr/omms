@@ -1,4 +1,5 @@
 import { isStructuredSummaryPromptMessage } from "../../core/internal-prompt.js";
+import { stripRetrievalSections } from "../../core/retrieval.js";
 import { userPromptManager } from "../../services/user-prompt/user-prompt-manager.js";
 import { isFullyPrivate, stripPrivateContent } from "../../services/privacy.js";
 
@@ -21,14 +22,12 @@ export async function recordUserPrompt(
   userMessage: string
 ): Promise<boolean> {
   if (!userMessage.trim() || isInternalPrompt(userMessage)) return false;
+  const stripped = stripRetrievalSections(userMessage);
   // Profile learning quotes saved prompts as evidence, so <private> text must
   // never reach the store (the Claude Code hook strips it the same way).
-  if (isFullyPrivate(userMessage)) return false;
-  await userPromptManager.savePrompt(
-    sessionID,
-    messageID,
-    directory,
-    stripPrivateContent(userMessage)
-  );
+  if (!stripped || isFullyPrivate(stripped)) return false;
+  const prompt = stripPrivateContent(stripped).trim();
+  if (!prompt) return false;
+  await userPromptManager.savePrompt(sessionID, messageID, directory, prompt);
   return true;
 }

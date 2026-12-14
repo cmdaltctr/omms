@@ -19,6 +19,7 @@ import {
   type HookClientResult,
   type HookServerSettings,
 } from "../../core/hook-client-base.js";
+import { USER_PREFERENCES_TAG } from "../../core/user-preferences/block.js";
 
 // Antigravity hook client: read the hook input, find or start the OMMS web app,
 // send one request, print one JSON object, and log one metadata line. It prints
@@ -281,7 +282,13 @@ async function runSteps(
   let subagentPrompt: string | null = null;
   if (event === "pre-tool-use") {
     subagentPrompt = extractSubagentPrompt(input.raw);
-    if (!subagentPrompt || subagentPrompt.includes(`<${RETRIEVAL_TAG}>`)) return "ok";
+    if (
+      !subagentPrompt ||
+      subagentPrompt.includes(`<${RETRIEVAL_TAG}>`) ||
+      subagentPrompt.includes(`<${USER_PREFERENCES_TAG}>`)
+    ) {
+      return "ok";
+    }
   }
 
   const settings = await deps.loadSettings();

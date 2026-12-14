@@ -2,6 +2,7 @@ export const ROUTES = {
   home: "/",
   project: "/project-memories",
   profile: "/user-profile",
+  preferences: "/user-preferences",
   settings: "/settings",
   memory: "/memory",
   memorisation: "/memorisation",
@@ -14,6 +15,7 @@ export const ROUTES = {
 export type AppView =
   | "project"
   | "profile"
+  | "preferences"
   | "settings"
   | "memory"
   | "memorisation"
@@ -51,6 +53,7 @@ export function normalizePath(pathname: string): string {
 export function viewFromPath(pathname: string): AppView {
   const path = normalizePath(pathname);
   if (isMemoryPath(path)) return "memory";
+  if (path === ROUTES.preferences) return "preferences";
   if (path === ROUTES.settings) return "settings";
   if (path === ROUTES.memorisation) return "memorisation";
   if (path === ROUTES.chat) return "chat";
@@ -62,6 +65,7 @@ export function viewFromPath(pathname: string): AppView {
 
 export function pathForView(view: AppView): string {
   if (view === "memory") return ROUTES.memory;
+  if (view === "preferences") return ROUTES.preferences;
   if (view === "settings") return ROUTES.settings;
   if (view === "memorisation") return ROUTES.memorisation;
   if (view === "chat") return ROUTES.chat;
@@ -77,6 +81,7 @@ export function isAppPath(pathname: string): boolean {
     path === ROUTES.home ||
     path === ROUTES.project ||
     path === ROUTES.profile ||
+    path === ROUTES.preferences ||
     path === ROUTES.settings ||
     path === ROUTES.memorisation ||
     isMemoryPath(path) ||

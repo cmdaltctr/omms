@@ -15,7 +15,10 @@ import {
   type ClaudeTranscriptEntry,
 } from "../../core/claude-conversation.js";
 import { readFileTail } from "../../utils/jsonl-head.js";
+import { log } from "../logger.js";
+import { errorCode } from "./hook-request.js";
 import { getHookRuntime, type HookConfig as ConfigType } from "./hook-runtime.js";
+import { joinContextBlocks, readHookSubagentPreferenceBlock } from "./hook-user-preferences.js";
 
 // What the Claude Code hooks add beyond a plain retrieval section (change
 // align-recall-host-parity): the rows-off marker, the opening section for the
@@ -358,32 +361,48 @@ export interface SubagentContextInput {
 }
 
 /**
- * The added context for a starting subagent: the retrieval section for its
- * task prompt, read from the parent transcript. Every subagent section carries
- * the rows-off marker. Any problem gives an empty string.
+ * The added context for a starting subagent: `<user-preferences>` first when on,
+ * then the retrieval section for its task prompt read from the parent transcript.
+ * Every subagent memory section carries the rows-off marker.
  */
 export async function subagentContext(
   input: SubagentContextInput,
   budgetBytes: number,
   config: ConfigType = getHookRuntime().getConfig()
 ): Promise<string> {
-  if (!config.subagentMemory || !config.chatMessage.enabled) return "";
+  if (!config.subagentMemory) return "";
   if (!input.transcriptPath || !input.agentType) return "";
   const task = await subagentTaskPrompt(
     input.transcriptPath,
     input.agentType,
     input.sessionId
   ).catch(() => null);
-  const prompt = stripPrivateContent(task ?? "").trim();
-  if (!task || !prompt || isFullyPrivate(task)) return "";
-  const limits = { budgetBytes, rowsOff: true };
-  const section = await buildRetrievalSection(
-    prompt,
-    input.cwd,
-    input.sessionId,
-    config.chatMessage.excludeCurrentSession,
-    sectionBudget(limits),
-    config
-  );
-  return section ? wrapSection(section, limits) : "";
+  if (!task) return "";
+
+  const preferences = readHookSubagentPreferenceBlock(config);
+  let memorySection = "";
+  if (config.chatMessage.enabled) {
+    const prompt = stripPrivateContent(task).trim();
+    if (prompt && !isFullyPrivate(task)) {
+      const limits = { budgetBytes, rowsOff: true };
+      try {
+        const section = await buildRetrievalSection(
+          prompt,
+          input.cwd,
+          input.sessionId,
+          config.chatMessage.excludeCurrentSession,
+          sectionBudget(limits),
+          config
+        );
+        if (section) memorySection = wrapSection(section, limits);
+      } catch (error) {
+        log(
+          "Claude Code retrieval failed",
+          { event: "subagent-start", sessionID: input.sessionId, code: errorCode(error) },
+          "error"
+        );
+      }
+    }
+  }
+  return joinContextBlocks(preferences?.text, memorySection);
 }

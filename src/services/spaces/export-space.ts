@@ -13,7 +13,11 @@ import { readExportRows } from "../storage/memory/transfer-rows.js";
 import { USER_PROFILES_DB_NAME } from "../storage/profiles/connection.js";
 import { readNewestActiveProfileData } from "../storage/profiles/profiles.js";
 import { openSpaceStore, type SpaceReadStore } from "../storage/space-store.js";
-import { scrubIdentifiers } from "./identifier-scrub.js";
+import { getProjectTagInfo } from "../tags.js";
+import { userPreferencesPathsForFolder } from "../user-preferences/paths.js";
+import { readUserPreferencesSnapshot } from "../user-preferences/store.js";
+import { scanExportContent, scrubIdentifiers } from "./identifier-scrub.js";
+export { scanExportContent };
 import {
   SPACE_EXPORT_FORMAT,
   SPACE_EXPORT_SCHEMA_VERSION,
@@ -23,6 +27,9 @@ import {
   type SpaceExportMemory,
   type SpaceExportProfile,
   type SpaceExportProfileItem,
+  type SpaceExportUserPreferenceEvidence,
+  type SpaceExportUserPreferenceItem,
+  type SpaceExportUserPreferences,
 } from "../../shared/api/space-export-schemas.js";
 
 /** Identity columns of a memory row: dropped whole, never exported. */
@@ -336,35 +343,58 @@ async function readProfile(
   };
 }
 
-/** Home-folder shapes of the scrubber, re-checked on the finished file. */
-const SCAN_POSIX_HOME = /(?<![\w~])\/(?:Users|home)\//;
-const SCAN_WINDOWS_HOME = /(?<![\w~])[a-z]:[\\/]users[\\/]/i;
-/** Wider than the scrubber's email rule: catches quoted local parts and the like. */
-const SCAN_EMAIL = /\S*@\S+\.\S+/;
+const VALID_EVIDENCE_KINDS = new Set(["support", "contradict", "confirm", "manual"]);
+const VALID_MANUAL_ACTIONS = new Set(["add", "edit", "confirm", "retire", "restore"]);
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+/** Read `user-preferences.md` and its evidence log, scrubbing text and replacing paths with tags. */
+function readUserPreferences(
+  folder: string,
+  counts: ExportSpaceCounts
+): SpaceExportUserPreferences | undefined {
+  const snapshot = readUserPreferencesSnapshot(userPreferencesPathsForFolder(folder));
+  if (!snapshot.hasPreferencesFile || snapshot.file.items.length === 0) return undefined;
 
-/**
- * The final safety scan (design D7): fail the export when a home-folder path
- * or an email address survived the per-string scrubbing. System paths and
- * URLs are deliberate non-matches, because memories often quote them.
- */
-export function scanExportContent(serialised: string, homePath: string): void {
-  const findings: string[] = [];
-  const home = homePath.replace(/[\\/]+$/, "");
-  if (home && new RegExp(`${escapeRegExp(home)}(?![\\w])`).test(serialised)) {
-    findings.push("the home folder path of the exporting user");
+  const items: SpaceExportUserPreferenceItem[] = [];
+  const itemById = new Map<string, SpaceExportUserPreferenceItem>();
+  for (const item of snapshot.file.items) {
+    if (isFullyPrivate(item.text)) continue;
+    const text = scrub(item.text, counts).trim();
+    if (!text) continue;
+    const exported: SpaceExportUserPreferenceItem = {
+      id: item.id,
+      text,
+      state: item.state,
+      support: item.support,
+      evidence: [],
+    };
+    items.push(exported);
+    itemById.set(item.id, exported);
   }
-  if (SCAN_POSIX_HOME.test(serialised)) findings.push("a POSIX home-folder path");
-  if (SCAN_WINDOWS_HOME.test(serialised)) findings.push("a Windows home-folder path");
-  if (SCAN_EMAIL.test(serialised)) findings.push("an email address");
-  if (findings.length > 0) {
-    throw new Error(
-      `Space export identifier scan failed: ${findings.join("; ")} survived the scrubber, so no file was written.`
-    );
+  if (items.length === 0) return undefined;
+
+  const projectTags = new Map<string, string>();
+  for (const event of snapshot.evidence) {
+    const target = itemById.get(event.itemId);
+    if (!target || !event.at || !VALID_EVIDENCE_KINDS.has(event.kind)) continue;
+    const rawProject = typeof event.projectPath === "string" ? event.projectPath.trim() : "";
+    let projectTag: string | undefined;
+    if (rawProject) {
+      projectTag = projectTags.get(rawProject) ?? getProjectTagInfo(rawProject).tag;
+      projectTags.set(rawProject, projectTag);
+    }
+    const entry: SpaceExportUserPreferenceEvidence = {
+      at: event.at,
+      kind: event.kind,
+      ...(event.action && VALID_MANUAL_ACTIONS.has(event.action) ? { action: event.action } : {}),
+      ...(projectTag ? { projectTag } : {}),
+      text: scrub(String(event.text ?? ""), counts),
+      ...(event.previousState === "confirmed" || event.previousState === "candidate"
+        ? { previousState: event.previousState }
+        : {}),
+    };
+    target.evidence.push(entry);
   }
+  return { items };
 }
 
 /** Write atomically: a temporary file first, then one rename into place. */
@@ -406,12 +436,14 @@ export async function exportSpace(options: ExportSpaceOptions): Promise<ExportSp
   const store = openSpaceStore(options.folder, "read");
   let memories: SpaceExportMemory[];
   let profile: SpaceExportProfile | undefined;
+  let userPreferences: SpaceExportUserPreferences | undefined;
   try {
     memories = await readScopeMemories(store, "project", options, counts);
     if (options.includeProfile) {
       memories.push(...(await readScopeMemories(store, "user", options, counts)));
       profile = await readProfile(store, counts);
       if (!profile) warnings.push("The space holds no learned profile.");
+      userPreferences = readUserPreferences(options.folder, counts);
     }
   } finally {
     await store.close();
@@ -439,6 +471,7 @@ export async function exportSpace(options: ExportSpaceOptions): Promise<ExportSp
     },
     memories,
     ...(profile ? { profile } : {}),
+    ...(userPreferences ? { userPreferences } : {}),
   };
 
   // Validate our own output before it reaches the disk, then run the final

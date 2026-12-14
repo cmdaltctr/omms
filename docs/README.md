@@ -7,6 +7,7 @@ Each guide lives in one folder: `start/` (setup, use and updates), `features/`, 
 ## Using OMMS
 
 - [Using memory](start/using-memory.md) explains capture, retrieval, profile learning and [memorisations](start/using-memory.md#memorise-and-recall), the exact notes that you save and recall on purpose.
+- [User preferences](features/user-preferences.md) covers learned standing rules (`user-preferences.md`), confirmation and retirement, per-host injection, editing, settings, known limits and privacy.
 - [Memory spaces](features/memory-spaces.md) covers separate stores, transfer, export, import, linked spaces, backups and the `space` command.
 - [Configuration](start/configuration.md) covers config files, model selection, privacy, embeddings and the [memorisation settings](start/configuration.md#memorisation).
 - [CLI reference](features/cli.md) lists the terminal commands.

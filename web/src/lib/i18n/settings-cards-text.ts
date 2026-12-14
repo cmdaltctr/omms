@@ -247,4 +247,35 @@ export const settingsCardsText: Readonly<Record<string, readonly [string, string
     "在所有文件夹中使用此画像？",
     "استخدام هذا الملف الشخصي في كل المجلدات؟",
   ],
+  // User preferences.
+  "User preferences": ["用户偏好", "تفضيلات المستخدم"],
+  "Standing rules OMMS learns across sessions and injects once confirmed. OpenCode, Pi, Claude Code and Antigravity all follow these settings.":
+    [
+      "OMMS 跨会话学习并在确认后注入的长期规则。OpenCode、Pi、Claude Code 和 Antigravity 均遵循这些设置。",
+      "القواعد الدائمة التي يتعلّمها OMMS عبر الجلسات ويحقنها بعد تأكيدها. يتبع OpenCode وPi وClaude Code وAntigravity هذه الإعدادات.",
+    ],
+  "Open Preferences view": ["打开偏好视图", "فتح عرض التفضيلات"],
+  "A project config can turn user preferences off for that project, but can never turn them on or change the other settings here.":
+    [
+      "项目配置文件只能在该项目中关闭用户偏好，不能开启它，也不能更改这里的其他设置。",
+      "يمكن لملف إعدادات المشروع إيقاف تفضيلات المستخدم لذلك المشروع فقط، لكنه لا يستطيع تشغيلها أو تغيير بقية الإعدادات هنا.",
+    ],
+  "Use a whole number from 2 to 10.": [
+    "请填写 2 到 10 之间的整数。",
+    "استخدم عدداً صحيحاً من 2 إلى 10.",
+  ],
+  "Use a whole number from 100 to 2,000.": [
+    "请填写 100 到 2,000 之间的整数。",
+    "استخدم عدداً صحيحاً من 100 إلى 2,000.",
+  ],
+  "Full guard (recommended)": ["完整保护（推荐）", "حماية كاملة (موصى بها)"],
+  "Strip quotes only": ["仅剥离引用文本", "إزالة الاقتباسات فقط"],
+  "Known guard limits: reversal cues are English only, a cue sentence that names no known rule lets contradictions through, and the guard was measured offline with one model.":
+    [
+      "保护机制的已知限制：反悔提示词仅支持英语；若提示句未提及任何已知规则，反驳仍会通过；该机制仅使用单一模型离线评测。",
+      "حدود الحارس المعروفة: عبارات التراجع بالإنجليزية فقط، والجملة التي لا تذكر قاعدة معروفة تمرّر التعارضات، وقد قيس الحارس دون اتصال بنموذج واحد.",
+    ],
+  "Save user preferences?": ["保存用户偏好设置？", "حفظ إعدادات تفضيلات المستخدم؟"],
+  "{count} sessions": ["{count} 个会话", "{count} جلسات"],
+  "{count} word pieces": ["{count} 个词块", "{count} قطعة كلمة"],
 };

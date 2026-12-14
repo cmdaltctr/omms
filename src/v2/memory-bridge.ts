@@ -11,6 +11,10 @@ import { isInternalPrompt, recordUserPrompt } from "../adapters/opencode/user-pr
 import { memoryClient } from "../services/client.js";
 import { V2_RETRIEVAL_TIMEOUT_MS } from "../services/request-timeouts.js";
 import { getTags } from "../services/tags.js";
+import {
+  ensureOpencodePreferenceBaseline,
+  readOpencodePreferenceInjection,
+} from "./user-preferences.js";
 
 /** The sections of a session's first prompt. `openingQuery` is the query the opening search used. */
 export interface FirstPromptSections {
@@ -35,6 +39,10 @@ export interface V2MemoryBridge {
   isSubagentMemoryEnabled(): boolean;
   isInternalPrompt(sessionID: string, text: string): boolean;
   recordPrompt(sessionID: string, messageID: string, text: string): Promise<void>;
+  /** Lazily record a changed-file baseline before Turn 1 when missing and learning is on. */
+  ensurePreferenceBaseline?(sessionID: string): Promise<void>;
+  /** Current `<user-preferences>` block for this project and session role, or null when off/empty. */
+  readUserPreferences?(options?: { isSubagent?: boolean }): string | null;
   /**
    * One request's total byte allowance for memory context, from a fresh
    * config read. Call once before the request's async memory work starts; an
@@ -72,6 +80,13 @@ export function createV2MemoryBridge(directory: string): V2MemoryBridge {
     isInternalPrompt: (_sessionID, text) => isInternalPrompt(text),
     async recordPrompt(sessionID, messageID, text) {
       await recordUserPrompt(sessionID, messageID, directory, text);
+    },
+    async ensurePreferenceBaseline(sessionID) {
+      await ensureOpencodePreferenceBaseline(sessionID, directory);
+    },
+    readUserPreferences(options) {
+      if (!isConfigured()) return null;
+      return readOpencodePreferenceInjection(directory, Boolean(options?.isSubagent));
     },
     snapshotRequestBudget() {
       refreshConfigIfChanged(directory);

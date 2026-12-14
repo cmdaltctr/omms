@@ -80,6 +80,10 @@ const editable = [
   "memory.defaultScope",
   "autoDeleteOldMemories",
   "autoCleanupRetentionDays",
+  "userPreferences",
+  "userPreferencesConfirmSessions",
+  "userPreferencesTokenBudget",
+  "userPreferencesGuard",
   ...MEMORY_LIMIT_SETTINGS,
 ] as const;
 
@@ -134,6 +138,9 @@ const globalOnly = [
   "showUserProfileToasts",
   "userProfileDuringCatchUp",
   "autoDeleteOldMemories",
+  "userPreferencesConfirmSessions",
+  "userPreferencesTokenBudget",
+  "userPreferencesGuard",
 ];
 
 /** A file that cannot be read gives no values and one problem with its line, never its text. */
@@ -252,7 +259,10 @@ export function getSettingsSnapshot(directory: string, config: SnapshotConfigMod
       const projectOverrides =
         Object.hasOwn(project, key) &&
         // A project may turn these off, never on.
-        (key === "captureTrace" || key === "skillLearning" || key === "visibleRecall"
+        (key === "captureTrace" ||
+        key === "skillLearning" ||
+        key === "visibleRecall" ||
+        key === "userPreferences"
           ? project[key] === false
           : !key.endsWith("RetentionDays") && !globalOnly.includes(key));
       const source = projectOverrides

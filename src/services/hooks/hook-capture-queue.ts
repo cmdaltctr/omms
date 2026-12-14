@@ -15,9 +15,11 @@ import {
 import { memoryClient } from "../client.js";
 import { log } from "../logger.js";
 import { skillTurnRecorder, type SkillTurnRecorder } from "../skill-learning/settings-for.js";
+import type { UserPreferenceMessage } from "../user-preferences/learning-step.js";
 import type { MemoryHost } from "../../shared/hosts.js";
 import { errorCode } from "./hook-request.js";
 import { getHookRuntime, type HookConfig, type HookConfigModule } from "./hook-runtime.js";
+import { isHookPreferenceLearningEnabled, learnHookPreferences } from "./hook-user-preferences.js";
 
 // The one-worker capture queue behind every host's hook capture route. The
 // host passes its request parser (with its transcript path rule), its
@@ -37,6 +39,8 @@ export interface HookCaptureDeps {
   captureProvider?: () => CaptureSummaryProvider;
   /** The profile learning model. Defaults to the external API. */
   profileModel?: () => ModelPort;
+  /** The preference learning model. Defaults to the external API when configured, or null. */
+  preferenceModel?: () => ModelPort | null | Promise<ModelPort | null>;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -67,6 +71,8 @@ export interface HookCaptureSource<
   writeCursor(sessionId: string, cursor: string): Promise<void>;
   /** The turns after the cursor. */
   windowsAfter(entries: Entry[], cursor: string | null, request: Request): Window[];
+  /** All settled user messages in the transcript in order, ignoring the capture cursor. */
+  preferenceMessages?(entries: Entry[], request: Request): readonly UserPreferenceMessage[];
   /** The cursor value that marks this turn handled. */
   cursorOf(window: Window): string;
   /** The project folder the session's turns are filed under. */
@@ -229,28 +235,49 @@ export function createHookCaptureQueue<
     runtime.refreshConfigIfChanged(request.cwd);
     const config = runtime.getConfig();
     const memories = memoryCaptureOn(request, config);
-    // Skill learning records turns even when memory capture is off (ADR-036).
-    if (!memories && !config.skillLearning) return;
+    const preferencesOn =
+      Boolean(source.preferenceMessages) && isHookPreferenceLearningEnabled(config);
+    // Skill learning and preference learning still read the transcript when memory capture is off.
+    if (!memories && !config.skillLearning && !preferencesOn) return;
     const entries = await readTranscript(request);
     if (!entries) return;
+    const directory = source.sessionDirectory(entries, request.cwd);
+    const runPreferences = async (): Promise<void> => {
+      if (!preferencesOn || !source.preferenceMessages) return;
+      await learnHookPreferences({
+        host,
+        sessionId: request.sessionId,
+        projectPath: directory,
+        messages: source.preferenceMessages(entries, request),
+        config,
+        liveReady: source.liveModel().ready,
+        preferenceModel: deps.preferenceModel,
+      });
+    };
     const cursor = await source.readCursor(request.sessionId);
     const windows = source.windowsAfter(entries, cursor, request);
     if (windows.length === 0) {
       const idle = source.idleLog?.(request);
       if (idle) log(`${label} capture idle`, { sessionID: request.sessionId, ...idle });
+      await runPreferences();
       return;
     }
-    const directory = source.sessionDirectory(entries, request.cwd);
     const recorder = skillTurnRecorder(directory, runtime.configModule);
     const recordOnly = (only: Window[]) =>
       source.recordSkillTurns(only, request.sessionId, directory, recorder);
-    if (!memories) return recordOnly(windows);
+    if (!memories) {
+      await recordOnly(windows);
+      await runPreferences();
+      return;
+    }
     let provider: CaptureSummaryProvider;
     try {
       provider = deps.captureProvider?.() ?? (await externalModels()).capture;
     } catch (error) {
       skipped(request, "model-unavailable", { error: errorCode(error) });
-      return recordOnly(windows);
+      await recordOnly(windows);
+      await runPreferences();
+      return;
     }
 
     const sleep = deps.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -311,6 +338,7 @@ export function createHookCaptureQueue<
         async () => deps.profileModel?.() ?? (await externalModels()).profile
       );
     }
+    await runPreferences();
   }
 
   function startDrain(): Promise<void> {

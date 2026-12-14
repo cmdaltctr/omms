@@ -247,4 +247,32 @@ export const settingsCatalogueRowText = {
     "OMMS 读取你技能的文件夹。",
     "المجلدات التي يقرأ منها OMMS مهاراتك.",
   ],
+  "Learn and inject user preferences": ["学习并注入用户偏好", "تعلّم تفضيلات المستخدم وحقنها"],
+  "Learns standing rules you state across sessions and adds confirmed preferences to prompts.": [
+    "跨会话学习你声明的长期规则，并将已确认的偏好添加到提示中。",
+    "يتعلّم القواعد الدائمة التي تذكرها عبر الجلسات ويضيف التفضيلات المؤكدة إلى الموجّهات.",
+  ],
+  "Sessions to confirm a preference": ["确认一条偏好所需的会话数", "عدد الجلسات لتأكيد التفضيل"],
+  "How many separate sessions must support a candidate preference before OMMS confirms and injects it.":
+    [
+      "在 OMMS 确认并注入候选偏好之前，需要多少个独立会话支持它。",
+      "كم جلسة مستقلة يجب أن تدعم التفضيل المرشح قبل أن يؤكده OMMS ويحقنه.",
+    ],
+  "2 sessions": ["2 个会话", "جلستان (2)"],
+  "User preferences size per prompt": [
+    "每次提示携带的用户偏好上限",
+    "حجم تفضيلات المستخدم لكل موجّه",
+  ],
+  "The most confirmed preference text one prompt can carry, in small word pieces.": [
+    "单次提示最多携带的已确认偏好文本，按词块计算。",
+    "أقصى نص من التفضيلات المؤكدة يحمله موجّه واحد، مقاساً بقطع الكلمات.",
+  ],
+  "400 word pieces": ["400 个词块", "400 قطعة كلمة"],
+  "Preference retirement guard": ["偏好停用保护", "حارس إيقاف التفضيلات"],
+  "Checks that a reversal in your prompt names a reversal cue and a live rule before retiring a preference.":
+    [
+      "在停用偏好前检查你的提示中是否包含明确的反悔提示词及生效规则关键词。",
+      "يتحقق من أن التراجع في موجّهك يتضمن عبارة تراجع وقاعدة نشطة قبل إيقاف التفضيل.",
+    ],
+  "Full guard": ["完整保护", "حماية كاملة"],
 } as const;

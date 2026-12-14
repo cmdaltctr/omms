@@ -1,8 +1,8 @@
 # Antigravity adapter
 
-OMMS works inside Google Antigravity through one plugin. OMMS is tested with the `agy` CLI only. The App and the IDE are not tested. The plugin adds memories that match each prompt (with optional inline visible recall summaries), enriches `invoke_subagent` calls with task-matched memories, restores session memories after compaction, captures each finished turn into the shared store, delivers user-only in-session notices, and exposes native `memory` and `skills` MCP tools alongside the `omms-memory` and `omms-remember` skills. See [ADR-055](../adr/055-antigravity-host-through-plugin-hooks-and-web-app.md) and [ADR-065](../adr/065-antigravity-mcp-tools-visible-recall-and-hook-parity.md) for the decisions.
+OMMS works inside Google Antigravity through one plugin. OMMS is tested with the `agy` CLI only. The App and the IDE are not tested. The plugin injects confirmed user preferences and memories that match each prompt (with optional inline visible recall summaries), enriches `invoke_subagent` calls with user preferences and task-matched memories, restores session memories and resends user preferences after compaction, captures each finished turn and learns standing preferences into the shared store, delivers user-only in-session notices, and exposes native `memory` and `skills` MCP tools alongside the `omms-memory` and `omms-remember` skills. See [ADR-055](../adr/055-antigravity-host-through-plugin-hooks-and-web-app.md) and [ADR-065](../adr/065-antigravity-mcp-tools-visible-recall-and-hook-parity.md) for the decisions.
 
-Antigravity follows the Claude Code pattern. The hooks are short commands that send each event to the OMMS web app, and the web app does the memory work. Capture and profile learning use the external API only, because hooks cannot call the Antigravity model. There is no host model setting and no session model path.
+Antigravity follows the Claude Code pattern. The hooks are short commands that send each event to the OMMS web app, and the web app does the memory work. Capture, profile learning and preference learning use the external API only, because hooks cannot call the Antigravity model. There is no host model setting and no session model path.
 
 ## Before you start
 
@@ -10,7 +10,7 @@ You need:
 
 - Antigravity with the `agy` CLI 1.3.2 or later. Tested with 1.5.19, 1.5.20 and 1.5.24.
 - Node.js 22.14 or later. The hooks run `node`.
-- For capture and profile learning: the external API (`memoryModel`, `memoryApiUrl`, `memoryApiKey`). Recall and the `memory` command work without it.
+- For capture, profile learning and preference learning: the external API (`memoryModel`, `memoryApiUrl`, `memoryApiKey`). Confirmed `<user-preferences>` injection, memory recall and the `memory` command work without it.
 
 ## Installation
 
@@ -45,7 +45,7 @@ The hook command reads the global config only (`~/.config/omms/omms.jsonc`). It 
 
 Capture needs the external API. When it is missing, the web app skips capture and `SessionStart` displays a user-only inline notice once (confirmed after display). Older hook clients that omit `notices: true` fall back to adding one system message per conversation that asks the agent to tell you. The Settings page shows the same status in the **Antigravity** card under **Models**.
 
-The `visibleRecall`, `subagentMemory`, and `compaction.enabled` settings also apply to Antigravity: `visibleRecall` controls inline recall summaries, `subagentMemory` controls `PreToolUse` enrichment on `invoke_subagent`, and `compaction.enabled` controls session memory restoration after compaction checkpoints.
+The `userPreferences`, `visibleRecall`, `subagentMemory`, and `compaction.enabled` settings also apply to Antigravity: `userPreferences` controls learned standing rules (on by default; a project config can turn it off with `false` and never on; see [User preferences](../features/user-preferences.md)), `visibleRecall` controls inline recall summaries, `subagentMemory` controls `PreToolUse` enrichment on `invoke_subagent`, and `compaction.enabled` controls session memory restoration after compaction checkpoints.
 
 ## How it works
 
@@ -53,12 +53,12 @@ The `visibleRecall`, `subagentMemory`, and `compaction.enabled` settings also ap
 
 The plugin's `hooks.json` holds four hooks. Each runs `node ./bin/omms-launch.mjs --at-least-own-version antigravity-hook <event>` from the plugin folder.
 
-| Antigravity event                | Hook event       | Timeout | What it does                                                                                                                                                                           |
-| -------------------------------- | ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SessionStart`                   | `session-start`  | 20 s    | Starts the web app when none runs. Runs the backfill and the retry pass. Starts the [plugin update](#updates) check. Shows pending user notices.                                       |
-| `PreInvocation`                  | `pre-invocation` | 10 s    | Adds matching memories once per user turn, restores session memories after compaction, emits inline recall summaries when `visibleRecall` is on, and delivers pending profile notices. |
-| `PreToolUse` (`invoke_subagent`) | `pre-tool-use`   | 10 s    | Prepends task-matched `<omms-retrieval>` memories to `toolCall.args.Prompt` via `overwrite` when `subagentMemory` is on.                                                               |
-| `Stop`                           | `stop`           | 60 s    | Sends the transcript path for capture when the agent is fully idle.                                                                                                                    |
+| Antigravity event                | Hook event       | Timeout | What it does                                                                                                                                                                                                                     |
+| -------------------------------- | ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SessionStart`                   | `session-start`  | 20 s    | Starts the web app when none runs. Runs the backfill and the retry pass. Records the git changed-file baseline when preference learning is on. Starts the [plugin update](#updates) check. Shows pending user notices.           |
+| `PreInvocation`                  | `pre-invocation` | 10 s    | Prepends confirmed `<user-preferences>` when due, adds matching memories once per user turn, restores session memories after compaction, emits inline recall summaries when `visibleRecall` is on, and delivers profile notices. |
+| `PreToolUse` (`invoke_subagent`) | `pre-tool-use`   | 10 s    | Prepends confirmed `<user-preferences>` and task-matched `<omms-retrieval>` memories to `toolCall.args.Prompt` via `overwrite` when `subagentMemory` is on.                                                                      |
+| `Stop`                           | `stop`           | 60 s    | Sends the transcript path for capture and preference learning when the agent is fully idle.                                                                                                                                      |
 
 Every hook prints one JSON object and exits with code 0, also when the web app is down. On a failure it prints `{}`, and Antigravity goes on without memories. All four hooks (`SessionStart` 20 s, `PreInvocation` 10 s, `PreToolUse` 10 s, `Stop` 60 s) stay synchronous within their declared timeout budgets, and `Stop` immediately receives `202` while capture work runs asynchronously in the web server's bounded queue.
 
@@ -86,9 +86,17 @@ When effective `visibleRecall` is not `false` (checked from global and project c
 
 When `compaction.enabled` is `true`, `PreInvocation` scans the trailing 1 MB of the validated transcript for the highest `CHECKPOINT` step newer than any `SYSTEM_MESSAGE` step holding `## Restored Session Memory` (paired with an in-memory watermark per conversation). When a newer `CHECKPOINT` exists, the web app queries the session's own `antigravity` memories, formats them with `formatMemoriesForCompaction`, prepends them before the prompt's retrieval section, and adds a `mode=restore` section to `userMarkdown` when `visibleRecall` is on. Resuming a conversation with `agy -c` without compaction writes no `CHECKPOINT` step, so restore triggers only after compaction checkpoints.
 
+### User preferences
+
+Because Antigravity system messages remain in the conversation transcript, OMMS injects confirmed items from the active space's `user-preferences.md` once and re-sends them only on change or compaction (see [User preferences](../features/user-preferences.md)):
+
+- **Channel and re-send rule.** When `userPreferences` is on and confirmed items exist, `PreInvocation` places `<user-preferences>` first in `systemMessage` (ahead of any restored, prompt, or opening `<omms-retrieval>` section, so the 9,500-character cut drops memories before rules) and records its SHA-256 fingerprint in memory (up to 500 sessions). Later turns in the same conversation omit the block unless the fingerprint changed or is unknown (such as after a rule is confirmed or retired mid-session, or after a web app restart), or a newer `CHECKPOINT` step appears in the transcript. `handlePreInvocation` tracks the highest `CHECKPOINT` `step_index` in its own checkpoint map so the block is re-sent once after each compaction — including when `compaction.enabled` is `false`, when the session has zero saved memories, or when compaction occurs mid-turn with the same prompt. Injection bypasses `chatMessage.enabled: false` and private prompts, and emits no `userMarkdown` summary for preferences alone; when nothing is due and no memory or notice applies, the hook prints `{}`.
+- **Baseline and learning.** When `userPreferences` and `autoCaptureEnabled` are both on, OMMS records the workspace's git changed-file baseline on `SessionStart` (and lazily before Turn 1 on `PreInvocation`). On `Stop`, `hook-capture-queue.ts` runs preference learning over the full ordered list of settled user messages from `extractAntigravityWindows`, ignoring the persistent capture cursor so timed-out turns retry on the next `Stop`. Learning runs via the external API independently of embedding readiness and capture counts, and closed `<user-preferences>` blocks are stripped before capture.
+- **Evidence and scoping limits.** On Antigravity, `<user-preferences>` enters the conversation as an injected `systemMessage` step rather than the host system prompt. Experiments 29 to 31 did not test this context channel, and confirmed rules in the active memory space are injected in every project regardless of language or tool stack.
+
 ### Subagent memory
 
-`PreToolUse` matches `invoke_subagent` calls. When `toolCall.args.Prompt` is non-empty and does not already contain `<omms-retrieval>`, `antigravity-hook pre-tool-use` sends `event: "subagent-start"` and the prompt to `POST /api/antigravity/retrieve`. When both `subagentMemory` and `chatMessage.enabled` are `true` and memories match (after `<private>` stripping), the hook cuts the `<omms-retrieval>` block to 9,500 characters and prints `{ overwrite: { Prompt: "<section>\n\n<original Prompt>" } }`. Subagent retrieval omits opening context, `userMarkdown` recall summaries, and notices. Any failure or empty match returns `{}` and exits with code `0` so the subagent still starts.
+`PreToolUse` matches `invoke_subagent` calls. When `toolCall.args.Prompt` is non-empty and does not already contain `<omms-retrieval>` or `<user-preferences>`, `antigravity-hook pre-tool-use` sends `event: "subagent-start"` and the prompt to `POST /api/antigravity/retrieve`. When `subagentMemory` is `true`, the web app prepends any confirmed `<user-preferences>` block (when `userPreferences` is on, without reading or updating the parent conversation's fingerprint map, and even if `chatMessage.enabled` is `false` or the prompt is private) followed by any task-matched `<omms-retrieval>` memories (when `chatMessage.enabled` is `true` after `<private>` stripping). The hook cuts the combined text to 9,500 characters (preserving `</omms-retrieval>` if cut) and prints `{ overwrite: { Prompt: "<section>\n\n<original Prompt>" } }`. Subagent retrieval omits opening context, `userMarkdown` recall summaries, and notices. Any failure or empty result returns `{}` and exits with code `0` so the subagent still starts.
 
 ### Capture
 
@@ -200,7 +208,8 @@ The hook commands pass `--at-least-own-version`, so they run the newest OMMS cop
 
 - Inline visible recall summaries (`metadata.user_markdown`) are plain Markdown and cannot be folded or unfolded interactively in the `agy` CLI.
 - Compaction restore triggers only when Antigravity writes a `CHECKPOINT` step; resuming a conversation with `agy -c` without compaction writes no `CHECKPOINT`.
-- Automatic capture, profile learning, and model-backed `skills` modes (`ideas`, `draft`, `promote-workflow` with `useModel`) require the external API.
+- Automatic capture, profile learning, preference learning, and model-backed `skills` modes (`ideas`, `draft`, `promote-workflow` with `useModel`) require the external API.
+- User preferences are delivered through `PreInvocation` `systemMessage` context steps rather than the system prompt; Experiments 29 to 31 did not cover this context channel, and confirmed rules are not yet scoped by language or tool.
 - Some conversations have no transcript file. History import skips them and counts them.
 - The hook uses only the configured `webServerPort`, the same limit as the Claude Code hook.
 - The App and the IDE share the plugin folder, but their hooks and MCP wiring are untested (`agy` CLI is the tested surface).

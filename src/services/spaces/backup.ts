@@ -31,8 +31,8 @@ export const SPACE_BACKUP_PREFIX = "space-";
 
 /** Folders that hold no memory data: the model cache is shared, and lock files are transient. */
 const SKIPPED_FOLDERS = [".cache", ".write-locks"];
-/** Files SQLite keeps next to a database while it is open. `VACUUM INTO` makes them unnecessary. */
-const SKIPPED_SUFFIXES = ["-journal", "-wal", "-shm"];
+/** Transient files that belong only to an open connection or an in-flight write. */
+const SKIPPED_SUFFIXES = ["-journal", "-wal", "-shm", ".lock", ".tmp"];
 
 export interface BackupManifest {
   createdAt: string;

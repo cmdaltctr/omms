@@ -9,6 +9,7 @@ import { routeSettings, type SettingsRouteContext } from "./settings-routes.js";
 import type { SkillRouteContext } from "./skill-routes.js";
 import { routeSpaceTransfers } from "./space-transfer-routes.js";
 import { routeSpaces } from "./space-routes.js";
+import { routeUserPreferences } from "./user-preferences-routes.js";
 import { DEFAULT_JSON_BODY_CAP_BYTES, readCappedJsonObject } from "./web-server/route-policy.js";
 
 /** A route result; `response` overrides the JSON envelope (the export download). */
@@ -73,6 +74,9 @@ export async function routeModules(
     hasActiveImportJob: ctx.hasActiveImportJob,
   });
   if (spaces !== undefined) return spaces;
+
+  const userPreferences = await routeUserPreferences(path, method, readBody, ctx.cwd, configModule);
+  if (userPreferences !== undefined) return userPreferences;
 
   const memorisations = await routeMemorisations(
     path,

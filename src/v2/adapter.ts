@@ -99,6 +99,7 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
   // Per session whose first request is still to come: ids of the prompts this process admitted.
   const firstPending = new Map<string, Set<string>>();
   const messageIDs = new Map<string, string>();
+  const internalPrompts = new Map<string, true>();
   // The prompt hook runs before OpenCode admits a prompt, so prompts wait here
   // until their message appears in a model request's history (the context
   // hook), and are only then recorded for auto-capture and profile learning.
@@ -114,6 +115,7 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     retrievals.delete(sessionID);
     restored.delete(sessionID);
     messageIDs.delete(sessionID);
+    internalPrompts.delete(sessionID);
     pendingPrompts.delete(sessionID);
   };
 
@@ -239,7 +241,12 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     setBounded(messageIDs, sessionID, event.messageID);
     retrievals.delete(sessionID);
 
-    if (!memory.isConfigured() || memory.isInternalPrompt(sessionID, text)) return;
+    if (!memory.isConfigured()) return;
+    if (memory.isInternalPrompt(sessionID, text)) {
+      setBounded(internalPrompts, sessionID, true);
+      return;
+    }
+    internalPrompts.delete(sessionID);
 
     if (text.trim()) {
       const pending = [
@@ -254,6 +261,7 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     if (first) {
       setBounded(seen, sessionID, true, MAX_SEEN_SESSIONS);
       setBounded(firstPending, sessionID, new Set<string>());
+      await memory.ensurePreferenceBaseline?.(sessionID);
     }
     firstPending.get(sessionID)?.add(event.messageID);
     if (!memory.isInjectionEnabled()) return;
@@ -293,6 +301,17 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     // Before the model is stored on the recorded prompt row, below.
     await recordAdmittedPrompts(sessionID, event.messages);
     await decideFirstRequest(sessionID, event.messages as any, retrieval);
+    if (memory.isConfigured() && !internalPrompts.has(sessionID) && memory.readUserPreferences) {
+      const subagent = await withTimeout(
+        parents.isSubagent(sessionID),
+        memory.retrievalTimeoutMs,
+        false
+      );
+      const preferencesSection = memory.readUserPreferences({ isSubagent: subagent });
+      if (preferencesSection) {
+        event.system.push({ type: "text", text: preferencesSection });
+      }
+    }
     // The retrieval sections and the restored section share one request budget: the
     // restored section is formatted here, within what the retrieval left.
     let remainingBytes: number | null = null;
@@ -363,6 +382,7 @@ export async function registerV2Adapter(ctx: Context, deps: V2AdapterDeps, memor
     retrievals.clear();
     restored.clear();
     messageIDs.clear();
+    internalPrompts.clear();
     pendingPrompts.clear();
     seen.clear();
     firstPending.clear();

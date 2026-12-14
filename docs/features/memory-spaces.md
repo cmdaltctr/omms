@@ -1,17 +1,18 @@
 # Memory spaces
 
-A memory space is a separate store. Each space has its own memories and its own learned user profile. Use a space to start clean for an experiment, or to keep two lines of work apart. Memories can move between spaces, a space can be written to a file for a colleague, and a space can read the spaces it links.
+A memory space is a separate store. Each space has its own memories, its own learned user profile and its own learned user preferences. Use a space to start clean for an experiment, or to keep two lines of work apart. Memories can move between spaces, a space can be written to a file for a colleague, and a space can read the spaces it links.
 
 ## How spaces work
 
 - The **Default** space is your existing store (`~/.omms/data`). It stays where it is. Nothing moves when you upgrade.
-- A new space lives in `~/.omms/spaces/<id>/` and starts empty.
+- A new space lives in `~/.omms/spaces/<id>/` and starts empty: no memories, no learned user profile and no injected user preferences.
 - A new space gets a random id: `space-` plus 10 lowercase letters and digits, for example `space-2sjlnd1x8q`. The id never comes from the name and never changes. A rename changes the display name only, and the old name is free for a new space. Existing spaces and Default keep the ids they already have. A name needs 1 to 60 characters and must be unique without regard to case.
 - Every space folder, the Default store folder included, holds a `space.json` file with the id, the display name and the creation time. OMMS writes it when a space is created, rewrites it on rename, and adds or fixes it at start-up when it is missing or stale. It is a label for a person who browses the folders. OMMS never reads it for behaviour. The registry stays the only source of truth.
 - One space is **active** at a time. Pi, OpenCode V2, Claude Code, Antigravity and the web app all use it. A switch applies from the next turn or request.
+- Each space folder holds its store databases and, once preferences are learned, `user-preferences.md`, `user-preferences-evidence.jsonl` and `user-preferences-state.json`.
 - `skills.db`, the downloaded embedding model and the icons (of the spaces and of the hosts) are shared by all spaces.
 - Every memory context block that OMMS adds to a session carries the line `Active memory space: <name>`. You and the agent always see which space is in use.
-- A project config that sets `storagePath` uses its own folder. It wins over the active space. The context line then says `custom storage folder set by this project`.
+- A project config that sets `storagePath` uses its own folder for memories and profiles. It wins over the active space for those stores, and the context line then says `custom storage folder set by this project`. Learned user preferences stay in the active space's folder and are never written inside a project folder.
 
 The registry is `~/.omms/spaces.json`. It lists the spaces and the active one. OMMS writes it in one step, so a reader never sees half a file. Do not edit it by hand. If the file cannot be read, OMMS uses the Default space, leaves the file unchanged and shows the problem in the web app status.
 
@@ -62,7 +63,7 @@ See [CLI reference](cli.md#memory-spaces) for the command.
 
 ## Transfer memories between spaces
 
-A transfer names a source space and a target space. Neither needs to be the active space. A transfer can filter by a date range on the creation time of a memory, and by source project.
+A transfer names a source space and a target space. Neither needs to be the active space. A transfer copies or moves memories only — it carries neither the learned user profile nor learned user preferences. It can filter by a date range on the creation time of a memory, and by source project.
 
 1. Preview first. The preview shows the count of memories, the source projects with a count each, up to five example memories, and how many exact duplicates the target already holds. A preview changes nothing.
 2. Apply. Copy adds the memories to the target and leaves the source unchanged. Move is only in the web app, after a confirm dialog.
@@ -89,7 +90,7 @@ om-memory-system space copy --from Experiments --to "Client work" --since 2026-1
 - OMMS replaces a home-folder path in memory text with `~` and an email address with `<email>`. Text inside `<private>` tags is removed. The result reports how many paths and emails it replaced.
 - A final scan checks the finished file. When a home path or an email address survives, the export fails and OMMS writes no file.
 - Free-text names are not detected. Check the file before you share it.
-- The learned profile and the personal (user-scope) memories stay out unless you pass `--include-profile`.
+- The learned profile, the learned user preferences (with scrubbed text, project tags instead of paths and no file names) and the personal (user-scope) memories stay out unless you pass `--include-profile`.
 - `--since` and `--until` limit the export by creation time. When the selection holds no memory, OMMS writes no file and says so.
 
 ## Import a space from a file
@@ -99,6 +100,7 @@ om-memory-system space copy --from Experiments --to "Client work" --since 2026-1
 - Import embeds every memory again with this machine's embedding model. When the file's model or dimensions differ from the settings, OMMS warns and names both. The warning does not block the import.
 - Project memories keep the file's project tags by default. A project tag hashes a project identity, so tags are machine-local: a project-scope search finds the imported memories only when that project's identity hash matches. An all-projects search always finds them.
 - `--retag-to-project <folder>` gives every project memory the project tag of that folder on this machine. The folder must exist, and the check runs before any space is created. User-scope memories always take the importing user's tag.
+- When the file holds a learned profile, import writes it into the new space. Importing learned user preferences from an export file is deferred to a follow-up, so an imported space starts with no user preferences.
 - The file must be at most 100 MB.
 - When the import fails after the new space exists, OMMS removes the new space and its folder and reports the failure.
 
@@ -122,9 +124,9 @@ om-memory-system space unlink "Client work" --in Experiments
 
 ## Backups
 
-- A backup holds a copy of every store file and a `manifest.json` with a SHA-256 checksum for each file, and the space id, name and OMMS version.
+- A backup holds a copy of every store file in the space folder (including `user-preferences.md`, `user-preferences-evidence.jsonl` and `user-preferences-state.json` when present) and a `manifest.json` with a SHA-256 checksum for each file, and the space id, name and OMMS version.
 - SQLite files are copied with `VACUUM INTO`. A backup of the active space is consistent while hosts write.
-- The model cache is not part of a backup.
+- The model cache, SQLite journal/WAL/SHM files, `.write-locks/` and transient `.lock` and `.tmp` files are not part of a backup.
 - `space.json` is not part of a backup. A restored space writes a fresh label.
 - OMMS checks the copy before it reports success. If a copy does not match, the backup fails and OMMS removes the incomplete folder.
 - Restore checks every file against the manifest first. A damaged backup creates no space, and the message names the damaged file.
@@ -132,7 +134,7 @@ om-memory-system space unlink "Client work" --in Experiments
 ## Delete a space
 
 1. Open the Spaces page and choose **Delete** for the space.
-2. Read the dialog. OMMS makes a backup first, then removes the space.
+2. Read the dialog. OMMS makes a verified backup first (including any `user-preferences*` files, without transient `.lock` or `.tmp` files), then removes the space folder and its files.
 3. Type the space name and confirm.
 4. Note the backup location that the page shows. Restore the backup later if you change your mind.
 

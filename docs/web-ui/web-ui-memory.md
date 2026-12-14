@@ -13,7 +13,7 @@ Open `http://127.0.0.1:4747/memory` or select **Memory** in the sidebar. The pag
 
 Every view starts with the same five cards, including **Shared**, so one click reaches any other view. Under **Shared** in the sidebar, a contents list links to each of its five rows. Choosing one opens the row and scrolls to it. A refresh keeps the view you chose, and Back returns to the previous one.
 
-Browse stored results on **Project memories** (`/project-memories`) and **User profile** (`/user-profile`). `/` opens Project memories. Settings retains models, access controls, diagnostics and profile identity controls. See [Settings page](web-ui-settings.md).
+Browse stored results on **Project memories** (`/project-memories`), **User profile** (`/user-profile`) and **User preferences** (`/user-preferences`, reached from the switcher at the top of User profile; see [User preferences view](#user-preferences-view)). `/` opens Project memories. Settings retains models, access controls, diagnostics, user preferences controls and profile identity controls. See [Settings page](web-ui-settings.md).
 
 Every save and every job action on this page asks you to confirm first, as on the Settings page. The dialog lists each setting the save changes, or says in one sentence what the job does. **Cancel** sends nothing. See [Each save asks first](web-ui-settings.md#each-save-asks-first).
 
@@ -684,6 +684,43 @@ A number outside the range saves nothing and opens no dialog. The page shows the
 `PUT /api/memories/:id` and `POST /api/memories/bulk-delete` refuse a memorisation. `POST /api/memories` refuses the type `memorisation`. Each refusal returns an error that names the Memorisation page.
 
 The routes need the same web token as the other `/api/` routes.
+
+## User preferences view
+
+Open `http://127.0.0.1:4747/user-preferences`, select **User preferences** in the **Profile views** switcher at the top of **User profile** (`/user-profile`), or select **Open Preferences view** on the [User preferences](web-ui-settings.md#user-preferences) card in Settings. The page works in English, Chinese and Arabic, and reloads keep the view.
+
+Standing user preferences complement the broader user profile. They hold short, explicit rules learned across independent sessions in the active memory space (`user-preferences.md`), together with an append-only evidence log (`user-preferences-evidence.jsonl`). Only items under **Confirmed** are injected into agent sessions.
+
+From the top, the view shows:
+
+1. The **User profile** / **User preferences** switcher, plus **Add preference**, **Preference settings** (which opens `/settings#settings-section-user-preferences`) and **Refresh**.
+2. The path of the active space's `user-preferences.md` file, and a **Learning and injection off** badge whenever `userPreferences` is turned off for the global config or current project.
+3. Three sections — **Confirmed**, **Candidates** and **Retired** — each showing its item count and one card per rule.
+
+Each card shows a coloured state badge, its stable ID (such as `p1`), the rule text, the number of independent supporting sessions (`Support: N sessions`), an **Evidence (N)** button, and the item's actions.
+
+| Action             | Where shown              | What it does                                                                                                                                                                                            |
+| ------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Add preference** | Header                   | Opens a dialog and adds a new rule straight under **Confirmed**. Text must be 1 to 200 characters on a single line, without line breaks or control characters.                                          |
+| **Edit**           | Every card (pencil icon) | Changes the rule's text while keeping its ID, state and supporting session count.                                                                                                                       |
+| **Confirm**        | **Candidates** cards     | Promotes a candidate rule to **Confirmed** at once, without waiting for more sessions.                                                                                                                  |
+| **Retire**         | Active cards             | Moves a confirmed or candidate rule to **Retired** so it is no longer injected, recording its previous state on the manual evidence event.                                                              |
+| **Restore**        | **Retired** cards        | Returns a retired rule to the state recorded when it was retired. For an item retired by hand in the file with no recorded retirement state, it falls back to earlier `confirm` events, else candidate. |
+| **Delete**         | Every card (bin icon)    | Asks first, then removes both the line in `user-preferences.md` and every matching record in `user-preferences-evidence.jsonl`.                                                                         |
+| **Evidence (N)**   | Every card               | Opens a dialog listing the item's recorded evidence events in chronological order: event kind, date, rule text, session ID (or `manual` for web edits) and project folder where recorded.               |
+
+Every manual add, edit, confirm, retire and restore writes through the shared store lock and appends a `manual` event with an empty project path (`""`). Manual events record what changed in the UI and never add to an item's independent session support count.
+
+### User preferences API
+
+| Route                                    | Effect                                                                                                                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/user-preferences`              | Returns `data.path`, `data.spaceId`, `data.exists`, `data.settings` and `data.items` (each with `id`, `text`, `state`, `support`, optional `restoreState` and `evidence`). |
+| `POST /api/user-preferences/items`       | Body `{"text": "..."}`. Validates 1 to 200 single-line characters, creates a confirmed item, records a `manual` `add` event and returns `201` with `data.item`.            |
+| `PATCH /api/user-preferences/items/:id`  | Body `{"action": "edit", "text": "..."}` or `{"action": "confirm" \| "retire" \| "restore"}`. Returns `data.item`, or `404` if `:id` is missing on disk.                   |
+| `DELETE /api/user-preferences/items/:id` | Removes the item from `user-preferences.md` and prunes its events from `user-preferences-evidence.jsonl`. Returns `data.deleted`, or `404` if `:id` is missing.            |
+
+`GET` requires the standard web API token. `POST`, `PATCH` and `DELETE` apply the same write-access checks as profile item edits (loopback caller with the local token, or Basic Auth on a non-loopback host).
 
 ## Troubleshooting
 

@@ -71,3 +71,4 @@ Local decision records for OMMS maintainers.
 | [065](065-antigravity-mcp-tools-visible-recall-and-hook-parity.md)        | Antigravity MCP tools, visible recall, and hook parity                                      | 2026-12-04 | Accepted           |
 | [066](066-skill-history-follows-moved-skill-folders.md)                   | Skill history follows a moved skill folder                                                  | 2026-12-05 | Accepted           |
 | [067](067-restore-all-archived-skills.md)                                 | Restore all archived skills                                                                 | 2026-12-05 | Accepted           |
+| [068](068-learned-user-preferences.md)                                    | Learned user preferences                                                                    | 2026-12-14 | Accepted           |

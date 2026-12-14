@@ -1,6 +1,6 @@
 # Settings page
 
-Settings holds the memory switches, automatic cleanup, API and model configuration, embedding, access controls, diagnostics, health, Claude Code's folder, profile identities, skill learning, web app controls and logs. Memory operations live on the [Memory page](web-ui-memory.md).
+Settings holds the memory switches, automatic cleanup, API and model configuration, embedding, access controls, diagnostics, health, Claude Code's folder, profile identities, user preferences, skill learning, web app controls and logs. Memory operations live on the [Memory page](web-ui-memory.md).
 
 Open `http://127.0.0.1:4747/settings`, select **Settings** in the sidebar, or select the cogwheel at the bottom of the sidebar. The arrow next to **Settings** opens a list of the page cards. Select a card to go straight to it. The sidebar remembers whether the list is open. One shared web app serves the page. OpenCode, Pi, Claude Code, and Antigravity start it when none runs, and the login item starts it at sign-in. See [Web UI](web-ui.md) for starting the web app, ports, and access control.
 
@@ -613,6 +613,23 @@ Choosing **All hosts** on Memory preserves those identity rules and does not mer
 - **Merge into** combines one profile into the profile you choose, with the same matching rules as profile learning. The source profile is turned off, not deleted, and the target gets a changelog entry.
 
 The routes are `GET /api/settings/profiles`, `POST /api/settings/profiles/use` with `{ userId, revision }`, and `POST /api/settings/profiles/merge` with `{ sourceId, targetId }`.
+
+## User preferences
+
+The **User preferences** card sits at `/settings#settings-section-user-preferences`. Unlike **Profiles**, it is always visible in the Settings navigation and section chips, even when the store has fewer than two user profiles. Search above the cards finds it by plain name, description or config key (for example `preferences`), and **Open Preferences view** on the card opens the [User preferences view](web-ui-memory.md#user-preferences-view) (`/user-preferences`).
+
+The settings apply across OpenCode, Pi, Claude Code and Antigravity:
+
+| Row                                   | Config key                       | Default           | Accepted values                    |
+| ------------------------------------- | -------------------------------- | ----------------- | ---------------------------------- |
+| **Learn and inject user preferences** | `userPreferences`                | On (`true`)       | On or off (`true`, `false`)        |
+| **Sessions to confirm a preference**  | `userPreferencesConfirmSessions` | `2` sessions      | Whole numbers from `2` to `10`     |
+| **User preferences size per prompt**  | `userPreferencesTokenBudget`     | `400` word pieces | Whole numbers from `100` to `2000` |
+| **Preference retirement guard**       | `userPreferencesGuard`           | **Full guard**    | `full` or `strip`                  |
+
+- **Project config rule.** The card states that a project file (`<project>/.opencode/omms.jsonc`) can turn `userPreferences` off (`false`) for that project, but can never turn it on or change the other three settings. When the current project turns it off, the first row notes that this project's file decides it there. The other three keys are global only.
+- **Retirement guard modes and known limits.** **Full guard (recommended)** (`full`) strips quoted material and checks that an unquoted sentence in your prompt contains an English reversal cue and names a live rule keyword before retiring an item. **Strip quotes only** (`strip`) strips quoted material without the sentence cue and keyword check. Beside the guard choice, the card states the guard's known limits: reversal cues are English only, a cue sentence that names no known rule lets contradictions through, and the guard was measured offline with one model.
+- **Validation and saving.** Typing a number outside `2` to `10` for confirm sessions or `100` to `2,000` for the prompt size shows the accepted range beside the field and keeps **Save** off. **Save** opens the **Save user preferences?** confirmation dialog listing each changed setting before writing to `~/.config/omms/omms.jsonc` through the [safe global save](#how-saving-works).
 
 ## Profile learning
 

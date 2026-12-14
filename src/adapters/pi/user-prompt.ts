@@ -1,3 +1,4 @@
+import { stripRetrievalSections } from "../../core/retrieval.js";
 import type { PiSessionEntry } from "../../importer/pi-conversation.js";
 import { isFullyPrivate, stripPrivateContent } from "../../services/privacy.js";
 
@@ -40,9 +41,10 @@ export async function recordPiPrompt(
   directory: string,
   text: string
 ): Promise<boolean> {
+  const stripped = stripRetrievalSections(text);
   // Profile learning quotes saved prompts as evidence, so <private> text never reaches the store.
-  if (isFullyPrivate(text)) return false;
-  const prompt = stripPrivateContent(text).trim();
+  if (!stripped || isFullyPrivate(stripped)) return false;
+  const prompt = stripPrivateContent(stripped).trim();
   if (!prompt) return false;
   // Loaded on first use, so loading the extension builds no store handle.
   const { userPromptManager } = await import("../../services/user-prompt/user-prompt-manager.js");

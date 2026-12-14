@@ -22,9 +22,16 @@ import { registerPiHistoryImportCommand } from "./import-command.js";
 import { registerPiSkillsTool } from "./skills-tool.js";
 import { piNotifier } from "./notice.js";
 import { learnPiProfile, registerPiProfileModel, unregisterPiProfileModel } from "./profile.js";
+import {
+  combinePiSystemPrompt,
+  ensurePiPreferenceBaseline,
+  learnPiPreferences,
+  readPiPreferenceInjection,
+  recordPiPreferenceBaseline,
+} from "./user-preferences.js";
 import { lastSettledPiPrompt, recordPiPrompt } from "./user-prompt.js";
 import { createPiRecallRows } from "./recall-rows.js";
-import { createPiSessionContext } from "./session-context.js";
+import { createPiSessionContext, isPiChild } from "./session-context.js";
 import { createPiSelfUpdate } from "./self-update.js";
 import { createPiStartNotices } from "./start-notices.js";
 import { DEFAULT_RETRIEVAL_MAX_TOKENS, tokensToByteCeiling } from "../../core/context-budget.js";
@@ -261,6 +268,9 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
 
       const globalScope = globalThis as any;
       const sessionId = ctx.sessionManager.getSessionId();
+      if (isConfigured()) {
+        await recordPiPreferenceBaseline(sessionId, ctx.cwd, configModule);
+      }
       if (
         isConfigured() &&
         CONFIG.autoBackfill &&
@@ -324,17 +334,22 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
     const budgetBytes = tokensToByteCeiling(
       CONFIG.retrievalMaxTokens ?? DEFAULT_RETRIEVAL_MAX_TOKENS
     );
-    if (!isConfigured() || (!CONFIG.chatMessage.enabled && !CONFIG.compaction?.enabled)) return;
+    if (!isConfigured()) return;
+    await ensurePiPreferenceBaseline(ctx.sessionManager.getSessionId(), ctx.cwd, configModule);
+    const preferencesBlock = readPiPreferenceInjection(configModule, isPiChild());
+    if (!CONFIG.chatMessage.enabled && !CONFIG.compaction?.enabled) {
+      return combinePiSystemPrompt(event.systemPrompt, preferencesBlock, null);
+    }
 
     const status = startStatus(ctx, "recalling");
     try {
       const extra = await sessionContext.recall(ctx, event.prompt, budgetBytes);
       finishStatus(ctx, status, "connected");
-      return extra ? { systemPrompt: event.systemPrompt + extra } : undefined;
+      return combinePiSystemPrompt(event.systemPrompt, preferencesBlock, extra);
     } catch (error) {
       log("Pi before_agent_start retrieval error", { error: String(error) }, "error");
       finishStatus(ctx, status, "error");
-      return undefined;
+      return combinePiSystemPrompt(event.systemPrompt, preferencesBlock, null);
     }
   });
 
@@ -403,6 +418,13 @@ export default function ommsPiExtension(pi: ExtensionAPI): void {
           });
         }
       }
+      await learnPiPreferences({
+        sessionId: ctx.sessionManager.getSessionId(),
+        directory: ctx.cwd,
+        entries,
+        model: liveModels.profile,
+        configModule,
+      });
 
       finishStatus(ctx, status, captureResult.status === "failed" ? "error" : "connected");
     } catch (error) {

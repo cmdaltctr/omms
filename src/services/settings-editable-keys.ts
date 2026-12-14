@@ -68,6 +68,10 @@ export const PAGE_KEYS: ReadonlySet<string> = new Set([
   "memory.defaultScope",
   "autoDeleteOldMemories",
   "autoCleanupRetentionDays",
+  "userPreferences",
+  "userPreferencesConfirmSessions",
+  "userPreferencesTokenBudget",
+  "userPreferencesGuard",
 ]);
 
 /**

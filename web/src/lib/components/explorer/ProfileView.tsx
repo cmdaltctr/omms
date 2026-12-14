@@ -16,6 +16,7 @@ import { AutoCleanupUndo } from "./AutoCleanupUndo";
 import { CategoryCleanupBanner } from "./CategoryCleanupBanner";
 import { ChangelogDialog } from "./ChangelogDialog";
 import { keywordHue } from "./KeywordBadge";
+import { ProfileAreaSwitcher } from "./PreferencesView";
 import { ProfileEvidenceButton } from "./ProfileEvidenceButton";
 import { ProfileEvidenceDialog } from "./ProfileEvidenceDialog";
 import { ProfileItemDialog } from "./ProfileItemDialog";
@@ -283,15 +284,21 @@ export function ProfileView({
 
   if (loading && !profile) {
     return (
-      <div className="text-sm text-muted-foreground py-8 text-center">{t("loading-profile")}</div>
+      <div className="space-y-6">
+        <ProfileAreaSwitcher active="profile" />
+        <div className="text-sm text-muted-foreground py-8 text-center">{t("loading-profile")}</div>
+      </div>
     );
   }
 
   if (!profile?.exists) {
     return (
-      <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
-        <UserX className="size-8" />
-        <p className="text-sm">{profile?.message || t("empty-preferences")}</p>
+      <div className="space-y-6">
+        <ProfileAreaSwitcher active="profile" />
+        <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
+          <UserX className="size-8" />
+          <p className="text-sm">{profile?.message || t("empty-preferences")}</p>
+        </div>
       </div>
     );
   }
@@ -302,6 +309,7 @@ export function ProfileView({
     <>
       <div className="space-y-8">
         <div className="space-y-3">
+          <ProfileAreaSwitcher active="profile" />
           <h2 dir="auto" className="text-section-title font-semibold break-words">
             {profile.displayName || profile.userId}
           </h2>
@@ -469,3 +477,5 @@ export function ProfileView({
     </>
   );
 }
+
+export const ProfileViewOwnComponents = [ProfileAreaSwitcher];

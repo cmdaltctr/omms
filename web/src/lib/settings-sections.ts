@@ -21,6 +21,7 @@ export const SETTINGS_SECTIONS = [
   { id: "settings-section-capture-language", title: "Memory language" },
   { id: "settings-section-appearance", title: "Appearance" },
   { id: "settings-section-profiles", title: "Profiles" },
+  { id: "settings-section-user-preferences", title: "User preferences" },
   { id: "settings-section-web-app", title: "Web app" },
   { id: "settings-section-skill-learning", title: "Skill learning" },
   { id: "settings-section-log", title: "Log" },

@@ -32,6 +32,7 @@ import { LogSection } from "./LogSection";
 import { CaptureLanguageSection } from "./CaptureLanguageSection";
 import { AppearanceSection } from "./AppearanceSection";
 import { SkillLearningSection } from "./SkillLearningSection";
+import { UserPreferencesSection } from "./UserPreferencesSection";
 
 const CARDS: Record<SettingsSectionId, ComponentType> = {
   "settings-section-memory-basics": MemoryBasicsSection,
@@ -46,6 +47,7 @@ const CARDS: Record<SettingsSectionId, ComponentType> = {
   "settings-section-capture-language": CaptureLanguageSection,
   "settings-section-appearance": AppearanceSection,
   "settings-section-profiles": ProfilesSection,
+  "settings-section-user-preferences": UserPreferencesSection,
   "settings-section-web-app": WebAppSection,
   "settings-section-skill-learning": SkillLearningSection,
   "settings-section-log": LogSection,

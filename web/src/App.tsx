@@ -12,6 +12,7 @@ import { AppSidebar } from "$lib/components/explorer/AppSidebar";
 import { EditMemoryDialog } from "$lib/components/explorer/EditMemoryDialog";
 import { SidebarBrand } from "$lib/components/explorer/SidebarBrand";
 import { MemoryList } from "$lib/components/explorer/MemoryList";
+import { PreferencesView } from "$lib/components/explorer/PreferencesView";
 import { ProfileView } from "$lib/components/explorer/ProfileView";
 import { TagMigrationDialog } from "$lib/components/explorer/TagMigrationDialog";
 import { SettingsView } from "$lib/components/settings/SettingsView";
@@ -113,7 +114,7 @@ export default function App() {
         <AppSidebar
           open={sidebarOpen}
           onOpenChange={setSidebarOpen}
-          currentView={currentView}
+          currentView={currentView === "preferences" ? "profile" : currentView}
           brand={t("brand")}
           projectLabel={t("tab-project")}
           profileLabel={t("tab-profile")}
@@ -172,9 +173,11 @@ export default function App() {
                   ? t("tab-project")
                   : currentView === "profile"
                     ? t("tab-profile")
-                    : currentView === "memory"
-                      ? translateSettings("Memory", language)
-                      : t(`nav-${currentView}`)}
+                    : currentView === "preferences"
+                      ? t("tab-preferences")
+                      : currentView === "memory"
+                        ? translateSettings("Memory", language)
+                        : t(`nav-${currentView}`)}
               </h1>
               {currentView === "project" ? (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -392,6 +395,8 @@ export default function App() {
               <ArchiveView />
             ) : currentView === "settings" ? (
               <SettingsView key={spaceEpoch} />
+            ) : currentView === "preferences" ? (
+              <PreferencesView key={spaceEpoch} />
             ) : (
               <ProfileView
                 key={spaceEpoch}

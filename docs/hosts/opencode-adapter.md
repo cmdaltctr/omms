@@ -109,9 +109,9 @@ OpenCode-specific options:
 
 ```jsonc
 {
-  // Model for automatic capture and profile learning. "inherit" follows the
-  // session's model. Omit both to use the external API when it is configured,
-  // otherwise the session's model.
+  // Model for automatic capture, profile learning and preference learning.
+  // "inherit" follows the session's model. Omit both to use the external API
+  // when it is configured, otherwise the session's model.
   "opencodeProvider": "openai",
   "opencodeModel": "gpt-5.6-luna",
 }
@@ -147,24 +147,24 @@ off. See [Web UI](../web-ui/web-ui.md#starting-the-web-app).
 The web app has no OpenCode session, so the page cannot use OpenCode's signed-in
 models. Web imports offer only the external API, the Health page skips the
 OpenCode model test, and **Retry now** does not retry OpenCode's waiting turns.
-Live capture, profile learning, automatic backfill, terminal imports, and
-`/import` in OpenCode keep working with OpenCode's models.
+Live capture, profile learning, preference learning, automatic backfill,
+terminal imports, and `/import` in OpenCode keep working with OpenCode's models.
 
 History backfill (automatic history import) uses `opencodeBackfillModel`. See
 [Configuration: Automatic history import and login web app](../start/configuration.md#automatic-history-import-and-login-web-app).
 
 ## Lifecycle mapping
 
-| OpenCode hook        | omms behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `setup`              | Load shared config for the project directory, remove old capture traces, update the web login item when `webServerAutoStart` is set, warm storage and embeddings, read connected providers, register the OpenCode backfill model resolver, the profile model, and the import models, start automatic backfill when `autoBackfill` is on, check for the shared web app and start it when none runs                                                                                  |
-| command              | Register the `/memory-import-opencode-history` command and the `omms-memory` and `omms-remember` skills                                                                                                                                                                                                                                                                                                                                                                            |
-| `prompt` + `context` | Record the prompt once OpenCode admits it; semantic retrieval injected as a delimited `<omms-retrieval>` system section. The `context` hook also records the session model when capture follows it (`opencodeModel` is `inherit`)                                                                                                                                                                                                                                                  |
-| `session.idle` event | After 10 seconds of quiet, capture every uncaptured prompt in the session; run daily maintenance (also with capture off), then profile learning. A `session.created` event starts the capture retry drain. The plugin only reads events for its own directory                                                                                                                                                                                                                      |
-| `compaction`         | Restore the session's own memories after compaction and after resume                                                                                                                                                                                                                                                                                                                                                                                                               |
-| command              | Run `/memory-import-opencode-history`; see [opencode-history-import.md](../import/opencode-history-import.md)                                                                                                                                                                                                                                                                                                                                                                      |
-| `memory` tool        | Shared add/memorise/memorize/recall/search/profile/list/forget/help plus migrate/list-shards/export/import                                                                                                                                                                                                                                                                                                                                                                         |
-| `skills` tool        | Shared skill-learning modes list/ideas/draft/evidence/propose/proposals/show/apply/reject/undo/help. Arguments: `mode`, `skill`, `idea` (`name`, `description`), `folder`, `state`, `order`, `id`, `limit`, `content`, `summary`, `evidence`. A draft saves a pending proposal and changes no file; `evidence` then `propose` let the agent fix a skill with no external API call; `apply` records the agent. See [the `skills` command](../features/cli.md#skills-and-proposals). |
+| OpenCode hook        | omms behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup`              | Load shared config for the project directory, remove old capture traces, update the web login item when `webServerAutoStart` is set, warm storage and embeddings, read connected providers, register the OpenCode backfill model resolver, the profile model, and the import models, start automatic backfill when `autoBackfill` is on, check for the shared web app and start it when none runs                                                                                         |
+| command              | Register the `/memory-import-opencode-history` command and the `omms-memory` and `omms-remember` skills                                                                                                                                                                                                                                                                                                                                                                                   |
+| `prompt` + `context` | Lazily record the changed-file baseline in `prompt` before Turn 1 when missing; record the prompt once OpenCode admits it; push confirmed standing rules in `<user-preferences>` onto `event.system` in `context` before any `<omms-retrieval>` section (see [User preferences](#user-preferences)); inject semantic retrieval as a delimited `<omms-retrieval>` system section. The `context` hook also records the session model when capture follows it (`opencodeModel` is `inherit`) |
+| `session.idle` event | After 10 seconds of quiet, capture every uncaptured prompt in the session; run daily maintenance (also with capture off), then profile learning and user-preference learning. A `session.created` event records the changed-file baseline when `userPreferences` and `autoCaptureEnabled` are on, and starts the capture retry drain. The plugin only reads events for its own directory                                                                                                  |
+| `compaction`         | Restore the session's own memories after compaction and after resume                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| command              | Run `/memory-import-opencode-history`; see [opencode-history-import.md](../import/opencode-history-import.md)                                                                                                                                                                                                                                                                                                                                                                             |
+| `memory` tool        | Shared add/memorise/memorize/recall/search/profile/list/forget/help plus migrate/list-shards/export/import                                                                                                                                                                                                                                                                                                                                                                                |
+| `skills` tool        | Shared skill-learning modes list/ideas/draft/evidence/propose/proposals/show/apply/reject/undo/help. Arguments: `mode`, `skill`, `idea` (`name`, `description`), `folder`, `state`, `order`, `id`, `limit`, `content`, `summary`, `evidence`. A draft saves a pending proposal and changes no file; `evidence` then `propose` let the agent fix a skill with no external API call; `apply` records the agent. See [the `skills` command](../features/cli.md#skills-and-proposals).        |
 
 ### Daily maintenance
 
@@ -273,7 +273,7 @@ to the next user prompt.
 OpenCode V2 adds only the recall for the current prompt by default. Two options change this. See [Configuration: Memory injection](../start/configuration.md#memory-injection).
 
 - With `openingContext` on, the first message of a new session also gets the memories that match `openingContextQuery`. OpenCode V2 has no model request before the first prompt, so the opening section goes with that message.
-- Child sessions (subagents) get the prompt recall when `subagentMemory` is on (the default). A child gets no opening section and no restore after a resume.
+- Child sessions (subagents) get confirmed `<user-preferences>` rules and the prompt recall when `subagentMemory` is on (the default). A child gets no opening section and no restore after a resume.
 
 ### Compaction and resume
 
@@ -299,6 +299,13 @@ OpenCode runs the same learning pass as Pi and Claude Code. See [Using memory: U
 ### Automatic profile cleanup
 
 After a profile learning pass takes the count of analysed prompts past a multiple of `userProfileAutoCleanupInterval` (default 500), the shared pass starts the automatic cleanup in the background. It uses the same model as profile learning and sends the profile in batches of up to 100 items. A run that is still going when OpenCode ends saves nothing. See [Using memory: Automatic cleanup](../start/using-memory.md#automatic-cleanup).
+
+### User preferences
+
+OpenCode V2 learns and injects standing user rules from the active memory space's `user-preferences.md` file, separate from the `<user_profile>` block. See [User preferences](../features/user-preferences.md).
+
+- **Injection channel (`context` hook):** On every model request of a user session, when `userPreferences` is on (on by default; a project config can turn it off, never on) and the file holds confirmed items, the plugin pushes a `<user-preferences>` block onto `event.system` in the V2 `context` hook before any `<omms-retrieval>` section, capped by `userPreferencesTokenBudget` (default 400 tokens). Injection does not depend on memory search, `chatMessage.enabled` or private prompts, and draws no recall row. Child sessions receive the block only when `subagentMemory` is on (`context` checks `parents.isSubagent(sessionID)` even when `chatMessage.enabled` is `false` and no retrieval entry exists).
+- **Learning point (idle after capture):** When `userPreferences` and `autoCaptureEnabled` are both on, the plugin records a Git changed-file baseline on `session.created` (or lazily in `prompt` before Turn 1 for resumed sessions) and runs the shared preference-learning step after idle capture on the session's unprocessed user messages from `ctx.session.context` (skipping `synthetic`, `system` and internal prompts, and skipping OMMS internal sessions), using OpenCode's live model order (`opencodeProvider`/`opencodeModel`, then the external API, then the session model). Closed `<user-preferences>` blocks are stripped before prompts are saved to `user-prompts.db` or analysed.
 
 ## Provenance
 

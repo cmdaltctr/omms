@@ -1,0 +1,528 @@
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parse as parseJsonc } from "jsonc-parser";
+import * as configModule from "../src/config.js";
+import { readGlobalConfigRevision, writeGlobalConfigKeys } from "../src/config-writer.js";
+import { PAGE_KEYS } from "../src/services/settings-editable-keys.js";
+import { getSettingsSnapshot } from "../src/services/settings-snapshot.js";
+import {
+  isAppPath,
+  pathForView,
+  resolveAppPath,
+  ROUTES,
+  viewFromPath,
+} from "../web/src/lib/routes.js";
+import { SETTINGS_CATALOGUE } from "../web/src/lib/settings-catalogue.js";
+import { settingsCatalogueText } from "../web/src/lib/i18n/settings-catalogue.js";
+import { searchSettings } from "../web/src/lib/settings-search.js";
+import { visibleSettingsSections } from "../web/src/lib/settings-sections.js";
+import { translations } from "../web/src/lib/i18n/translations.js";
+import { runBunTest, TEST_PARENT_TIMEOUT_MS } from "./test-process.js";
+
+const scratch = mkdtempSync(join(tmpdir(), "omms-up-view-test-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+const rootDir = resolve(import.meta.dir, "..");
+const readRepoFile = (rel: string) => readFileSync(join(rootDir, rel), "utf8");
+
+describe("PreferencesView routing and translations (7.3)", () => {
+  it("registers /user-preferences in routes.ts", () => {
+    expect((ROUTES as Record<string, string>).preferences).toBe("/user-preferences");
+    expect(isAppPath("/user-preferences")).toBe(true);
+    expect(resolveAppPath("/user-preferences")).toBe("/user-preferences");
+    expect(viewFromPath("/user-preferences" as never)).toBe("preferences" as never);
+    expect(pathForView("preferences" as never)).toBe("/user-preferences");
+  });
+
+  it("provides English, Chinese and Arabic translations for PreferencesView", () => {
+    const requiredKeys = [
+      "tab-preferences",
+      "nav-preferences",
+      "up-section-confirmed",
+      "up-section-candidates",
+      "up-section-retired",
+      "up-btn-add",
+      "up-btn-confirm",
+      "up-btn-retire",
+      "up-btn-restore",
+      "up-error-invalid-text",
+      "up-evidence-title",
+    ];
+    for (const lang of ["en", "zh", "ar"] as const) {
+      const table = translations[lang] as Record<string, string>;
+      for (const key of requiredKeys) {
+        expect(Boolean(table[key]), `${lang}.${key}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps App.tsx, ProfileView.tsx and PreferencesView.tsx within the 500-line ceiling", () => {
+    for (const rel of [
+      "web/src/App.tsx",
+      "web/src/lib/components/explorer/ProfileView.tsx",
+      "web/src/lib/components/explorer/PreferencesView.tsx",
+    ]) {
+      const lines = readRepoFile(rel).split("\n").length;
+      expect(lines, `${rel} line count`).toBeLessThanOrEqual(500);
+    }
+  });
+
+  it(
+    "renders the three groups, support counts, evidence dialog and six actions in PreferencesView",
+    async () => {
+      const reactUrl = pathToFileURL(join(rootDir, "web/node_modules/react/index.js")).href;
+      const spaceKitUrl = pathToFileURL(join(rootDir, "web/tests/space-kit.tsx")).href;
+      const prefViewUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/explorer/PreferencesView.tsx")
+      ).href;
+      const profileViewUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/explorer/ProfileView.tsx")
+      ).href;
+      const buttonUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/button.tsx")).href;
+      const badgeUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/badge.tsx")).href;
+      const textareaUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/ui/textarea.tsx")
+      ).href;
+
+      const harness = join(scratch, "render-preferences-view.spec.ts");
+      writeFileSync(
+        harness,
+        `import { expect, it } from "bun:test";
+import { createElement as h } from ${JSON.stringify(reactUrl)};
+import { installFetch, installReact, resetRender, settle, allText, byType, text } from ${JSON.stringify(spaceKitUrl)};
+
+installReact();
+
+const prefMod = await import(${JSON.stringify(prefViewUrl)});
+const profileMod = await import(${JSON.stringify(profileViewUrl)});
+const { Button } = await import(${JSON.stringify(buttonUrl)});
+const { Badge } = await import(${JSON.stringify(badgeUrl)});
+const { Textarea } = await import(${JSON.stringify(textareaUrl)});
+
+const { PreferencesView, PreferencesViewOwnComponents } = prefMod;
+const own = PreferencesViewOwnComponents ?? [PreferencesView];
+
+it("drives PreferencesView and ProfileView switcher", async () => {
+  let items = [
+    {
+      id: "p1",
+      text: "Use British spelling in docs",
+      state: "confirmed",
+      support: 2,
+      evidence: [
+        {
+          at: "2026-12-10T10:00:00.000Z",
+          itemId: "p1",
+          kind: "support",
+          sessionId: "sess-alpha",
+          projectPath: "/Users/dev/repo-one",
+          changedFiles: ["README.md"],
+          text: "Use British spelling in docs",
+        },
+      ],
+    },
+    {
+      id: "p2",
+      text: "Add Tested with line to commits",
+      state: "candidate",
+      support: 1,
+      evidence: [],
+    },
+    {
+      id: "p3",
+      text: "Prefer tabs in YAML",
+      state: "retired",
+      support: 1,
+      restoreState: "confirmed",
+      evidence: [],
+    },
+  ];
+
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  installFetch((req) => {
+    calls.push({ method: req.method, path: req.path, body: req.body });
+    if (req.method === "GET" && req.path === "/api/user-preferences") {
+      return {
+        body: {
+          success: true,
+          data: {
+            path: "/tmp/space/user-preferences.md",
+            spaceId: "default",
+            exists: true,
+            settings: {
+              userPreferences: true,
+              userPreferencesConfirmSessions: 2,
+              userPreferencesTokenBudget: 400,
+              userPreferencesGuard: "full",
+            },
+            items,
+          },
+        },
+      };
+    }
+    if (req.method === "POST" && req.path === "/api/user-preferences/items") {
+      const added = { id: "p4", text: req.body.text, state: "confirmed", support: 0, evidence: [] };
+      items = [...items, added];
+      return { body: { success: true, data: { item: added } } };
+    }
+    const match = /^\\/api\\/user-preferences\\/items\\/([^/]+)$/.exec(req.path);
+    if (match && req.method === "PATCH") {
+      const id = match[1];
+      items = items.map((it) => {
+        if (it.id !== id) return it;
+        if (req.body.action === "edit") return { ...it, text: req.body.text };
+        if (req.body.action === "confirm") return { ...it, state: "confirmed" };
+        if (req.body.action === "retire") return { ...it, state: "retired" };
+        if (req.body.action === "restore") return { ...it, state: it.restoreState ?? "confirmed" };
+        return it;
+      });
+      return { body: { success: true, data: { item: items.find((i) => i.id === id) } } };
+    }
+    if (match && req.method === "DELETE") {
+      const id = match[1];
+      items = items.filter((it) => it.id !== id);
+      return { body: { success: true, data: { deleted: id } } };
+    }
+    return { status: 404, body: { success: false, error: "Not found" } };
+  });
+
+  const findBtn = (tree: any[], label: string) =>
+    byType(tree, Button).find(
+      (n) => text(n.props.children).includes(label) || n.props.title === label || n.props["aria-label"] === label
+    )!;
+
+  let tree = await settle(h(PreferencesView), own);
+  const initialText = allText(tree);
+  for (const expected of [
+    "Confirmed",
+    "Candidates",
+    "Retired",
+    "Use British spelling in docs",
+    "Support: 2 sessions",
+    "Add Tested with line to commits",
+    "Support: 1 session",
+    "Prefer tabs in YAML",
+  ]) {
+    expect(initialText).toContain(expected);
+  }
+  const badges = byType(tree, Badge);
+  expect(badges.length).toBeGreaterThanOrEqual(3);
+  expect(badges.every((b) => String(b.props.style?.["--category-hue"] ?? "").length > 0)).toBe(true);
+
+  // Open Evidence dialog for p1
+  findBtn(tree, "Evidence (1)").props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  const evText = allText(tree);
+  expect(evText).toContain("sess-alpha");
+  expect(evText).toContain("/Users/dev/repo-one");
+  expect(evText).toContain("Use British spelling in docs");
+
+  // Add preference (multiline refused first, then single-line succeeds)
+  findBtn(tree, "Add preference").props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  byType(tree, Textarea)[0]!.props.onChange({ target: { value: "Line 1\\nLine 2" } });
+  tree = await settle(h(PreferencesView), own);
+  const postCountBefore = calls.filter((c) => c.method === "POST").length;
+  await findBtn(tree, "Save").props.onClick({ preventDefault() {} });
+  tree = await settle(h(PreferencesView), own);
+  expect(calls.filter((c) => c.method === "POST").length).toBe(postCountBefore);
+
+  byType(tree, Textarea)[0]!.props.onChange({ target: { value: "Keep commit subjects under 72 chars" } });
+  tree = await settle(h(PreferencesView), own);
+  await findBtn(tree, "Save").props.onClick({ preventDefault() {} });
+  tree = await settle(h(PreferencesView), own);
+
+  // Edit p1
+  byType(tree, Button).find((n) => n.props["data-action"] === "edit-p1")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  byType(tree, Textarea)[0]!.props.onChange({ target: { value: "Use British English spelling in docs" } });
+  tree = await settle(h(PreferencesView), own);
+  await findBtn(tree, "Save").props.onClick({ preventDefault() {} });
+  tree = await settle(h(PreferencesView), own);
+
+  // Confirm p2, Retire p1, Restore p3, Delete p2
+  byType(tree, Button).find((n) => n.props["data-action"] === "confirm-p2")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  byType(tree, Button).find((n) => n.props["data-action"] === "retire-p1")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  byType(tree, Button).find((n) => n.props["data-action"] === "restore-p3")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  byType(tree, Button).find((n) => n.props["data-action"] === "delete-p2")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+  await byType(tree, Button).find((n) => n.props["data-action"] === "confirm-delete")!.props.onClick();
+  tree = await settle(h(PreferencesView), own);
+
+  expect(calls.filter((c) => c.method !== "GET")).toEqual([
+    { method: "POST", path: "/api/user-preferences/items", body: { text: "Keep commit subjects under 72 chars" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p1", body: { action: "edit", text: "Use British English spelling in docs" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p2", body: { action: "confirm" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p1", body: { action: "retire" } },
+    { method: "PATCH", path: "/api/user-preferences/items/p3", body: { action: "restore" } },
+    { method: "DELETE", path: "/api/user-preferences/items/p2", body: undefined },
+  ]);
+
+  // ProfileView switcher renders even when profile does not exist
+  resetRender();
+  const pTree = await settle(
+    h(profileMod.ProfileView, { profile: { exists: false, userId: "u" } }),
+    [profileMod.ProfileView, ...(profileMod.ProfileViewOwnComponents ?? [])]
+  );
+  expect(allText(pTree)).toContain("User preferences");
+});
+`,
+        "utf8"
+      );
+
+      const webDir = join(rootDir, "web");
+      const { exitCode, output } = await runBunTest(
+        [`--tsconfig-override=${join(webDir, "tsconfig.app.json")}`, harness],
+        { cwd: webDir }
+      );
+      expect(exitCode, output).toBe(0);
+    },
+    TEST_PARENT_TIMEOUT_MS
+  );
+});
+
+describe("User preferences settings catalogue, writer and card (7.4)", () => {
+  it("lists all four keys in PAGE_KEYS, Settings search and visibleSettingsSections even with < 2 profiles", () => {
+    for (const key of [
+      "userPreferences",
+      "userPreferencesConfirmSessions",
+      "userPreferencesTokenBudget",
+      "userPreferencesGuard",
+    ]) {
+      expect(PAGE_KEYS.has(key), key).toBe(true);
+    }
+
+    for (const profileCount of [undefined, 0, 1, 2]) {
+      const ids = visibleSettingsSections(profileCount).map((section) => section.id as string);
+      expect(ids, `profileCount=${String(profileCount)}`).toContain(
+        "settings-section-user-preferences"
+      );
+    }
+
+    const matches = searchSettings("preferences", SETTINGS_CATALOGUE, "en");
+    expect(matches.some((entry) => entry.anchor === "settings-section-user-preferences")).toBe(
+      true
+    );
+
+    const cardSource = readRepoFile("web/src/lib/components/settings/UserPreferencesSection.tsx");
+    expect(cardSource.split("\n").length).toBeLessThanOrEqual(500);
+    const cjk = /[一-鿿]/;
+    const arabic = /[؀-ۿ]/;
+    for (const match of cardSource.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) {
+      const msg = match[1]!.replace(/\\"/g, '"');
+      const pair = (settingsCatalogueText as Record<string, readonly [string, string]>)[msg];
+      expect(Boolean(pair && cjk.test(pair[0]) && arabic.test(pair[1])), msg).toBe(true);
+    }
+  });
+
+  it("enforces global-only and off-only project rules in getSettingsSnapshot", () => {
+    const projOff = join(scratch, "proj-off");
+    mkdirSync(join(projOff, ".opencode"), { recursive: true });
+    writeFileSync(
+      join(projOff, ".opencode", "omms.jsonc"),
+      JSON.stringify({
+        userPreferences: false,
+        userPreferencesConfirmSessions: 7,
+        userPreferencesTokenBudget: 900,
+        userPreferencesGuard: "strip",
+      }),
+      "utf8"
+    );
+    const snapOff = getSettingsSnapshot(projOff, configModule);
+    const sOff = snapOff.settings as Record<string, { value: unknown; source: string }>;
+    expect(sOff.userPreferences?.value).toBe(false);
+    expect(sOff.userPreferences?.source).toBe("project");
+    expect(sOff.userPreferencesConfirmSessions?.source).not.toBe("project");
+    expect(sOff.userPreferencesTokenBudget?.source).not.toBe("project");
+    expect(sOff.userPreferencesGuard?.source).not.toBe("project");
+
+    const projOn = join(scratch, "proj-on");
+    mkdirSync(join(projOn, ".opencode"), { recursive: true });
+    writeFileSync(
+      join(projOn, ".opencode", "omms.jsonc"),
+      JSON.stringify({ userPreferences: true }),
+      "utf8"
+    );
+    const snapOn = getSettingsSnapshot(projOn, configModule);
+    const sOn = snapOn.settings as Record<string, { value: unknown; source: string }>;
+    expect(sOn.userPreferences?.source).not.toBe("project");
+  });
+
+  it("accepts a valid value and rejects an invalid value for each of the four keys in writeGlobalConfigKeys", async () => {
+    const rev0 = readGlobalConfigRevision();
+
+    await expect(writeGlobalConfigKeys({ userPreferences: "yes" }, rev0)).rejects.toThrow(
+      /Invalid userPreferences setting: accepted true, false/
+    );
+    await expect(
+      writeGlobalConfigKeys({ userPreferencesConfirmSessions: 1 }, rev0)
+    ).rejects.toThrow(
+      /Invalid userPreferencesConfirmSessions setting: accepted whole numbers from 2 to 10/
+    );
+    await expect(writeGlobalConfigKeys({ userPreferencesTokenBudget: 99 }, rev0)).rejects.toThrow(
+      /Invalid userPreferencesTokenBudget setting: accepted whole numbers from 100 to 2000/
+    );
+    await expect(writeGlobalConfigKeys({ userPreferencesGuard: "off" }, rev0)).rejects.toThrow(
+      /Invalid userPreferencesGuard setting: accepted full, strip/
+    );
+
+    const r1 = await writeGlobalConfigKeys({ userPreferences: false }, rev0);
+    const r2 = await writeGlobalConfigKeys({ userPreferencesConfirmSessions: 4 }, r1.revision);
+    const r3 = await writeGlobalConfigKeys({ userPreferencesTokenBudget: 600 }, r2.revision);
+    const r4 = await writeGlobalConfigKeys({ userPreferencesGuard: "strip" }, r3.revision);
+    expect(r4.revision).not.toBe(rev0);
+
+    const writtenPath = configModule.getGlobalConfigWritePath();
+    const written = parseJsonc(readFileSync(writtenPath, "utf8")) as Record<string, unknown>;
+    expect(written.userPreferences).toBe(false);
+    expect(written.userPreferencesConfirmSessions).toBe(4);
+    expect(written.userPreferencesTokenBudget).toBe(600);
+    expect(written.userPreferencesGuard).toBe("strip");
+  });
+
+  it(
+    "renders UserPreferencesSection, refuses out-of-range input, shows guard limits and saves via confirm dialog",
+    async () => {
+      const reactUrl = pathToFileURL(join(rootDir, "web/node_modules/react/index.js")).href;
+      const spaceKitUrl = pathToFileURL(join(rootDir, "web/tests/space-kit.tsx")).href;
+      const sectionUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/settings/UserPreferencesSection.tsx")
+      ).href;
+      const settingRowUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/settings/SettingRow.tsx")
+      ).href;
+      const confirmDialogUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/settings/SettingsConfirmDialog.tsx")
+      ).href;
+      const changeListUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/settings/SettingsChangeList.tsx")
+      ).href;
+      const calloutUrl = pathToFileURL(
+        join(rootDir, "web/src/lib/components/skills/Callout.tsx")
+      ).href;
+      const buttonUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/button.tsx")).href;
+      const inputUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/input.tsx")).href;
+      const switchUrl = pathToFileURL(join(rootDir, "web/src/lib/components/ui/switch.tsx")).href;
+
+      const harness = join(scratch, "render-user-preferences-section.spec.ts");
+      writeFileSync(
+        harness,
+        `import { expect, it } from "bun:test";
+import { createElement as h } from ${JSON.stringify(reactUrl)};
+import { installFetch, installReact, settle, allText, byType, text } from ${JSON.stringify(spaceKitUrl)};
+
+installReact();
+
+const { UserPreferencesSection } = await import(${JSON.stringify(sectionUrl)});
+const { SettingRow } = await import(${JSON.stringify(settingRowUrl)});
+const { SettingsConfirmDialog } = await import(${JSON.stringify(confirmDialogUrl)});
+const { SettingsChangeList } = await import(${JSON.stringify(changeListUrl)});
+const { Callout } = await import(${JSON.stringify(calloutUrl)});
+const { Button } = await import(${JSON.stringify(buttonUrl)});
+const { Input } = await import(${JSON.stringify(inputUrl)});
+const { Switch } = await import(${JSON.stringify(switchUrl)});
+
+const own = [UserPreferencesSection, SettingRow, SettingsConfirmDialog, SettingsChangeList, Callout];
+
+it("validates range, shows guard limits and saves through confirm-before-save", async () => {
+  let revision = "rev-1";
+  let saved = {
+    userPreferences: true,
+    userPreferencesConfirmSessions: 2,
+    userPreferencesTokenBudget: 400,
+    userPreferencesGuard: "full",
+  };
+  const patches: Array<unknown> = [];
+
+  installFetch((req) => {
+    if (req.method === "GET" && req.path === "/api/settings") {
+      return {
+        body: {
+          revision,
+          readOnly: false,
+          settings: Object.fromEntries(
+            Object.entries(saved).map(([k, v]) => [k, { value: v, source: "global", globalValue: v }])
+          ),
+        },
+      };
+    }
+    if (req.method === "PATCH" && req.path === "/api/settings") {
+      patches.push(req.body);
+      saved = { ...saved, ...(req.body.edits ?? {}) };
+      revision = "rev-2";
+      return { body: { revision, migratedLegacy: false } };
+    }
+    return { status: 404, body: { error: "Not found" } };
+  });
+
+  let tree = await settle(h(UserPreferencesSection), own);
+  const rendered = allText(tree);
+  expect(rendered).toContain("User preferences");
+  expect(rendered.toLowerCase()).toContain("english");
+  expect(rendered.toLowerCase()).toContain("offline");
+  expect(rendered.toLowerCase()).toContain("project");
+
+  // Out-of-range confirmSessions = 1 refuses Save and names range 2 to 10
+  const confirmInput = byType(tree, Input).find((n) => n.props.id === "up-setting-userPreferencesConfirmSessions")!;
+  confirmInput.props.onChange({ target: { value: "1" } });
+  tree = await settle(h(UserPreferencesSection), own);
+  expect(allText(tree)).toMatch(/2.*10/);
+  const saveBtnWhenInvalid = byType(tree, Button).find((n) => text(n.props.children) === "Save")!;
+  expect(saveBtnWhenInvalid.props.disabled).toBe(true);
+  saveBtnWhenInvalid.props.onClick?.();
+  expect(patches).toHaveLength(0);
+
+  // Restore confirmSessions to 2 and change tokenBudget to 600
+  byType(tree, Input)
+    .find((n) => n.props.id === "up-setting-userPreferencesConfirmSessions")!
+    .props.onChange({ target: { value: "2" } });
+  tree = await settle(h(UserPreferencesSection), own);
+  byType(tree, Input)
+    .find((n) => n.props.id === "up-setting-userPreferencesTokenBudget")!
+    .props.onChange({ target: { value: "600" } });
+  tree = await settle(h(UserPreferencesSection), own);
+
+  const saveBtn = byType(tree, Button).find((n) => text(n.props.children) === "Save")!;
+  expect(saveBtn.props.disabled).toBe(false);
+  saveBtn.props.onClick();
+  tree = await settle(h(UserPreferencesSection), own);
+
+  // Confirm dialog lists the change before saving
+  expect(allText(tree)).toContain("600");
+  expect(patches).toHaveLength(0);
+
+  const dialogButtons = byType(tree, Button).filter((n) => text(n.props.children) === "Save");
+  await dialogButtons[dialogButtons.length - 1]!.props.onClick();
+  tree = await settle(h(UserPreferencesSection), own);
+
+  expect(patches).toEqual([
+    { revision: "rev-1", edits: { userPreferencesTokenBudget: 600 } },
+  ]);
+
+  // Turn userPreferences off and verify confirm dialog lists the change before writing
+  byType(tree, Switch)[0]!.props.onCheckedChange(false);
+  tree = await settle(h(UserPreferencesSection), own);
+  byType(tree, Button).find((n) => text(n.props.children) === "Save")!.props.onClick();
+  tree = await settle(h(UserPreferencesSection), own);
+  expect(allText(tree)).toContain("Off");
+});
+`,
+        "utf8"
+      );
+
+      const webDir = join(rootDir, "web");
+      const { exitCode, output } = await runBunTest(
+        [`--tsconfig-override=${join(webDir, "tsconfig.app.json")}`, harness],
+        { cwd: webDir }
+      );
+      expect(exitCode, output).toBe(0);
+    },
+    TEST_PARENT_TIMEOUT_MS
+  );
+});
