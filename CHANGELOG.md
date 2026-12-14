@@ -2,6 +2,23 @@
 
 Release notes are written by [release-please](https://github.com/googleapis/release-please) from conventional commits. Each release is also on the [GitHub Releases](https://github.com/cmdaltctr/omms/releases) page.
 
+## [7.16.0](https://github.com/cmdaltctr/omms/compare/v7.15.0...v7.16.0) (2026-12-14)
+
+
+### Features
+
+* add user preferences core, store and learning services ([83bb874](https://github.com/cmdaltctr/omms/commit/83bb8745d72ff99e3aa5982aa114bc3e1f44fb22))
+* learn and inject user preferences across hosts ([c3d527d](https://github.com/cmdaltctr/omms/commit/c3d527db81090a4801193b4a2cd18ed7f13a6f33))
+* learn and inject user preferences across hosts ([59cd667](https://github.com/cmdaltctr/omms/commit/59cd66797c53bad2fb829886f935148c77a66096))
+* wire user preferences into hosts, web, CLI and memory spaces ([4a7e653](https://github.com/cmdaltctr/omms/commit/4a7e6532e7af6af6a03ed32bdd5dd22d0271e315))
+
+
+### Bug Fixes
+
+* address second user preferences review round ([42c3686](https://github.com/cmdaltctr/omms/commit/42c36861db77599a851b1505d9d5638e5f8baf90))
+* address user preferences pull request review and Windows paths ([5d59cf7](https://github.com/cmdaltctr/omms/commit/5d59cf758a5f178af918d72346ebb7685fda4cb6))
+* address user preferences review findings ([14e9f94](https://github.com/cmdaltctr/omms/commit/14e9f94b275b421c5d6180baae48e395353cba15))
+
 ## [7.15.0](https://github.com/cmdaltctr/omms/compare/v7.14.0...v7.15.0) (2026-12-05)
 
 
