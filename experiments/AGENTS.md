@@ -18,6 +18,8 @@
 - Standard: add protocol.md and plan.json; allow three Python scripts.
 - Confirmatory: use the Standard files; allow five Python scripts and freeze the plan in an approved commit.
 - Tests do not count towards script limits.
+- Script limits count entry points: files a person runs. Helper modules go in one package folder inside the experiment and do not count.
+- Keep every Python file at 500 lines or fewer. 600 is the hard limit. Split a file before it passes it. Tests are exempt.
 - Add folder AGENTS.md and a CLAUDE.md symlink to it. Add a PLANNED index entry.
 - Fix the hypothesis, null, inputs, score definition, thresholds and decision rule before running.
 - Obtain approval before implementation or execution. Planning alone authorises neither.

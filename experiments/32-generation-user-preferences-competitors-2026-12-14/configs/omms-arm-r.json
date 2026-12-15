@@ -1,0 +1,23 @@
+{
+  "userPreferences": true,
+  "userPreferencesConfirmSessions": 2,
+  "userPreferencesTokenBudget": 400,
+  "userPreferencesGuard": "full",
+  "injectProfile": true,
+  "userProfileAnalysisInterval": 10,
+  "userEmailOverride": "study-user@example.invalid",
+  "userProfileAutoCleanupEnabled": false,
+  "skillLearning": false,
+  "autoBackfill": false,
+  "captureRetryRetentionHours": 0,
+  "captureTrace": false,
+  "autoDeleteOldMemories": false,
+  "webServerEnabled": false,
+  "webServerAutoStart": false,
+  "embeddingModel": "Xenova/nomic-embed-text-v1",
+  "embeddingUseTaskPrefixes": false,
+  "memoryProvider": "openai-chat",
+  "memoryApiUrl": "https://openrouter.ai/api/v1",
+  "memoryModel": "deepseek/deepseek-v4.1-flash-1017",
+  "memoryApiKey": "env://OPENROUTER_API_KEY"
+}
