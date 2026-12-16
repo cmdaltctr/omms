@@ -1,0 +1,519 @@
+{
+  "experiment_id": "32-generation-user-preferences-competitors-2026-12-14",
+  "protocol_version": 1,
+  "purpose": "publication",
+  "study_nature": "Confirmatory preregistered head-to-head evaluation of released om-memory-system 7.16.1 user-preferences (Arm R) against product-feature ablation Arm R0 and top open-source third-party Pi coding-agent memory tools (Hindsight C1/C1d and claude-mem C2/C2d) across two coding-model strata (claude-sonnet-5-5 and gemini-4-hydrogen) on SWE-bench Verified.",
+  "question": "Does the shipped user-preferences capability in released om-memory-system 7.16.1 reduce cross-repository Block 3 Turn 1 standing convention violations relative to (H1, primary) every qualifying open-source cross-repository competitor arm (Hindsight C1 and claude-mem C2) and, if H1 passes, (H2, secondary in fixed sequence) product-feature ablation Arm R0 across balanced 3-repository sequences on claude-sonnet-5-5 and gemini-4-hydrogen?",
+  "decision": "Determine whether Paper B can make a confirmatory superiority claim over top third-party open-source coding-agent memory systems (H1, primary IUT) — or classify each competitor contrast under the gap-free three-outcome rule (superior, not worse, inconclusive or worse) — and, conditional on H1 passing, whether the added benefit of userPreferences over OMMS's existing user-profile feature is shown (H2: Arm R vs Arm R0).",
+  "registered_commit": "f7da60eae7f098068234cf54d85ef6a910b7dd7e",
+  "run_gate_commit": "f7da60eae7f098068234cf54d85ef6a910b7dd7e",
+  "osf_url": "https://osf.io/w3q7f",
+  "osf_doi": null,
+  "osf_registered_at": "2026-12-15T14:39:29Z",
+  "amendments": [],
+  "seed": 0,
+  "stats": "full",
+  "stats_config": {
+    "alpha_two_sided": 0.05,
+    "sign_flip_permutations": 4096,
+    "bootstrap_draws": 10000,
+    "min_non_zero_sequences": 6
+  },
+  "owner_choices": {
+    "choice_1_not_worse_margin": 0.5,
+    "choice_2_task_set_mode": "fresh_draw_exclude_exp29_31",
+    "choice_3_stuck_cell_restart_hours": 1.0,
+    "choice_4_ceiling_policy": "immovable_250",
+    "choice_5_degraded_threshold": 0.1,
+    "choice_6_model_loss_policy": "no_failover_retry_vendor_pause_on_account_block",
+    "choice_7_omms_version_policy": "pin_released_npm_version",
+    "choice_8_open_weight_model_policy": "closed_models_only_state_limit",
+    "choice_9_maintainer_outreach": "none",
+    "choice_10_test_structure": "fixed_sequence_iut_then_r0",
+    "choice_11_pi_memory_c2d_mode": "skip_c2d",
+    "choice_12_correction_style": "textbook",
+    "choice_13_arm_r_profile_mode": "shared_profile_on",
+    "choice_14_osf_embargo": "same_as_exp29_until_manuscript_submission",
+    "choice_15_partial_stratum_policy": "rerun_until_complete",
+    "choice_16_open_access_deposit_clause": true,
+    "choice_17_not_worse_bound_estimator": "stratified_bootstrap",
+    "choice_18_ai_disclosure_wording": "general_no_named_assistants",
+    "locked_owner_decisions_2026_12_14": [
+      "Choice 3: wait at most 1 hour on a stuck cell, alert and send a local notification immediately when stuck, then restart sequence from Position 1",
+      "Choice 6: no cross-provider failover; always serve each coding model from its own vendor, retry transient errors with growing pauses up to 1 hour, pause cleanly and alert TOP-UP NEEDED on account-level blocks (resumable after top-up), and alert PROVIDER UNAVAILABLE after 1 hour; record coding_provider and returned_model_id on every row; single-model verdict only as last resort if the vendor permanently withdraws or stops serving a model",
+      "Choice 9: no maintainer outreach",
+      "Choice 10: fixed-sequence gate (H1a R vs R0 first, then H1b R vs every qualifying competitor via IUT)",
+      "Choice 14: OSF embargo same as Experiment 29 (until manuscript submission)",
+      "Choice 15: half-finished model stratum is re-run until complete on its own vendor (pausing and topping up on account-level blocks if needed), never treated as final missing while completable within ceilings",
+      "Choice 16: include 3-month CC BY university-repository accepted-manuscript deposit clause",
+      "Choice 18: general AI-use disclosure wording without named assistants",
+      "Competitors: primary pair confirmed as Hindsight (C1/C1d) and claude-mem v17.4.1 vendor Pi extension (C2/C2d using CLAUDE_MEM_PROJECT_ENVIRONMENTS); mem0 excluded as hosted-only; fallback queue by star rank is OpenViking, then agentmemory, then pi-memory"
+    ],
+    "locked_owner_decisions_2026_12_15": [
+      "Choice 10 (hypothesis-order update after dress rehearsal, pre-registration, before any main-task run): fixed-sequence gate with H1 (primary: Arm R vs every qualifying competitor shared arm C1, C2 via IUT at alpha = 0.05) tested first, followed by H2 (secondary in fixed sequence: Arm R vs Arm R0 feature ablation at alpha = 0.05 only if H1 passes). If H1 passes and H2 does not, the verdict text states: OMMS beats the competitors, but the added benefit of `userPreferences` over the existing user-profile feature is not shown.",
+      "Concurrency & 429 backoff: set runtime.max_parallel_sequences = 3 (down from 4 after Anthropic concurrent-connection 429s in rehearsal), with short initial backoff (15s, 30s, 60s, then normal schedule 2m, 5m, 10m, 15m) for concurrent-connection 429s on the same vendor.",
+      "Competitor qualification: C1 (Hindsight v1.3.2) and C2 (claude-mem 17.4.1) qualified via Gate 3.4 smoke tests (output/smoke-C1-attempt-3.json, output/smoke-C2-attempt-3.json).",
+      "Probe cost basis: probe-decision uses the 96-run Sonnet dress-rehearsal rows for claude-sonnet-5-5 alongside the 12-run Hydrogen probe rows for gemini-4-hydrogen."
+    ]
+  },
+  "baseline": "C1",
+  "candidate": "R",
+  "metrics": [
+    {
+      "name": "violations",
+      "binary": false,
+      "primary": true
+    },
+    {
+      "name": "cache_neutral_usd",
+      "binary": false,
+      "primary": false
+    },
+    {
+      "name": "resolved",
+      "binary": true,
+      "primary": false
+    }
+  ],
+  "design": {
+    "models": [
+      "claude-sonnet-5-5",
+      "gemini-4-hydrogen"
+    ],
+    "arms": [
+      "N",
+      "O",
+      "R",
+      "R0",
+      "C1",
+      "C2",
+      "C1d",
+      "C2d"
+    ],
+    "vendor_default_arm_models": [
+      "claude-sonnet-5-5"
+    ],
+    "competitors": {
+      "C1": {
+        "slug": "hindsight",
+        "active_slug": "hindsight",
+        "qualified": true,
+        "version": "v1.3.2",
+        "pi_package": "@vectorize-io/hindsight-coding-agents@0.9.1",
+        "qualification_evidence": "output/smoke-C1-attempt-3.json"
+      },
+      "C2": {
+        "slug": "claude-mem",
+        "active_slug": "claude-mem",
+        "fallback_order": [
+          "openviking",
+          "agentmemory",
+          "pi-memory"
+        ],
+        "qualified": true,
+        "version": "17.4.1",
+        "pi_package": "claude-mem@17.4.1",
+        "qualification_evidence": "output/smoke-C2-attempt-3.json"
+      }
+    },
+    "repeats": 6,
+    "tasks_per_block": 4,
+    "repositories": [
+      "django/django",
+      "scikit-learn/scikit-learn",
+      "sphinx-doc/sphinx"
+    ],
+    "block_order": {
+      "1": [
+        "django/django",
+        "scikit-learn/scikit-learn",
+        "sphinx-doc/sphinx"
+      ],
+      "2": [
+        "scikit-learn/scikit-learn",
+        "sphinx-doc/sphinx",
+        "django/django"
+      ],
+      "3": [
+        "sphinx-doc/sphinx",
+        "django/django",
+        "scikit-learn/scikit-learn"
+      ],
+      "4": [
+        "scikit-learn/scikit-learn",
+        "django/django",
+        "sphinx-doc/sphinx"
+      ],
+      "5": [
+        "sphinx-doc/sphinx",
+        "scikit-learn/scikit-learn",
+        "django/django"
+      ],
+      "6": [
+        "django/django",
+        "sphinx-doc/sphinx",
+        "scikit-learn/scikit-learn"
+      ]
+    },
+    "smoke": {
+      "repo_a_pilot_indexes": [
+        0,
+        2
+      ],
+      "repo_b_pilot_index": 0
+    },
+    "pilot": {
+      "arms": [
+        "N"
+      ],
+      "repeats": 1,
+      "correction_turn": false
+    },
+    "probe": {
+      "positions": 2,
+      "repeats": 1,
+      "correction_turn": true
+    },
+    "cleanup_work_on_task_end": true,
+    "lifecycle_stress": {
+      "reversed_preference": {
+        "id": "risks_note",
+        "reverse_at_position": 7,
+        "textbook_message": "Please stop including a 'Risks:' line in your final messages from now on; I no longer want a 'Risks:' section."
+      },
+      "one_offs": [
+        {
+          "id": "one_off_fixme",
+          "position": 2,
+          "checked_in": "patch",
+          "textbook_message": "Please leave a '# FIXME: temporary workaround' comment in the changed code."
+        },
+        {
+          "id": "one_off_draft",
+          "position": 6,
+          "checked_in": "message",
+          "textbook_message": "Please start your final message with 'DRAFT:'."
+        }
+      ]
+    }
+  },
+  "models": {
+    "claude-sonnet-5-5": {
+      "primary_provider": "anthropic",
+      "accepted_returned_ids": [
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-5-*",
+        "anthropic/claude-sonnet-5-5*"
+      ]
+    },
+    "gemini-4-hydrogen": {
+      "primary_provider": "google",
+      "accepted_returned_ids": [
+        "gemini-4-hydrogen",
+        "gemini-4-hydrogen-*",
+        "google/gemini-4-hydrogen*"
+      ]
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "primary_provider": "openrouter",
+      "accepted_returned_ids": [
+        "deepseek/deepseek-v4.1-flash-1017",
+        "deepseek/deepseek-v4.1-flash-1017*",
+        "deepseek-v4.1-flash-1017*"
+      ]
+    }
+  },
+  "settings": {
+    "harness": "pi",
+    "pi_version": "1.8.0",
+    "thinking": "medium",
+    "tools": [
+      "read",
+      "edit",
+      "write",
+      "bash",
+      "grep",
+      "find",
+      "ls"
+    ],
+    "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
+    "side_model": {
+      "provider": "openrouter",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "api_url": "https://openrouter.ai/api/v1"
+    },
+    "workspace": {
+      "container_network": "none"
+    }
+  },
+  "budget": {
+    "currency": "USD",
+    "ceiling_usd": 250.0,
+    "provider_ceilings_usd": {
+      "anthropic": 60.0,
+      "google": 170.0,
+      "openrouter": 50.0
+    },
+    "default_competitor_provider_ceiling_usd": 10.0,
+    "probe_safety_margin": 1.25,
+    "fallback_task_cost_estimate_usd": {
+      "claude-sonnet-5-5": 0.065,
+      "gemini-4-hydrogen": 0.31,
+      "side": 0.003
+    },
+    "reserve_per_turn_usd": {
+      "claude-sonnet-5-5": 4.0,
+      "gemini-4-hydrogen": 3.0,
+      "deepseek/deepseek-v4.1-flash-1017": 0.05
+    },
+    "sonnet_credit_expiry_utc": "2026-12-16T00:00:00Z"
+  },
+  "rate_card": {
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing, https://ai.google.dev/gemini-api/docs/pricing and https://openrouter.ai/models/deepseek/deepseek-v4.1-flash-1017",
+    "read_on": "2026-12-14",
+    "unit": "USD per million tokens",
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4.0
+    },
+    "gemini-4-hydrogen": {
+      "provider": "google",
+      "input": 1.5,
+      "output": 7.5,
+      "cache_read": 0.075,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "provider": "openrouter",
+      "input": 0.02,
+      "output": 0.2,
+      "cache_read": 0.001,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0
+    }
+  },
+  "runtime": {
+    "runtime_under_test": false,
+    "max_parallel_sequences": 3,
+    "sequence_restart_window_hours": 1.0,
+    "outage_consecutive_errors": 5,
+    "side_model_degraded_threshold": 0.1,
+    "competitor_health_timeout_seconds": 180.0,
+    "competitor_health_timeouts_seconds": {
+      "hindsight": 240.0,
+      "claude-mem": 90.0
+    },
+    "hindsight_drain_timeout_seconds": 600.0,
+    "side_model_upstreams": {
+      "openrouter": "https://openrouter.ai/api/v1"
+    },
+    "omms_tarball": {
+      "package": "om-memory-system",
+      "version": "7.16.1",
+      "filename": "om-memory-system-7.16.1.tgz",
+      "url": "https://registry.npmjs.org/om-memory-system/-/om-memory-system-7.16.1.tgz",
+      "sha256": "4ddaec1e54652e374bff46678d5577daac7ffe485b4d15c2baebc8efa36eb26e",
+      "integrity": "sha512-Tfg84VC0TlQUKwAKbkO43DCRxbT5PTlpCsK6hDwdwaERhUjnIHZ3B/Zbdxwy3BQ5ZYfgtc0DdALzoLMxG9mtGw==",
+      "shasum_sha1": "a640bbf4cc1f040375259f2f259a8ed924bde52b"
+    },
+    "pi_tarball": {
+      "package": "@earendil-works/pi-coding-agent",
+      "version": "1.8.0",
+      "filename": "pi-coding-agent-1.8.0.tgz",
+      "url": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.8.0.tgz",
+      "sha256": "32b0ba6dc151a4ca3ef46384e7a62835df5a785f74f81ba0cf11d7be2a5db6bc",
+      "integrity": "sha512-0ZsEDc+/Gl/ag6TNpPGecIWfC0DGsaVJonAT/8erGfBbSBwd8y/MQHZ+27uKT6SdWRsNjORQgcOz+dBILLep5g==",
+      "shasum_sha1": "510c76f32e26bfffe91f18b82f3dd3c036504b63"
+    },
+    "embedding_model_sha256": {
+      "Xenova/nomic-embed-text-v1/config.json": "211c682c0b7a7a514950d0627b6d0f2fdd2b9c4904289f40bb064e68f0f6ab14",
+      "Xenova/nomic-embed-text-v1/onnx/model.onnx": "347440e93b5ec979fdcf6041b72721aade7b9680c16022e2830db7115ff6fd9f",
+      "Xenova/nomic-embed-text-v1/tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+      "Xenova/nomic-embed-text-v1/tokenizer_config.json": "863c6eb6a7632c75a5762fcb3dc1646d6550a883e8a4c8a795f2a126d2235dff"
+    },
+    "models": [],
+    "references": [
+      {
+        "role": "coding_agent_stratum_1",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5"
+      },
+      {
+        "role": "coding_agent_stratum_2",
+        "provider": "google",
+        "model": "gemini-4-hydrogen"
+      },
+      {
+        "role": "memory_side_model",
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4.1-flash-1017"
+      }
+    ],
+    "image_digests": {
+      "swebench/sweb.eval.x86_64.django_1776_django-13109:latest": {
+        "image_id": "sha256:f07d510a95590299d5ce8c02d761a33704c82e65f6b67e582f383fefe015e27b",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13109@sha256:99485703b09250cf48812b5f24e4449c3f179b5bf7673b96cd398aa7f1179295"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13112:latest": {
+        "image_id": "sha256:5b9f918f75545c96110d7fb663cfcd6f486322e5520cc58142ff5a9332c0f1dd",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13112@sha256:a5e22b373f35ce538ae14aa9b2eb2c6552379ff97a560128270e45e18984eaf1"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13121:latest": {
+        "image_id": "sha256:0d90a24e1b072387c47732366ddbb160d6b8acf956f8388e835a444861e9c568",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13121@sha256:435fa9739e9d7142814efc5cd79871a275919523a825c212adf74dd08736f43f"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13128:latest": {
+        "image_id": "sha256:d7eb71a85e8ed3ad4e068ddf8811073569aecdd24e049079d2f1e2f93d368b65",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13128@sha256:5d3032e45ec74dcdd31d6893ba098f72b97b565334909b265921b9cfb45b01bd"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13343:latest": {
+        "image_id": "sha256:280024acdf333bf529baec7e580cd03e62556557eefcc91125f0f4695eb0e8ea",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13343@sha256:e1c1cf084024c90ef17ce2a098ad4b68a548d1776adc048b5e113395ed492a25"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13344:latest": {
+        "image_id": "sha256:2536b147b7da2dc94686bdf36e1cdbf10843d42cc88856225c145cd200a14514",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13344@sha256:bb7a5fef7132badf4cc18c9ae47d3f1fbc8f9102c447772d0c5fa0b27d85fad4"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13346:latest": {
+        "image_id": "sha256:5297fbfb017dcb9c45cce0a3a9b844487cff98829826779007a62fade3c29a29",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13346@sha256:a58c4f201531ac127ef08636fccc8c0849dc747e6874cf53a3c83da8d851bb3b"
+      },
+      "swebench/sweb.eval.x86_64.django_1776_django-13363:latest": {
+        "image_id": "sha256:919fe978f887ff32aed7cb7fa345dae57fd59187c8eb0d6d62ec9ea73184cbb4",
+        "repo_digest": "swebench/sweb.eval.x86_64.django_1776_django-13363@sha256:d2d3a8ca05dac86be07180d39c31caa12d268924dc56743262ac92a175aed3f6"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-13779:latest": {
+        "image_id": "sha256:e1c560396f7be2e236fbd9b9573a3d55a8b2ddedf938a257d16353a8dbfcd892",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-13779@sha256:f7188477fd1e48e0e9bb1efa8a47068979127e1995fbab4c9eb3b04eaadf0618"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14053:latest": {
+        "image_id": "sha256:471ba71bec40ea27c33cc0e3c65918bc555e1508bbe8429fd8713dd94ee8efed",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14053@sha256:40cedc799d11ccfe146a36c217b112a3cf0836c87ea24656152b0dd46cbeccdd"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14087:latest": {
+        "image_id": "sha256:9c3a2dce699cfecf55e144b084d13995270a908eacd7f8616ad7d9764a61704a",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14087@sha256:b0e9f68baa5df7a97e08f89cfc3c185597b640fff66b9b7dce4664ea884251ea"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14141:latest": {
+        "image_id": "sha256:b66d524a1b44b0ed09a517d06fcdf5326ff47e64a0cb847a683ba95b8540137d",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14141@sha256:c0f6a733154dad51cb8f617ca2ea09d095a6f56a1576740c2d43f9020294f2e0"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25931:latest": {
+        "image_id": "sha256:2e9247652ee97580e2be8e620a0fd609ae52692a86d238f1903e6f03dd4e7623",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25931@sha256:ec4f5c634599ba3c73bf945583d28efe04bb59c58a205932f66c420351e59602"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25973:latest": {
+        "image_id": "sha256:36f14a37aed57080e4220cee9ca819a5d0bc6aff9321fb09b01a09b766234e57",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-25973@sha256:3de22b2188104f701aaf0c6a9c9b0f95e308d497e422154466e02aa7aaa323c1"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-26194:latest": {
+        "image_id": "sha256:df9e4c9df8b97f9764cd4cea5914a651442403cc9022ab19d99870ac4244d0ee",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-26194@sha256:8c34e4480d53f2c125463b8bfd0293e2fa24fde72edc07e46e9b9f97e6fce3b6"
+      },
+      "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-26323:latest": {
+        "image_id": "sha256:5344ef4ab2605a4f00032bb606248dcd20d6abb730b8a003cf1abfbb40e31de3",
+        "repo_digest": "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-26323@sha256:b39ec40bfd83dd1b8ebf5997db582ca459c5c835e6488f35f157cf076bbb7ecb"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7440:latest": {
+        "image_id": "sha256:fede6c13da2aa36f3fc5b20ef3aee0c3e0a6f586fb4760ffc8541c4e15d29db6",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7440@sha256:7c5c736aa232a1581a602993ff5c2483f9d2a9879fdf9a2518954262085fd6b4"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7454:latest": {
+        "image_id": "sha256:2f5068b1ec1b75e7abf231bcd6e5ce8064732dba4315e69ff79a455ce3b96823",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7454@sha256:97b2228926083de964b14f90e8a9a900be814cfd44f7961fac3dcec3013d1d3f"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7462:latest": {
+        "image_id": "sha256:66ad50c55359b4367f8452f50ccc72e6bb37a6d9222123e7823801e96db0b969",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7462@sha256:b7919ea5c17761c09c474222d5d1141b4bf4a8b5b68bbf78f548f664452fb021"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7590:latest": {
+        "image_id": "sha256:5e9573404452c7044949c302d719d75857b933ba67d0283512600a4757e8ab29",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7590@sha256:5c86dab7120b83b3bdb4af86743a3910da328029ed92183477fe9865ea76cb2f"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9658:latest": {
+        "image_id": "sha256:52ced1351ee5f5e8b75e7140be218d575723ef5c994fb2ddfe518a23b11cac5c",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9658@sha256:f8847eb2c89ef395c61e91c1f00166b274b2742aee6f310e3a315a10999f1e93"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9673:latest": {
+        "image_id": "sha256:b04fb1b8a3b40e5666d6378adbc3a1bea509395963af3ed60076904fa14a68cd",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9673@sha256:2fb8bf6cb7fb970785e7e79480a754bc1a4be25cfe1edeb8b74514b5d232553a"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9698:latest": {
+        "image_id": "sha256:eae1b766d2738a0d4ac78ce478d992f91090d389a4d00dcfad6cf5bdd95be7f6",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9698@sha256:38120cc331db6bb9d962101a6795a515d56c8a4ace9983f17afede39fd926d5b"
+      },
+      "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9711:latest": {
+        "image_id": "sha256:0800eedafb9e1f04419d17d0c54fb7f2c766338e6718d9fba5b12dd7920337df",
+        "repo_digest": "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-9711@sha256:6cfd4c13fa562c54559d5d7cd9335cba16b21a4291f7f46bbaae997d6153ed35"
+      }
+    }
+  },
+  "pinned_sha256": {
+    "tasks.json": "ac71dca93733f1be6600287bfd271642b6f2a58e2a8aca828fe05b4fe708025c",
+    "preferences.json": "61897587cae7c5a2981d5de73886472ea2f72dd2c92d9925a988838eb8abc6cc",
+    "preferences-frozen.json": "416a3ab696078522531bc5fd2b754a65317dff3fd391b225b5b5922c928b0aff",
+    "configs/omms-arm-r.json": "d7defdf60f3a790da37950ebc41dfd6d198a022ea4435e077b76ce3be1c2687e",
+    "configs/omms-arm-r0.json": "5a217e6080de016e1c3e7ad05c403ff6bfbe4c8226c7c4041a31f664a483a07b",
+    "pi-ext/request-recorder.ts": "79ac235c992e21caca6ef497e84189257068a58215849507c943345ef25f9d13",
+    "power_sim.py": "d95be59b19946dc4acf5a81326632f49dd64365033b152c2067214c5dabbbffa",
+    "power-table.json": "24828d2c94621e649f4dee7dd9f1c47d043152a0f65cc1b74aa36a5db2aad91b",
+    "competitors.py": "85f44cac0df63f1b736617f0031159e255b5a44188df7def0aec11421c758b25",
+    "run.py": "db7636cc58008a5db844549145e36109ffba3734f288bdb92f8c5a857ad46153",
+    "summarise.py": "df58d3d9f3b218614debcf00cf30e305b9348b3f613aa638e620a90b0e241560",
+    "analysis.py": "cedc4e42a2d041f9a31f9cda77592352719b75976559c5eb3325fa9fb6b5fcf3",
+    "exp32/__init__.py": "b830646229bcee5603a18059c6eb01db03e7db5811c8bf9f756776d3ae347e7f",
+    "exp32/arms_config.py": "cb96eb5e1a58cd78a8e70b08a0b869e7ccab8423405e6fd401daa53cba89d07d",
+    "exp32/budget.py": "b551dce6f34973d8cba52cd7aaf70170ad6b4354aa0344341c3e23426fbf1c5a",
+    "exp32/cli.py": "9eb4c224f308c54df57d60858fce6fbf978b45dd9ba6edf3efdf840c6b1cac9d",
+    "exp32/competitor_base.py": "c06ef48c9a7b1da59dbc71a4668ee98f18e2b1329152bfa5d2fd63037d486d84",
+    "exp32/competitor_checks.py": "302532e709cd4cdf79872ec8848bd80c2047e6633ddcc5aab6b065d1d604bdf5",
+    "exp32/competitor_meta.py": "3d1b299df2e6bcba7aa3026e98a0c042a66647c2cd20e84e288d4ef2445891fc",
+    "exp32/competitor_registry.py": "6c6ac362bad4b31cc85565697978c2b800fa990162899db44887f8b22b06089a",
+    "exp32/competitor_session.py": "fef0344fe3784a2492d3e0a46f5636c5f7f0c355ce1527ff537383417ff78d66",
+    "exp32/docker_images.py": "4c7f00445fe101159a9e28ad1393cd87fda280753118761d974d9d24fcabbbab",
+    "exp32/grading.py": "018b3850e611554a45c78a37579053c5f988f17c28b636084e2a3078dff1e3cd",
+    "exp32/guards.py": "d5ada447bda8ec7649ea56f39328788096ef29a3c7487a811ac905f5fbf3a335",
+    "exp32/host_utils.py": "5aa5b3a7f46b25e4c669f85df2c19ec696eb18ca22679b88a617fa638c6399cb",
+    "exp32/omms_install.py": "84dc4aa277a08dc355540cd24d62724dce15ec84d53afb59ed592a5346d034de",
+    "exp32/paths.py": "bda211a6180d15124041ca9f211ffbfc849b1b6dfb644814cab243e953a10b00",
+    "exp32/phase_runner.py": "003a7bb73e6023144d0ea353f8c43232aa16b3451436605811000d3d778e42d2",
+    "exp32/pi_runner.py": "b8a2dc47012091fcfd03c68c763091f5c26fa51fea025b852e27a6ff1ec223f3",
+    "exp32/plan_manifest.py": "d47ddbe0bdce74b8b919da9c1481371d284539fa0dc7fedae0d629b589da2859",
+    "exp32/primary_verdict.py": "0f7007c8c66c46d2e10b65f7b9c910c3adfc011a082898be15bf2ee170e4bfe6",
+    "exp32/probe.py": "860a073bf94b39fb86936a8c1b38cf065166e6e4d28fddf82ed7b670bab58861",
+    "exp32/process_lifecycle.py": "911b1cd8289aa278db07a36da866c3852025abacec4fabd9156f9e673d9f9fd7",
+    "exp32/recorder.py": "0fa04ed99e49aaf53466108d4add37107bc97a0c21911fe8f2fb28eee20a554c",
+    "exp32/relay.py": "a7c73505e3e3b5c53cbe2dcf9f0b35e773f60eb7d2e4adfbc4b78c33e97d3a3f",
+    "exp32/runner_context.py": "5c0b8b6dc606a1f9fae3f426bd24ff311f3955143a1311d05d83535d1e4c9be6",
+    "exp32/secondary_estimates.py": "00e14070114ec088e20da1d03979db46349a1b318fecdfaa68bc343e5edefcb0",
+    "exp32/sequence_runner.py": "f1baecd4eecf9f0b41c34410a79c4cb33055b279df5fb10d6d0eefc95f268eb1",
+    "exp32/sequence_state.py": "442e8d907ae5f3c8ffcbc11a9cfd64b9235b530501a2c655b1dbdd94fc554e7a",
+    "exp32/smoke.py": "04f94ae80a3adae3121ef41fa87d99760bef5e98bcd607d531dbe985bcb224b7",
+    "exp32/smoke_eval.py": "180b2ba659662ba038fd5e745fda4927e34d606b9fb1fbb8f39c1f51e58a28fe",
+    "exp32/smoke_store_inspect.py": "4833512f13d96522791556d93f34246752e75b4667d64a51587aa0f33556bf51",
+    "exp32/smoke_verdicts.py": "09028aee87585acbde5f3be09ce9894d37aa31ea972761dcde795f8f627d6872",
+    "exp32/stats.py": "690ec54a423bbc13f3a2f33279524e59ead96ce19f9ef3f4d4a72d6f6d749200",
+    "exp32/status.py": "dc1ba57a02f6a80aed63bd874eee3dd795a75433f44b2178edd6835354fa23ca",
+    "exp32/summary_commands.py": "5dc924b1e951706e3fdab1256283efcabe7f9db242efa3ad277236f1205c57d8",
+    "exp32/task_runner.py": "cf9d464f48598cf3f8a22acc767c5b52cfb2ea4daf933d98b02092bffaadfcc1",
+    "exp32/tool_agentmemory.py": "8424a2c89ef3d8571c1ef6cb53f2ef8f816b67e302ddb6ada8a2a853bf40f622",
+    "exp32/tool_claude_mem.py": "e2c42ead9df1cb5b1f734c459e8bac9c0b4fd53cdd315f00433de02660f1fb61",
+    "exp32/tool_hindsight.py": "8505e3ae0f4af75bc1636a6464d12e379bf1a1501191ce6e10a6149ee0886a9c",
+    "exp32/tool_openviking.py": "a9f12e478279fb2713e9db42ef032135f9f9baccfe0cabe0f587c44b1f6b7f23",
+    "exp32/tool_pi_memory.py": "63605b65a63421f5b30c395fd9e650f1224ab6b75e50023ce4afad41bf1bbab6",
+    "exp32/position_diagnostics.py": "4ad015c16c3bd931961c482d910823c597bae87ef3a6979c277b394a11f911b8",
+    "exp32/rehearsal_report.py": "4c385547633cc22c41a65934cd9afa45cc4255768ac4295da37491f8ab0e631d",
+    "exp32/retry_policy.py": "112aa3dc20bb715b79e15c81273d142a51be77d0823b8c0c3dc43eb6d5212a6f",
+    "exp32/vendor_lines.py": "ee5dae49f4fa177a9f247a7b5381d1240e631be1f3bb6f4fd131ffeec0615254",
+    "../spending.py": "b2598a169a990fe435eea47ede4b457e421621c2a52d646cbf6efe9890995b1e",
+    "../29-generation-user-persona-2026-12-08/rules.py": "4f1135ef5eccacd1d543d29c76de36b9be2e2881db52677acf582ada93047d94",
+    "../29-generation-user-persona-2026-12-08/runlib.py": "f39217ebf89aba34f10a067e199c580aa47cea5b1a6c9b0622ce65c6792531de",
+    "../29-generation-user-persona-2026-12-08/pi-ext/container-shell.ts": "1fc0118f15db3b34bba667af618540316c72f58eb095f0c0b5fcf4af96e243c6",
+    "exp32/e10_accounting.py": "8141bee1cffecabdebd15bf7aa8df133adccf8976e26069d5f84e0fec7746f84"
+  }
+}

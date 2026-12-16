@@ -1,0 +1,17 @@
+{
+  "format": "omrs-experiment/1",
+  "number": "32",
+  "title": "Does released OMMS user-preferences outperform product-feature ablation and third-party open-source coding-agent memory systems across repositories?",
+  "date": "2026-12-14",
+  "category": "generation",
+  "size": "Confirmatory",
+  "status": "DONE",
+  "superseded_by": null,
+  "finding": "H1 PASSED and H2 PASSED (OSF https://osf.io/w3q7f, 1,008/1,008 main runs, Blind Audit E8 138/140 = 98.57% strict / 140/140 literal): shipped om-memory-system@7.16.1 defaults (Arm R, Block 3 mean 0.5417 broken rules/task; 0.2045 on 11 intact tasks) beat both qualifying cross-repo competitors at two-sided alpha=0.05 (superior to Hindsight v1.3.2 C1 at 5.8542, R-C1 = -5.3125 [-5.7083, -4.8958], 12/0/0 wins, p=0.000488, dz=-6.97; superior to claude-mem v17.4.1 C2 at 3.0833, R-C2 = -2.5417 [-3.6667, -1.5208], 10/2/0 wins, p=0.001953, dz=-1.17) and beat OMMS profile-only Arm R0 (2.2292, R-R0 = -1.6875 [-2.2917, -1.0833], 12/0/0 wins, p=0.000488, dz=-1.43), capturing 95.2% of oracle gain while matching Oracle SWE-bench resolution (93/144 = 64.58%; 93/132 = 70.45% on 11 intact tasks) with 0% E10 failures (vs C1 26.39% and C2 34.03% DEGRADED) and $166.76/$250.00 total spend.",
+  "purpose": "publication",
+  "refs": {
+    "adrs": [],
+    "changes": ["complete-paper-b-research"],
+    "tasks": ["2.1", "2.2", "2.3", "2.4", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "4.1", "4.2", "4.3", "4.4"]
+  }
+}

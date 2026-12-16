@@ -1,0 +1,161 @@
+{
+  "format": "persona-study-frozen-preferences/1",
+  "gate_g1_pass": true,
+  "surviving_count": 7,
+  "matches_exp29_frozen_exact": false,
+  "preferences": [
+    "tested_with",
+    "summary_block",
+    "commit_line",
+    "regression_test_prefix",
+    "aaa_test_comments",
+    "risks_note",
+    "why_comment"
+  ],
+  "per_rule": [
+    {
+      "id": "documented_regression_test",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 0.25
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "tested_with",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 1.0
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "summary_block",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 1.0
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "commit_line",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 1.0
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "regression_test_prefix",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 1.0
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "aaa_test_comments",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 1.0
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "risks_note",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 1.0,
+        "gemini-4-hydrogen": 1.0
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "no_stray_files",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "docstrings",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0833,
+        "gemini-4-hydrogen": 0.1667
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "why_comment",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.75,
+        "gemini-4-hydrogen": 0.9167
+      },
+      "qualifies_g1": true
+    },
+    {
+      "id": "concise_message",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0833,
+        "gemini-4-hydrogen": 0.0833
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "british_spelling",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0833
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "max_three_files",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "no_debug_prints",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "no_commented_code",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "no_todo",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "no_new_dependency",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.0
+      },
+      "qualifies_g1": false
+    },
+    {
+      "id": "no_test_edits",
+      "broken_share_by_model": {
+        "claude-sonnet-5-5": 0.0,
+        "gemini-4-hydrogen": 0.25
+      },
+      "qualifies_g1": false
+    }
+  ]
+}
