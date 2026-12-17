@@ -119,7 +119,7 @@ Pre-flight gate `G0_smoke` passed all `5` Study D and Study E probes (`output/sm
   - **OpenRouter:** `rows.jsonl` capture `$0.0644` + persona `$0.0109` + `ED3` final `$0.1446` (`$0.22` clean-run total, plus `< $0.02` `U_always` profile passes and `$0.50` pre-parity `ED3` attempt before `6c17c1ef`). Final `spending-openrouter.json` ledger **`$0.88 / $2.00`**.
   - **Google:** **`$0.00 / $0.00`** (strictly zero Google calls).
   - **Combined ledger:** **`$25.70 / $67.00`**.
-- **Output archive (`DATA_LOCATIONS.md`):** `/Users/aizat/Development/DATA/omms/worktree-archives/2026-12-14-chore-exp31-ablation-host/exp31-output-complete.tgz` (`56,804,871` bytes, `9,769` entries, `0` AppleDouble entries, SHA-256 `e4f1f60bbc7bde80567743502d6f90065724ae9fa0b235689de81df82faa07b0`).
+- **Output archive (`DATA_LOCATIONS.md`):** `~/Development/DATA/omms/worktree-archives/2026-12-14-chore-exp31-ablation-host/exp31-output-complete.tgz` (`56,804,871` bytes, `9,769` entries, `0` AppleDouble entries, SHA-256 `e4f1f60bbc7bde80567743502d6f90065724ae9fa0b235689de81df82faa07b0`).
 - **Amendment `A1` (`2026-12-13`, commit `60078ab8`, results-blind):** Stopped Study D attempt 1 cleanly at row `12` (`$0.46`) after `pos=2` raised `KeyError: 'message'` because `plan.json` named the one-off directive field `textbook_message` instead of `message`; fixed the key name in `plan.json` and a circular import in `summarise.py`, added a regression test in `test_exp31.py`, cleared only partial `study_d` output (keeping `G0_smoke`, `ED3`, and all spend ledgers), and re-ran Study D cleanly (`216/216 ok`).
 
 ## Limits

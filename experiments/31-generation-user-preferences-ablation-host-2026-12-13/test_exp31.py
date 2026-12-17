@@ -367,11 +367,11 @@ def test_build_claude_bare_env_and_assert_clean(run31, tmp_path: Path):
     dirty_base = {
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "TMPDIR": "/tmp",
-        "HOME": "/Users/aizat",
+        "HOME": "/tmp/fake-operator-home",
         "ANTHROPIC_BASE_URL": "http://127.0.0.1:8787",
-        "CLAUDE_CODE_PLUGIN_DIRS": "/Users/aizat/.claude/plugins",
+        "CLAUDE_CODE_PLUGIN_DIRS": "/tmp/fake-operator-home/.claude/plugins",
         "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
-        "CLAUDE_CONFIG_DIR": "/Users/aizat/.claude",
+        "CLAUDE_CONFIG_DIR": "/tmp/fake-operator-home/.claude",
         "ANTHROPIC_OAUTH_TOKEN": "oauth-secret",
         "UNRELATED_HOST_VAR": "should-not-leak",
     }
@@ -438,7 +438,8 @@ def test_assert_clean_ancestors(run31, tmp_path: Path):
 def test_build_claude_settings(run31, tmp_path: Path):
     real_work = str((tmp_path / "work" / "django__django").resolve())
     real_state_root = str((tmp_path / "state_root").resolve())
-    settings = run31.build_claude_settings(real_work, real_state_root)
+    fake_operator_home = (tmp_path / "operator_home").resolve()
+    settings = run31.build_claude_settings(real_work, real_state_root, user_home_deny=fake_operator_home)
     perms = settings["permissions"]
     assert perms["defaultMode"] == "acceptEdits"
     assert "mcp__container__Bash" in perms["allow"]
@@ -446,11 +447,15 @@ def test_build_claude_settings(run31, tmp_path: Path):
     deny = perms["deny"]
     assert real_state_root.startswith("/")
     expected_state_prefix = f"/{real_state_root}/**"
-    expected_user_prefix = "//Users/aizat/**"
+    expected_user_prefix = f"/{fake_operator_home}/**"
     assert expected_state_prefix.startswith("//")
     for tool in ("Read", "Glob", "Grep", "Edit", "Write"):
         assert f"{tool}({expected_state_prefix})" in deny
         assert f"{tool}({expected_user_prefix})" in deny
+
+    default_settings = run31.build_claude_settings(real_work, real_state_root)
+    default_home_prefix = f"/{os.path.realpath(Path.home())}/**"
+    assert f"Read({default_home_prefix})" in default_settings["permissions"]["deny"]
 
 
 def test_parse_claude_stream_json(run31):
