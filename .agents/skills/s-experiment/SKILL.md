@@ -154,11 +154,15 @@ Put pure scoring logic in a small module with a `test_*.py` beside it.
 ### Step 4: Run
 
 1. Set `status` to `ACTIVE` in `experiment.json`.
-2. For a `publication` experiment, check the live llama.cpp server against the `runtime` block before the first score: the build from `GET /props` (`build_info`) and the SHA-256 of each model file. Stop on a difference. In OMRS, call `verify_llamacpp_runtime` in `experiments/_lib/llamacpp_runtime.py` and pass `runtime=found.as_run_record()` to `record_run_start`.
-3. Each run start appends one line to `output/run-records.jsonl`, through the helper in `experiments/_lib/run_record.py` (in OMRS). In a project without the helper, append the same JSON line from the runner. The line holds the UTC start time, git commit, dirty-tree flag, `plan.json` SHA-256 and the command. Earlier lines never change.
-4. Run the commands from the plan. If the run stops, re-run with `--resume`. A resume also appends a run record.
-5. The checker warns when a run record's plan SHA-256 differs from the current `plan.json`. That means the plan changed after a run. Record it as an amendment.
-6. A save of `protocol.md` or the report from the web app appends one line to `edits.jsonl` in the experiment folder. Git tracks it. Commit it with the edited file. The checker warns (`edit-log-invalid`) when a line does not load.
+2. Before freezing or running any container or SWE-bench task (including Kiri on `unix://~/.kiri/run/docker.sock`), run the three-point pre-flight check in `experiments/_lib/container_preflight.py` (`preflight_task_manifest` before freeze and `verify_workspace_git_checkout` on each unpacked `work/` checkout):
+   - **VM liveness:** run `docker run --rm --network none <image> true` to prove Kiri's Linux VM is active (`docker pull` and `docker images` can succeed while the VM is stopped).
+   - **Isolated `.git` and `base_commit`:** assert `(work / ".git").exists()`, set `GIT_CEILING_DIRECTORIES` so `git` never walks up to the host repository, and verify `task["base_commit"]` matches `HEAD` or `HEAD~1` (`SWE-bench` setup commit).
+   - **Package import and patch files:** verify `python -c "import <package>"` inside `/testbed` and confirm every existing file touched by the task's gold patch exists on disk; on failure, `docker rmi` and re-pull before starting.
+3. For a `publication` experiment, check the live llama.cpp server against the `runtime` block before the first score: the build from `GET /props` (`build_info`) and the SHA-256 of each model file. Stop on a difference. In OMRS, call `verify_llamacpp_runtime` in `experiments/_lib/llamacpp_runtime.py` and pass `runtime=found.as_run_record()` to `record_run_start`.
+4. Each run start appends one line to `output/run-records.jsonl`, through the helper in `experiments/_lib/run_record.py` (in OMRS). In a project without the helper, append the same JSON line from the runner. The line holds the UTC start time, git commit, dirty-tree flag, `plan.json` SHA-256 and the command. Earlier lines never change.
+5. Run the commands from the plan. If the run stops, re-run with `--resume`. A resume also appends a run record.
+6. The checker warns when a run record's plan SHA-256 differs from the current `plan.json`. That means the plan changed after a run. Record it as an amendment.
+7. A save of `protocol.md` or the report from the web app appends one line to `edits.jsonl` in the experiment folder. Git tracks it. Commit it with the edited file. The checker warns (`edit-log-invalid`) when a line does not load.
 
 ### Step 5: Summarise
 

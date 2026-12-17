@@ -961,12 +961,12 @@ def build_claude_settings(
     real_work: Path,
     real_state_root: Path,
     *,
-    user_home_deny: Path = Path("/Users/aizat"),
+    user_home_deny: Path | None = None,
 ) -> dict:
     """Enforced Claude Code --settings policy using // root-anchored absolute paths (H-5)."""
     rw = os.path.realpath(real_work)
     rs = os.path.realpath(real_state_root)
-    uh = os.path.realpath(user_home_deny)
+    uh = os.path.realpath(user_home_deny if user_home_deny is not None else Path.home())
 
     def _abs_glob(p: str) -> str:
         return "//" + p.lstrip("/") + "/**"
