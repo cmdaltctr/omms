@@ -39,10 +39,10 @@ Groups 1, 2 and 7 can start now. Groups 3 and 5 wait for the release of `add-use
 
 ## 5. Claude Code exploratory study (after `add-user-preferences` is released)
 
-- [ ] 5.1 Plan the Claude Code study as its own exploratory experiment with the next free index number at planning time (`AGENTS.md`, `CLAUDE.md` symlink, `protocol.md`, `plan.json`, PLANNED index entry; arms, ceilings and owner size choice). Done when the folder passes the experiment format check and the index lists it.
-- [ ] 5.2 Redo the Claude Code isolation audit without `--bare`, and check that auto memory is forced on and writes to the expected folder in both the default and shared-folder settings. Done when the audit lists every source of configuration and shows none leaks from the operator's own setup.
-- [ ] 5.3 Run a short cost probe on Claude Code for the OMMS hooks arm and auto memory arms, set the ceilings (including the memory side-model ceiling), and get owner approval. Done when probe costs and ceilings are recorded in `plan.json`.
-- [ ] 5.4 Run the Claude Code study on Sonnet under its ceilings, write `report.md` labelled exploratory with intervals and no confirmatory test, archive the output with a checksum, set `experiment.json` status to `DONE`, and merge. Done when the index on `main` lists the experiment as DONE.
+- [x] 5.1 Plan the Claude Code study as its own exploratory experiment with the next free index number at planning time (`AGENTS.md`, `CLAUDE.md` symlink, `protocol.md`, `plan.json`, PLANNED index entry; arms, ceilings and owner size choice). Done when the folder passes the experiment format check and the index lists it.
+- [x] 5.2 Redo the Claude Code isolation audit without `--bare`, and check that auto memory is forced on and writes to the expected folder in both the default and shared-folder settings. Done when the audit lists every source of configuration and shows none leaks from the operator's own setup.
+- [x] 5.3 Run a short cost probe on Claude Code for the OMMS hooks arm and auto memory arms, set the ceilings (including the memory side-model ceiling), and get owner approval. Done when probe costs and ceilings are recorded in `plan.json`.
+- [x] 5.4 Run the Claude Code study on Sonnet under its ceilings, write `report.md` labelled exploratory with intervals and no confirmatory test, archive the output with a checksum, set `experiment.json` status to `DONE`, and merge. Done when the index on `main` lists the experiment as DONE.
 
 ## 6. Gemini size sweep (exploratory)
 
