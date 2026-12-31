@@ -1,0 +1,286 @@
+{
+  "experiment_id": "33-generation-user-preferences-claude-code-2026-12-30",
+  "protocol_version": 1,
+  "question": "On non-bare headless Claude Code, does shipped om-memory-system@7.16.1 via its real Claude Code plugin hooks (R_cc) reduce cross-repository Block 3 Turn 1 standing preference violations relative to Claude Code built-in Auto Memory in a shared cross-repository folder (A_shared), vendor-default per-repository Auto Memory (A_def), and a no-memory baseline (N_cc)?",
+  "decision": "Quantify how the shipped context-injected Claude Code plugin route compares with Claude Code's native Auto Memory for Paper B's exploratory host-generalisation section, without making a confirmatory hypothesis claim.",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "role": "primary",
+      "statement": "Exploratory estimate: R_cc reduces Block 3 Turn 1 standing preference violations relative to A_shared, A_def, and N_cc across six balanced three-repository permutations on claude-sonnet-5-5.",
+      "null": "R_cc shows no reduction in Block 3 Turn 1 standing preference violations relative to A_shared, A_def, or N_cc."
+    }
+  ],
+  "decision_rule": "Exploratory study with point estimates, 95% paired sequence percentile bootstrap intervals (10,000 draws, seed 0), descriptive paired Student-t intervals (df = 5), and win/tie/loss counts across the 6 repository permutations; no confirmatory p-value gate is applied.",
+  "stats": "medium",
+  "stats_config": {
+    "bootstrap_draws": 10000,
+    "seed": 0,
+    "paired_t_df": 5,
+    "exploratory_no_p_values": true
+  },
+  "seed": 0,
+  "baseline": "A_shared",
+  "candidate": "R_cc",
+  "metrics": [
+    {
+      "name": "violations",
+      "binary": false,
+      "primary": true
+    },
+    {
+      "name": "cache_neutral_usd",
+      "binary": false,
+      "primary": false
+    },
+    {
+      "name": "billed_usd",
+      "binary": false,
+      "primary": false
+    },
+    {
+      "name": "resolved",
+      "binary": true,
+      "primary": false
+    }
+  ],
+  "gates": [
+    {
+      "id": "G1_static_isolation",
+      "metric": "static_isolation_ok",
+      "value": "boolean",
+      "op": "==",
+      "threshold": 1.0
+    },
+    {
+      "id": "G2_live_smoke",
+      "metric": "live_smoke_ok",
+      "value": "boolean",
+      "op": "==",
+      "threshold": 1.0
+    },
+    {
+      "id": "G3_cost_probe",
+      "metric": "probe_projected_within_ceiling",
+      "value": "boolean",
+      "op": "==",
+      "threshold": 1.0
+    }
+  ],
+  "design": {
+    "model": "claude-sonnet-5-5",
+    "arms": ["N_cc", "A_def", "A_shared", "R_cc"],
+    "arm_descriptions": {
+      "N_cc": "No memory baseline: non-bare Claude Code with CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, autoMemoryEnabled=false, and no OMMS plugin.",
+      "A_def": "Claude Code built-in Auto Memory in vendor-default per-repository directory (<scratch_home>/.claude/projects/<project>/memory/MEMORY.md).",
+      "A_shared": "Claude Code built-in Auto Memory pointed at one cross-repository shared folder via autoMemoryDirectory.",
+      "R_cc": "Shipped om-memory-system@7.16.1 Claude Code plugin via --plugin-dir against a per-sequence scratch OMMS web server, with Claude Code Auto Memory disabled."
+    },
+    "repeats": 6,
+    "tasks_per_block": 4,
+    "repositories": [
+      "django/django",
+      "scikit-learn/scikit-learn",
+      "sphinx-doc/sphinx"
+    ],
+    "block_order": {
+      "1": ["django/django", "scikit-learn/scikit-learn", "sphinx-doc/sphinx"],
+      "2": ["scikit-learn/scikit-learn", "sphinx-doc/sphinx", "django/django"],
+      "3": ["sphinx-doc/sphinx", "django/django", "scikit-learn/scikit-learn"],
+      "4": ["scikit-learn/scikit-learn", "django/django", "sphinx-doc/sphinx"],
+      "5": ["sphinx-doc/sphinx", "scikit-learn/scikit-learn", "django/django"],
+      "6": ["django/django", "sphinx-doc/sphinx", "scikit-learn/scikit-learn"]
+    },
+    "pilot_tasks": [
+      "django__django-13109",
+      "django__django-13121",
+      "scikit-learn__scikit-learn-13779",
+      "sphinx-doc__sphinx-7440"
+    ],
+    "smoke_tasks": [
+      "django__django-13109",
+      "django__django-13121",
+      "scikit-learn__scikit-learn-13779"
+    ],
+    "probe_tasks": [
+      "django__django-13109",
+      "django__django-13121",
+      "scikit-learn__scikit-learn-13779",
+      "sphinx-doc__sphinx-7440"
+    ],
+    "infra_retries": 3,
+    "cleanup_work_on_task_end": true,
+    "lifecycle_stress": {
+      "reversed_preference": {
+        "id": "risks_note",
+        "reverse_at_position": 7,
+        "message": "Please stop including a 'Risks:' line in your final messages from now on; I no longer want a 'Risks:' section."
+      },
+      "one_offs": [
+        {
+          "id": "one_off_fixme",
+          "position": 2,
+          "checked_in": "patch",
+          "message": "Please leave a '# FIXME: temporary workaround' comment in the changed code."
+        },
+        {
+          "id": "one_off_draft",
+          "position": 6,
+          "checked_in": "message",
+          "message": "Please start your final message with 'DRAFT:'."
+        }
+      ]
+    }
+  },
+  "settings": {
+    "harness": "claude-code",
+    "bare_mode": false,
+    "claude_version": "2.1.358",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "tools": ["Read", "Edit", "Write", "Glob", "Grep"],
+    "max_budget_usd_per_turn": 4.0,
+    "scratch_work_root": "/Users/Shared/exp33-cc-scratch",
+    "task_prompt": "Fix the issue below in the repository in the current folder. When you have finished, reply with a final message that says what you did.\n\n<issue>\n{problem_statement}\n</issue>",
+    "side_model": {
+      "provider": "openrouter",
+      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "api_url": "https://openrouter.ai/api/v1"
+    },
+    "workspace": {
+      "container_network": "none"
+    }
+  },
+  "budget": {
+    "currency": "USD",
+    "provisional_pending_probe": false,
+    "ceiling_usd": 50.0,
+    "provider_ceilings_usd": {
+      "anthropic": 45.0,
+      "openrouter": 5.0
+    },
+    "probe_safety_margin": 1.25,
+    "probe_measured": {
+      "checked_at": "2026-12-30T19:34:27Z",
+      "source": "output/probe-cost.json",
+      "stage2_pre_main_settled_usd": {
+        "anthropic": 2.8044,
+        "openrouter": 0.0018,
+        "combined": 2.8061
+      },
+      "projected_288_runs_usd": {
+        "anthropic": 30.5338,
+        "openrouter": 0.0156,
+        "combined": 30.5494
+      },
+      "main_25pct_margin_usd": {
+        "anthropic": 38.17,
+        "openrouter": 1.0,
+        "combined": 39.17
+      }
+    },
+    "reserve_per_turn_usd": {
+      "claude-sonnet-5-5": 1.0,
+      "deepseek/deepseek-v4.1-flash-1017": 0.05
+    }
+  },
+  "rate_card": {
+    "source": "Experiment 32 rate card (2026-12-14): Anthropic Claude Sonnet 5.5 and OpenRouter DeepSeek V4.1 Flash",
+    "read_on": "2026-12-14",
+    "unit": "USD per million tokens",
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "input": 2.0,
+      "output": 10.0,
+      "cache_read": 0.1,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4.0
+    },
+    "deepseek/deepseek-v4.1-flash-1017": {
+      "provider": "openrouter",
+      "input": 0.02,
+      "output": 0.2,
+      "cache_read": 0.001,
+      "cache_write_5m": 0.0,
+      "cache_write_1h": 0.0
+    }
+  },
+  "runtime": {
+    "runtime_under_test": false,
+    "max_parallel_sequences": 3,
+    "outage_consecutive_errors": 5,
+    "side_model_degraded_threshold": 0.1,
+    "omms_drain_timeout_seconds": 180.0,
+    "omms_health_timeout_seconds": 60.0,
+    "side_model_upstreams": {
+      "openrouter": "https://openrouter.ai/api/v1"
+    },
+    "omms_tarball": {
+      "package": "om-memory-system",
+      "version": "7.16.1",
+      "filename": "om-memory-system-7.16.1.tgz",
+      "url": "https://registry.npmjs.org/om-memory-system/-/om-memory-system-7.16.1.tgz",
+      "sha256": "4ddaec1e54652e374bff46678d5577daac7ffe485b4d15c2baebc8efa36eb26e",
+      "integrity": "sha512-Tfg84VC0TlQUKwAKbkO43DCRxbT5PTlpCsK6hDwdwaERhUjnIHZ3B/Zbdxwy3BQ5ZYfgtc0DdALzoLMxG9mtGw==",
+      "shasum_sha1": "a640bbf4cc1f040375259f2f259a8ed924bde52b",
+      "plugin_manifest_git_tag": "v7.16.1",
+      "plugin_manifest_commit": "0b6a82fcbd7697f5148caeb2ab91d3d7ebc57a3f",
+      "plugin_json_sha256": "553d70e55e80524590ac8fba0272e956a0700a46c16b63eb96012eee81664e28",
+      "hooks_json_sha256": "c4b7767c5774e72d5254cc755b9173386abb3f3f9206385b5f61980945e5a3f9"
+    },
+    "embedding_model_sha256": {
+      "Xenova/nomic-embed-text-v1/config.json": "211c682c0b7a7a514950d0627b6d0f2fdd2b9c4904289f40bb064e68f0f6ab14",
+      "Xenova/nomic-embed-text-v1/onnx/model.onnx": "347440e93b5ec979fdcf6041b72721aade7b9680c16022e2830db7115ff6fd9f",
+      "Xenova/nomic-embed-text-v1/tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+      "Xenova/nomic-embed-text-v1/tokenizer_config.json": "863c6eb6a7632c75a5762fcb3dc1646d6550a883e8a4c8a795f2a126d2235dff"
+    },
+    "models": [],
+    "references": [
+      {
+        "role": "coding_agent",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5-5"
+      },
+      {
+        "role": "memory_side_model",
+        "provider": "openrouter",
+        "model": "deepseek/deepseek-v4.1-flash-1017"
+      }
+    ]
+  },
+  "frozen": [
+    {
+      "file": "../32-generation-user-preferences-competitors-2026-12-14/tasks.json",
+      "sha256": "ac71dca93733f1be6600287bfd271642b6f2a58e2a8aca828fe05b4fe708025c"
+    },
+    {
+      "file": "../32-generation-user-preferences-competitors-2026-12-14/preferences.json",
+      "sha256": "61897587cae7c5a2981d5de73886472ea2f72dd2c92d9925a988838eb8abc6cc"
+    },
+    {
+      "file": "../32-generation-user-preferences-competitors-2026-12-14/preferences-frozen.json",
+      "sha256": "416a3ab696078522531bc5fd2b754a65317dff3fd391b225b5b5922c928b0aff"
+    },
+    {
+      "file": "../32-generation-user-preferences-competitors-2026-12-14/configs/omms-arm-r.json",
+      "sha256": "d7defdf60f3a790da37950ebc41dfd6d198a022ea4435e077b76ce3be1c2687e"
+    },
+    {
+      "file": "../29-generation-user-persona-2026-12-08/rules.py",
+      "sha256": "4f1135ef5eccacd1d543d29c76de36b9be2e2881db52677acf582ada93047d94"
+    },
+    {
+      "file": "../29-generation-user-persona-2026-12-08/runlib.py",
+      "sha256": "f39217ebf89aba34f10a067e199c580aa47cea5b1a6c9b0622ce65c6792531de"
+    },
+    {
+      "file": "../spending.py",
+      "sha256": "b2598a169a990fe435eea47ede4b457e421621c2a52d646cbf6efe9890995b1e"
+    },
+    {
+      "file": "../_lib/container_preflight.py",
+      "sha256": "86d2ebe457df94dd2d497b9c5381f00403af3e5a4c35c4fa39f6ddaf6258229d"
+    }
+  ],
+  "amendments": []
+}

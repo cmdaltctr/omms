@@ -1,0 +1,16 @@
+{
+  "format": "omrs-experiment/1",
+  "number": "33",
+  "title": "Does shipped OMMS via Claude Code plugin hooks outperform built-in Claude Code Auto Memory across repositories?",
+  "date": "2026-12-30",
+  "category": "generation",
+  "size": "Standard",
+  "status": "DONE",
+  "superseded_by": null,
+  "finding": "Exploratory non-bare Claude Code 2.1.358 study (288/288 main runs ok on claude-sonnet-5-5, 0 exclusions, 0/228 OpenRouter side-call failures, 288/288 locally graded SWE-bench Verified patches, $32.49/$50.00 total spend): shipped om-memory-system@7.16.1 via real Claude Code plugin hooks (R_cc, Block 3 mean 0.1667 broken standing rules/task; 0.0000 patch and 0.1667 message) beat built-in Claude Code Auto Memory in a cross-repo shared folder (A_shared, 5.8750; R_cc - A_shared = -5.7083, 95% bootstrap CI [-5.9167, -5.4167], 6/0/0 wins, dz = -15.51), vendor-default per-repo Auto Memory (A_def, 5.7917; -5.6250 [-5.7500, -5.3750], 6/0/0 wins, dz = -18.37), and no memory (N_cc, 5.7500; -5.5833 [-5.7083, -5.4167], 6/0/0 wins), while matching billed cost (1.0340x A_shared, 95% CI [0.9345, 1.1336], $0.1063 vs $0.1036/task), leading SWE-bench resolution (47/72 = 65.28% vs 62.50% to 63.89%), leaking 0.0% of one-off distractors, showing headless claude -p disables interactive post-turn Auto Memory extraction, and replicating the 63.33% (19/30) post-reversal stale Risks: effect.",
+  "refs": {
+    "adrs": [],
+    "changes": ["complete-paper-b-research"],
+    "tasks": ["5.1", "5.2", "5.3", "5.4"]
+  }
+}
